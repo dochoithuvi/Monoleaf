@@ -31,7 +31,26 @@ cloud activation) still run as in the stock firmware.
 
 ## Install
 
-### 1. Download
+### Easiest: the web installer
+
+Use **Chrome or Edge** on a computer (Safari and Firefox cannot talk to USB devices).
+
+1. Download the firmware (step 1 below) and unzip it.
+2. Open the installer, either online at **https://dochoithuvi.github.io/Monoleaf/** (when GitHub Pages is on)
+   or locally: download this repository (*Code → Download ZIP*), unzip it and open `docs/index.html` in Chrome.
+   The page is a single file and works offline.
+3. Drop the `.bin` files from the `out` folder onto the page. It recognises each file and its address.
+4. Pick **Keep my settings** (recommended) or **Complete image**.
+5. Plug the Metalio in with a USB-C data cable, click **Connect & install** and choose the device in the list.
+   Wait for *Done*; the device restarts into Monoleaf.
+
+The installer refuses to write anything unless the connected chip is an ESP32-S31, and it verifies every write.
+It uses [esptool-js](https://github.com/espressif/esptool-js) 0.7.1 (Apache-2.0), bundled in `docs/vendor/`.
+To rebuild the page after editing `docs/src/installer.html`: `python3 tools/build_installer.py`.
+
+### Command line (esptool)
+
+#### 1. Download
 
 1. Open the [**Actions**](https://github.com/dochoithuvi/Monoleaf/actions) tab and pick the latest successful
    **Monoleaf** run (you need to be signed in to GitHub).
@@ -39,7 +58,7 @@ cloud activation) still run as in the stock firmware.
    - `Metalio-E-Ink4-Plus.bin` and `ota_data_initial.bin` (app only), **or**
    - `monoleaf-full-<version>.bin` (complete image).
 
-### 2. Install esptool
+#### 2. Install esptool
 
 On a computer with Python 3:
 
@@ -47,7 +66,7 @@ On a computer with Python 3:
 pip install esptool
 ```
 
-### 3. Connect the device
+#### 3. Connect the device
 
 Plug the Metalio into the computer with a USB-C data cable and find its port:
 
@@ -57,7 +76,7 @@ Plug the Metalio into the computer with a USB-C data cable and find its port:
 
 If the virtual USB disk is turned on (*Transfer → USB transfer*), turn it off first.
 
-### 4. Flash
+#### 4. Flash
 
 **Option A — keep your settings (recommended).** Wi-Fi, language and other saved settings stay:
 
