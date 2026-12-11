@@ -21,13 +21,26 @@ One home screen, black and white, no scrolling.
   There is no clock: the E-Ink panel freezes in standby, so a clock would be wrong a minute later.
 - **Bottom keys on the home screen:** next page = continue reading, previous page = open the shelf.
 - **Language:** English throughout (Chinese if the device is set to Chinese).
+- **Books anywhere on the card:** every time you return to the home screen (and right after the card is remounted,
+  e.g. after copying over USB), Monoleaf looks for `.epub` files in every folder of the microSD card and moves them
+  into the library folder `metalio/e-ink/books/`, keeping their names (`Name (2).epub` if a name is taken).
+  System folders and everything under `metalio/` are skipped. A short message tells you how many were added.
+- **Smoother text:** reading text is anti-aliased (4 grey levels, strength *high*) by default, and the home and
+  standby screens draw their text in grey too. You can still turn it off under the reading settings.
 
 ### Removed
 
-Baiwen AI assistant, Daily checklist, Wallpaper, 4G calls, App Store and WorkBuddy. Every way into them from the UI is
-blocked: they are not on the home screen, holding BOOT no longer opens the AI, and a key bound to *Open AI* does
-nothing. Their code is still compiled so the core firmware stays intact, and background services (checklist sync,
-cloud activation) still run as in the stock firmware.
+- **Apps:** Baiwen AI assistant, Daily checklist, Wallpaper, 4G calls, App Store and WorkBuddy. Every way into them is
+  blocked: they are not on the home screen, holding BOOT no longer opens the AI, and a key bound to *Open AI* does nothing.
+- **Background services:** AI activation polling and voice preparation, the AI chat and image stores, weather,
+  checklist sync and cloud reading sync no longer start. Less network traffic, longer battery life.
+- **Cloud Zao online update:** the device no longer asks Cloud Zao's server for updates, which would have offered to
+  replace Monoleaf with the stock firmware. Update Monoleaf with the web installer, esptool, or by copying
+  `Metalio-E-Ink4-Plus.bin` to the root of the microSD card (the stock SD-card update still works).
+- **Transfer:** the *Cloud* tab (needs a Cloud Zao account) is gone; Transfer opens straight on the Wi-Fi hotspot.
+- **Settings:** *Theme* (stock home grid styles), *Chat* (AI) and *Test* (factory tests) are hidden.
+
+The removed apps' code is still compiled so the core firmware stays intact.
 
 ## Install
 
@@ -52,9 +65,10 @@ To rebuild the page after editing `docs/src/installer.html`: `python3 tools/buil
 
 #### 1. Download
 
-1. Open the [**Actions**](https://github.com/dochoithuvi/Monoleaf/actions) tab and pick the latest successful
-   **Monoleaf** run (you need to be signed in to GitHub).
-2. Under **Artifacts**, download `monoleaf` and unzip it. You need:
+1. Open [**Releases**](https://github.com/dochoithuvi/Monoleaf/releases) and download the files of the latest
+   release. (Development builds are also on the [**Actions**](https://github.com/dochoithuvi/Monoleaf/actions) tab,
+   under *Artifacts*, when you are signed in to GitHub.)
+2. You need:
    - `Metalio-E-Ink4-Plus.bin` and `ota_data_initial.bin` (app only), **or**
    - `monoleaf-full-<version>.bin` (complete image).
 
@@ -120,6 +134,11 @@ in `overlay/`. On every push to `main`, GitHub Actions:
 | `main/ui/apps/book/book_screen.h/.cc` | Adds `BookScreen::CreateForPath()` to open a book from home |
 | `main/ui/apps/book/book_vk.cc` | Holding BOOT while reading no longer opens the AI |
 | `main/ui/apps/standby/standby_classic.cc` | Minimal standby screen |
+| `main/business/reader/monoleaf_epub_import.h/.cc` | New: finds `.epub` files anywhere on the card and moves them into the library |
+| `main/sysmgmt/application.cc` | No AI, weather, checklist, cloud sync or Cloud Zao update check at boot |
+| `main/ui/apps/settings/settings_screen.cc` | Hides Theme, Chat and Test |
+| `main/ui/apps/cloud/cloud_screen.cc` | Transfer without the Cloud tab, opens on the Wi-Fi hotspot |
+| `main/boards/metalio-e-ink4-plus/config.h` | Reading anti-aliasing on, strength high |
 
 Build flags:
 

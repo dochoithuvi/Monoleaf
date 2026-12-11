@@ -3,10 +3,12 @@ name: Monoleaf (Metalio E-Ink 4 Plus)
 on:
   push:
     branches: [main]
+  release:
+    types: [published]   # tạo một Release trên GitHub → build lại và đính file .bin vào Release đó
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # cần để đính file vào Release
 
 env:
   # Firmware gốc của Cloud Zao (MIT): https://github.com/CloudZao/Metalio-E-INK4-Plus
@@ -52,7 +54,8 @@ jobs:
         shell: bash
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
-          ver="$(git -C minimal rev-parse --short HEAD)"
+          ver="${{ github.event_name == 'release' && github.event.release.tag_name || '' }}"
+          [ -n "$ver" ] || ver="$(git -C minimal rev-parse --short HEAD)"
           mkdir -p out
           cd "fw/build/$PROFILE"
           python -m esptool --chip esp32s31 merge-bin -o "$GITHUB_WORKSPACE/out/monoleaf-full-$ver.bin" @flash_args
@@ -69,3 +72,13 @@ jobs:
             out/
             build.log
           if-no-files-found: warn
+
+      - name: Đính file vào Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: |
+            out/monoleaf-full-*.bin
+            out/Metalio-E-Ink4-Plus.bin
+            out/ota_data_initial.bin

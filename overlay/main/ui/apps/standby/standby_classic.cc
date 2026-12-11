@@ -16,6 +16,7 @@
 #include "ui/common/drawing/ui_layout.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/home/home_minimal.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
 #include "business/reader/book_progress_cache.h"
@@ -136,6 +137,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
         }
         lv_obj_set_pos(l, x, y);
         lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
+        EpdSetContentRole(l, EpdContentRole::UiAntialias);  // chữ mịn (thang xám)
         return l;
     };
     auto rect = [&](lv_obj_t* parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h, bool black) {

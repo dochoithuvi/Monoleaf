@@ -31,6 +31,9 @@
 #include "business/reader/book_library.h"
 #include "business/reader/book_progress_cache.h"
 #include "business/reader/book_session.h"
+#include "business/reader/monoleaf_epub_import.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
+#include "ui/common/widgets/screen_common.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/application_ui.h"
 #include "ui/apps/book/book_screen.h"
@@ -137,6 +140,7 @@ static lv_obj_t* Label(lv_obj_t* parent, const char* text, const lv_font_t* font
     }
     lv_obj_set_pos(label, x, y);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    EpdSetContentRole(label, EpdContentRole::UiAntialias);  // chữ khử răng cưa (thang xám), mịn hơn chữ 1-bit
     return label;
 }
 
@@ -461,6 +465,27 @@ static void RefreshProgress() {
     }
 }
 
+/* ---------- Tự nhập .epub từ khắp thẻ nhớ ---------- */
+
+static int s_imported_count = 0;
+
+static void ShowImportedToast(void*) {
+    static char text[80];
+    std::snprintf(text, sizeof(text),
+                  HomeMinimal_Text("Đã thêm %d sách mới vào thư viện", "Added %d new book(s) to the library",
+                                   "已将 %d 本新书加入书库"),
+                  s_imported_count);
+    ScreenShowToast(text);
+}
+
+static void OnImported(int count) {
+    // Luồng Storage → chuyển về luồng giao diện.
+    s_imported_count = count;
+    if (!ScreenLvAsync(ShowImportedToast)) {
+        ESP_LOGW(kTag, "imported %d books (toast not queued)", count);
+    }
+}
+
 static void OnTimer(lv_timer_t*) {
     if (s.root == nullptr || lv_obj_get_screen(s.root) != lv_screen_active()) {
         return;
@@ -543,6 +568,9 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
 
     RefreshProgress();
     RefreshStats();
+    // Mỗi lần về trang chủ (tối đa 15 giây một lần, và ngay khi thẻ vừa gắn lại / vừa rút khỏi máy tính):
+    // tìm .epub ở mọi thư mục trên thẻ và đưa vào thư viện.
+    MonoleafScheduleEpubImport(15000, OnImported);
     s.timer = lv_timer_create(OnTimer, kRefreshMs, nullptr);
     ESP_LOGI(kTag, "built recent=%u", static_cast<unsigned>(paths.size()));
 }
