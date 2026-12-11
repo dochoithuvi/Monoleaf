@@ -11,14 +11,7 @@
  */
 #include <lvgl.h>
 
-#ifndef METALIO_MINIMAL_UI
-#define METALIO_MINIMAL_UI 1
-#endif
-
-/** Giao diện mới dùng tiếng Anh cho đồng bộ với các trang gốc. Đặt 1 để dùng tiếng Việt. */
-#ifndef METALIO_MINIMAL_UI_VIETNAMESE
-#define METALIO_MINIMAL_UI_VIETNAMESE 0
-#endif
+#include "infra/monoleaf_config.h"
 
 /** @brief Dựng trang chủ tối giản bên dưới thanh trạng thái. */
 void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height);

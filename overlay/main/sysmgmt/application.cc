@@ -1,4 +1,4 @@
-#include "ui/home/home_minimal.h"
+#include "infra/monoleaf_config.h"
 #include <new>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
