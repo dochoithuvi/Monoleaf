@@ -1,0 +1,71 @@
+name: Monoleaf (Metalio E-Ink 4 Plus)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Firmware gốc của Cloud Zao (MIT): https://github.com/CloudZao/Metalio-E-INK4-Plus
+  UPSTREAM_REPO: https://github.com/CloudZao/Metalio-E-INK4-Plus
+  UPSTREAM_COMMIT: 6ef40d7c06bffb79fd2571eb8b856accc6781ba4   # v2.0.90
+  PROFILE: 470-global                                         # Metalio E-Ink 4 Plus, bản quốc tế (Wi-Fi)
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1   # IDF 6.1.0 như Cloud Zao dùng; 6.1.1 đổi tên API GDMA
+    steps:
+      - name: Lấy Monoleaf (repo này)
+        uses: actions/checkout@v4
+        with:
+          path: minimal
+
+      - name: Lấy firmware gốc Cloud Zao
+        shell: bash
+        run: |
+          git init -q fw
+          git -C fw remote add origin "$UPSTREAM_REPO"
+          git -C fw fetch -q --depth 1 origin "$UPSTREAM_COMMIT"
+          git -C fw checkout -q FETCH_HEAD
+
+      - name: Chép giao diện tối giản đè lên firmware gốc
+        shell: bash
+        run: |
+          cp -a minimal/overlay/. fw/
+          (cd fw && git status --short)
+
+      - name: Build
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          # esp_mmap_assets cần các gói Python này để đóng gói ảnh (.spng/.qoi)
+          python -m pip install -q qoi-conv pillow numpy
+          cd fw
+          python tools/firmware/build_board.py "$PROFILE" 2>&1 | tee ../build.log
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Gộp file .bin đầy đủ
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          ver="$(git -C minimal rev-parse --short HEAD)"
+          mkdir -p out
+          cd "fw/build/$PROFILE"
+          python -m esptool --chip esp32s31 merge-bin -o "$GITHUB_WORKSPACE/out/monoleaf-full-$ver.bin" @flash_args
+          cp *.bin "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          cp flash_args "$GITHUB_WORKSPACE/out/"
+          ls -la "$GITHUB_WORKSPACE/out"
+
+      - name: Tải lên artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monoleaf
+          path: |
+            out/
+            build.log
+          if-no-files-found: warn
