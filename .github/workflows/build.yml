@@ -22,7 +22,7 @@ jobs:
     container: espressif/idf:v6.1   # IDF 6.1.0 như Cloud Zao dùng; 6.1.1 đổi tên API GDMA
     steps:
       - name: Lấy Monoleaf (repo này)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
         with:
           path: minimal
 
@@ -65,7 +65,7 @@ jobs:
 
       - name: Tải lên artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.0
         with:
           name: monoleaf
           path: |
