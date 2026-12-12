@@ -9,3 +9,11 @@
 #define LangString_OTA_UPGRADE_NOW "Install Update"
 #define LangString_CHECKING_NEW_VERSION "Checking for updates..."
 #define LangString_UPGRADING "Upgrading..."
+
+// Missing strings from upstream
+#define LangString_VOLUME "Volume"
+#define LangString_HOME_APP_TASK "Daily Checklist"
+#define LangString_HOME_APP_BOOK "Reader"
+#define LangString_HOME_APP_WALLPAPER "Wallpaper"
+#define LangString_HOME_APP_CLOUD "Transfer"
+#define LangString_HOME_APP_SETTINGS "Settings"
