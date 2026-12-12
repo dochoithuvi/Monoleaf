@@ -4,10 +4,10 @@
  *
  * Bố cục (thiết kế ở 360 × 640, co giãn theo chiều rộng màn hình):
  *   - Thanh trạng thái của hệ thống (giờ, pin) do HomeScreen tạo sẵn.
- *   - Thanh 5 biểu tượng, chỉ có hình, ô đang chọn nền đen:
- *     Thư viện · Đọc tiếp · Chép sách · Cài đặt · Chờ.
+ *   - Thanh 4 biểu tượng, chỉ có hình, ô đang chọn nền đen:
+ *     Thư viện · Chép sách · Cài đặt · Chờ.
  *   - Tiêu đề "Thư viện" và danh sách tối đa 4 sách đọc gần đây (bìa chữ cái, tên, % và thanh tiến độ).
- *   - Nút "Tất cả sách" mở kệ sách gốc; dòng thống kê thời gian đọc ở đáy.
+ *   - Nút "Tất cả sách" mở kệ sách gốc.
  *
  * Tối ưu E-Ink: chỉ đen/trắng, viền 2px, không cuộn, không hiệu ứng; cập nhật tiến độ tại chỗ,
  * không vẽ lại cả trang. Không đọc thẻ nhớ trên luồng LVGL — tiến độ chưa có trong bộ nhớ đệm
@@ -50,11 +50,11 @@ static constexpr const char* kTag = "HomeMinimal";
 static constexpr int kDesignW = 360;                         // thiết kế gốc 360 × 640
 static constexpr uint32_t kRefreshMs = 1000;                 // kiểm tra tiến độ trong bộ nhớ đệm
 static constexpr int64_t kProgressRetryUs = 5 * 1000000LL;   // thử lại khi thẻ nhớ bận
-static constexpr int kTabCount = 5;
+static constexpr int kTabCount = 4;
 
 namespace {
 
-enum class MinimalTab : int { Library = 0, Read, Transfer, Settings, Standby };
+enum class MinimalTab : int { Library = 0, Transfer, Settings, Standby };
 
 struct MinimalRow {
     std::string path;
@@ -66,7 +66,6 @@ struct MinimalRow {
 
 struct MinimalUi {
     lv_obj_t* root = nullptr;
-    lv_obj_t* stats = nullptr;
     lv_coord_t width = 0;
     lv_coord_t height = 0;
     lv_coord_t bar_width = 0;
@@ -194,10 +193,6 @@ static void RunTab(void* user_data) {
         case MinimalTab::Library:
             ScreenNavigateTo(BookScreen::Create);
             break;
-        case MinimalTab::Read:
-            s_pending_open.clear();
-            ScreenNavigateTo(CreatePendingBook);
-            break;
         case MinimalTab::Transfer:
             UiOpenApp(UiAppId::Cloud);
             break;
@@ -271,7 +266,6 @@ static void BuildTabs(lv_coord_t y) {
     Border(bar, D(2), LV_BORDER_SIDE_BOTTOM);
     const char* names[kTabCount] = {
         HomeMinimal_Text("Thư viện", "Library", "书库"),
-        HomeMinimal_Text("Đọc tiếp", "Continue reading", "继续阅读"),
         HomeMinimal_Text("Chép sách", "Transfer", "传输"),
         HomeMinimal_Text("Cài đặt", "Settings", "设置"),
         HomeMinimal_Text("Chờ", "Standby", "待机"),
@@ -293,11 +287,6 @@ static void BuildTabs(lv_coord_t y) {
             case MinimalTab::Library:
                 TabIconImage(cell, "A:ic_px_book.spng", edge, active);
                 break;
-            case MinimalTab::Read: {
-                auto* aa = Label(cell, "Aa", UiFont(UiFontRole::LargeEmphasis), 0, 0, 0, active);
-                lv_obj_center(aa);
-                break;
-            }
             case MinimalTab::Transfer:
                 TabIconImage(cell, "A:ic_px_cloud.spng", edge, active);
                 break;
@@ -552,7 +541,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     }
 
     // Nút "Tất cả sách" — mở kệ sách gốc (lưới bìa, thư mục, tìm kiếm)
-    const lv_coord_t button_y = s.height - stats_h - button_h - D(8);
+    const lv_coord_t button_y = s.height - button_h - D(8);
     auto* all = Box(s.root, pad, button_y, s.width - 2 * pad, button_h, true);
     lv_obj_add_flag(all, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(all);
@@ -562,12 +551,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
                             UiFont(UiFontRole::TitleEmphasis), 0, 0, 0, true);
     lv_obj_center(all_label);
 
-    // Thống kê đọc (chỉ bộ nhớ, không chạm thẻ nhớ)
-    s.stats = Label(s.root, "", UiFont(UiFontRole::Caption), pad, s.height - stats_h + D(4), s.width - 2 * pad);
-    lv_obj_set_style_text_align(s.stats, LV_TEXT_ALIGN_CENTER, 0);
-
     RefreshProgress();
-    RefreshStats();
     // Mỗi lần về trang chủ (tối đa 15 giây một lần, và ngay khi thẻ vừa gắn lại / vừa rút khỏi máy tính):
     // tìm .epub ở mọi thư mục trên thẻ và đưa vào thư viện.
     MonoleafScheduleEpubImport(15000, OnImported);
