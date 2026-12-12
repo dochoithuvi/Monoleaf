@@ -89,7 +89,7 @@ static lv_obj_t* CreateCellularSettings();
 static const char* s_keys_tab_name = nullptr;
 static const char* s_font_tab_name = nullptr;
 static const char* s_screen_tab_name = nullptr;
-static const char* s_kosync_tab_name = "KOReader Sync";  // Monoleaf
+static const char* s_kosync_tab_name = "Đồng bộ KOReader";  // Monoleaf
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kWifi, &LangString_COMMON_WIFI, BuildWifiPage, SettingsNetworkTab_Reset},
     {SettingsTab::kFont, &s_font_tab_name, SettingsFontTab_Build, SettingsFontTab_Reset},

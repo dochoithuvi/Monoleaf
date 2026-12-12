@@ -56,14 +56,14 @@ bool ReaderReady() {
 
 void JumpAsync(void*) {
     if (!ReaderReady()) {
-        ScreenShowToast("Could not jump right now. Try again from the book menu.");
+        ScreenShowToast("Chưa nhảy được. Thử lại từ menu sách.");
         return;
     }
     if (RequestReaderNavigation(BookSession::NavigationKind::kProgress, s_jump_target)) {
         HideReadChrome();
         RequestRenderReaderPage();
     } else {
-        ScreenShowToast("Could not jump to the synced position.");
+        ScreenShowToast("Không nhảy được tới vị trí đã đồng bộ.");
     }
 }
 
@@ -83,13 +83,13 @@ void ShowOffer(void*) {
     if (offer.permille <= local + kMinLeadPermille) {
         return;  // already here or further: nothing to offer
     }
-    std::snprintf(s_dialog_title, sizeof(s_dialog_title), "%s read to %d.%d%%. Jump there?",
-                  offer.device.empty() ? "Another device" : offer.device.c_str(), offer.permille / 10,
+    std::snprintf(s_dialog_title, sizeof(s_dialog_title), "%s đã đọc tới %d,%d%%. Nhảy tới đó?",
+                  offer.device.empty() ? "Máy khác" : offer.device.c_str(), offer.permille / 10,
                   offer.permille % 10);
     s_jump_target = offer.permille;
     ScreenDialogAction actions[] = {
-        {"Jump", []() { BookLvAsync(JumpAsync, nullptr); }},
-        {"Stay here", nullptr},
+        {"Nhảy tới", []() { BookLvAsync(JumpAsync, nullptr); }},
+        {"Ở lại", nullptr},
     };
     ScreenShowChoiceDialog(st.reader.read_scr, s_dialog_title, actions, 2);
 }

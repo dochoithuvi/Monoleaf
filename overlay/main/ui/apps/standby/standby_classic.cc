@@ -16,6 +16,7 @@
 #include "ui/common/drawing/ui_layout.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/home/home_minimal.h"
+#include "ui/home/monoleaf_ui.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
 #include "business/reader/book_progress_cache.h"
@@ -112,119 +113,88 @@ void StandbyClassic_ApplyWeatherUi() {
  * Không hiện đồng hồ vì màn E-Ink đóng băng khi chờ — giờ sẽ sai ngay sau đó.
  */
 static void StandbyMinimal_BuildUi(lv_obj_t* root) {
+    // Monoleaf phương án C: ngày thật to, thời gian đã đọc hôm nay, thẻ "Đang đọc" bo góc.
     lv_obj_set_style_bg_color(root, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(root, 0, 0);
     lv_obj_set_style_border_width(root, 0, 0);
     lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     StandbyClassic_todos.clear();
+    StandbyClassic_State().date_lbl = nullptr;  // không để luồng ngày gốc ghi đè
 
-    const lv_coord_t W = LV_HOR_RES;
-    const lv_coord_t H = LV_VER_RES;
-    auto D = [W](int v) { return static_cast<lv_coord_t>((v * W + 180) / 360); };
-    const lv_coord_t pad = D(24);
-    const lv_coord_t inner = W - 2 * pad;
-    auto label = [&](lv_obj_t* parent, const char* text, const lv_font_t* font, lv_coord_t x, lv_coord_t y,
-                     lv_coord_t width) {
-        auto* l = lv_label_create(parent);
-        lv_obj_set_style_text_font(l, font, 0);
-        lv_obj_set_style_text_color(l, UiColorForeground(), 0);
-        lv_label_set_text(l, text);
-        if (width > 0) {
-            lv_obj_set_width(l, width);
-            lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-        }
-        lv_obj_set_pos(l, x, y);
-        lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
-        return l;
-    };
-    auto rect = [&](lv_obj_t* parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h, bool black) {
-        auto* o = lv_obj_create(parent);
-        lv_obj_remove_style_all(o);
-        lv_obj_set_pos(o, x, y);
-        lv_obj_set_size(o, w, h);
-        lv_obj_set_style_bg_color(o, black ? UiColorForeground() : UiColorBackground(), 0);
-        lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-        lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE);
-        return o;
-    };
+    auto* col = MlColumn(root, 0);
+    lv_obj_set_size(col, LV_HOR_RES, LV_VER_RES);
+    lv_obj_set_style_pad_hor(col, MlD(24), 0);
+    lv_obj_set_style_pad_top(col, MlD(30), 0);
+    lv_obj_set_style_pad_bottom(col, MlD(22), 0);
 
-    lv_coord_t y = D(26);
-    label(root, "MONOLEAF", UiFont(UiFontRole::CaptionEmphasis), pad, y, 0);
-    y += lv_font_get_line_height(UiFont(UiFontRole::CaptionEmphasis)) + D(8);
-    rect(root, pad, y, inner, D(2), true);
-    y += D(30);
+    auto* brand = MlLabel(col, "MONOLEAF", MlText::MetaBold);
+    lv_obj_set_style_text_letter_space(brand, MlD(5), 0);
 
-    // Ngày: thứ + ngày/tháng cỡ lớn
     time_t now = time(nullptr);
     struct tm tm_info = {};
     const bool valid = localtime_r(&now, &tm_info) != nullptr && tm_info.tm_year >= (2020 - 1900);
-    static const char* kWdVi[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
-    static const char* kWdEn[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-    static const char* kWdZh[] = {"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"};
-    const char* weekday = valid ? HomeMinimal_Text(kWdVi[tm_info.tm_wday], kWdEn[tm_info.tm_wday], kWdZh[tm_info.tm_wday]) : "";
-    char day[16] = "--/--";
+    static const char* kWd[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
+    auto* weekday = MlLabel(col, valid ? kWd[tm_info.tm_wday % 7] : "", MlText::HeroLight);
+    lv_obj_set_style_margin_top(weekday, MlD(60), 0);
+    char day[8] = "--";
+    char month[32] = "";
     if (valid) {
-        std::snprintf(day, sizeof(day), "%02d/%02d", tm_info.tm_mday, tm_info.tm_mon + 1);
+        std::snprintf(day, sizeof(day), "%d", tm_info.tm_mday);
+        std::snprintf(month, sizeof(month), "Tháng %d, %d", tm_info.tm_mon + 1, tm_info.tm_year + 1900);
     }
-    auto* big = label(root, day, UiFont(UiFontRole::LargeEmphasis), pad, y, 0);
-    lv_obj_update_layout(big);
-    const int big_h = lv_obj_get_height(big);
-    const int scale = 256 * 5 / 2;  // ×2.5
-    lv_obj_set_style_transform_pivot_x(big, 0, 0);
-    lv_obj_set_style_transform_pivot_y(big, 0, 0);
-    lv_obj_set_style_transform_scale_x(big, scale, 0);
-    lv_obj_set_style_transform_scale_y(big, scale, 0);
-    y += big_h * scale / 256 + D(6);
-    StandbyClassic_State().date_lbl = nullptr;  // không để luồng ngày gốc ghi đè
-    label(root, weekday, UiFont(UiFontRole::TitleEmphasis), pad, y, inner);
-    y += lv_font_get_line_height(UiFont(UiFontRole::TitleEmphasis)) + D(26);
-    label(root,
-          HomeMinimal_Text("Màn hình giữ nguyên trang cuối. Không nhấp nháy. Không đòi sự chú ý.",
-                           "The screen holds the last page. Nothing blinks. Nothing asks for attention.",
-                           "屏幕停在最后一页。不闪烁，也不打扰。"),
-          UiFont(), pad, y, inner);
+    MlLabel(col, day, MlText::Huge);
+    MlLabel(col, month, MlText::Hero);
+    auto* rule = MlBox(col, true);
+    lv_obj_set_size(rule, MlD(56), MlD(3));
+    lv_obj_set_style_margin_top(rule, MlD(20), 0);
 
-    // Thẻ "Đang đọc" ở đáy (chỉ đọc bộ nhớ đệm, không chạm thẻ nhớ khi đang vào chờ)
+    // Thời gian đọc hôm nay (chỉ đọc bộ nhớ, không chạm thẻ nhớ khi đang vào chờ)
+    uint32_t today = 0;
+    const BookHomeSnapshotWeekStats week = BookHomeSnapshotLoadWeekStats();
+    if (week.valid && valid) {
+        const uint32_t date = static_cast<uint32_t>((tm_info.tm_year + 1900) * 10000 + (tm_info.tm_mon + 1) * 100 +
+                                                    tm_info.tm_mday);
+        for (int i = 0; i < 7; ++i) {
+            if (week.dates[i] == date) {
+                today = week.seconds[i];
+            }
+        }
+    }
+    char duration[32];
+    char line[64];
+    MlFormatDuration(today, duration, sizeof(duration));
+    std::snprintf(line, sizeof(line), today >= 60 ? "Hôm nay anh đã đọc %s." : "Hôm nay chưa đọc trang nào.",
+                  duration);
+    auto* note = MlLabel(col, line, MlText::Body, LV_HOR_RES - 2 * MlD(24), LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_margin_top(note, MlD(18), 0);
+
+    auto* spacer = MlBox(col, false);
+    lv_obj_set_width(spacer, LV_PCT(100));
+    lv_obj_set_flex_grow(spacer, 1);
+
     const std::string path = BookHomeSnapshotLoadLatestAbsPath();
-    const lv_coord_t hint_h = lv_font_get_line_height(UiFont(UiFontRole::CaptionEmphasis));
-    const lv_coord_t card_h = D(150);
-    const lv_coord_t card_y = H - D(24) - hint_h - D(14) - card_h;
     if (!path.empty()) {
-        auto* card = rect(root, pad, card_y, inner, card_h, false);
-        lv_obj_set_style_border_color(card, UiColorForeground(), 0);
-        lv_obj_set_style_border_width(card, D(2), 0);
-        const lv_coord_t cp = D(14);
-        label(card, HomeMinimal_Text("ĐANG ĐỌC", "CURRENTLY READING", "正在阅读"), UiFont(UiFontRole::CaptionEmphasis),
-              cp, cp, 0);
+        auto* card = MlCard(col, 16);
+        lv_obj_set_style_pad_row(card, MlD(6), 0);
+        MlLabel(card, "ĐANG ĐỌC", MlText::Caps);
+        const lv_coord_t inner = LV_HOR_RES - 2 * MlD(24) - 2 * MlD(16) - 2 * std::max<lv_coord_t>(2, MlD(1));
         const std::string title = TitleFromPath(path.c_str());
-        auto* t = label(card, title.c_str(), UiFont(UiFontRole::LargeEmphasis), cp,
-                        cp + lv_font_get_line_height(UiFont(UiFontRole::CaptionEmphasis)) + D(6), inner - 2 * cp);
-        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-        lv_obj_set_height(t, lv_font_get_line_height(UiFont(UiFontRole::LargeEmphasis)));
+        MlLabel(card, title.c_str(), MlText::Title, inner);
         BookSession::ProgressPeek peek;
         const bool has = BookProgressCacheTryGet(path.c_str(), peek) && peek.progress_x10 >= 0;
-        const int pct = has ? std::max(0, std::min(100, peek.progress_x10 / 10)) : 0;
-        const lv_coord_t bar_h = D(8);
-        const lv_coord_t pct_w = D(46);
-        const lv_coord_t bar_w = inner - 2 * cp - pct_w - D(8);
-        const lv_coord_t bar_y = card_h - cp - D(4) - bar_h - D(2);
-        auto* bar = rect(card, cp, bar_y, bar_w, bar_h, false);
-        lv_obj_set_style_border_color(bar, UiColorForeground(), 0);
-        lv_obj_set_style_border_width(bar, std::max<lv_coord_t>(1, D(1)), 0);
-        rect(bar, 0, 0, bar_w * pct / 100, bar_h, true);
-        char pct_text[8] = "--";
+        auto* row = MlRow(card, 10);
+        lv_obj_set_width(row, LV_PCT(100));
+        MlProgress(row, inner - MlD(64), 8, has ? peek.progress_x10 : 0);
+        char pct[8] = "--";
         if (has) {
-            std::snprintf(pct_text, sizeof(pct_text), "%d%%", pct);
+            std::snprintf(pct, sizeof(pct), "%d%%", std::clamp(peek.progress_x10 / 10, 0, 100));
         }
-        auto* p = label(card, pct_text, UiFont(UiFontRole::CaptionEmphasis), cp + bar_w + D(8),
-                        bar_y + (bar_h - lv_font_get_line_height(UiFont(UiFontRole::CaptionEmphasis))) / 2, pct_w);
-        lv_obj_set_style_text_align(p, LV_TEXT_ALIGN_RIGHT, 0);
+        MlLabel(row, pct, MlText::MetaBold);
     }
-    auto* hint = label(root, HomeMinimal_Text("Bấm nút nguồn để mở máy", "Press the power key to wake", "按电源键唤醒"),
-                       UiFont(UiFontRole::CaptionEmphasis), pad, H - D(24) - hint_h, inner);
+    auto* hint = MlLabel(col, "Nhấn nút nguồn để mở máy", MlText::MetaBold, LV_HOR_RES - 2 * MlD(24));
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_margin_top(hint, MlD(14), 0);
 }
 #endif
 

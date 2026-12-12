@@ -12,5 +12,5 @@
 
 /** New Monoleaf screens in Vietnamese (1) or English (0, default, matches the stock screens). */
 #ifndef METALIO_MINIMAL_UI_VIETNAMESE
-#define METALIO_MINIMAL_UI_VIETNAMESE 0
+#define METALIO_MINIMAL_UI_VIETNAMESE 1
 #endif
