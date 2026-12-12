@@ -1,6 +1,6 @@
 /**
  * @file monoleaf_epub_import.cc
- * @brief Monoleaf: quét .epub khắp thẻ nhớ và chuyển vào metalio/e-ink/books.
+ * @brief Monoleaf: quét .epub khắp thẻ nhớ và chuyển vào metalio/e-ink/books; phông .ttf/.otf vào fonts_ttf.
  */
 #include "business/reader/monoleaf_epub_import.h"
 
@@ -31,16 +31,18 @@ static std::atomic<bool> s_running{false};
 static std::atomic<int64_t> s_last_scan_us{0};
 static std::atomic<unsigned> s_last_generation{~0u};
 
-static bool EndsWithEpub(const char* name) {
+static bool EndsWith(const char* name, const char* ext) {
     const size_t n = std::strlen(name);
-    if (n < 6) {
-        return false;
-    }
-    const char* ext = name + n - 5;
-    return ext[0] == '.' && std::tolower(static_cast<unsigned char>(ext[1])) == 'e' &&
-           std::tolower(static_cast<unsigned char>(ext[2])) == 'p' &&
-           std::tolower(static_cast<unsigned char>(ext[3])) == 'u' &&
-           std::tolower(static_cast<unsigned char>(ext[4])) == 'b';
+    const size_t e = std::strlen(ext);
+    return n > e && strcasecmp(name + n - e, ext) == 0;
+}
+
+static bool EndsWithEpub(const char* name) {
+    return EndsWith(name, ".epub");
+}
+
+static bool IsFontFile(const char* name) {
+    return EndsWith(name, ".ttf") || EndsWith(name, ".otf");
 }
 
 static bool SkipDirectory(const std::string& parent, const char* name) {
@@ -62,15 +64,15 @@ static bool Exists(const std::string& path) {
     return stat(path.c_str(), &st) == 0;
 }
 
-/** @brief Chọn tên đích chưa tồn tại: "Tên.epub", "Tên (2).epub", … */
-static std::string FreeTarget(const std::string& name) {
-    const std::string dir = std::string(SD_PATH_BOOKS) + "/";
+/** @brief Chọn tên đích chưa tồn tại trong dir: "Tên.epub", "Tên (2).epub", … */
+static std::string FreeTarget(const char* dir_path, const std::string& name) {
+    const std::string dir = std::string(dir_path) + "/";
     if (!Exists(dir + name)) {
         return dir + name;
     }
-    const size_t dot = name.size() - 5;
-    const std::string stem = name.substr(0, dot);
-    const std::string ext = name.substr(dot);
+    const size_t dot = name.find_last_of('.');
+    const std::string stem = dot == std::string::npos ? name : name.substr(0, dot);
+    const std::string ext = dot == std::string::npos ? std::string() : name.substr(dot);
     for (int i = 2; i < 1000; ++i) {
         std::string candidate = dir + stem + " (" + std::to_string(i) + ")" + ext;
         if (!Exists(candidate)) {
@@ -80,12 +82,15 @@ static std::string FreeTarget(const std::string& name) {
     return {};
 }
 
+static int s_fonts_moved = 0;
+
 static int Scan() {
     SdAccessTransaction transaction;
     if (!transaction || SdAccessIsQuiescing() || !SdCardManager::GetInstance().IsMounted()) {
         return -1;
     }
     mkdir(SD_PATH_BOOKS, 0775);  // có sẵn thì bỏ qua (EEXIST)
+    s_fonts_moved = 0;
 
     struct Pending {
         std::string path;
@@ -93,6 +98,16 @@ static int Scan() {
     };
     std::vector<Pending> stack{{SD_MOUNT_POINT, 0}};
     std::vector<std::pair<std::string, std::string>> found;  // đường dẫn đầy đủ, tên file
+    std::vector<std::pair<std::string, std::string>> fonts;  // .ttf/.otf ngoài thư mục phông của máy
+    // Phông .ttf/.otf chép nhầm vào metalio/e-ink/fonts (thư mục của .ef) cũng được chuyển sang fonts_ttf.
+    if (DIR* dir = opendir(SD_PATH_FONTS)) {
+        while (dirent* entry = readdir(dir)) {
+            if (entry->d_type != DT_DIR && entry->d_name[0] != '.' && IsFontFile(entry->d_name)) {
+                fonts.emplace_back(std::string(SD_PATH_FONTS) + "/" + entry->d_name, entry->d_name);
+            }
+        }
+        closedir(dir);
+    }
     size_t visited = 0;
     while (!stack.empty() && visited < kMaxEntries && found.size() < kMaxImportsPerScan) {
         if (SdAccessIsQuiescing()) {
@@ -119,6 +134,8 @@ static int Scan() {
                 }
             } else if (name[0] != '.' && EndsWithEpub(name)) {  // bỏ "._Tên.epub" của macOS
                 found.emplace_back(std::move(full), name);
+            } else if (name[0] != '.' && IsFontFile(name) && fonts.size() < 200) {
+                fonts.emplace_back(std::move(full), name);
             }
         }
         closedir(dir);
@@ -126,7 +143,7 @@ static int Scan() {
 
     int moved = 0;
     for (const auto& [from, name] : found) {
-        const std::string to = FreeTarget(name);
+        const std::string to = FreeTarget(SD_PATH_BOOKS, name);
         if (to.empty()) {
             continue;
         }
@@ -137,12 +154,25 @@ static int Scan() {
             ESP_LOGW(kTag, "import failed %s errno=%d", from.c_str(), errno);
         }
     }
+    if (!fonts.empty()) {
+        mkdir(SD_APP_ROOT, 0775);
+        mkdir(SD_PATH_FONT_SRC, 0775);
+    }
+    for (const auto& [from, name] : fonts) {
+        const std::string to = FreeTarget(SD_PATH_FONT_SRC, name);
+        if (!to.empty() && rename(from.c_str(), to.c_str()) == 0) {
+            ++s_fonts_moved;
+            ESP_LOGI(kTag, "font %s -> %s", from.c_str(), to.c_str());
+        } else {
+            ESP_LOGW(kTag, "font move failed %s errno=%d", from.c_str(), errno);
+        }
+    }
     ESP_LOGI(kTag, "scan visited=%u found=%u moved=%d", static_cast<unsigned>(visited),
              static_cast<unsigned>(found.size()), moved);
     return moved;
 }
 
-bool MonoleafScheduleEpubImport(uint32_t min_interval_ms, void (*on_imported)(int count)) {
+bool MonoleafScheduleEpubImport(uint32_t min_interval_ms, void (*on_imported)(int books, int fonts)) {
     const unsigned generation = SdAccessMountGeneration();
     const int64_t now = esp_timer_get_time();
     const bool remounted = generation != s_last_generation.load();
@@ -165,9 +195,9 @@ bool MonoleafScheduleEpubImport(uint32_t min_interval_ms, void (*on_imported)(in
             s_last_scan_us.store(esp_timer_get_time());
             if (moved > 0) {
                 InvalidateBookLibraryCache();
-                if (on_imported != nullptr) {
-                    on_imported(moved);
-                }
+            }
+            if ((moved > 0 || s_fonts_moved > 0) && on_imported != nullptr) {
+                on_imported(moved, s_fonts_moved);
             }
         },
         TaskDomain::Storage);

@@ -310,6 +310,7 @@ bool FirmwareUpdate::CheckVersion() try {
     if (offer.status == FirmwareCheckStatus::Failed) {
 #if METALIO_MINIMAL_UI
         ESP_LOGW(TAG, "operation=boot_check result=failed (silent)");  // khởi động không báo lỗi mạng/GitHub
+        return false;  // Monoleaf: thử lại sau (application.cc kiểm tra lại mỗi 2 phút khi có Wi-Fi)
 #else
         UiShowSystemAlert(LangString_ERROR, LangString_SERVER_ERROR, "cloud_slash");
 #endif

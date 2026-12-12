@@ -346,6 +346,30 @@ void Application::DispatchClockTick() {
     auto& conversation = ConversationController::GetInstance();
     auto& firmware = FirmwareUpdate::GetInstance();
     auto& polling = ActivationPolling::GetInstance();
+#if METALIO_MINIMAL_UI
+    // Monoleaf: if Wi-Fi was not up at boot, look for a new release once it is (every 2 minutes until one check
+    // has succeeded). Never during standby or an update.
+    if (SystemState::GetInstance().IsReady() && tick % 120 == 60 && !firmware.VersionChecked() &&
+        !StandbyPresentation::IsActive() && !firmware.IsBusy() && Board::GetInstance().IsNetworkReady() &&
+        !Board::GetInstance().IsWifiConfigMode() && !activation_work_queued_.exchange(true)) {
+        if (!TaskExecutor::Schedule(
+                [this] {
+                    struct Completion {
+                        std::atomic<bool>& queued;
+                        ~Completion() {
+                            queued.store(false, std::memory_order_release);
+                        }
+                    } completion{activation_work_queued_};
+                    auto& fw = FirmwareUpdate::GetInstance();
+                    if (!StandbyPresentation::IsActive() && !fw.IsBusy() && !fw.VersionChecked()) {
+                        fw.CheckVersion();
+                    }
+                },
+                TaskDomain::Network)) {
+            activation_work_queued_.store(false, std::memory_order_release);
+        }
+    }
+#endif
     const bool due = (YunxinBinding::Enabled() ? YunxinBinding::IsDue() : tick % 10 == 0) || polling.HasCheckRequest();
     if (!METALIO_MINIMAL_UI && SystemState::GetInstance().IsReady() && !conversation.IsConfigured() && due &&
         !StandbyPresentation::IsActive() &&

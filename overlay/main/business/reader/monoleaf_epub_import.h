@@ -13,7 +13,7 @@
 
 /**
  * @brief Đặt lịch quét trên luồng Storage nếu thẻ vừa gắn lại hoặc lần quét trước đã quá @p min_interval_ms.
- * @param on_imported gọi trên luồng Storage khi có ít nhất một sách được chuyển vào (tham số là số sách).
+ * @param on_imported gọi trên luồng Storage khi có sách hoặc phông được chuyển vào (số sách, số phông).
  * @return true nếu đã đặt lịch một lần quét mới.
  */
-bool MonoleafScheduleEpubImport(uint32_t min_interval_ms, void (*on_imported)(int count));
+bool MonoleafScheduleEpubImport(uint32_t min_interval_ms, void (*on_imported)(int books, int fonts));

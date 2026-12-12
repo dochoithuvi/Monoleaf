@@ -22,12 +22,19 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <memory>
+#include <new>
 #include <vector>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include "assets/lang_config.h"
 #include "boards/common/storage/sd_access.h"
+#include <sys/stat.h>
+#include "business/reader/book_cover_sidecar.h"
 #include "business/reader/book_home_snapshot.h"
+#include "business/reader/list_thumbnail_cache.h"
+#include "infra/image/raster_image.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "business/reader/book_library.h"
 #include "business/reader/book_progress_cache.h"
 #include "business/reader/book_session.h"
@@ -60,6 +67,7 @@ struct MinimalRow {
     lv_obj_t* fill = nullptr;     // phần đen của thanh tiến độ
     lv_obj_t* percent = nullptr;  // nhãn "62%"
     lv_obj_t* tag = nullptr;      // nhãn ĐANG ĐỌC / ĐÃ XONG
+    lv_obj_t* cover = nullptr;    // khung bìa (chữ cái đầu cho tới khi ảnh bìa nạp xong)
     int shown = -2;               // giá trị đang hiển thị (x10), -2 = chưa vẽ
 };
 
@@ -78,6 +86,7 @@ static MinimalUi s;
 static std::atomic<bool> s_loading{false};
 static std::atomic<int64_t> s_retry_at{0};
 static std::string s_pending_open;  // đường dẫn sách chờ mở sau sự kiện chạm
+static std::atomic<uint32_t> s_cover_gen{0};  // đổi mỗi lần dựng lại trang chủ: bỏ kết quả bìa cũ
 
 const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh) {
     const char* lang = LangCurrent();
@@ -359,6 +368,7 @@ static void BuildRow(lv_coord_t y, lv_coord_t h, size_t index, const std::string
 
     MinimalRow r;
     r.path = path;
+    r.cover = cover;
     r.tag = Label(row, "", small_font, 0, 0, 0);
     lv_obj_set_style_pad_hor(r.tag, D(4), 0);
     lv_obj_set_style_pad_ver(r.tag, D(2), 0);
@@ -379,6 +389,108 @@ static void BuildRow(lv_coord_t y, lv_coord_t h, size_t index, const std::string
     lv_obj_set_style_text_align(r.percent, LV_TEXT_ALIGN_RIGHT, 0);
     SetRowProgress(r, -1, index == 0);
     s.rows.push_back(std::move(r));
+}
+
+/* ---------- Ảnh bìa thật (nạp trên luồng Storage, dùng chung bộ nhớ đệm bìa với kệ sách) ---------- */
+
+struct CoverResult {
+    uint32_t gen = 0;
+    size_t index = 0;
+    RasterImage image;
+};
+
+static void FreeCoverImage(lv_event_t* e) {
+    delete static_cast<RasterImage*>(lv_event_get_user_data(e));
+}
+
+static void ApplyCover(void* user_data) {
+    std::unique_ptr<CoverResult> result(static_cast<CoverResult*>(user_data));
+    if (result->gen != s_cover_gen.load() || s.root == nullptr || result->index >= s.rows.size()) {
+        return;
+    }
+    lv_obj_t* frame = s.rows[result->index].cover;
+    if (frame == nullptr || !lv_obj_is_valid(frame) || result->image.empty()) {
+        return;
+    }
+    auto* image = new (std::nothrow) RasterImage(std::move(result->image));
+    if (image == nullptr) {
+        return;
+    }
+    image->BindDsc();
+    // Ẩn bìa chữ, đặt ảnh vào giữa khung; ảnh được giải phóng cùng đối tượng.
+    for (uint32_t i = 0; i < lv_obj_get_child_count(frame); ++i) {
+        lv_obj_add_flag(lv_obj_get_child(frame, i), LV_OBJ_FLAG_HIDDEN);
+    }
+    auto* img = lv_image_create(frame);
+    lv_obj_add_event_cb(img, FreeCoverImage, LV_EVENT_DELETE, image);
+    lv_image_set_src(img, &image->dsc);
+    EpdSetContentRole(img, EpdContentRole::Cover);
+    lv_obj_clear_flag(img, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(img);
+}
+
+static void LoadCovers(int max_w, int max_h) {
+    struct Job {
+        size_t index;
+        std::string path;
+    };
+    std::vector<Job> jobs;
+    for (size_t i = 0; i < s.rows.size(); ++i) {
+        jobs.push_back({i, s.rows[i].path});
+    }
+    if (jobs.empty() || max_w <= 0 || max_h <= 0) {
+        return;
+    }
+    const uint32_t gen = s_cover_gen.load();
+    const bool scheduled = TaskExecutor::Schedule(
+        [jobs, gen, max_w, max_h]() {
+            for (const auto& job : jobs) {
+                if (gen != s_cover_gen.load()) {
+                    return;
+                }
+                auto result = std::unique_ptr<CoverResult>(new (std::nothrow) CoverResult);
+                if (!result) {
+                    return;
+                }
+                {
+                    SdAccessTransaction transaction;
+                    if (!transaction || SdAccessIsQuiescing()) {
+                        return;
+                    }
+                    struct stat st{};
+                    if (stat(job.path.c_str(), &st) != 0) {
+                        continue;
+                    }
+                    BookInfo info;
+                    info.path = job.path;
+                    info.title = TitleFromPath(job.path.c_str());
+                    info.format = DetectFormatByPath(job.path.c_str());
+                    info.file_size = static_cast<size_t>(st.st_size);
+                    info.mtime = st.st_mtime;
+                    if (!GetListThumbnail(info.path.c_str(), max_w, max_h, info.file_size, info.mtime,
+                                          result->image)) {
+                        if (BookCoverLoader_LoadBookDetailCover(info, max_w, max_h, result->image) &&
+                            !result->image.empty()) {
+                            CacheListThumbnail(info.path.c_str(), max_w, max_h, info.file_size, info.mtime,
+                                               result->image);
+                        }
+                    }
+                }
+                if (result->image.empty()) {
+                    continue;
+                }
+                result->gen = gen;
+                result->index = job.index;
+                CoverResult* raw = result.release();
+                if (!ScreenLvAsync(ApplyCover, raw)) {
+                    delete raw;
+                }
+            }
+        },
+        TaskDomain::Storage);
+    if (!scheduled) {
+        ESP_LOGW(kTag, "cover task scheduling failed");
+    }
 }
 
 /** @brief Cập nhật tiến độ từ bộ nhớ đệm; sách chưa có thì nạp trên luồng Storage. */
@@ -422,21 +534,35 @@ static void RefreshProgress() {
 /* ---------- Tự nhập .epub từ khắp thẻ nhớ ---------- */
 
 static int s_imported_count = 0;
+static int s_imported_fonts = 0;
 
 static void ShowImportedToast(void*) {
-    static char text[80];
-    std::snprintf(text, sizeof(text),
-                  HomeMinimal_Text("Đã thêm %d sách mới vào thư viện", "Added %d new book(s) to the library",
-                                   "已将 %d 本新书加入书库"),
-                  s_imported_count);
+    static char text[120];
+    if (s_imported_count > 0 && s_imported_fonts > 0) {
+        std::snprintf(text, sizeof(text),
+                      HomeMinimal_Text("Đã thêm %d sách và %d phông chữ", "Added %d book(s) and %d font(s)",
+                                       "已加入 %d 本书和 %d 个字体"),
+                      s_imported_count, s_imported_fonts);
+    } else if (s_imported_fonts > 0) {
+        std::snprintf(text, sizeof(text),
+                      HomeMinimal_Text("Đã thêm %d phông chữ (chọn trong cài đặt đọc)",
+                                       "Added %d font(s) - pick them in the reading settings", "已加入 %d 个字体"),
+                      s_imported_fonts);
+    } else {
+        std::snprintf(text, sizeof(text),
+                      HomeMinimal_Text("Đã thêm %d sách mới vào thư viện", "Added %d new book(s) to the library",
+                                       "已将 %d 本新书加入书库"),
+                      s_imported_count);
+    }
     ScreenShowToast(text);
 }
 
-static void OnImported(int count) {
+static void OnImported(int books, int fonts) {
     // Luồng Storage → chuyển về luồng giao diện.
-    s_imported_count = count;
+    s_imported_count = books;
+    s_imported_fonts = fonts;
     if (!ScreenLvAsync(ShowImportedToast)) {
-        ESP_LOGW(kTag, "imported %d books (toast not queued)", count);
+        ESP_LOGW(kTag, "imported %d books, %d fonts (toast not queued)", books, fonts);
     }
 }
 
@@ -500,9 +626,11 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
         lv_label_set_long_mode(empty, LV_LABEL_LONG_WRAP);
         lv_obj_set_pos(empty, pad, y + D(24));
     }
+    s_cover_gen.fetch_add(1);
     for (size_t i = 0; i < paths.size() && i < 4; ++i) {
         BuildRow(y + D(2) + static_cast<lv_coord_t>(i) * row_h, row_h, i, paths[i]);
     }
+    LoadCovers(D(44) - 2 * D(2), D(62) - 2 * D(2));
 
     // Nút "Tất cả sách" — mở kệ sách gốc (lưới bìa, thư mục, tìm kiếm)
     const lv_coord_t button_y = s.height - stats_h - button_h - D(8);
@@ -524,6 +652,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
 }
 
 void HomeMinimal_Stop() {
+    s_cover_gen.fetch_add(1);
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
     }
