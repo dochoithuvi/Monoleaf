@@ -12,7 +12,6 @@ One home screen, black and white, no scrolling.
 | Icon | What it does |
 | --- | --- |
 | Book (selected) | Home = Library: up to 4 recently read books with progress; **All books** opens the full shelf |
-| Aa | Continue the last book |
 | Cloud | Transfer books (Wi-Fi, USB, cloud push) |
 | Gear | Settings |
 | Moon | Standby |
@@ -25,8 +24,11 @@ One home screen, black and white, no scrolling.
   e.g. after copying over USB), Monoleaf looks for `.epub` files in every folder of the microSD card and moves them
   into the library folder `metalio/e-ink/books/`, keeping their names (`Name (2).epub` if a name is taken).
   System folders and everything under `metalio/` are skipped. A short message tells you how many were added.
-- **Smoother text:** reading text is anti-aliased (4 grey levels, strength *high*) by default, and the home and
-  standby screens draw their text in grey too. You can still turn it off under the reading settings.
+- **Sharp text:** text is drawn in crisp 1-bit black and white by default. If you prefer smoother (grey,
+  anti-aliased) reading text, turn on anti-aliasing in the reading settings.
+- **Updates from GitHub:** when Wi-Fi is on at start-up, Monoleaf checks this repository's
+  [Releases](https://github.com/dochoithuvi/Monoleaf/releases) and offers to install a newer version
+  (Settings → About also has a check button). It never contacts Cloud Zao's update server.
 
 ### Removed
 
@@ -34,8 +36,8 @@ One home screen, black and white, no scrolling.
   blocked: they are not on the home screen, holding BOOT no longer opens the AI, and a key bound to *Open AI* does nothing.
 - **Background services:** AI activation polling and voice preparation, the AI chat and image stores, weather,
   checklist sync and cloud reading sync no longer start. Less network traffic, longer battery life.
-- **Cloud Zao online update:** the device no longer asks Cloud Zao's server for updates, which would have offered to
-  replace Monoleaf with the stock firmware. Update Monoleaf with the web installer, esptool, or by copying
+- **Cloud Zao online update:** replaced by Monoleaf's own GitHub Releases check (see above), so the stock firmware is
+  never offered over Monoleaf. You can also update with the web installer, esptool, or by copying
   `Metalio-E-Ink4-Plus.bin` to the root of the microSD card (the stock SD-card update still works).
 - **Transfer:** the *Cloud* tab (needs a Cloud Zao account) is gone; Transfer opens straight on the Wi-Fi hotspot.
 - **Settings:** *Theme* (stock home grid styles), *Chat* (AI) and *Test* (factory tests) are hidden.
@@ -138,12 +140,22 @@ in `overlay/`. On every push to `main`, GitHub Actions:
 | `main/sysmgmt/application.cc` | No AI, weather, checklist, cloud sync or Cloud Zao update check at boot |
 | `main/ui/apps/settings/settings_screen.cc` | Hides Theme, Chat and Test |
 | `main/ui/apps/cloud/cloud_screen.cc` | Transfer without the Cloud tab, opens on the Wi-Fi hotspot |
-| `main/boards/metalio-e-ink4-plus/config.h` | Reading anti-aliasing on, strength high |
+| `main/boards/metalio-e-ink4-plus/config.h` | Reading text 1-bit by default |
+| `main/sysmgmt/update/firmware_update.cc` | Update check against GitHub Releases; no error pop-up at start-up |
+| `main/infra/ota/firmware_image.cc` | Follows the download redirect used by GitHub Releases |
 
 Build flags:
 
 - `-DMETALIO_MINIMAL_UI=0` turns Monoleaf off (stock UI).
 - `-DMETALIO_MINIMAL_UI_VIETNAMESE=1` shows the home and standby screens in Vietnamese.
+
+## Versions and releases
+
+- The version is in the `VERSION` file (numbers only, e.g. `0.2.0`) and becomes the firmware version shown in
+  Settings → About.
+- To publish: create a release on GitHub with a tag like `v0.2.0` (numbers only after the `v`). GitHub Actions builds
+  it with that version and attaches `Metalio-E-Ink4-Plus.bin`, `ota_data_initial.bin` and `monoleaf-full-v0.2.0.bin`.
+  Devices then see it as an update. Draft releases are ignored; pre-releases are offered too.
 
 ## License
 
