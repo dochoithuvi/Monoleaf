@@ -24,11 +24,18 @@ One home screen, black and white, no scrolling.
   e.g. after copying over USB), Monoleaf looks for `.epub` files in every folder of the microSD card and moves them
   into the library folder `metalio/e-ink/books/`, keeping their names (`Name (2).epub` if a name is taken).
   System folders and everything under `metalio/` are skipped. A short message tells you how many were added.
+- **Real covers:** the recent books on the home screen show their cover (loaded in the background and cached).
+- **Proper word wrapping:** Latin-script text (English, Vietnamese, French…) wraps only between words, and justified
+  lines are stretched at the spaces instead of between letters. Only a word longer than a whole line is hyphenated.
+  Chinese text keeps character-by-character layout.
+- **Fonts anywhere on the card:** `.ttf` / `.otf` files found on the card are moved into
+  `metalio/e-ink/fonts_ttf`, where the reading settings list them.
 - **Sharp text:** text is drawn in crisp 1-bit black and white by default. If you prefer smoother (grey,
   anti-aliased) reading text, turn on anti-aliasing in the reading settings.
 - **Updates from GitHub:** when Wi-Fi is on at start-up, Monoleaf checks this repository's
   [Releases](https://github.com/dochoithuvi/Monoleaf/releases) and offers to install a newer version
-  (Settings → About also has a check button). It never contacts Cloud Zao's update server.
+  (Settings → About → *Check for updates*). If Wi-Fi comes up later, it checks again every two minutes until one
+  check succeeds. It never contacts Cloud Zao's update server.
 - **KOReader Sync:** Settings → *KOReader Sync* takes the server, username and password of a KOReader progress-sync
   account (typed on the on-screen keyboard; only an MD5 hash of the password is stored, as KOReader does). Your
   position is uploaded when you close a book; when you open a book that another device has read further, Monoleaf
@@ -143,8 +150,10 @@ in `overlay/`. On every push to `main`, GitHub Actions:
 | `main/ui/apps/book/book_screen.h/.cc` | Adds `BookScreen::CreateForPath()` to open a book from home |
 | `main/ui/apps/book/book_vk.cc` | Holding BOOT while reading no longer opens the AI |
 | `main/ui/apps/standby/standby_classic.cc` | Minimal standby screen |
-| `main/business/reader/monoleaf_epub_import.h/.cc` | New: finds `.epub` files anywhere on the card and moves them into the library |
-| `main/sysmgmt/application.cc` | No AI, weather, checklist, cloud sync or Cloud Zao update check at boot |
+| `main/business/reader/monoleaf_epub_import.h/.cc` | New: finds `.epub` and `.ttf`/`.otf` files anywhere on the card and moves them where the device looks for them |
+| `main/sysmgmt/application.cc` | No AI, weather, checklist, cloud sync or Cloud Zao update check at boot; retries the GitHub check when Wi-Fi comes up |
+| `main/ui/apps/settings/settings_about_tab.cc` | *Check for updates* row |
+| `main/business/reader/vertical_text.h`, `text_spacing.h`, `book_session.cc`, `html_content.cc` | Word wrapping and justification for Latin-script text (UTF-8 aware) |
 | `main/ui/apps/settings/settings_screen.cc` | Hides Theme, Chat and Test; adds KOReader Sync |
 | `main/ui/apps/settings/settings_kosync_tab.h/.cc` | New: the KOReader Sync settings page |
 | `main/business/reader/monoleaf_kosync.h/.cc` | New: KOReader sync client (book ID, upload, download) |
