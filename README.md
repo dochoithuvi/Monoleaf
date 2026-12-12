@@ -7,19 +7,26 @@ built on top of Cloud Zao's official firmware.
 
 ## What it looks like
 
-One home screen, black and white, no scrolling.
+Black and white, Vietnamese, set in **Be Vietnam Pro**, no scrolling. A black pill-shaped tab bar at the bottom of
+the home and library screens has four buttons:
 
-| Icon | What it does |
+| Button | What it does |
 | --- | --- |
-| Book (selected) | Home = Library: up to 4 recently read books with progress; **All books** opens the full shelf |
-| Cloud | Transfer books (Wi-Fi, USB, cloud push) |
-| Gear | Settings |
-| Moon | Standby |
+| House | **Trang chủ** (home): today's date; a *Đang đọc* card with the cover, title, time read, progress and a big **Tiếp tục đọc** button; a *Thống kê đọc* card with reading time today, this week, in total and books finished |
+| Book | **Thư viện** (library): every book on the card as a numbered list, six per page, recently read first; the latest book has a **Tiếp tục** button; page keys or ‹ › turn pages |
+| Download | **Nhập sách**: transfer books over Wi-Fi |
+| Gear | **Cài đặt**: settings |
 
-- **Standby screen:** MONOLEAF, the date in large type, a short line, and a *Currently reading* card with progress.
-  There is no clock: the E-Ink panel freezes in standby, so a clock would be wrong a minute later.
+- **Standby screen:** MONOLEAF, the weekday, the day in very large type, the month, today's reading time and a
+  rounded *Đang đọc* card. There is no clock: the E-Ink panel freezes in standby, so a clock would be wrong a minute
+  later. Press the power key to go to standby.
+- **Keyboard:** the key you press turns black for about a quarter of a second, so you can see each press on E-Ink.
 - **Bottom keys on the home screen:** next page = continue reading, previous page = open the shelf.
-- **Language:** English throughout (Chinese if the device is set to Chinese).
+- **Language:** the Monoleaf screens (home, library, standby, KOReader sync) are in Vietnamese. Stock screens
+  inside Settings, Transfer and the reader menus are still in English for now.
+- **Fonts:** Be Vietnam Pro (SIL Open Font License) is built into the font partition at every interface size, and
+  the reading fonts `bevietnampro_36/40/44_2.ef` and `BeVietnamPro-Regular/Bold.ttf` are copied to the card on first
+  start; 40 px Be Vietnam Pro becomes the default reading font.
 - **Books anywhere on the card:** every time you return to the home screen (and right after the card is remounted,
   e.g. after copying over USB), Monoleaf looks for `.epub` files in every folder of the microSD card and moves them
   into the library folder `metalio/e-ink/books/`, keeping their names (`Name (2).epub` if a name is taken).
@@ -85,8 +92,13 @@ To rebuild the page after editing `docs/src/installer.html`: `python3 tools/buil
    release. (Development builds are also on the [**Actions**](https://github.com/dochoithuvi/Monoleaf/actions) tab,
    under *Artifacts*, when you are signed in to GitHub.)
 2. You need:
-   - `Metalio-E-Ink4-Plus.bin` and `ota_data_initial.bin` (app only), **or**
-   - `monoleaf-full-<version>.bin` (complete image).
+   - `monoleaf-full-<version>.bin` (complete image), **or**
+   - `Monoleaf-app.bin`, `monoleaf-fonts-<version>.bin` and `ota_data_initial.bin` (keeps your settings).
+
+> **Coming from v0.3 or older:** v0.4 needs the new font pack in the device's `font_data` partition, which an
+> over-the-air update cannot write. Install v0.4 once with the web installer or esptool (either option below).
+> Later versions update over the air again. (Releases up to v0.3 named the app `Metalio-E-Ink4-Plus.bin`; from v0.4
+> it is `Monoleaf-app.bin`, so older devices are not offered an update they could not use.)
 
 #### 2. Install esptool
 
@@ -111,7 +123,7 @@ If the virtual USB disk is turned on (*Transfer → USB transfer*), turn it off 
 **Option A — keep your settings (recommended).** Wi-Fi, language and other saved settings stay:
 
 ```bash
-esptool --chip esp32s31 --port <PORT> write-flash 0xd000 ota_data_initial.bin 0x80000 Metalio-E-Ink4-Plus.bin
+esptool --chip esp32s31 --port <PORT> write-flash 0xd000 ota_data_initial.bin 0x80000 Monoleaf-app.bin 0xae4000 monoleaf-fonts-<version>.bin
 ```
 
 **Option B — complete image.** Also rewrites the bootloader, partition table, resources and fonts.
@@ -143,7 +155,13 @@ in `overlay/`. On every push to `main`, GitHub Actions:
 
 | File | Change |
 | --- | --- |
-| `main/ui/home/home_minimal.h/.cc` | New: the minimal home screen |
+| `main/ui/home/home_minimal.h/.cc` | New: the home screen (option C cards) |
+| `main/ui/home/monoleaf_ui.h/.cc` | New: cards, pill buttons, progress bars, the pill tab bar |
+| `main/ui/home/monoleaf_library.h/.cc` | New: the library list |
+| `main/ui/home/monoleaf_fonts.h/.cc` | New: Be Vietnam Pro text styles; copies the bundled reading fonts to the card |
+| `main/ui/common/drawing/font/fontpack_lvgl.cc` | More font slots, bold sizes, Vietnamese diacritics inside the line height |
+| `main/ui/common/widgets/screen_keyboard.cc` | Pressed keys light up |
+| `main/assets/fonts/font.fontpack` | font_data image built by `tools/build_font_data.py` (Be Vietnam Pro + MiSans CJK + reading fonts) |
 | `main/ui/home/home_screen.cc` | Builds the minimal home instead of the app grid |
 | `main/ui/application_ui.cc` | Only Reader, Transfer and Settings can open |
 | `main/ui/apps/assistant/assistant_screen.cc` | `RequestOpen()` does nothing |
@@ -160,24 +178,26 @@ in `overlay/`. On every push to `main`, GitHub Actions:
 | `main/ui/apps/book/reader/monoleaf_kosync_reader.h/.cc` | New: upload on close, "jump there?" on open |
 | `main/ui/apps/book/reader/book_open_worker.cc`, `main/ui/apps/book/book_nav.cc` | Call the sync hooks |
 | `main/ui/apps/cloud/cloud_screen.cc` | Transfer without the Cloud tab, opens on the Wi-Fi hotspot |
-| `main/boards/metalio-e-ink4-plus/config.h` | Reading text 1-bit by default |
+| `main/boards/metalio-e-ink4-plus/config.h` | Reading text 1-bit by default; Be Vietnam Pro as the default reading font |
 | `main/sysmgmt/update/firmware_update.cc` | Update check against GitHub Releases; no error pop-up at start-up |
 | `main/infra/ota/firmware_image.cc` | Follows the download redirect used by GitHub Releases |
 
 Build flags:
 
 - `-DMETALIO_MINIMAL_UI=0` turns Monoleaf off (stock UI).
-- `-DMETALIO_MINIMAL_UI_VIETNAMESE=1` shows the home and standby screens in Vietnamese.
+- `-DMETALIO_MINIMAL_UI_VIETNAMESE=0` switches the remaining translated messages back to English.
 
 ## Versions and releases
 
 - The version is in the `VERSION` file (numbers only, e.g. `0.2.0`) and becomes the firmware version shown in
   Settings → About.
 - To publish: create a release on GitHub with a tag like `v0.2.0` (numbers only after the `v`). GitHub Actions builds
-  it with that version and attaches `Metalio-E-Ink4-Plus.bin`, `ota_data_initial.bin` and `monoleaf-full-v0.2.0.bin`.
+  it with that version and attaches `monoleaf-full-v0.4.0.bin`, `Monoleaf-app.bin`, `monoleaf-fonts-v0.4.0.bin` and
+  `ota_data_initial.bin`.
   Devices then see it as an update. Draft releases are ignored; pre-releases are offered too.
 
 ## License
 
 Monoleaf's own files (`overlay/` and the workflow) are GPL-3.0, see `LICENSE`.
 The stock firmware is by Cloud Zao under the MIT license, see `NOTICE.md`.
+Be Vietnam Pro is © The Be Vietnam Pro Project Authors, under the SIL Open Font License 1.1 (`fonts/BeVietnamPro-OFL.txt`).

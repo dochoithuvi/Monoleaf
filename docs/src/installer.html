@@ -108,7 +108,7 @@ a{color:var(--ink)}
 "use strict";
 const { ESPLoader, Transport } = window.esptoolJs;
 const CHIP = "ESP32-S31";
-const ADDR = { full: 0x0, ota: 0xd000, app: 0x80000 };
+const ADDR = { full: 0x0, ota: 0xd000, app: 0x80000, fonts: 0xae4000 };
 const FLASH_BYTES = 16 * 1024 * 1024;
 
 /* ---------- Strings ---------- */
@@ -121,10 +121,10 @@ en: {
   dropTitle: "Drop the .bin files here, or click to choose",
   dropHint: "Unzip the “monoleaf” artifact first, then select all .bin files inside the out folder.",
   thFile: "File", thRole: "Role", thAddr: "Address", thSize: "Size",
-  rFull: "Complete image", rOta: "Boot selector", rApp: "Monoleaf app", rSkip: "Not used",
+  rFull: "Complete image", rOta: "Boot selector", rApp: "Monoleaf app", rFonts: "Font pack", rSkip: "Not used",
   s2: "Choose how to install",
   keepT: "Keep my settings (recommended)",
-  keepD: "Writes only the app and the boot selector. Wi-Fi, language and other saved settings stay. Needs Metalio-E-Ink4-Plus.bin and ota_data_initial.bin.",
+  keepD: "Writes the app, the boot selector and (if you add it) the font pack. Wi-Fi, language and other saved settings stay. Needs Monoleaf-app.bin (or Metalio-E-Ink4-Plus.bin) and ota_data_initial.bin; add monoleaf-fonts-….bin when updating from v0.3 or older.",
   fullT: "Complete image",
   fullD: "Rewrites the whole 16 MB flash: bootloader, partitions, resources and fonts. Saved settings may be erased; the microSD card is not touched. Needs monoleaf-full-….bin.",
   s3: "Connect and install",
@@ -139,7 +139,7 @@ en: {
   ],
   footer: "Monoleaf is built on Cloud Zao’s Metalio E-Ink4-Plus firmware (MIT). Flashing uses esptool-js by Espressif (Apache-2.0). Not yet tested on real hardware — back up your microSD card first.",
   pickFiles: "Choose the firmware files first.",
-  needKeep: "“Keep my settings” needs Metalio-E-Ink4-Plus.bin and ota_data_initial.bin.",
+  needKeep: "“Keep my settings” needs Monoleaf-app.bin and ota_data_initial.bin.",
   needFull: "“Complete image” needs monoleaf-full-….bin.",
   ready: "Ready. Plug the device in and click Install.",
   connecting: "Connecting…", wrongChip: (c) => `This is ${c}, not a Metalio E-Ink 4 Plus (${CHIP}). Nothing was written.`,
@@ -156,10 +156,10 @@ vi: {
   dropTitle: "Kéo các file .bin vào đây, hoặc bấm để chọn",
   dropHint: "Giải nén gói “monoleaf” trước, rồi chọn tất cả file .bin trong thư mục out.",
   thFile: "File", thRole: "Vai trò", thAddr: "Địa chỉ", thSize: "Dung lượng",
-  rFull: "Bản đầy đủ", rOta: "Bộ chọn khởi động", rApp: "Ứng dụng Monoleaf", rSkip: "Không dùng",
+  rFull: "Bản đầy đủ", rOta: "Bộ chọn khởi động", rApp: "Ứng dụng Monoleaf", rFonts: "Gói phông chữ", rSkip: "Không dùng",
   s2: "Chọn cách cài",
   keepT: "Giữ nguyên cài đặt (nên dùng)",
-  keepD: "Chỉ ghi ứng dụng và bộ chọn khởi động. Wi-Fi, ngôn ngữ và các cài đặt khác giữ nguyên. Cần Metalio-E-Ink4-Plus.bin và ota_data_initial.bin.",
+  keepD: "Ghi ứng dụng, bộ chọn khởi động và (nếu thêm) gói phông chữ. Wi-Fi, ngôn ngữ và các cài đặt khác giữ nguyên. Cần Monoleaf-app.bin (hoặc Metalio-E-Ink4-Plus.bin) và ota_data_initial.bin; khi nâng từ v0.3 trở về trước, thêm monoleaf-fonts-….bin.",
   fullT: "Bản đầy đủ",
   fullD: "Ghi lại toàn bộ 16 MB: bootloader, phân vùng, tài nguyên và phông chữ. Có thể xoá cài đặt trong máy; không đụng tới thẻ nhớ. Cần monoleaf-full-….bin.",
   s3: "Kết nối và cài",
@@ -174,7 +174,7 @@ vi: {
   ],
   footer: "Monoleaf dựa trên firmware Metalio E-Ink4-Plus của Cloud Zao (MIT). Phần nạp dùng esptool-js của Espressif (Apache-2.0). Chưa thử trên máy thật — hãy sao lưu thẻ nhớ trước.",
   pickFiles: "Hãy chọn file firmware trước.",
-  needKeep: "“Giữ nguyên cài đặt” cần Metalio-E-Ink4-Plus.bin và ota_data_initial.bin.",
+  needKeep: "“Giữ nguyên cài đặt” cần Monoleaf-app.bin và ota_data_initial.bin.",
   needFull: "“Bản đầy đủ” cần monoleaf-full-….bin.",
   ready: "Sẵn sàng. Cắm máy rồi bấm Cài.",
   connecting: "Đang kết nối…", wrongChip: (c) => `Đây là ${c}, không phải Metalio E-Ink 4 Plus (${CHIP}). Chưa ghi gì cả.`,
@@ -237,7 +237,8 @@ const hex = (n) => "0x" + n.toString(16);
 function classify(name) {
   const n = name.toLowerCase();
   if (n === "ota_data_initial.bin") return "ota";
-  if (n === "metalio-e-ink4-plus.bin") return "app";
+  if (n === "metalio-e-ink4-plus.bin" || n === "monoleaf-app.bin") return "app";
+  if (n.startsWith("monoleaf-fonts") && n.endsWith(".bin")) return "fonts";
   if (n.startsWith("monoleaf-full") || n === "metalio-e-ink4-plus-full.bin" || (n.startsWith("metalio-e-ink4-plus") && n.endsWith(".bin") && n !== "metalio-e-ink4-plus.bin")) return "full";
   return null;
 }
@@ -245,6 +246,7 @@ function check(role, data) {
   if (data.length > FLASH_BYTES) return L().tooBig;
   if (role === "ota" && data.length !== 8192) return L().wrongSize;
   if (role === "app" && data[0] !== 0xE9) return L().notImage;
+  if (role === "fonts" && (data.length > 5 * 1048576 || data[0] !== 0x45 || data[1] !== 0x46 || data[2] !== 0x4E || data[3] !== 0x54)) return L().notImage;
   if (role === "full" && (data.length < 0x80000 || data[0x2000] !== 0xE9)) return L().notImage;
   return null;
 }
@@ -268,7 +270,7 @@ async function takeFiles(list) {
 }
 function renderFiles() {
   const body = $("#fileTable tbody"); body.innerHTML = "";
-  const roles = [["full", L().rFull], ["ota", L().rOta], ["app", L().rApp]];
+  const roles = [["full", L().rFull], ["ota", L().rOta], ["app", L().rApp], ["fonts", L().rFonts]];
   let any = false;
   for (const [role, label] of roles) {
     const f = files[role]; if (!f) continue; any = true;
@@ -280,7 +282,7 @@ function renderFiles() {
 }
 function plan() {
   const mode = (document.querySelector("input[name=mode]:checked") || {}).value;
-  if (mode === "keep") return files.app && files.ota ? { mode, parts: [files.ota && { ...files.ota, address: ADDR.ota }, { ...files.app, address: ADDR.app }] } : { error: L().needKeep };
+  if (mode === "keep") return files.app && files.ota ? { mode, parts: [{ ...files.ota, address: ADDR.ota }, { ...files.app, address: ADDR.app }].concat(files.fonts ? [{ ...files.fonts, address: ADDR.fonts }] : []) } : { error: L().needKeep };
   if (mode === "full") return files.full ? { mode, parts: [{ ...files.full, address: ADDR.full }] } : { error: L().needFull };
   return { error: L().pickFiles };
 }

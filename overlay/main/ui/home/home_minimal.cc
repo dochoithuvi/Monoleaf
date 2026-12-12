@@ -435,7 +435,7 @@ static void BuildReadingCard(lv_obj_t* root, lv_coord_t inner_w) {
     MlLabel(line, "Tiến độ", MlText::MetaBold);
     s.percent = MlLabel(line, "--", MlText::Meta);
     s.fill = MlProgress(card, inner_w, 8, 0);
-    auto* button = MlPillButton(card, "Tiếp tục đọc  →", true, 48, OnContinueClicked);
+    auto* button = MlPillButton(card, "Tiếp tục đọc  ›", true, 48, OnContinueClicked);
     lv_obj_set_width(button, LV_PCT(100));
 }
 

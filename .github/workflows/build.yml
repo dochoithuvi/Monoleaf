@@ -67,6 +67,10 @@ jobs:
           python -m esptool --chip esp32s31 merge-bin -o "$GITHUB_WORKSPACE/out/monoleaf-full-$ver.bin" @flash_args
           cp *.bin "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
           cp flash_args "$GITHUB_WORKSPACE/out/"
+          # Từ v0.4: ứng dụng mang tên Monoleaf-app.bin để máy chạy v0.3 trở về trước (phông cũ) không tự cập nhật OTA
+          # lên bản cần gói phông mới; gói phông đi kèm riêng để trình cài web ghi mà vẫn giữ cài đặt.
+          cp Metalio-E-Ink4-Plus.bin "$GITHUB_WORKSPACE/out/Monoleaf-app.bin"
+          cp "$GITHUB_WORKSPACE/fw/main/assets/fonts/font.fontpack" "$GITHUB_WORKSPACE/out/monoleaf-fonts-$ver.bin"
           ls -la "$GITHUB_WORKSPACE/out"
 
       - name: Tải lên artifact
@@ -86,5 +90,6 @@ jobs:
           tag_name: ${{ github.event.release.tag_name }}
           files: |
             out/monoleaf-full-*.bin
-            out/Metalio-E-Ink4-Plus.bin
+            out/Monoleaf-app.bin
+            out/monoleaf-fonts-*.bin
             out/ota_data_initial.bin

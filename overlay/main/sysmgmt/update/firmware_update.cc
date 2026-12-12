@@ -121,7 +121,9 @@ bool FirmwareUpdate::VersionChecked() const {
 /* ---------- Monoleaf: cập nhật từ GitHub Releases thay cho máy chủ Cloud Zao ---------- */
 static constexpr const char* kMonoleafReleasesApi =
     "https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=5";
-static constexpr const char* kMonoleafAppAsset = "Metalio-E-Ink4-Plus.bin";
+// Từ v0.4 (gói phông Be Vietnam Pro trong font_data): bản cũ hơn dùng tên "Metalio-E-Ink4-Plus.bin" nên không tự
+// nhảy lên bản cần phông mới qua OTA.
+static constexpr const char* kMonoleafAppAsset = "Monoleaf-app.bin";
 
 FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& still_needed) try {
     FirmwareCheckResult result;
