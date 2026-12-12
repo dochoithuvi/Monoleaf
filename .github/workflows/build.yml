@@ -38,6 +38,12 @@ jobs:
         shell: bash
         run: |
           cp -a minimal/overlay/. fw/
+          # Số phiên bản Monoleaf (dạng số, để máy so sánh khi kiểm tra cập nhật trên GitHub Releases)
+          if [ "${{ github.event_name }}" = "release" ]; then ver="${{ github.event.release.tag_name }}"; else ver="$(cat minimal/VERSION)"; fi
+          ver="${ver#v}"; ver="${ver#V}"
+          echo "$ver" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "Bad version: $ver (dùng dạng v0.2.0)"; exit 1; }
+          sed -i "s/set(PROJECT_VER \"[^\"]*\")/set(PROJECT_VER \"$ver\")/" fw/CMakeLists.txt
+          grep -n PROJECT_VER fw/CMakeLists.txt
           (cd fw && git status --short)
 
       - name: Build

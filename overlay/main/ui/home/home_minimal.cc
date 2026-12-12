@@ -9,7 +9,7 @@
  *   - Tiêu đề "Thư viện" và danh sách tối đa 4 sách đọc gần đây (bìa chữ cái, tên, % và thanh tiến độ).
  *   - Nút "Tất cả sách" mở kệ sách gốc.
  *
- * Tối ưu E-Ink: chỉ đen/trắng, viền 2px, không cuộn, không hiệu ứng; cập nhật tiến độ tại chỗ,
+ * Tối ưu E-Ink: chữ 1-bit sắc nét, chỉ đen/trắng, viền 2px, không cuộn, không hiệu ứng; cập nhật tiến độ tại chỗ,
  * không vẽ lại cả trang. Không đọc thẻ nhớ trên luồng LVGL — tiến độ chưa có trong bộ nhớ đệm
  * được nạp trên luồng Storage rồi mới cập nhật nhãn.
  */
@@ -32,7 +32,6 @@
 #include "business/reader/book_progress_cache.h"
 #include "business/reader/book_session.h"
 #include "business/reader/monoleaf_epub_import.h"
-#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/widgets/screen_common.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/application_ui.h"
@@ -139,7 +138,6 @@ static lv_obj_t* Label(lv_obj_t* parent, const char* text, const lv_font_t* font
     }
     lv_obj_set_pos(label, x, y);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
-    EpdSetContentRole(label, EpdContentRole::UiAntialias);  // chữ khử răng cưa (thang xám), mịn hơn chữ 1-bit
     return label;
 }
 
@@ -383,39 +381,6 @@ static void BuildRow(lv_coord_t y, lv_coord_t h, size_t index, const std::string
     s.rows.push_back(std::move(r));
 }
 
-static void FormatDuration(char* out, size_t size, uint32_t seconds) {
-    const unsigned minutes = seconds / 60;
-    const unsigned hours = minutes / 60;
-    if (hours > 0) {
-        std::snprintf(out, size, HomeMinimal_Text("%ug %02up", "%uh %02um", "%u时%02u分"), hours, minutes % 60);
-    } else {
-        std::snprintf(out, size, HomeMinimal_Text("%up", "%um", "%u分"), minutes);
-    }
-}
-
-static void RefreshStats() {
-    if (s.stats == nullptr) {
-        return;
-    }
-    const auto week = BookHomeSnapshotLoadWeekStats();
-    const auto all = BookHomeSnapshotLoadAggregateStats();
-    if (!all.valid) {
-        return;
-    }
-    char week_text[24];
-    char all_text[24];
-    FormatDuration(week_text, sizeof(week_text), week.valid ? week.total_seconds : 0);
-    FormatDuration(all_text, sizeof(all_text), all.total_seconds);
-    char line[128];
-    std::snprintf(line, sizeof(line),
-                  HomeMinimal_Text("Tuần này %s  ·  Tổng %s  ·  Đã xong %d", "This week %s  ·  Total %s  ·  Finished %d",
-                                   "本周 %s  ·  累计 %s  ·  读完 %d"),
-                  week_text, all_text, all.finished_count);
-    if (std::strcmp(lv_label_get_text(s.stats), line) != 0) {
-        lv_label_set_text(s.stats, line);
-    }
-}
-
 /** @brief Cập nhật tiến độ từ bộ nhớ đệm; sách chưa có thì nạp trên luồng Storage. */
 static void RefreshProgress() {
     std::vector<std::string> missing;
@@ -480,7 +445,6 @@ static void OnTimer(lv_timer_t*) {
         return;
     }
     RefreshProgress();
-    RefreshStats();
 }
 
 void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
@@ -519,7 +483,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     std::vector<std::string> paths;
     BookHomeSnapshotLoadRecentAbsPaths(paths);
     const lv_coord_t button_h = D(48);
-    const lv_coord_t stats_h = lv_font_get_line_height(UiFont(UiFontRole::Caption)) + D(16);
+    const lv_coord_t stats_h = D(8);
     const lv_coord_t list_h = s.height - y - button_h - stats_h - D(24);
     const lv_coord_t row_h = std::min<lv_coord_t>(D(84), list_h / 4);
     if (paths.empty()) {
@@ -541,7 +505,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     }
 
     // Nút "Tất cả sách" — mở kệ sách gốc (lưới bìa, thư mục, tìm kiếm)
-    const lv_coord_t button_y = s.height - button_h - D(8);
+    const lv_coord_t button_y = s.height - stats_h - button_h - D(8);
     auto* all = Box(s.root, pad, button_y, s.width - 2 * pad, button_h, true);
     lv_obj_add_flag(all, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(all);
@@ -572,7 +536,8 @@ bool HomeMinimal_OnVkKey(const char* key) {
     }
     if (std::strcmp(key, "vk_next") == 0) {
         // Nút "trang sau" trên trang chủ: đọc tiếp cuốn gần nhất.
-        lv_async_call(RunTab, reinterpret_cast<void*>(static_cast<intptr_t>(MinimalTab::Read)));
+        s_pending_open.clear();
+        lv_async_call(OpenPendingAsync, nullptr);
         return true;
     }
     if (std::strcmp(key, "vk_prev") == 0) {

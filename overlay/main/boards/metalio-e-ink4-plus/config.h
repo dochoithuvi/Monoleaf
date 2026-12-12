@@ -158,8 +158,8 @@
 #define BOARD_READER_PARA_GAP_DEFAULT 56              // 默认额外段距，像素
 #define BOARD_READER_PARA_GAP_MIN 0                   // 段距下限，像素
 #define BOARD_READER_PARA_GAP_MAX 104                 // 段距上限，像素
-#define BOARD_READER_AA_DEFAULT 0                     // Monoleaf: 1-bit mode for sharpest text (0=off, 1=on)
-#define BOARD_READER_AA_STRENGTH_DEFAULT 0            // Monoleaf: AA strength (0=off, 1=low, 2=high)
+#define BOARD_READER_AA_DEFAULT 0                     // Monoleaf: chữ 1-bit sắc nét mặc định; bật khử răng cưa trong cài đặt đọc
+#define BOARD_READER_AA_STRENGTH_DEFAULT 1            // 默认抗锯齿强度：0低、1中、2高（chỉ dùng khi bật khử răng cưa）
 #define BOARD_READER_AUTO_TURN_SECONDS 10             // 默认自动翻页间隔，秒；开关仅当前会话生效
 #define BOARD_READER_AUTO_TURN_MIN_SECONDS 5          // 自动翻页间隔下限，秒
 #define BOARD_READER_AUTO_TURN_MAX_SECONDS 45         // 自动翻页间隔上限，秒

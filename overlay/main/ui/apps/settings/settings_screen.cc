@@ -4,6 +4,7 @@
 #include <cstring>
 #include <string>
 #include <esp_log.h>
+#include "business/telephony/ringtone_preferences.h"
 #include "wifi_station.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/drawing/font/font_awesome.h"
@@ -12,32 +13,37 @@
 #include "boards/common/board/board.h"
 #include "boards/common/bluetooth/ble_page_turner.h"
 #include "boards/common/storage/sd_log_writer.h"
+#include "business/bluetooth/bluetooth_control.h"
 #include "business/network/network_settings.h"
 #include "ui/home/home_screen.h"
 #include "infra/storage/sd_paths.h"
 #include "assets/lang_screen.h"
-#include "assets/lang_config.h"
+#include "assets/lang_bluetooth.h"
+#include "assets/lang_cellular.h"
+#include "assets/lang_pixel.h"
 #include "ui/apps/settings/settings_font_tab.h"
 #include "ui/apps/settings/settings_datetime_tab.h"
+#include "ui/apps/settings/settings_incoming_tab.h"
 #include "ui/apps/settings/settings_test/settings_test_tab.h"
 #include "ui/apps/settings/settings_screen.h"
 #include "ui/apps/settings/settings_keys.h"
 #include "assets/lang_charging.h"
+#include "assets/lang_config.h"
 #include "ui/apps/settings/settings_tabs.h"
 #include "ui/apps/settings/settings_common.h"
+#include "ui/apps/settings/settings_conversation_tab.h"
 #include "ui/apps/settings/settings_frontlight_tab.h"
 #include "ui/apps/settings/settings_log_upload.h"
 #include "ui/apps/settings/settings_network_tab.h"
-#include "ui/apps/settings/settings_firmware_tab.h"
-#include "ui/apps/settings/settings_kosync_tab.h"
+#include "ui/apps/settings/network/network_screen.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
+#include "ui/apps/settings/bluetooth/bluetooth_screen.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
-#include "sysmgmt/update/firmware_update.h"
 
 #define TAG "SettingsScreen"
 LV_FONT_DECLARE(font_awesome_30_1);
@@ -47,17 +53,24 @@ static constexpr int kGestureIconHeight = 32; // 手势图标绘制高度，单�
 
 enum class SettingsTab : int {
     kHome = -1,  // 分组首页
-    kWifi = 0,
-    kFont = 1,
-    kScreen = 2,
-    kPower = 3,
-    kFrontlight = 4,
-    kKeys = 5,
-    kDateTime = 6,
-    kLog = 7,
-    kAbout = 8,     // 关于始终放最后
-    kFirmware = 9,  // 固件更新
-    kKosync = 10,   // Kosync sync
+    kWifi = 16,  // Wi-Fi 开关及网络列表
+    kFont = 14,
+    kScreen = 15,
+    kCellular = 0,
+    kTheme = 1,
+    kLanguage = 2,
+    kHaptic = 3,
+    kIncomingCall = 17,  // 来电铃声与震动
+    kPower = 4,
+    kFrontlight = 5,
+    kConversation = 6,
+    kBluetooth = 7,
+    kPager = 12,  // BLE 翻页器
+    kKeys = 13,   // 按键与手势
+    kDateTime = 11,  // 日期与时间
+    kTest = 8,
+    kLog = 9,
+    kAbout = 10,     // 关于始终放最后
 };
 
 struct SettingsTabEntry {
@@ -77,14 +90,23 @@ static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kWifi, &LangString_COMMON_WIFI, BuildWifiPage, SettingsNetworkTab_Reset},
     {SettingsTab::kFont, &s_font_tab_name, SettingsFontTab_Build, SettingsFontTab_Reset},
     {SettingsTab::kScreen, &s_screen_tab_name, SettingsDisplayTab_Build, SettingsFrontlightTab_Reset},
+    {SettingsTab::kCellular, &LangString_CELLULAR_NETWORK, SettingsNetworkTab_BuildCellular, SettingsNetworkTab_Reset},
+    {SettingsTab::kTheme, &LangString_SETTINGS_TAB_THEME, SettingsThemeTab_Build, SettingsThemeTab_Reset},
+    {SettingsTab::kLanguage, &LangString_SETTINGS_TAB_LANGUAGE, SettingsLanguageTab_Build, SettingsLanguageTab_Reset},
+    {SettingsTab::kHaptic, &LangString_SETTINGS_TAB_HAPTIC, SettingsHapticTab_Build, SettingsHapticTab_Reset},
+#if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
+    {SettingsTab::kIncomingCall, &LangString_SETTINGS_TAB_INCOMING, SettingsIncomingTab_Build, SettingsIncomingTab_Reset},
+#endif
     {SettingsTab::kPower, &LangString_SETTINGS_TAB_POWER, SettingsPowerTab_Build, SettingsPowerTab_Reset},
     {SettingsTab::kFrontlight, &LangString_SETTINGS_TAB_FRONTLIGHT, SettingsFrontlightTab_Build, SettingsFrontlightTab_Reset},
+    {SettingsTab::kConversation, &LangString_SETTINGS_TAB_CONVERSATION, SettingsConversationTab_Build, SettingsConversationTab_Reset},
+    {SettingsTab::kBluetooth, &LangString_SETTINGS_TAB_BLUETOOTH, BluetoothScreen::BuildInto, BluetoothScreen::ResetUi},
+    {SettingsTab::kPager, &LangString_SETTINGS_PAGER, SettingsPagerTab_Build, SettingsPagerTab_Reset},
     {SettingsTab::kKeys, &s_keys_tab_name, SettingsKeysBuild, nullptr},
     {SettingsTab::kDateTime, &LangString_SETTINGS_TAB_DATETIME, SettingsDateTimeTab_Build, SettingsDateTimeTab_Reset},
+    {SettingsTab::kTest, &LangString_SETTINGS_TAB_TEST, SettingsTestTab_Build, nullptr},
     {SettingsTab::kLog, &LangString_SETTINGS_TAB_LOG, SettingsLogTab_Build, SettingsLogTab_Reset},
     {SettingsTab::kAbout, &LangString_SETTINGS_TAB_ABOUT, SettingsAboutTab_Build, SettingsAboutTab_Reset},
-    {SettingsTab::kFirmware, &LangString_SETTINGS_TAB_FIRMWARE, SettingsFirmwareTab_Build, nullptr},
-    {SettingsTab::kKosync, &LangString_SETTINGS_TAB_KOSYNC, SettingsKosyncTab_Build, nullptr},
 };
 static constexpr int kTabCount = sizeof(kTabs) / sizeof(kTabs[0]);
 static_assert(kTabs[kTabCount - 1].id == SettingsTab::kAbout, "about tab must be last");
@@ -162,11 +184,23 @@ static int TabIndexOf(SettingsTab id) {
 }
 
 static ScreenFactory FactoryForTab(SettingsTab id) {
+    if (id == SettingsTab::kCellular) {
+        return CreateCellularSettings;
+    }
     if (id == SettingsTab::kWifi) {
         return SettingsScreen::CreateNetwork;
     }
     if (id == SettingsTab::kKeys) {
         return SettingsScreen::CreateKeys;
+    }
+    if (id == SettingsTab::kPager) {
+        return SettingsScreen::CreatePager;
+    }
+    if (id == SettingsTab::kBluetooth) {
+        return SettingsScreen::CreateBluetooth;
+    }
+    if (id == SettingsTab::kTest) {
+        return SettingsScreen::CreateTest;
     }
     return SettingsScreen::Create;
 }
@@ -250,16 +284,22 @@ static void ShowTab(int index) {
 static const char* TabIcon(SettingsTab id) {
     switch (id) {
         case SettingsTab::kWifi: return FONT_AWESOME_WIFI;
+        case SettingsTab::kBluetooth: return FONT_AWESOME_BLUETOOTH;
+        case SettingsTab::kCellular: return FONT_AWESOME_SIGNAL;
+        case SettingsTab::kPager: return FONT_AWESOME_GAMEPAD;
+        case SettingsTab::kTheme: return FONT_AWESOME_IMAGE;
         case SettingsTab::kFont: return "T";
         case SettingsTab::kFrontlight: return FONT_AWESOME_BRIGHTNESS;
         case SettingsTab::kScreen: return FONT_AWESOME_ARROWS_ROTATE;
+        case SettingsTab::kHaptic: return FONT_AWESOME_BELL;
+        case SettingsTab::kIncomingCall: return FONT_AWESOME_PHONE;
         case SettingsTab::kKeys: return "";
+        case SettingsTab::kConversation: return FONT_AWESOME_COMMENT;
         case SettingsTab::kPower: return FONT_AWESOME_POWER_OFF;
+        case SettingsTab::kLanguage: return FONT_AWESOME_GLOBE;
         case SettingsTab::kDateTime: return FONT_AWESOME_CLOCK;
+        case SettingsTab::kTest: return FONT_AWESOME_MICROCHIP_AI;
         case SettingsTab::kLog: return FONT_AWESOME_PEN_TO_SQUARE;
-        case SettingsTab::kFirmware: return FONT_AWESOME_CIRCLE_INFO;
-        case SettingsTab::kKosync: return FONT_AWESOME_CIRCLE_INFO;
-        case SettingsTab::kAbout: return FONT_AWESOME_CIRCLE_INFO;
         default: return FONT_AWESOME_CIRCLE_INFO;
     }
 }
@@ -310,6 +350,9 @@ static void OnHomeRowClicked(lv_event_t* event) {
 }
 
 static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
+    if (id == SettingsTab::kCellular && !NetworkSettingsSupportsCellular()) {
+        return;
+    }
     if (id == SettingsTab::kFrontlight && !BOARD_HAS_FRONTLIGHT) {
         return;
     }
@@ -320,6 +363,33 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
         case SettingsTab::kWifi: {
             const auto ssid = WifiStation::GetInstance().GetSsid();
             std::snprintf(summary, sizeof(summary), "%s", !WifiStation::GetInstance().IsConnected() || ssid.empty() ? LangString_SETTINGS_NOT_CONNECTED : ssid.c_str());
+            break;
+        }
+        case SettingsTab::kCellular:
+            std::snprintf(summary, sizeof(summary), "%s",
+                          NetworkCellularIsEnabled() && Board::GetInstance().IsNetworkReady()
+                              ? LangString_QUICK_CONNECTED : LangString_SETTINGS_NOT_CONNECTED);
+            break;
+        case SettingsTab::kBluetooth: {
+            const auto mode = BluetoothCurrentMode();
+            const char* text = mode == BtMode::kMode1 ? LangString_BT_MODE1 :
+                               mode == BtMode::kMode2 ? LangString_BT_MODE2 :
+                               mode == BtMode::kMode3 ? LangString_BT_MODE3 :
+                               mode == BtMode::kMode5 ? LangString_BT_MODE5 : LangString_COMMON_UNKNOWN;
+            std::snprintf(summary, sizeof(summary), "%s", text);
+            break;
+        }
+        case SettingsTab::kPager: {
+            const auto pager = BlePageTurnerGetSnapshot();
+            std::snprintf(summary, sizeof(summary), "%s", pager.state == BlePageTurnerState::kConnected
+                ? BlePageTurnerModelName(pager.target_model) : LangString_SETTINGS_NOT_CONNECTED);
+            break;
+        }
+        case SettingsTab::kTheme: {
+            const char* names[] = {LangString_SETTINGS_THEME_WHITE, LangString_SETTINGS_THEME_GRAY,
+                LangString_SETTINGS_THEME_BORDER, LangString_SETTINGS_THEME_SLASH, LangString_SETTINGS_THEME_PIXEL};
+            const int style = HomeScreen::LoadCardStyle();
+            std::snprintf(summary, sizeof(summary), "%s", names[std::clamp(style, 0, 4)]);
             break;
         }
         case SettingsTab::kFont:
@@ -338,17 +408,23 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
             std::snprintf(summary, sizeof(summary), "%s", names[std::clamp(static_cast<int>(EpdGetRefreshProfile()), 0, 2)]);
             break;
         }
-        case SettingsTab::kPower:
-            // Could add power mode summary here
+        case SettingsTab::kHaptic:
+            std::snprintf(summary, sizeof(summary), "%s", HapticIsEnabled() ? LangString_SETTINGS_LOG_ON : LangString_SETTINGS_LOG_OFF);
             break;
-        case SettingsTab::kDateTime:
-            // Could add date/time summary here
+#if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
+        case SettingsTab::kIncomingCall: {
+            const std::string selected = RingtoneEffectiveSelected();
+            std::snprintf(summary, sizeof(summary), "%s",
+                          selected.empty() ? LangString_SETTINGS_INCOMING_NONE
+                                           : RingtoneDisplayName(selected).c_str());
             break;
+        }
+#endif
         case SettingsTab::kLog:
             std::snprintf(summary, sizeof(summary), "%s", SdLogWriter_IsEnabled() ? LangString_SETTINGS_LOG_ON : LangString_SETTINGS_LOG_OFF);
             break;
-        case SettingsTab::kAbout:
-            // No summary for About
+        case SettingsTab::kLanguage:
+            std::snprintf(summary, sizeof(summary), "%s", LangString_SETTINGS_ENGLISH);
             break;
         default:
             break;
@@ -375,22 +451,40 @@ static void ShowHome() {
     lv_obj_add_flag(s_ui.back, LV_OBJ_FLAG_HIDDEN);
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_CONNECTIONS);
     auto* connections = SettingsCreateListGroup(s_ui.content_page);
-    for (auto id : {SettingsTab::kWifi}) {
+    for (auto id : {SettingsTab::kWifi, SettingsTab::kBluetooth, SettingsTab::kCellular, SettingsTab::kPager}) {
         CreateHomeRow(connections, id);
     }
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_DISPLAY);
     auto* display = SettingsCreateListGroup(s_ui.content_page);
+#if METALIO_MINIMAL_UI
+    // Monoleaf: bỏ "Theme" (kiểu lưới ứng dụng của trang chủ gốc)
     for (auto id : {SettingsTab::kFont, SettingsTab::kFrontlight, SettingsTab::kScreen}) {
+#else
+    for (auto id : {SettingsTab::kTheme, SettingsTab::kFont, SettingsTab::kFrontlight, SettingsTab::kScreen}) {
+#endif
         CreateHomeRow(display, id);
     }
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_PREFERENCES);
     auto* preferences = SettingsCreateListGroup(s_ui.content_page);
-    for (auto id : {SettingsTab::kKeys, SettingsTab::kPower}) {
+    for (auto id : {
+             SettingsTab::kHaptic,
+#if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
+             SettingsTab::kIncomingCall,
+#endif
+#if METALIO_MINIMAL_UI
+             SettingsTab::kKeys, SettingsTab::kPower, SettingsTab::kLanguage}) {  // Monoleaf: bỏ "Chat" (AI)
+#else
+             SettingsTab::kKeys, SettingsTab::kConversation, SettingsTab::kPower, SettingsTab::kLanguage}) {
+#endif
         CreateHomeRow(preferences, id);
     }
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_SYSTEM);
     auto* system = SettingsCreateListGroup(s_ui.content_page);
-    for (auto id : {SettingsTab::kDateTime, SettingsTab::kLog, SettingsTab::kAbout, SettingsTab::kFirmware, SettingsTab::kKosync}) {
+#if METALIO_MINIMAL_UI
+    for (auto id : {SettingsTab::kDateTime, SettingsTab::kLog, SettingsTab::kAbout}) {  // Monoleaf: bỏ "Test" (nhà máy)
+#else
+    for (auto id : {SettingsTab::kDateTime, SettingsTab::kTest, SettingsTab::kLog, SettingsTab::kAbout}) {
+#endif
         CreateHomeRow(system, id);
     }
     for (auto* group : {connections, display, preferences, system}) {

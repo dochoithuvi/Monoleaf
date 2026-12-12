@@ -233,8 +233,10 @@ bool Application::Start() try {
 
     auto& conversation = ConversationController::GetInstance();
 #if METALIO_MINIMAL_UI
-    // Monoleaf: không hỏi máy chủ cập nhật Cloud Zao (sẽ đè firmware gốc lên Monoleaf) và không kích hoạt AI.
-    // Cập nhật Monoleaf bằng thẻ nhớ (FirmwareUpdate::TrySdCard ở trên) hoặc nạp qua USB.
+    // Monoleaf: hỏi GitHub Releases của Monoleaf (không phải máy chủ Cloud Zao), không kích hoạt AI.
+    // Có bản mới thì hiện hộp thoại hỏi; lỗi mạng thì im lặng. Vẫn cập nhật được bằng thẻ nhớ hoặc USB.
+    FirmwareUpdate::GetInstance().CheckVersion();
+    BootStandbyCheckpoint();
     TimeServiceSyncNetwork();
     BootStandbyCheckpoint();
 #else
