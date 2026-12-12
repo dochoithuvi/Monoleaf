@@ -1,0 +1,131 @@
+name: Monoleaf Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g., v0.2.0)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: false
+
+  push:
+    tags:
+      - 'v*'
+
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  UPSTREAM_REPO: https://github.com/CloudZao/Metalio-E-INK4-Plus
+  UPSTREAM_COMMIT: 6ef40d7c06bffb79fd2571eb8b856accc6781ba4
+  PROFILE: 470-global
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v6.1
+    steps:
+      - name: Checkout Monoleaf
+        uses: actions/checkout@v4
+        with:
+          path: minimal
+
+      - name: Checkout upstream firmware
+        shell: bash
+        run: |
+          git init -q fw
+          git -C fw remote add origin "$UPSTREAM_REPO"
+          git -C fw fetch -q --depth 1 origin "$UPSTREAM_COMMIT"
+          git -C fw checkout -q FETCH_HEAD
+
+      - name: Apply Monoleaf overlay
+        shell: bash
+        run: |
+          cp -a minimal/overlay/. fw/
+          (cd fw && git status --short)
+
+      - name: Build firmware
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          python -m pip install -q qoi-conv pillow numpy
+          cd fw
+          python tools/firmware/build_board.py "$PROFILE" 2>&1 | tee ../build.log
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Package firmware
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          if [ "${{ github.event_name }}" = "release" ]; then
+            ver="${{ github.event.release.tag_name }}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            ver="${{ github.ref_name }}"
+          else
+            ver="${{ github.event.inputs.version }}"
+          fi
+          [ -n "$ver" ] || ver="$(git -C minimal rev-parse --short HEAD)"
+          mkdir -p out
+          cd "fw/build/$PROFILE"
+          python -m esptool --chip esp32s31 merge-bin -o "$GITHUB_WORKSPACE/out/monoleaf-full-$ver.bin" @flash_args
+          cp *.bin "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          cp flash_args "$GITHUB_WORKSPACE/out/"
+          ls -la "$GITHUB_WORKSPACE/out"
+
+      - name: Create Release
+        if: github.event_name != 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          name: Monoleaf ${{ github.event.inputs.version || github.ref_name }}
+          body: |
+            Monoleaf firmware for Metalio E-Ink 4 Plus
+            
+            ## Files
+            - `monoleaf-full-<version>.bin` — Full firmware (bootloader + partitions + app)
+            - `Metalio-E-Ink4-Plus.bin` — App only (for OTA update keeping settings)
+            - `ota_data_initial.bin` — OTA data partition
+            
+            ## Flash Instructions
+            
+            **Web Installer (easiest):**
+            https://dochoithuvi.github.io/Monoleaf/
+            
+            **CLI (keep settings):**
+            ```bash
+            esptool --chip esp32s31 --port <PORT> write-flash 0xd000 ota_data_initial.bin 0x80000 Metalio-E-Ink4-Plus.bin
+            ```
+            
+            **CLI (full flash):**
+            ```bash
+            esptool --chip esp32s31 --port <PORT> write-flash 0x0 monoleaf-full-<version>.bin
+            ```
+            
+            ## Changes
+            - Minimal UI (4 tabs: Library, Transfer, Settings, Standby)
+            - 1-bit font rendering for sharpest text
+            - OTA updates from GitHub Releases
+            - Kosync sync support
+            - Removed: AI, Weather, Checklist, Theme, Test
+          draft: false
+          prerelease: ${{ github.event.inputs.prerelease || false }}
+          files: |
+            out/monoleaf-full-*.bin
+            out/Metalio-E-Ink4-Plus.bin
+            out/ota_data_initial.bin
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: monoleaf-${{ github.event.inputs.version || github.ref_name || github.sha }}
+          path: |
+            out/
+            build.log
+          retention-days: 30
