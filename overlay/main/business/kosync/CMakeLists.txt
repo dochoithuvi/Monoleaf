@@ -1,0 +1,13 @@
+idf_component_register(
+    SRCS
+        "kosync_client.cc"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        esp_http_client
+        esp_crt_bundle
+        mbedtls
+        cjson
+        freertos
+        log
+)
