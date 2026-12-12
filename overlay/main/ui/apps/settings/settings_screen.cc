@@ -1,4 +1,6 @@
 #include "ui/home/home_minimal.h"
+#include "ui/apps/settings/settings_kosync_tab.h"
+#include "business/reader/monoleaf_kosync.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -71,6 +73,7 @@ enum class SettingsTab : int {
     kTest = 8,
     kLog = 9,
     kAbout = 10,     // 关于始终放最后
+    kKosync = 18,    // Monoleaf: KOReader Sync
 };
 
 struct SettingsTabEntry {
@@ -86,6 +89,7 @@ static lv_obj_t* CreateCellularSettings();
 static const char* s_keys_tab_name = nullptr;
 static const char* s_font_tab_name = nullptr;
 static const char* s_screen_tab_name = nullptr;
+static const char* s_kosync_tab_name = "KOReader Sync";  // Monoleaf
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kWifi, &LangString_COMMON_WIFI, BuildWifiPage, SettingsNetworkTab_Reset},
     {SettingsTab::kFont, &s_font_tab_name, SettingsFontTab_Build, SettingsFontTab_Reset},
@@ -106,6 +110,7 @@ static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kDateTime, &LangString_SETTINGS_TAB_DATETIME, SettingsDateTimeTab_Build, SettingsDateTimeTab_Reset},
     {SettingsTab::kTest, &LangString_SETTINGS_TAB_TEST, SettingsTestTab_Build, nullptr},
     {SettingsTab::kLog, &LangString_SETTINGS_TAB_LOG, SettingsLogTab_Build, SettingsLogTab_Reset},
+    {SettingsTab::kKosync, &s_kosync_tab_name, SettingsKosyncTab_Build, SettingsKosyncTab_Reset},
     {SettingsTab::kAbout, &LangString_SETTINGS_TAB_ABOUT, SettingsAboutTab_Build, SettingsAboutTab_Reset},
 };
 static constexpr int kTabCount = sizeof(kTabs) / sizeof(kTabs[0]);
@@ -300,6 +305,7 @@ static const char* TabIcon(SettingsTab id) {
         case SettingsTab::kDateTime: return FONT_AWESOME_CLOCK;
         case SettingsTab::kTest: return FONT_AWESOME_MICROCHIP_AI;
         case SettingsTab::kLog: return FONT_AWESOME_PEN_TO_SQUARE;
+        case SettingsTab::kKosync: return FONT_AWESOME_ARROWS_ROTATE;
         default: return FONT_AWESOME_CIRCLE_INFO;
     }
 }
@@ -426,6 +432,10 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
         case SettingsTab::kLanguage:
             std::snprintf(summary, sizeof(summary), "%s", LangString_SETTINGS_ENGLISH);
             break;
+        case SettingsTab::kKosync:
+            std::snprintf(summary, sizeof(summary), "%s",
+                          KosyncLoadConfig().enabled ? LangString_SETTINGS_LOG_ON : LangString_SETTINGS_LOG_OFF);
+            break;
         default:
             break;
     }
@@ -481,7 +491,8 @@ static void ShowHome() {
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_SYSTEM);
     auto* system = SettingsCreateListGroup(s_ui.content_page);
 #if METALIO_MINIMAL_UI
-    for (auto id : {SettingsTab::kDateTime, SettingsTab::kLog, SettingsTab::kAbout}) {  // Monoleaf: bỏ "Test" (nhà máy)
+    for (auto id : {SettingsTab::kKosync, SettingsTab::kDateTime, SettingsTab::kLog,
+                    SettingsTab::kAbout}) {  // Monoleaf: bỏ "Test" (nhà máy)
 #else
     for (auto id : {SettingsTab::kDateTime, SettingsTab::kTest, SettingsTab::kLog, SettingsTab::kAbout}) {
 #endif
