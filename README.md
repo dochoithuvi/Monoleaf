@@ -29,6 +29,13 @@ One home screen, black and white, no scrolling.
 - **Updates from GitHub:** when Wi-Fi is on at start-up, Monoleaf checks this repository's
   [Releases](https://github.com/dochoithuvi/Monoleaf/releases) and offers to install a newer version
   (Settings → About also has a check button). It never contacts Cloud Zao's update server.
+- **KOReader Sync:** Settings → *KOReader Sync* takes the server, username and password of a KOReader progress-sync
+  account (typed on the on-screen keyboard; only an MD5 hash of the password is stored, as KOReader does). Your
+  position is uploaded when you close a book; when you open a book that another device has read further, Monoleaf
+  asks whether to jump there. Positions are matched by percentage (EPUBs also send the chapter to KOReader), so
+  between Monoleaf devices it is exact, while KOReader may land a few lines or at the start of the chapter.
+  Create the account in KOReader first: *Tools → Progress sync → Register*. The default server is
+  `https://sync.koreader.rocks`; a self-hosted koreader-sync-server works too.
 
 ### Removed
 
@@ -138,7 +145,11 @@ in `overlay/`. On every push to `main`, GitHub Actions:
 | `main/ui/apps/standby/standby_classic.cc` | Minimal standby screen |
 | `main/business/reader/monoleaf_epub_import.h/.cc` | New: finds `.epub` files anywhere on the card and moves them into the library |
 | `main/sysmgmt/application.cc` | No AI, weather, checklist, cloud sync or Cloud Zao update check at boot |
-| `main/ui/apps/settings/settings_screen.cc` | Hides Theme, Chat and Test |
+| `main/ui/apps/settings/settings_screen.cc` | Hides Theme, Chat and Test; adds KOReader Sync |
+| `main/ui/apps/settings/settings_kosync_tab.h/.cc` | New: the KOReader Sync settings page |
+| `main/business/reader/monoleaf_kosync.h/.cc` | New: KOReader sync client (book ID, upload, download) |
+| `main/ui/apps/book/reader/monoleaf_kosync_reader.h/.cc` | New: upload on close, "jump there?" on open |
+| `main/ui/apps/book/reader/book_open_worker.cc`, `main/ui/apps/book/book_nav.cc` | Call the sync hooks |
 | `main/ui/apps/cloud/cloud_screen.cc` | Transfer without the Cloud tab, opens on the Wi-Fi hotspot |
 | `main/boards/metalio-e-ink4-plus/config.h` | Reading text 1-bit by default |
 | `main/sysmgmt/update/firmware_update.cc` | Update check against GitHub Releases; no error pop-up at start-up |
