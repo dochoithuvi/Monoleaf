@@ -1,5 +1,6 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
 import { RELEASE,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs";
+import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=1.2";
 const $=s=>document.querySelector(s);
 let firmware=null,busy=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
@@ -7,13 +8,15 @@ const webusb=window.isSecureContext && typeof navigator.usb?.requestDevice==="fu
 const log=s=>{const el=$("#log");el.textContent+=String(s)+"\n";el.scrollTop=el.scrollHeight;};
 const status=s=>$("#status").textContent=s;
 const mode=()=>document.querySelector("input[name=mode]:checked").value;
+const channel=()=>document.querySelector("input[name=transport]:checked").value;
+const available=()=>channel()==="webusb"?webusb:native;
 function refresh(){
   for(const id of ["auto","pick","confirm","file"])$("#"+id).disabled=busy;
-  document.querySelectorAll("input[name=mode]").forEach(el=>el.disabled=busy);
-  $("#probe").disabled=busy||!native;
+  document.querySelectorAll("input[name=mode],input[name=transport],#manualBoot").forEach(el=>el.disabled=busy);
+  $("#probe").disabled=busy||!available();
   $("#serialScan").disabled=busy||!native;
   $("#usbScan").disabled=busy||!webusb;
-  $("#install").disabled=busy||!native||!firmware||!$("#confirm").checked;
+  $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked;
 }
 function compat(){
   $("#compat").textContent="Web Serial: "+(native?"có API (chưa chắc nhận cổng USB)":"không có")+" · WebUSB: "+(webusb?"có API":"không có")+". Chrome Android chỉ hỗ trợ Serial trên một số thiết bị. Thử dò cả hai bên dưới.";
@@ -54,7 +57,7 @@ async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("Mobile Installer 1.1 | "+navigator.userAgent);
+    log("Mobile Installer 1.2 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Chọn cổng Serial bất kỳ…");
@@ -79,22 +82,30 @@ async function scan(kind){
 }
 $("#serialScan").onclick=()=>scan("serial");
 $("#usbScan").onclick=()=>scan("usb");
+document.querySelectorAll("input[name=transport]").forEach(el=>el.onchange=refresh);
 async function run(probe){
-  if(busy||!native||(!probe&&(!firmware||!$("#confirm").checked)))return;
+  if(busy||!available()||(!probe&&(!firmware||!$("#confirm").checked)))return;
   busy=true;refresh();$("#progress").value=0;$("#log").textContent="";
-  let transport=null,loader=null,wake=null,verified=false,wrote=false;
+  let transport=null,loader=null,wake=null,usbPort=null,verified=false,wrote=false;
   const selectedMode=mode();
   try{
     status("Chọn cổng USB…");
     // Request from the original user click, before any asynchronous preflight.
-    const port=await navigator.serial.requestPort();
-    const info=port.getInfo();log("Serial VID="+hex(info.usbVendorId)+" PID="+hex(info.usbProductId));
+    const useUsb=channel()==="webusb";
+    log("Mobile Installer 1.2 | "+navigator.userAgent);
+    log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
+    let port;
+    if(useUsb){
+      const device=await navigator.usb.requestDevice({filters:[{vendorId:0x303a,productId:0x1001}]});
+      usbPort=new EspUsbCdcPort(device,log);port=usbPort;
+    }else port=await navigator.serial.requestPort();
+    const info=port.getInfo();log("VID="+hex(info.usbVendorId)+" PID="+hex(info.usbProductId));
     if(navigator.wakeLock)try{wake=await navigator.wakeLock.request("screen");}catch(e){log("Không giữ sáng tự động; giữ màn hình bật.");}
     const terminal={clean(){},writeLine:log,write:s=>log(s)};
-    transport=new Transport(port,true);
+    transport=new Transport(port,false);
     loader=new ESPLoader({transport,baudrate:115200,romBaudrate:115200,terminal});
     status("Đang nhận diện chip…");
-    const desc=await loader.main();log("Chip: "+desc);
+    const desc=await loader.main($("#manualBoot").checked?"no_reset":"default_reset");log("Chip: "+desc);
     if(loader.chip?.CHIP_NAME!=="ESP32-S31")throw Error("Sai chip. Chưa ghi flash.");
     if(probe){
       const flash=await loader.detectFlashSize();
@@ -120,6 +131,7 @@ async function run(probe){
     status(verified?"Đã ghi và xác minh đầy đủ; khởi động lại tự động thất bại. Thử khởi động máy bằng nút nguồn.":wrote?"Ghi chưa hoàn tất hoặc xác minh lỗi. Không coi là cài thành công; cần kiểm tra log và nạp lại bằng máy tính.":"Không ghi flash: "+(e.message||e));
   }finally{
     try{if(transport)await transport.disconnect();}catch(e){log("Ngắt kết nối: "+e.message);}
+    finally{if(usbPort)try{await usbPort.close();}catch(e){log("USB close: "+e.message);}}
     try{if(wake)await wake.release();}catch(_){}
     busy=false;refresh();
   }
@@ -128,4 +140,5 @@ $("#probe").onclick=()=>run(true);
 $("#install").onclick=()=>run(false);
 $("#copy").onclick=async()=>{try{await navigator.clipboard.writeText($("#log").textContent);$("#copy").textContent="Đã sao chép";}catch(e){$("#copy").textContent="Hãy chọn và sao chép log thủ công";}};
 window.addEventListener("beforeunload",e=>{if(busy){e.preventDefault();e.returnValue="";}});
+if(!webusb&&native)document.querySelector('input[name=transport][value=serial]').checked=true;
 compat();refresh();

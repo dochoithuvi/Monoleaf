@@ -19,5 +19,7 @@ jobs:
         run: |
           node --check docs/mobile/core.mjs
           node --check docs/mobile/mobile.mjs
+          node --check docs/mobile/webusb-cdc.mjs
+          node tools/test_webusb_cdc.mjs
           gh release download v0.5.0-atelier-preview.1 --pattern 'monoleaf-full-*.bin' --dir /tmp/mobile
           node tools/test_mobile_installer.mjs /tmp/mobile/monoleaf-full-v0.5.0-atelier-preview.1.bin

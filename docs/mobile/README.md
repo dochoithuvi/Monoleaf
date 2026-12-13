@@ -6,3 +6,6 @@ Open https://dochoithuvi.github.io/Monoleaf/mobile/ when GitHub Pages serves doc
 
 ## Preview 1.1 diagnostics
 Unfiltered Serial chooser and a separate WebUSB device descriptor scan are read-only: no open/claim, no flash. Serial flashing still requires chip, size, partition and checksum guards; WebUSB flashing is not implemented. Chrome Android Web Serial availability does not guarantee USB serial device support.
+
+## Preview 1.2 — direct CDC transport
+WebUSB is the default on capable Android browsers. Narrowly supports 303a:1001, CDC control interface 0 and data interface 1 (bulk IN/OUT), not JTAG interface 2. Supports CDC line coding and DTR/RTS for esptool-js, plus manual BOOT/no-reset option. No new firmware or changes to release hashes. Mock tests exercise endpoint choice, signal requests, read/write and failure cleanup. Real Android/Metalio USB claim, reset, ROM sync and flashing remain unverified. Probe first; RAM stub/volatile register access may occur, but no flash writes.

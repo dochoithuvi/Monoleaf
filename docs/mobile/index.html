@@ -6,9 +6,9 @@
 *{box-sizing:border-box}body{margin:0;background:#f8f7f3;color:#171717;font:16px/1.5 system-ui,-apple-system,sans-serif}main{max-width:540px;margin:auto;padding:24px 20px max(32px,env(safe-area-inset-bottom))}header{border-bottom:1px solid;padding-bottom:18px;margin-bottom:24px}h1{font-size:38px;letter-spacing:-2px;line-height:1;margin:8px 0}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0}small,.muted{color:#555}section{border-top:1px solid #bcbab5;padding:20px 0}button,a.btn{display:block;width:100%;min-height:52px;border:1px solid #171717;border-radius:8px;background:white;color:#171717;padding:13px 16px;font:600 16px/1.35 system-ui;text-align:center;text-decoration:none;cursor:pointer;margin:10px 0}button.primary{background:#171717;color:white}button:disabled{opacity:.45;cursor:default}label.choice{display:flex;gap:12px;align-items:flex-start;background:white;border:1px solid #bcbab5;border-radius:8px;padding:14px;margin:10px 0}input[type=radio],input[type=checkbox]{accent-color:#171717;flex-shrink:0;width:20px;height:20px;margin:3px 0}label.choice small{display:block}progress{width:100%;height:10px;accent-color:#171717}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;border:1px solid #ccc;padding:12px;max-height:240px;overflow:auto;font-size:12px}#status{font-weight:650;overflow-wrap:anywhere}.warn{background:#fff;border-left:3px solid #171717;padding:10px 12px}a{color:#171717}button:focus-visible,a:focus-visible{outline:3px solid #777;outline-offset:3px}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700}footer{font-size:13px;color:#555}
 </style></head>
 <body><main>
-<header><div class="eyebrow">Metalio E-Ink 4 Plus · 470-global</div><h1>monoleaf.</h1><p>Mobile Installer <span class="muted">/ thử nghiệm 1.1</span></p></header>
+<header><div class="eyebrow">Metalio E-Ink 4 Plus · 470-global</div><h1>monoleaf.</h1><p>Mobile Installer <span class="muted">/ thử nghiệm 1.2</span></p></header>
 <p id="compat" class="warn" role="status">Đang kiểm tra trình duyệt…</p>
-<p class="muted">Android Chrome 148+ · USB-C truyền dữ liệu · OTG. Chỉ dành cho đúng Metalio 4 Plus. Không tắt màn hình hoặc rút cáp khi ghi.</p>
+<p class="muted">Android Chrome · WebUSB CDC / Web Serial · USB-C truyền dữ liệu · OTG. Chỉ dành cho đúng Metalio 4 Plus. Không tắt màn hình hoặc rút cáp khi ghi.</p>
 <section><h2>01 — Firmware</h2><p><strong>Atelier 0.5.0 Preview 1</strong><br><small>Full BIN 16,62 MB · SHA-256 cố định</small></p>
 <button id="auto">Tải firmware tự động</button>
 <a class="btn" id="download" href="#">Tải Full BIN về điện thoại</a>
@@ -24,10 +24,13 @@
 <button id="serialScan" disabled>Dò tất cả cổng Serial (không ghi)</button>
 <button id="usbScan" disabled>Dò thiết bị WebUSB (không ghi)</button>
 <p class="muted">Dò USB chỉ đọc VID/PID; chưa mở cổng hay vào bootloader. Nếu thấy ổ chép sách, tắt USB Transfer, đưa máy vào BOOT rồi thử lại.</p>
+<label class="choice"><input type="radio" name="transport" value="webusb" checked><span><strong>WebUSB CDC (khuyến nghị Android)</strong><small>Espressif 303a:1001 · interface 0/1. Không dùng interface JTAG.</small></span></label>
+<label class="choice"><input type="radio" name="transport" value="serial"><span><strong>Web Serial</strong><small>Đường nạp cũ.</small></span></label>
+<label class="choice"><input id="manualBoot" type="checkbox"><span>Máy đã ở BOOT: không tự reset khi kết nối. Chỉ bật nếu đã đưa máy vào chế độ nạp thủ công.</span></label>
 <button id="probe" disabled>Kiểm tra kết nối (không ghi flash)</button>
 <button class="primary" id="install" disabled>Cài Monoleaf</button>
 <progress id="progress" max="100" value="0" aria-label="Tiến độ"></progress>
 <p id="status" role="status">Chưa kết nối.</p>
 <details open><summary>Nhật ký kỹ thuật</summary><pre id="log"></pre><button id="copy">Sao chép log</button></details>
 </section><footer>Không gửi file lên máy chủ. Dùng esptool-js 0.7.1 đã có trong Monoleaf. Chưa kiểm thử trên phần cứng Android/ESP32-S31. Nếu có lỗi, không flash tiếp bằng cách bỏ qua xác minh. <a href="../">Trình cài máy tính</a> · <a href="https://github.com/dochoithuvi/Monoleaf/releases/tag/v0.5.0-atelier-preview.1">Release</a></footer>
-<noscript>JavaScript bắt buộc.</noscript></main><script type="module" src="./mobile.mjs?v=1.1"></script></body></html>
+<noscript>JavaScript bắt buộc.</noscript></main><script type="module" src="./mobile.mjs?v=1.2"></script></body></html>
