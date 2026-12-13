@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           grep -F 'Dependency boundaries: PASS' source/build.log
           grep -F 'Project build complete' source/build.log
-          grep -F 'Atelier fontpack: 21538 glyphs' source/build.log
+          # Fontpack generation precedes build.log; verify glyph count directly in the binary below.
           mkdir -p release keep
           python - <<'PY'
           from pathlib import Path
