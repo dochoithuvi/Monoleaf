@@ -10,7 +10,7 @@
 #include <esp_log.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
-#include <mbedtls/sha256.h>
+#include <psa/crypto.h>
 #include "firmware_image.h"
 #include "boards/common/board/board.h"
 #include "boards/common/bus/flash_access.h"
@@ -95,11 +95,10 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
            download_url.compare(0,8,"https://")!=0) return false;
     }
     struct HashContext {
-        mbedtls_sha256_context ctx;
-        HashContext(){mbedtls_sha256_init(&ctx);}
-        ~HashContext(){mbedtls_sha256_free(&ctx);}
+        psa_hash_operation_t ctx = PSA_HASH_OPERATION_INIT;
+        ~HashContext(){psa_hash_abort(&ctx);}
     } hash;
-    if(!expected_hash.empty() && mbedtls_sha256_starts(&hash.ctx,0)!=0) return false;
+    if(!expected_hash.empty() && (psa_crypto_init()!=PSA_SUCCESS || psa_hash_setup(&hash.ctx,PSA_ALG_SHA_256)!=PSA_SUCCESS)) return false;
     esp_ota_handle_t update_handle = 0;
 
     FirmwareImageWriteGuard abort_incomplete{update_handle};
@@ -190,7 +189,7 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
             return false;
         }
 
-        if(ret>0 && !expected_hash.empty() && mbedtls_sha256_update(&hash.ctx,reinterpret_cast<const unsigned char*>(buffer.get()+buffered),static_cast<size_t>(ret))!=0) return false;
+        if(ret>0 && !expected_hash.empty() && psa_hash_update(&hash.ctx,reinterpret_cast<const unsigned char*>(buffer.get()+buffered),static_cast<size_t>(ret))!=PSA_SUCCESS) return false;
         buffered += static_cast<size_t>(ret);
         if (ret == 0 && image_header_checked && total_read == content_length && buffered > 0) {
             const auto tail_err =
@@ -255,7 +254,8 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
     }
     if(!expected_hash.empty()){
         unsigned char digest[32];
-        if(mbedtls_sha256_finish(&hash.ctx,digest)!=0) return false;
+        size_t digest_size=0;
+        if(psa_hash_finish(&hash.ctx,digest,sizeof(digest),&digest_size)!=PSA_SUCCESS || digest_size!=sizeof(digest)) return false;
         char actual[65]={};
         for(size_t i=0;i<32;++i) std::snprintf(actual+2*i,3,"%02x",unsigned(digest[i]));
         if(expected_hash!=actual){ESP_LOGE(TAG,"OTA SHA-256 mismatch");return false;}
