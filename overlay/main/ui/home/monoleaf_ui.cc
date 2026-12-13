@@ -8,6 +8,7 @@
 #include <cmath>
 #include <new>
 #include "infra/image/raster_image.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "business/reader/monoleaf_epub_import.h"
 #include "ui/apps/cloud/cloud_screen.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
@@ -35,26 +36,25 @@ lv_coord_t MlD(int value) {
 
 // Shared native-pixel L8 artwork; no full-screen bitmap and no image assets in flash.
 void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
-    if (LV_HOR_RES != 684 || LV_VER_RES != 1216 ||
-        !lv_color_eq(UiColorBackground(), lv_color_white())) return;
+    if (LV_HOR_RES >= LV_VER_RES || UiThemeIsDark()) return;
     static RasterImage art[2];
     auto& a = art[header ? 1 : 0];
     if (a.empty()) {
-        const int w = 684, h = header ? 220 : 144;
+        const int w = 684, h = header ? 220 : 260;
         try { a.pixels.resize(w*h); } catch (const std::bad_alloc&) { return; }
         a.width=w; a.height=h;
         for(int x=0;x<w;++x) {
             const float u=x/683.0f;
-            const float r1=h*(0.70f-0.37f*u+0.11f*std::sin(13*u));
-            const float r2=h*(0.96f-0.47f*u+0.10f*std::sin(10*u+1.5f));
+            const float r1=h*(0.85f-0.66f*u+0.085f*std::sin(13*u));
+            const float r2=h*(1.12f-0.69f*u+0.075f*std::sin(10*u+1.5f));
             for(int yy=0;yy<h;++yy) {
                 float v=255;
                 if(header) {
                     const float dx=x-513,dy=yy-102;
                     if(dx*dx+dy*dy<88*88) v=170+85*std::clamp((yy-14)/176.0f,0.0f,1.0f);
                 }
-                if(yy>=r1) v=std::min(v,204+51*std::clamp((yy-r1)/(h*0.55f),0.0f,1.0f));
-                if(yy>=r2) v=std::min(v,187+68*std::clamp((yy-r2)/(h*0.45f),0.0f,1.0f));
+                if(yy>=r1) v=std::min(v,187+68*std::clamp((yy-r1)/(h*0.60f),0.0f,1.0f));
+                if(yy>=r2) v=std::min(v,153+102*std::clamp((yy-r2)/(h*0.55f),0.0f,1.0f));
                 a.pixels[yy*w+x]=static_cast<uint8_t>(std::clamp(int(v+8)/17,0,15)*17);
             }
         }
@@ -62,10 +62,37 @@ void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
     }
     auto* image=lv_image_create(parent);
     lv_image_set_src(image,&a.dsc);
+    EpdSetContentRole(image,EpdContentRole::ApplicationImage);
     lv_obj_add_flag(image,LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_clear_flag(image,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_pos(image,0,y);
     lv_obj_move_background(image);
+}
+// Explicit L8 sun rather than LVGL background gradient: monochrome UI blend
+// otherwise thresholds it to white. Source is prequantized to panel grays.
+void MlAtelierSun(lv_obj_t* parent,int x,int y) {
+    if(UiThemeIsDark())return;
+    static RasterImage sun;
+    constexpr int side=380;
+    if(sun.empty()){
+        try{sun.pixels.resize(side*side);}catch(const std::bad_alloc&){return;}
+        sun.width=side;sun.height=side;
+        constexpr float center=(side-1)*0.5f;
+        for(int yy=0;yy<side;++yy)for(int xx=0;xx<side;++xx){
+            const float dx=xx-center,dy=yy-center;
+            const float edge=std::clamp(center-std::sqrt(dx*dx+dy*dy)+0.5f,0.0f,1.0f);
+            const float tone=119+136*std::clamp(yy/(side*0.88f),0.0f,1.0f);
+            const int v=static_cast<int>(255-(255-tone)*edge+0.5f);
+            sun.pixels[yy*side+xx]=static_cast<uint8_t>(std::clamp((v+8)/17,0,15)*17);
+        }
+        sun.BindDsc();
+    }
+    auto* image=lv_image_create(parent);
+    lv_image_set_src(image,&sun.dsc);
+    EpdSetContentRole(image,EpdContentRole::ApplicationImage);
+    lv_obj_add_flag(image,LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_clear_flag(image,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(image,x,y);
 }
 static lv_coord_t Hairline() {
     return std::max<lv_coord_t>(2, MlD(1));

@@ -84,6 +84,11 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
         }
     }
 
+#if METALIO_MINIMAL_UI
+    // All reader exits and failed/missing resume paths have one canonical Home.
+    // Reader cleanup above still runs; do not mount the legacy statistics page.
+    return HomeScreen::Create();
+#else
     lv_obj_t* scr = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
@@ -170,6 +175,7 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
     RebuildBookLibrary();
     VkKey_AttachScreen(scr, kScreenLibrary, BookAiLongPressDesc(BookScreen::Create));
     return scr;
+#endif
 }
 
 lv_obj_t* BookScreen::Create() {
