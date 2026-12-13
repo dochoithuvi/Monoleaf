@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # cần để đính file vào Release
+  contents: read
+
+concurrency:
+  group: monoleaf-build-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   # Firmware gốc của Cloud Zao (MIT): https://github.com/CloudZao/Metalio-E-INK4-Plus
@@ -87,6 +91,8 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/feat/atelier-1.0'
     needs: build
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     concurrency:
       group: atelier-publish
@@ -106,6 +112,10 @@ jobs:
           ver="$(cat VERSION)"
           [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           # Older development builds must not be published under existing tags.
+          if [[ "$(git ls-remote origin refs/heads/feat/atelier-1.0 | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "Superseded build; refusing to publish."
+            exit 0
+          fi
           if [[ "$ver" == 1.0.4 ]]; then exit 0; fi
           tag="v$ver-atelier-test"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -138,4 +148,6 @@ jobs:
           (dest/f"Monoleaf-ota-{fonts}-{resources}.bin").write_bytes(app)
           PY
           (cd release && sha256sum *.bin > SHA256SUMS)
-          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA"
+          gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA"
+          gh release upload "$tag" release/* --repo "$GITHUB_REPOSITORY"
+          gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"
