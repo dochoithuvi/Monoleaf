@@ -244,7 +244,7 @@ void OpenBookshelfAsync(void* /*user_data*/) {
 }
 
 void BackToReadingHomeAsync(void* /*user_data*/) {
-    ScreenNavigateReplace(BookScreen::Create);
+    ScreenRequestHome();
 }
 
 void OnContinueReadingClicked(lv_event_t* e) {

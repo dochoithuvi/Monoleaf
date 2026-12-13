@@ -12,6 +12,7 @@
 #include <esp_log.h>
 #include <esp_timer.h>
 #include "ui_fonts.h"
+#include "infra/monoleaf_config.h"
 #include "fontpack_lvgl.h"
 #include "ttf_runtime.h"
 #include "assets/lang_config.h"
@@ -70,12 +71,8 @@ static const std::array<const lv_font_t*, kUiFontCount>& BuiltinFonts() {
         std::array<const lv_font_t*, kUiFontCount> result{};
         for (unsigned i = 0; i < result.size(); ++i) {
             const auto& spec = kUiFontSpecs[i];
-            result[i] = spec.emphasis ? fontpack_lv_font_emphasis(spec.size, GetUiResourceProfile().emphasis_native_bpp,
-                                                                  GetUiResourceProfile().emphasis_expand_px)
-                                      : fontpack_lv_font_get(spec.size, 2);
-            if (spec.emphasis) {
-                if (const auto* face = fontpack_lv_font_get(static_cast<uint16_t>(spec.size | 0x8000u), 2)) result[i] = face;
-            }
+            if(spec.emphasis)result[i]=fontpack_lv_font_get(static_cast<uint16_t>(spec.size|0x8000u),2);
+            if(!result[i])result[i]=fontpack_lv_font_get(spec.size,2);
             if (!result[i]) {
                 result[i] = fontpack_lv_font_ui();
             }
@@ -396,13 +393,13 @@ void UiFontRestore() try {
 #if METALIO_MINIMAL_UI
     // Migrate only the previous bundled default once; preserve other user fonts.
     Settings marker("monoleaf", true);
-    if (!marker.GetBool("atelier_ui_v1", false) && !settings.ReadFailed()) {
+    if (!marker.GetBool("atelier_ui_v2", false) && !settings.ReadFailed()) {
         if (file == "BeVietnamPro-Regular.ttf" || file == "BeVietnamPro-Medium.ttf") {
             Settings display("display", true);
             if (display.SetString("system_font", "") && display.Commit()) file.clear();
         }
         if (file != "BeVietnamPro-Regular.ttf" && file != "BeVietnamPro-Medium.ttf") {
-            marker.SetBool("atelier_ui_v1", true); marker.Commit();
+            marker.SetBool("atelier_ui_v2", true); marker.Commit();
         }
     }
 #endif

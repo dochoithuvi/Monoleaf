@@ -162,16 +162,16 @@ int MlInstallBundledFonts() {
 
     // Switch the reader to Readerly R once, if it still uses the old default font.
     Settings flags("monoleaf", true);
-    if (!flags.GetBool("reader_atelier", false)) {
+    if (!flags.GetBool("reader_atelier_v2", false)) {
         struct stat st{};
         const std::string font_path = std::string(SD_PATH_FONT_SRC) + "/" + kReaderFont;
         if (stat(font_path.c_str(), &st) == 0) {
             const char* current = BookReaderPrefsFontFile();
-            if (current == nullptr || current[0] == '\0' || std::strcmp(current, kOldReaderFont) == 0 || std::strcmp(current, "bevietnampro_40_2.ef") == 0) {
+            if (current == nullptr || current[0] == '\0' || std::strcmp(current, kOldReaderFont) == 0 || std::strcmp(current, "bevietnampro_40_2.ef") == 0 || std::strcmp(current,"BeVietnamPro-Regular.ttf")==0 || std::strcmp(current,"BeVietnamPro-Medium.ttf")==0) {
                 BookReaderPrefsSetFontFile(kReaderFont, 36);
                 ESP_LOGI(kTag, "reader font switched to %s", kReaderFont);
             }
-            flags.SetBool("reader_atelier", true);
+            flags.SetBool("reader_atelier_v2", true);
             flags.Commit();
         }
     }

@@ -278,7 +278,8 @@ static void BuildBookLibraryPage() {
         return;
     }
     if (shelf.back_root == BookUiState::NavRoot::kHome) {
-        RenderReadingHome();
+        ScreenRequestHome();
+        return;
     } else if (!RenderBookshelfPage()) {
         return;
     }
