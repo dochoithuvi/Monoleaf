@@ -1,6 +1,6 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
-import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs?v=2.0";
-import { FALLBACK } from "./catalog.mjs?v=2.0";
+import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs?v=2.1";
+import { FALLBACK } from "./catalog.mjs?v=2.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=1.2";
 const $=s=>document.querySelector(s);
 let firmware=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
@@ -11,8 +11,9 @@ const status=s=>$("#status").textContent=s;
 const mode=()=>document.querySelector("input[name=mode]:checked").value;
 const channel=()=>document.querySelector("input[name=transport]:checked").value;
 const available=()=>channel()==="webusb"?webusb:native;
+const cleanApproved=()=>mode()!=="clean"||$("#cleanConfirm").checked;
 function refresh(){
-  for(const id of ["auto","pick","confirm","file","releases","reload","unofficial"])$("#"+id).disabled=busy;
+  for(const id of ["auto","pick","confirm","file","releases","reload","unofficial","cleanConfirm"])$("#"+id).disabled=busy;
   document.querySelectorAll("input[name=mode],input[name=transport],#manualBoot").forEach(el=>el.disabled=busy);
   const keep=document.querySelector('input[name=mode][value=keep]');
   keep.disabled=busy||!firmware?.keep;
@@ -21,14 +22,17 @@ function refresh(){
   $("#probe").disabled=busy||!available();
   $("#serialScan").disabled=busy||!native;
   $("#usbScan").disabled=busy||!webusb;
-  $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked||(!firmware.release&&!$("#unofficial").checked);
+  $("#cleanWarning").hidden=mode()!=="clean";
+  $("#install").textContent=mode()==="clean"?"Xóa toàn bộ flash và cài Monoleaf":"Cài Monoleaf";
+  $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked);
 }
 function compat(){
   $("#compat").textContent="Web Serial: "+(native?"có API (chưa chắc nhận cổng USB)":"không có")+" · WebUSB: "+(webusb?"có API":"không có")+". Chrome Android chỉ hỗ trợ Serial trên một số thiết bị. Thử dò cả hai bên dưới.";
 }
 const selected=()=>catalog[Number($("#releases").value)]||catalog[0];
 function invalidate(){
-  firmware=null;$("#confirm").checked=false;$("#unofficial").checked=false;
+  firmware=null;$("#confirm").checked=false;$("#unofficial").checked=false;$("#cleanConfirm").checked=false;
+  document.querySelector('input[name=mode][value=full]').checked=true;
   $("#unknown").hidden=true;$("#fileStatus").textContent="Chưa có firmware.";refresh();
 }
 function renderCatalog(){
@@ -110,13 +114,14 @@ $("#file").onchange=e=>{const f=e.target.files[0];if(f)load(async()=>{
 $("#unofficial").onchange=refresh;
 renderCatalog();updateCatalog();
 $("#confirm").onchange=refresh;
-document.querySelectorAll("input[name=mode]").forEach(el=>el.onchange=()=>{$("#confirm").checked=false;refresh();});
+$("#cleanConfirm").onchange=refresh;
+document.querySelectorAll("input[name=mode]").forEach(el=>el.onchange=()=>{$("#confirm").checked=false;$("#cleanConfirm").checked=false;refresh();});
 function hex(v){return Number.isInteger(v)?"0x"+v.toString(16).padStart(4,"0"):"không có";}
 async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("Mobile Installer 2.0 | "+navigator.userAgent);
+    log("Mobile Installer 2.1 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Chọn cổng Serial bất kỳ…");
@@ -143,7 +148,7 @@ $("#serialScan").onclick=()=>scan("serial");
 $("#usbScan").onclick=()=>scan("usb");
 document.querySelectorAll("input[name=transport]").forEach(el=>el.onchange=refresh);
 async function run(probe){
-  if(busy||!available()||(!probe&&(!firmware||!$("#confirm").checked||(!firmware.release&&!$("#unofficial").checked))))return;
+  if(busy||!available()||(!probe&&(!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked))))return;
   busy=true;refresh();$("#progress").value=0;$("#log").textContent="";
   let transport=null,loader=null,wake=null,usbPort=null,verified=false,wrote=false;
   const selectedMode=mode();
@@ -151,7 +156,7 @@ async function run(probe){
     status("Chọn cổng USB…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("Mobile Installer 2.0 | "+navigator.userAgent);
+    log("Mobile Installer 2.1 | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){
@@ -177,8 +182,13 @@ async function run(probe){
       status("Kiểm tra flash và bảng phân vùng…");
       await checkDevice(loader,firmware,selectedMode);
       log("Preflight PASS; bắt đầu ghi "+selectedMode);
-      wrote=true;
-      await writeVerified(loader,makePlan(firmware,selectedMode),(p,name)=>{$("#progress").value=p;status("Đang ghi "+name+" · "+p+"%");},()=>status("Đang kiểm tra MD5…"));
+      const plan=makePlan(firmware,selectedMode);
+      if(selectedMode!=="clean")wrote=true;
+      await writeVerified(loader,plan,(p,name)=>{$("#progress").value=p;status("Đang ghi "+name+" · "+p+"%");},()=>status("Đang kiểm tra MD5…"),{clean:selectedMode==="clean",onErase:phase=>{
+        if(phase==="erase"){wrote=true;status("Đang xóa toàn bộ flash 16 MiB… Không rút cáp!");log("ERASE ALL: 16 MiB");}
+        else if(phase==="verify"){status("Đang xác minh flash đã sạch…");log("Blank check: toàn bộ flash");}
+        else {log("PASS: toàn bộ flash đã sạch");status("Đã xóa sạch. Bắt đầu ghi Full BIN…");}
+      }});
       verified=true;$("#progress").value=100;
       log("PASS: toàn bộ các phần đã xác minh MD5.");
       status("Đã ghi và xác minh. Đang khởi động lại…");
@@ -187,12 +197,13 @@ async function run(probe){
     }
   }catch(e){
     log(e.stack||e);
-    status(verified?"Đã ghi và xác minh đầy đủ; khởi động lại tự động thất bại. Thử khởi động máy bằng nút nguồn.":wrote?"Ghi chưa hoàn tất hoặc xác minh lỗi. Không coi là cài thành công; cần kiểm tra log và nạp lại bằng máy tính.":"Không ghi flash: "+(e.message||e));
+    status(verified?"Đã ghi và xác minh đầy đủ; khởi động lại tự động thất bại. Thử khởi động máy bằng nút nguồn.":wrote?"Xóa/ghi chưa hoàn tất hoặc xác minh lỗi. Không coi là cài thành công; giữ kết nối, vào BOOT và nạp lại Full BIN (nếu cần dùng máy tính).":"Không ghi flash: "+(e.message||e));
   }finally{
     // Transport.disconnect waits indefinitely for locked writers on failed writes.
     // For WebUSB close the device directly to cancel outstanding transfers.
     try{if(usbPort)await usbPort.close();else if(transport)await transport.disconnect();}catch(e){log("Ngắt kết nối: "+e.message);}
     try{if(wake)await wake.release();}catch(_){}
+    if(!probe){$("#confirm").checked=false;$("#cleanConfirm").checked=false;}
     busy=false;refresh();
   }
 }

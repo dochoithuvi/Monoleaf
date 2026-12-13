@@ -24,5 +24,22 @@ for(const r of FALLBACK){
     await writeVerified(mock,parts,()=>{},()=>{});
     await assert.rejects(writeVerified({...mock,flashMd5sum:async()=>"wrong"},parts,()=>{},()=>{}),/MD5/);
   }
+  if(r.tag===FALLBACK[0].tag){
+    const plan=makePlan(fw,"clean"),blank=md5(new Uint8Array(0x1000000).fill(255)),calls=[];
+    assert.equal(plan[0].address,0);assert.equal(plan[0].data,full);
+    const cleanMock={...mock,IS_STUB:true,eraseFlash:async()=>{calls.push("erase");},writeFlash:async o=>{calls.push("write");assert.equal(o.eraseAll,false);assert.equal(o.fileArray.length,1);assert.equal(o.fileArray[0].data,full);},flashMd5sum:async(a,n)=>{assert.equal(a,0);calls.push(n===0x1000000?"blank":"verify");return n===0x1000000?blank:md5(full);}};
+    await checkDevice(cleanMock,fw,"clean");
+    await assert.rejects(checkDevice({...cleanMock,IS_STUB:false},fw,"clean"),/stub/);
+    await writeVerified(cleanMock,plan,()=>{},()=>{},{clean:true});
+    assert.deepEqual(calls,["erase","blank","write","verify"]);
+    calls.length=0;
+    await assert.rejects(writeVerified({...cleanMock,eraseFlash:async()=>{throw Error("erase failed");}},plan,()=>{},()=>{},{clean:true}),/erase failed/);assert.deepEqual(calls,[]);
+    await assert.rejects(writeVerified({...cleanMock,flashMd5sum:async()=>"wrong"},plan,()=>{},()=>{},{clean:true}),/chưa sạch/);assert.deepEqual(calls,["erase"]);
+    calls.length=0;
+    await assert.rejects(writeVerified({...cleanMock,IS_STUB:false},plan,()=>{},()=>{},{clean:true}),/stub/);
+    await assert.rejects(writeVerified(cleanMock,[{address:0x80000,data:full}],()=>{},()=>{},{clean:true}),/Full BIN/);assert.deepEqual(calls,[]);
+    await writeVerified(cleanMock,plan,()=>{},()=>{});assert.deepEqual(calls,["write","verify"]);
+    console.log("PASS clean erase, blank verification, failure guards, full write without erase");
+  }
   console.log("PASS "+r.tag+" "+fw.version+" keep="+fw.keep);
 }

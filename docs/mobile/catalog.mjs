@@ -1,5 +1,14 @@
 export const FALLBACK = [
   {
+    "tag": "v1.0.2-atelier-test",
+    "name": "monoleaf-full-v1.0.2-atelier-test.bin",
+    "size": 16621589,
+    "sha256": "21ad52ce80b0d52c237ba699588293de5fc9d7e74f6e4f68aa402dbfa5a893fd",
+    "url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.2-atelier-test/monoleaf-full-v1.0.2-atelier-test.bin",
+    "published": "2026-12-13T09:20:46Z",
+    "prerelease": true
+  },
+  {
     "tag": "v1.0.0-atelier-test.1",
     "name": "monoleaf-full-v1.0.0-atelier-test.1.bin",
     "size": 16621589,

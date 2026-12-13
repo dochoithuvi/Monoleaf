@@ -6,7 +6,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f8f7f3;color:#171717;font:16px/1.5 system-ui,-apple-system,sans-serif}main{max-width:540px;margin:auto;padding:24px 20px max(32px,env(safe-area-inset-bottom))}header{border-bottom:1px solid;padding-bottom:18px;margin-bottom:24px}h1{font-size:38px;letter-spacing:-2px;line-height:1;margin:8px 0}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0}small,.muted{color:#555}section{border-top:1px solid #bcbab5;padding:20px 0}button,a.btn{display:block;width:100%;min-height:52px;border:1px solid #171717;border-radius:8px;background:white;color:#171717;padding:13px 16px;font:600 16px/1.35 system-ui;text-align:center;text-decoration:none;cursor:pointer;margin:10px 0}button.primary{background:#171717;color:white}button:disabled{opacity:.45;cursor:default}label.choice{display:flex;gap:12px;align-items:flex-start;background:white;border:1px solid #bcbab5;border-radius:8px;padding:14px;margin:10px 0}input[type=radio],input[type=checkbox]{accent-color:#171717;flex-shrink:0;width:20px;height:20px;margin:3px 0}label.choice small{display:block}progress{width:100%;height:10px;accent-color:#171717}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;border:1px solid #ccc;padding:12px;max-height:240px;overflow:auto;font-size:12px}#status{font-weight:650;overflow-wrap:anywhere}.warn{background:#fff;border-left:3px solid #171717;padding:10px 12px}a{color:#171717}button:focus-visible,a:focus-visible{outline:3px solid #777;outline-offset:3px}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700}footer{font-size:13px;color:#555}
 </style></head>
 <body><main>
-<header><div class="eyebrow">Metalio E-Ink 4 Plus · 470-global</div><h1>monoleaf.</h1><p>Mobile Installer <span class="muted">/ 2.0 · Universal</span></p></header>
+<header><div class="eyebrow">Metalio E-Ink 4 Plus · 470-global</div><h1>monoleaf.</h1><p>Mobile Installer <span class="muted">/ 2.1 · Universal</span></p></header>
 <p id="compat" class="warn" role="status">Đang kiểm tra trình duyệt…</p>
 <p class="muted">Android Chrome · WebUSB CDC / Web Serial · USB-C truyền dữ liệu · OTG. Chỉ dành cho đúng Metalio 4 Plus. Không tắt màn hình hoặc rút cáp khi ghi.</p>
 <section><h2>01 — Firmware từ GitHub</h2><label for="releases"><strong>Chọn phiên bản</strong></label><select id="releases" style="width:100%;min-height:52px;font:inherit;padding:10px;border:1px solid #171717;border-radius:8px;background:white"></select><p id="catalogStatus" class="muted">Đang lấy danh sách release…</p><button id="reload">Làm mới danh sách</button>
@@ -17,6 +17,8 @@
 <section><h2>02 — Cách cài</h2>
 <label class="choice"><input type="radio" name="mode" value="keep" checked disabled><span><strong>Giữ cài đặt</strong><small>Chỉ dành cho release xác minh, layout tương thích. Ghi app + tài nguyên + fontpack + bộ chọn khởi động; kiểm tra bảng phân vùng trước.</small></span></label>
 <label class="choice"><input type="radio" name="mode" value="full"><span><strong>Cài đầy đủ / cứu máy</strong><small>Ghi full image. Có thể mất Wi-Fi và cài đặt trong máy. Sao lưu trước.</small></span></label>
+<label class="choice"><input type="radio" name="mode" value="clean"><span><strong>Cài sạch hoàn toàn / Clean Install</strong><small>Xóa toàn bộ flash 16 MiB, xác minh đã sạch rồi ghi Full BIN. Không chỉ ghi đè.</small></span></label>
+<div id="cleanWarning" hidden><p class="warn" style="border-color:#a51b1b"><strong>Cảnh báo: mất dữ liệu trong flash.</strong> Firmware cũ, Wi-Fi, cấu hình, tiến độ đọc và dữ liệu lưu trong flash sẽ bị xóa. Không chủ động xóa thẻ microSD; vẫn nên sao lưu thẻ. Nếu mất kết nối sau khi xóa, cần vào BOOT để nạp lại Full BIN.</p><label class="choice"><input id="cleanConfirm" type="checkbox"><span>Tôi hiểu và đồng ý xóa toàn bộ flash trước khi cài.</span></label></div>
 <label class="choice"><input id="confirm" type="checkbox"><span>Máy là Metalio 4 Plus bản 470-global; đã sao lưu và đồng ý với chế độ cài đã chọn.</span></label>
 </section>
 <section><h2>03 — Kết nối USB</h2>
@@ -32,5 +34,5 @@
 <progress id="progress" max="100" value="0" aria-label="Tiến độ"></progress>
 <p id="status" role="status">Chưa kết nối.</p>
 <details open><summary>Nhật ký kỹ thuật</summary><pre id="log"></pre><button id="copy">Sao chép log</button></details>
-</section><footer>Không gửi file lên máy chủ. Dùng esptool-js 0.7.1 đã có trong Monoleaf. Bản 2.0 chưa kiểm thử ghi trên máy thật. Nếu có lỗi, không flash tiếp bằng cách bỏ qua xác minh. <a href="../">Trình cài máy tính</a> · <a href="https://github.com/dochoithuvi/Monoleaf/releases">Release</a></footer>
-<noscript>JavaScript bắt buộc.</noscript></main><script type="module" src="./mobile.mjs?v=2.0"></script></body></html>
+</section><footer>Không gửi file lên máy chủ. Dùng esptool-js 0.7.1 đã có trong Monoleaf. Bản 2.1 chưa kiểm thử ghi trên máy thật. Nếu có lỗi, không flash tiếp bằng cách bỏ qua xác minh. <a href="../">Trình cài máy tính</a> · <a href="https://github.com/dochoithuvi/Monoleaf/releases">Release</a></footer>
+<noscript>JavaScript bắt buộc.</noscript></main><script type="module" src="./mobile.mjs?v=2.1"></script></body></html>

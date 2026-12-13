@@ -121,7 +121,7 @@ export async function verifyFull(data,expected=null){
   return {data,hash,version,release:expected,keep,table};
 }
 export function makePlan(fw,mode){
-  if(mode==="full")return [{name:"Full firmware",address:0,data:fw.data}];
+  if(mode==="full"||mode==="clean")return [{name:"Full firmware",address:0,data:fw.data}];
   if(mode!=="keep"||!fw.keep)throw Error("Bản này chỉ hỗ trợ cài đầy đủ.");
   // Include resource partition too: fonts and resources may change between releases.
   return ["ota_0","resources","font_data","otadata"].map(name=>{
@@ -135,6 +135,7 @@ export async function checkDevice(loader,fw,mode){
   if(loader.chip?.CHIP_NAME!=="ESP32-S31")throw Error("Sai chip: chỉ hỗ trợ ESP32-S31. Chưa ghi dữ liệu.");
   const size=await loader.detectFlashSize();
   if(String(size).replace(/\s/g,"").toUpperCase()!=="16MB")throw Error("Flash không phải 16 MB ("+size+"). Chưa ghi dữ liệu.");
+  if(mode==="clean"&&(loader.IS_STUB!==true||typeof loader.eraseFlash!=="function"))throw Error("Không có flash stub hỗ trợ xóa toàn bộ. Chưa xóa hoặc ghi dữ liệu.");
   if(mode==="keep"){
     if(!fw.keep)throw Error("Bản này chỉ hỗ trợ cài đầy đủ.");
     const expected=md5(fw.data.subarray(0x8000,0x8c00));
@@ -142,7 +143,17 @@ export async function checkDevice(loader,fw,mode){
     if(String(actual).toLowerCase()!==expected)throw Error("Bảng phân vùng không khớp. Chưa ghi; không tự chuyển sang Full.");
   }
 }
-export async function writeVerified(loader,parts,onProgress,onVerify) {
+export async function writeVerified(loader,parts,onProgress,onVerify,{clean=false,onErase=()=>{}}={}) {
+  if(clean){
+    if(parts.length!==1||parts[0].address!==0||!(parts[0].data instanceof Uint8Array)||parts[0].data.length<0x80000||parts[0].data.length>FLASH)throw Error("Cài sạch cần Full BIN ở địa chỉ 0.");
+    if(loader.IS_STUB!==true||typeof loader.eraseFlash!=="function")throw Error("Flash stub không hỗ trợ xóa toàn bộ.");
+    const blank=md5(new Uint8Array(FLASH).fill(255));
+    onErase("erase");
+    await loader.eraseFlash();
+    onErase("verify");
+    if(String(await loader.flashMd5sum(0,FLASH)).toLowerCase()!==blank)throw Error("Flash chưa sạch: MD5 toàn bộ 16 MiB không khớp. Dừng ghi.");
+    onErase("done");
+  }
   const total=parts.reduce((n,p)=>n+p.data.length,0);
   const starts=parts.map((_,i)=>parts.slice(0,i).reduce((n,p)=>n+p.data.length,0));
   await loader.writeFlash({
