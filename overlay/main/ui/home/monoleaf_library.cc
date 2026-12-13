@@ -41,6 +41,7 @@
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/screen_keyboard.h"
 #include "ui/home/monoleaf_ui.h"
 
 LV_FONT_DECLARE(font_awesome_30_1);
@@ -55,6 +56,8 @@ namespace {
 struct Book {
     std::string path;
     std::string title;
+    std::string author;
+    bool indexed = false;
 };
 
 struct RowUi {
@@ -76,6 +79,15 @@ struct LibraryUi {
     lv_obj_t* empty = nullptr;
     RowUi rows[kPerPage];
     std::vector<Book> books;
+    std::vector<Book> all;
+    std::string query, draft;
+    lv_obj_t* tabs[3] = {};
+    lv_obj_t* search_panel = nullptr;
+    lv_obj_t* search_keyboard = nullptr;
+    lv_obj_t* search_text = nullptr;
+    int filter = 0;
+    bool indexing = false;
+    size_t index_pos = 0;
     std::string latest;   // most recently read book
     int page = 0;
     bool loaded = false;
@@ -128,6 +140,7 @@ struct ScanResult {
 };
 
 static void ApplyScan(void* user_data);
+static void ApplyFilter();
 
 static void StartScan() {
     const uint32_t generation = s_generation.load();
@@ -208,16 +221,20 @@ static void SetRowProgress(RowUi& row, int x10, bool known) {
         status[0] = '\0';
     } else if (x10 <= 0) {
         std::snprintf(sub, sizeof(sub), "Chưa đọc");
-        std::snprintf(status, sizeof(status), "Mới");
+        status[0]='\0';
     } else if (x10 >= 995) {
         std::snprintf(sub, sizeof(sub), "Đã đọc xong");
-        std::snprintf(status, sizeof(status), "Xong");
+        std::snprintf(status, sizeof(status), "100%%");
     } else {
         std::snprintf(sub, sizeof(sub), "Đã đọc %d%%", x10 / 10);
         std::snprintf(status, sizeof(status), "%d%%", x10 / 10);
     }
     lv_label_set_text(row.sub, sub);
-    if(row.progress) MlProgressSet(row.progress, known ? std::clamp(x10,0,1000) : 0);
+    if(row.progress) {
+        MlProgressSet(row.progress,known?std::clamp(x10,0,1000):0);
+        lv_obj_set_flag(lv_obj_get_parent(row.progress),LV_OBJ_FLAG_HIDDEN,!known||x10<=0);
+        lv_obj_set_flag(row.sub,LV_OBJ_FLAG_HIDDEN,known&&x10>0);
+    }
     if (row.status != nullptr) {
         lv_label_set_text(row.status, status);
     }
@@ -272,8 +289,15 @@ static void ApplyLibraryCover(void* data) {
     std::unique_ptr<LibraryCoverResult> r(static_cast<LibraryCoverResult*>(data));
     if(!s.screen || r->epoch!=s_cover_epoch.load() || r->row<0 || r->row>=kPerPage) return;
     auto& row=s.rows[r->row];
-    if(!r->title.empty()) lv_label_set_text(row.title,r->title.c_str());
-    if(!r->author.empty()) lv_label_set_text(row.author,r->author.c_str());
+    const size_t idx=static_cast<size_t>(s.page*kPerPage+r->row);
+    if(idx>=s.books.size())return;
+    if(!r->title.empty()){lv_label_set_text(row.title,r->title.c_str());s.books[idx].title=r->title;}
+    if(!r->author.empty()){lv_label_set_text(row.author,r->author.c_str());s.books[idx].author=r->author;}
+    for(auto& book:s.all)if(book.path==s.books[idx].path){
+        if(!r->title.empty())book.title=r->title;
+        if(!r->author.empty())book.author=r->author;
+        break;
+    }
     if(r->image.empty() || !row.cover) return;
     auto* img=new(std::nothrow) RasterImage(std::move(r->image));
     if(!img) return;
@@ -288,7 +312,7 @@ static void ApplyLibraryCover(void* data) {
 }
 static void LoadVisibleCovers() {
     const uint32_t epoch=s_cover_epoch.load();
-    const int w=MlD(73)-4, h=MlD(93)-4;
+    const int w=MlD(73)-4, h=MlD(86)-4;
     std::vector<std::string> paths;
     for(int i=0;i<kPerPage;++i) {
         const int idx=s.page*kPerPage+i;
@@ -345,7 +369,7 @@ static void ShowPage() {
         lv_obj_clean(row.cover);
         auto* placeholder=MlLabel(row.cover,"EPUB",MlText::MetaBold);
         lv_obj_center(placeholder);
-        lv_label_set_text(row.author, "");
+        lv_label_set_text(row.author, s.books[index].author.c_str());
         lv_label_set_text(row.title, s.books[index].title.c_str());
         lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(row.status, LV_OBJ_FLAG_HIDDEN);
@@ -370,12 +394,152 @@ static void ApplyScan(void* user_data) {
     if (result->generation != s_generation.load() || s.screen == nullptr) {
         return;
     }
-    s.books = std::move(result->books);
+    s.all = std::move(result->books);
     s.loaded = true;
-    ShowPage();
+    ApplyFilter();
     ESP_LOGI(kTag, "books=%u", static_cast<unsigned>(s.books.size()));
 }
 
+// Vietnamese search ignores case and common accents. Original metadata is
+// never modified. Author indexing happens in bounded Storage jobs on demand.
+static std::string SearchKey(const std::string& text) {
+    std::string out;
+    for(size_t i=0;i<text.size();) {
+        const auto lead=static_cast<unsigned char>(text[i]);
+        uint32_t cp=lead;size_t n=1;
+        if((lead&0xe0)==0xc0){cp=lead&31;n=2;}
+        else if((lead&0xf0)==0xe0){cp=lead&15;n=3;}
+        else if((lead&0xf8)==0xf0){cp=lead&7;n=4;}
+        if(i+n>text.size())break;
+        for(size_t j=1;j<n;++j)cp=(cp<<6)|(static_cast<unsigned char>(text[i+j])&63);
+        if(cp<128){out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(cp))));}
+        else if(cp>=0x300&&cp<=0x36f){} // combining marks
+        else {
+            const char32_t* groups[]={U"àáảãạăằắẳẵặâầấẩẫậÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬ",U"èéẻẽẹêềếểễệÈÉẺẼẸÊỀẾỂỄỆ",U"ìíỉĩịÌÍỈĨỊ",U"òóỏõọôồốổỗộơờớởỡợÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢ",U"ùúủũụưừứửữựÙÚỦŨỤƯỪỨỬỮỰ",U"ỳýỷỹỵỲÝỶỸỴ",U"đĐ"};
+            const char latin[]="aeiouyd";bool found=false;
+            for(int k=0;k<7&&!found;++k)for(auto* p=groups[k];*p;++p)if(*p==cp){out.push_back(latin[k]);found=true;break;}
+            if(!found)out.append(text,i,n);
+        }
+        i+=n;
+    }
+    return out;
+}
+static std::string Folder(const Book& b){
+    const size_t slash=b.path.find_last_of('/');
+    if(slash==std::string::npos)return "";
+    const std::string parent=b.path.substr(0,slash);
+    if(parent==SD_PATH_BOOKS)return "Thư viện";
+    const size_t prev=parent.find_last_of('/');
+    return parent.substr(prev==std::string::npos?0:prev+1);
+}
+static void ApplyFilter(){
+    if(!s.screen)return;
+    s.books.clear();
+    const std::string query=SearchKey(s.query);
+    for(const auto& b:s.all)
+        if(query.empty()||SearchKey(b.title).find(query)!=std::string::npos||
+           SearchKey(b.author).find(query)!=std::string::npos||SearchKey(b.path).find(query)!=std::string::npos)
+            s.books.push_back(b);
+    if(s.filter!=0)std::stable_sort(s.books.begin(),s.books.end(),[](const Book& a,const Book& b){
+        const auto ka=SearchKey(s.filter==1?a.author:Folder(a)),kb=SearchKey(s.filter==1?b.author:Folder(b));
+        if(ka.empty()!=kb.empty())return !ka.empty();
+        return ka==kb?SearchKey(a.title)<SearchKey(b.title):ka<kb;
+    });
+    for(int i=0;i<3;++i)if(s.tabs[i]){
+        lv_obj_set_style_border_width(s.tabs[i],i==s.filter?3:0,0);
+        lv_obj_set_style_border_side(s.tabs[i],LV_BORDER_SIDE_BOTTOM,0);
+    }
+    if(s.empty)lv_label_set_text(s.empty,s.query.empty()?"Chưa có sách. Chạm Nhập sách để bắt đầu.":"Không tìm thấy sách phù hợp.");
+    s.page=0;ShowPage();
+}
+struct IndexBatch{uint32_t generation;size_t start;std::vector<Book> books;bool ok=false;};
+static void IndexNext();
+static void ApplyIndex(void* arg){
+    std::unique_ptr<IndexBatch> batch(static_cast<IndexBatch*>(arg));
+    if(!s.screen||batch->generation!=s_generation.load())return;
+    if(!batch->ok){s.indexing=false;ScreenShowToast("Thẻ nhớ chưa sẵn sàng.");return;}
+    for(size_t i=0;i<batch->books.size();++i){
+        const size_t idx=batch->start+i;
+        if(idx<s.all.size()&&s.all[idx].path==batch->books[i].path)s.all[idx]=std::move(batch->books[i]);
+    }
+    s.index_pos=batch->start+batch->books.size();
+    IndexNext();
+}
+static void IndexNext(){
+    if(!s.screen||!s.indexing)return;
+    while(s.index_pos<s.all.size()&&s.all[s.index_pos].indexed)++s.index_pos;
+    if(s.index_pos>=s.all.size()){s.indexing=false;ApplyFilter();return;}
+    const size_t start=s.index_pos,end=std::min(start+size_t(12),s.all.size());
+    std::vector<Book> books(s.all.begin()+start,s.all.begin()+end);
+    const auto generation=s_generation.load();
+    if(!TaskExecutor::Schedule([generation,start,books=std::move(books)]() mutable {
+        if(generation!=s_generation.load())return;
+        auto batch=std::unique_ptr<IndexBatch>(new(std::nothrow) IndexBatch{generation,start,std::move(books),false});
+        if(!batch)return;
+        {
+            SdAccessTransaction transaction;
+            if(transaction&&!SdAccessIsQuiescing()){
+                batch->ok=true;
+                for(auto& b:batch->books){
+                    if(generation!=s_generation.load())return;
+                    if(!b.indexed&&DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){
+                        EpubDocument doc;
+                        if(doc.Open(b.path.c_str(),false)){
+                            if(!doc.Title().empty())b.title=doc.Title();
+                            b.author=doc.Author();doc.Close();
+                        }
+                    }
+                    b.indexed=true;
+                }
+            }
+        }
+        auto* raw=batch.release();if(!ScreenLvAsync(ApplyIndex,raw))delete raw;
+    },TaskDomain::Storage)){s.indexing=false;ScreenShowToast("Máy bận, thử lại.");}
+}
+static void EnsureIndex(){
+    if(!s.loaded||s.indexing)return;
+    s.indexing=true;s.index_pos=0;IndexNext();
+}
+static void OnFilter(lv_event_t* e){
+    s.filter=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    ApplyFilter();
+    if(s.filter==1){ScreenShowToast("Đang kiểm tra tác giả trong EPUB…");EnsureIndex();}
+}
+static void CloseSearch(){
+    if(s.search_keyboard&&lv_obj_is_valid(s.search_keyboard))lv_obj_delete(s.search_keyboard);
+    if(s.search_panel&&lv_obj_is_valid(s.search_panel))lv_obj_delete(s.search_panel);
+    s.search_keyboard=nullptr;s.search_panel=nullptr;s.search_text=nullptr;
+}
+static void ApplySearch(void*){
+    if(!s.screen||!s.search_panel)return;
+    s.query=s.draft;CloseSearch();ApplyFilter();
+    if(!s.query.empty())EnsureIndex();
+}
+static void SearchKeyboard(ScreenKeyboardEvent event,const char* text,void*){
+    if(!s.search_text)return;
+    if(event==ScreenKeyboardEvent::kConfirm){lv_async_call(ApplySearch,nullptr);return;}
+    if(event==ScreenKeyboardEvent::kClear)s.draft.clear();
+    if(event==ScreenKeyboardEvent::kInsert&&text&&s.draft.size()<120)s.draft+=text;
+    if(event==ScreenKeyboardEvent::kBackspace&&!s.draft.empty()){
+        size_t n=s.draft.size()-1;while(n>0&&(static_cast<unsigned char>(s.draft[n])&0xc0)==0x80)--n;s.draft.resize(n);
+    }
+    lv_label_set_text(s.search_text,(s.draft+"|").c_str());
+}
+static void OnSearch(lv_event_t*){
+    if(!s.screen||s.search_panel)return;
+    s.draft=s.query;
+    auto* panel=MlBox(s.screen,false);s.search_panel=panel;
+    lv_obj_set_size(panel,LV_HOR_RES,LV_VER_RES);lv_obj_add_flag(panel,LV_OBJ_FLAG_CLICKABLE);
+    auto* col=MlColumn(panel,16);lv_obj_set_pos(col,MlD(18),MlD(28));lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
+    MlLabel(col,"Tìm sách",MlText::Page);
+    MlLabel(col,"Tên sách hoặc tác giả",MlText::Meta);
+    s.search_text=MlLabel(col,(s.draft+"|").c_str(),MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
+    auto* row=MlRow(col,10);
+    MlPillButton(row,"Tìm",true,44,[](lv_event_t*){lv_async_call(ApplySearch,nullptr);});
+    MlPillButton(row,"Hủy",false,44,[](lv_event_t*){lv_async_call([](void*){CloseSearch();},nullptr);});
+    s.search_keyboard=ScreenKeyboardCreate(s.screen,SearchKeyboard);
+    if(s.search_keyboard){ScreenKeyboardReset(s.search_keyboard);lv_obj_move_foreground(s.search_keyboard);}
+}
 static lv_obj_t* CreatePendingBook() {
     std::string path;
     path.swap(s_pending_open);
@@ -424,6 +588,7 @@ static bool OnKey(const char* key) {
     if (key == nullptr) {
         return false;
     }
+    if(s.search_panel){if(std::strcmp(key,"vk_home")==0)CloseSearch();return true;}
     if (std::strcmp(key, "vk_next") == 0) {
         return TurnPage(1);
     }
@@ -508,11 +673,25 @@ lv_obj_t* MonoleafLibrary_Create() {
     lv_obj_set_size(header, LV_PCT(100), MlD(50));
     lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     MlLabel(header, "Thư viện", MlText::Page);
-    MlPillButton(header, "Nhập sách", false, 40, OnTransfer);
+    auto* actions=MlRow(header,6);
+    MlPillButton(actions,"Tìm",false,36,OnSearch);
+    MlPillButton(actions,"+",false,36,OnTransfer);
     auto* titles = MlColumn(root, 2);
     lv_obj_set_style_pad_left(titles, MlD(4), 0);
     s.subtitle = MlLabel(titles, "", MlText::Meta);
-    MlLabel(titles,"GẦN ĐÂY",MlText::Caps);
+    auto* tabs=MlRow(root,8);
+    lv_obj_set_size(tabs,LV_PCT(100),MlD(34));
+    lv_obj_set_flex_align(tabs,LV_FLEX_ALIGN_SPACE_BETWEEN,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
+    const char* names[]={"Gần đây","Tác giả","Bộ sưu tập"};
+    for(int i=0;i<3;++i){
+        auto* tab=MlBox(tabs,false);s.tabs[i]=tab;
+        lv_obj_set_style_bg_opa(tab,LV_OPA_TRANSP,0);
+        lv_obj_set_size(tab,MlD(i==2?116:94),MlD(34));
+        lv_obj_set_style_border_color(tab,UiColorForeground(),0);
+        auto* label=MlLabel(tab,names[i],MlText::Body);lv_obj_center(label);
+        lv_obj_add_flag(tab,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(tab);
+        lv_obj_add_event_cb(tab,OnFilter,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+    }
 
     const lv_coord_t inner_w = LV_HOR_RES - 2 * MlD(16);
     auto* card = MlColumn(root, 0);
@@ -526,13 +705,13 @@ lv_obj_t* MonoleafLibrary_Create() {
     for (int i = 0; i < kPerPage; ++i) {
         RowUi& row = s.rows[i];
         row.row = MlRow(card, 10);
-        lv_obj_set_size(row.row, LV_PCT(100), MlD(100));
+        lv_obj_set_size(row.row, LV_PCT(100), MlD(94));
         // White space separates books.
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(row.row);
         lv_obj_add_event_cb(row.row, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         row.cover = MlBox(row.row, false);
-        lv_obj_set_size(row.cover,cover_w,MlD(93));
+        lv_obj_set_size(row.cover,cover_w,MlD(86));
         lv_obj_set_style_border_color(row.cover,UiColorForeground(),0);
         lv_obj_set_style_border_width(row.cover,1,0);
         auto* text = MlColumn(row.row, 1);
@@ -577,7 +756,7 @@ lv_obj_t* MonoleafLibrary_Create() {
     desc.on_page_key = OnPageKey;
     VkKey_AttachScreen(scr, kScreenName, desc);
 
-    ShowPage();
+    ApplyFilter();
     StartScan();
     s.timer = lv_timer_create(OnTimer, 1000, nullptr);
     return scr;
