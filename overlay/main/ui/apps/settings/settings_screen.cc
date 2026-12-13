@@ -263,6 +263,8 @@ static void TearDownActiveTab() {
     s_ui.content_built = false;
 }
 
+static void AtelierTitle(const char* title);
+
 static void ShowTab(int index) {
     if (index < 0 || index >= kTabCount) {
         return;
@@ -276,7 +278,11 @@ static void ShowTab(int index) {
     lv_obj_set_style_pad_row(s_ui.content_page, kSettingsSectionGap, 0);
 
     lv_obj_clear_flag(s_ui.back, LV_OBJ_FLAG_HIDDEN);
+#if METALIO_MINIMAL_UI
+    AtelierTitle(*kTabs[index].name);
+#else
     SettingsScreen::SetTitle(*kTabs[index].name);
+#endif
     lv_obj_scroll_to_y(s_ui.content_page, 0, LV_ANIM_OFF);
 
     const SettingsTab id = kTabs[index].id;
@@ -576,17 +582,17 @@ static void ShowHome(){
     s_ui.active_tab=-1;s_ui.atelier_category=-1;
     AtelierTitle("Settings");
     auto* banner=MlBox(s_ui.content_page,false);
-    lv_obj_set_size(banner,LV_PCT(100),MlD(100));
+    lv_obj_set_size(banner,LV_PCT(100),MlD(86));
     MlAtelierArt(banner,true,0);
     auto* brand=MlLabel(banner,"Monoleaf 1.0 Atelier",MlText::Title);
     lv_obj_align(brand,LV_ALIGN_LEFT_MID,MlD(12),0);
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
     const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
                          FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI};
-    constexpr int order[]={5,0,1,2,3,4};
+    constexpr int order[]={0,1,2,3,4,5};
     for(int i:order){
         auto* row=SettingsCreateListRow(group,kAtelierCategories[i],"",OnAtelierCategory,i);
-        lv_obj_set_style_min_height(row,MlD(58),0);
+        lv_obj_set_style_min_height(row,MlD(48),0);
         auto* icon=lv_label_create(row);
         lv_label_set_text(icon,icons[i]);lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
         lv_obj_set_width(icon,MlD(32));lv_obj_move_to_index(icon,0);
@@ -771,6 +777,9 @@ static lv_obj_t* CreateInternal() {
     auto* header = lv_obj_create(scr);
     lv_obj_remove_style_all(header);
     lv_obj_set_size(header, LV_HOR_RES, UiSy(52));
+#if METALIO_MINIMAL_UI
+    MlAtelierArt(header,true,0);
+#endif
     lv_obj_set_pos(header, 0, status.height);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
     s_ui.title = lv_label_create(header);
