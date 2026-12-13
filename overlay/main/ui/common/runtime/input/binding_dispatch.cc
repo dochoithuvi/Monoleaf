@@ -20,7 +20,7 @@
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/modal.h"
 #include "ui/common/runtime/screen_common_nav.h"
-#include "ui/home/home_minimal.h"
+
 
 struct BindingPendingCallAction {
     BindingMask mask = 0; // 仅保留最新一次功能意图，不重放按下和松开事件
@@ -29,6 +29,12 @@ struct BindingPendingCallAction {
     uint32_t call_id = 0; // 防止上次来电的意图作用于下一次来电
     lv_obj_t* origin = nullptr; // 仅比较页面身份，不解引用
 };
+
+// UI-thread registration; common input does not depend on any application.
+static BindingHomeShortcutHandler s_home_shortcut = nullptr;
+void BindingDispatchSetHomeShortcutHandler(BindingHomeShortcutHandler handler) {
+    s_home_shortcut = handler;
+}
 
 static BindingPendingCallAction s_pending_call;
 static uint32_t s_held = 0;
@@ -283,12 +289,10 @@ void BindingDispatch(BindingKey key, InputAction action) {
         return;
     }
     PowerPolicy::GetInstance().NotifyUserActivity();
-#if METALIO_MINIMAL_UI
-    if (!long_press && ScreenIsHome() && !StandbyPresentation::IsActive()) {
+    if (s_home_shortcut && !long_press && ScreenIsHome() && !StandbyPresentation::IsActive()) {
         const int i = key == BindingKey::Home ? 0 : key == BindingKey::Previous ? 1 : key == BindingKey::Next ? 2 : -1;
-        if (HomeMinimal_HandleBottomKey(i)) return;
+        if (i >= 0 && s_home_shortcut(i)) return;
     }
-#endif
     // 未配置长按时，只继承短按的翻页功能，不执行短按的全局回退。
     if (long_press && mask == 0) {
         mask = KeyBindingsGet(key, false) & (BindingBit(BindingAction::Previous) | BindingBit(BindingAction::Next));

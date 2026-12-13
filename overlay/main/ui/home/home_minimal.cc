@@ -22,6 +22,7 @@
 #include "business/reader/epub_document.h"
 #include "infra/storage/settings.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
+#include "ui/common/runtime/input/binding_dispatch.h"
 #include "business/reader/book_progress_cache.h"
 #include "business/reader/book_session.h"
 #include "business/reader/list_thumbnail_cache.h"
@@ -519,6 +520,7 @@ static void InstallFontsOnce() {
 
 void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     HomeMinimal_Stop();
+    BindingDispatchSetHomeShortcutHandler(HomeMinimal_HandleBottomKey);
     const lv_coord_t width = LV_HOR_RES;
     const lv_coord_t height = LV_VER_RES - status_height;
     s.root = MlBox(screen, false);
@@ -560,6 +562,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
 }
 
 void HomeMinimal_Stop() {
+    BindingDispatchSetHomeShortcutHandler(nullptr);
     s_cover_gen.fetch_add(1);
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
