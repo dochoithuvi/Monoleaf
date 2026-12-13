@@ -34,3 +34,7 @@ const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh);
 // Home short-click actions share the same map as the on-screen icons.
 bool HomeMinimal_HandleBottomKey(int index);
 lv_obj_t* HomeMinimal_CreateKeySettings();
+
+#include <string>
+// UI thread only; never reads SD during standby.
+bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);

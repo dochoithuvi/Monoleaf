@@ -61,6 +61,10 @@ struct HomeUi {
     lv_obj_t* keys[3] = {};
     lv_obj_t* key_labels[3] = {};
     lv_obj_t* fallback = nullptr;
+    bool cover_pending = false;
+    bool cover_ready = false;
+    int cover_w = 0, cover_h = 0;
+    int64_t cover_retry_us = 0;
     lv_coord_t track_height = 0;
     int shown_x10 = -2;
     uint32_t shown_seconds = UINT32_MAX;
@@ -125,126 +129,98 @@ struct CoverResult {
     uint32_t gen = 0;
     size_t index = 0;
     RasterImage image;
-    std::string title, author;
+    std::string title, author, path;
+    unsigned mount = 0;
 };
 
-static void FreeCoverImage(lv_event_t* e) {
-    delete static_cast<RasterImage*>(lv_event_get_user_data(e));
+// One shared hero-sized image, owned only by UI callbacks. No LVGL calls
+// in Storage jobs. Image widgets retain their own shared ownership.
+struct HeroCache {
+    std::string path, title, author;
+    unsigned mount=0;
+    std::shared_ptr<RasterImage> image;
+};
+static HeroCache s_hero;
+static bool HeroMatches(const std::string& path) {
+    return s_hero.image && s_hero.path==path && s_hero.mount==SdAccessMountGeneration();
 }
-
+static void FreeCoverImage(lv_event_t* e) {
+    delete static_cast<std::shared_ptr<RasterImage>*>(lv_event_get_user_data(e));
+}
+bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h) {
+    if(!parent||!HeroMatches(path)||max_w<=0||max_h<=0)return false;
+    auto* hold=new(std::nothrow) std::shared_ptr<RasterImage>(s_hero.image);
+    if(!hold)return false;
+    const auto& image=**hold;
+    auto* obj=lv_image_create(parent);
+    lv_image_set_src(obj,&image.dsc);
+    lv_obj_add_event_cb(obj,FreeCoverImage,LV_EVENT_DELETE,hold);
+    lv_image_set_scale(obj,std::max(1,std::min({256,max_w*256/image.width,max_h*256/image.height})));
+    EpdSetContentRole(obj,EpdContentRole::Cover);
+    lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(obj);
+    return true;
+}
+static bool ShowCachedHero() {
+    if(!HeroMatches(s.path)||!s.cover||s.cover_ready)return s.cover_ready;
+    if(s.title&&!s_hero.title.empty())lv_label_set_text(s.title,s_hero.title.c_str());
+    if(s.author)lv_label_set_text(s.author,s_hero.author.c_str());
+    if(!HomeMinimal_AttachCachedCover(s.cover,s.path,s.cover_w,s.cover_h))return false;
+    if(s.fallback)lv_obj_add_flag(s.fallback,LV_OBJ_FLAG_HIDDEN);
+    s.cover_ready=true;
+    return true;
+}
 static void ApplyCover(void* user_data) {
     std::unique_ptr<CoverResult> result(static_cast<CoverResult*>(user_data));
-    if (result->gen != s_cover_gen.load() || s.root == nullptr || result->index != 0) {
-        return;
-    }
-    if (s.title && !result->title.empty()) lv_label_set_text(s.title, result->title.c_str());
-    if (s.author && !result->author.empty()) lv_label_set_text(s.author, result->author.c_str());
-    if (s.fallback && !result->title.empty()) lv_label_set_text(s.fallback, result->title.c_str());
-    lv_obj_t* frame = s.cover;
-    if (frame == nullptr || !lv_obj_is_valid(frame) || result->image.empty()) {
-        return;
-    }
-    auto* image = new (std::nothrow) RasterImage(std::move(result->image));
-    if (image == nullptr) {
-        return;
-    }
-    image->BindDsc();
-    // Ẩn bìa chữ, đặt ảnh vào giữa khung; ảnh được giải phóng cùng đối tượng.
-    for (uint32_t i = 0; i < lv_obj_get_child_count(frame); ++i) {
-        lv_obj_add_flag(lv_obj_get_child(frame, i), LV_OBJ_FLAG_HIDDEN);
-    }
-    // Shadow follows the real cover dimensions, not the fixed hero slot.
-    // Render as gray content and allow the soft edges outside the frame.
-    if (!UiThemeIsDark()) {
-        lv_obj_add_flag(frame, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-        auto* backing = MlBox(frame,false);
-        lv_obj_set_size(backing,image->width,image->height);
-        lv_obj_set_style_radius(backing,3,0);
-        lv_obj_set_style_shadow_color(backing,lv_color_black(),0);
-        lv_obj_set_style_shadow_opa(backing,LV_OPA_40,0);
-        lv_obj_set_style_shadow_width(backing,24,0);
-        lv_obj_set_style_shadow_offset_y(backing,12,0);
-        EpdSetContentRole(backing,EpdContentRole::ApplicationImage);
-        lv_obj_center(backing);
-    }
-    auto* img = lv_image_create(frame);
-    lv_obj_add_event_cb(img, FreeCoverImage, LV_EVENT_DELETE, image);
-    lv_image_set_src(img, &image->dsc);
-    EpdSetContentRole(img, EpdContentRole::Cover);
-    lv_obj_clear_flag(img, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_center(img);
+    if(result->gen!=s_cover_gen.load()||!s.root||result->path!=s.path)return;
+    s.cover_pending=false;
+    s.cover_retry_us=esp_timer_get_time()+10*1000000LL;
+    if(result->mount!=SdAccessMountGeneration())return;
+    if(s.title&&!result->title.empty())lv_label_set_text(s.title,result->title.c_str());
+    if(s.author&&!result->author.empty())lv_label_set_text(s.author,result->author.c_str());
+    if(result->image.empty())return;
+    try {
+        s_hero={result->path,result->title,result->author,result->mount,
+                std::make_shared<RasterImage>(std::move(result->image))};
+    }catch(const std::bad_alloc&){return;}
+    ShowCachedHero();
 }
-
-static void LoadCovers(int max_w, int max_h) {
-    struct Job {
-        size_t index;
-        std::string path;
-    };
-    std::vector<Job> jobs;
-    if (!s.path.empty()) {
-        jobs.push_back({0, s.path});
-    }
-    if (jobs.empty() || max_w <= 0 || max_h <= 0) {
-        return;
-    }
-    const uint32_t gen = s_cover_gen.load();
-    const bool scheduled = TaskExecutor::Schedule(
-        [jobs, gen, max_w, max_h]() {
-            for (const auto& job : jobs) {
-                if (gen != s_cover_gen.load()) {
-                    return;
-                }
-                auto result = std::unique_ptr<CoverResult>(new (std::nothrow) CoverResult);
-                if (!result) {
-                    return;
-                }
-                {
-                    SdAccessTransaction transaction;
-                    if (!transaction || SdAccessIsQuiescing()) {
-                        return;
+static void LoadCovers(int max_w,int max_h) {
+    if(s.path.empty()||max_w<=0||max_h<=0||s.cover_pending||ShowCachedHero())return;
+    if(esp_timer_get_time()<s.cover_retry_us)return;
+    const uint32_t gen=s_cover_gen.load();
+    const std::string path=s.path;
+    s.cover_pending=true;
+    s.cover_retry_us=esp_timer_get_time()+30*1000000LL;
+    const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h]{
+        auto result=std::unique_ptr<CoverResult>(new(std::nothrow) CoverResult);
+        if(!result)return;
+        result->gen=gen;result->path=path;result->mount=SdAccessMountGeneration();
+        if(gen!=s_cover_gen.load())return;
+        {
+            SdAccessTransaction transaction;
+            struct stat st{};
+            if(transaction&&!SdAccessIsQuiescing()&&stat(path.c_str(),&st)==0){
+                BookInfo info;
+                info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
+                info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
+                result->title=info.title;
+                const bool cached=GetListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
+                EpubDocument epub;
+                if(info.format==BookFormat::kEpub&&epub.Open(path.c_str(),false)){
+                    result->title=epub.Title();result->author=epub.Author();
+                    if(!cached||result->image.empty()){
+                        epub.DecodeCoverImageToL8(max_w,max_h,result->image);
+                        if(!result->image.empty())CacheListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
                     }
-                    struct stat st{};
-                    if (stat(job.path.c_str(), &st) != 0) {
-                        continue;
-                    }
-                    BookInfo info;
-                    info.path = job.path;
-                    info.title = TitleFromPath(job.path.c_str());
-                    info.format = DetectFormatByPath(job.path.c_str());
-                    info.file_size = static_cast<size_t>(st.st_size);
-                    info.mtime = st.st_mtime;
-                    result->title = info.title;
-                    EpubDocument epub;
-                    if (epub.Open(job.path.c_str(), false)) {
-                        result->title = epub.Title();
-                        result->author = epub.Author();
-                        // Home needs the original embedded cover at the hero slot size,
-                        // not the upstream sidecar's smaller fixed thumbnail resolution.
-                        epub.DecodeCoverImageToL8(max_w, max_h, result->image);
-                        epub.Close();
-                    }
-                    if (result->image.empty() &&
-                        !GetListThumbnail(info.path.c_str(), max_w, max_h, info.file_size, info.mtime,
-                                          result->image)) {
-                        if (BookCoverLoader_LoadBookDetailCover(info, max_w, max_h, result->image) &&
-                            !result->image.empty()) {
-                            CacheListThumbnail(info.path.c_str(), max_w, max_h, info.file_size, info.mtime,
-                                               result->image);
-                        }
-                    }
+                    epub.Close();
                 }
-                result->gen = gen;
-                result->index = job.index;
-                CoverResult* raw = result.release();
-                if (!ScreenLvAsync(ApplyCover, raw)) {
-                    delete raw;
-                }
+                if(result->image.empty())BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image);
             }
-        },
-        TaskDomain::Storage);
-    if (!scheduled) {
-        ESP_LOGW(kTag, "cover task scheduling failed");
-    }
+        }
+        auto* raw=result.release();if(!ScreenLvAsync(ApplyCover,raw))delete raw;
+    },TaskDomain::Storage);
+    if(!scheduled)s.cover_pending=false;
 }
 
 /* ---------- Tự nhập .epub từ khắp thẻ nhớ ---------- */
@@ -356,13 +332,14 @@ static void OnTimer(lv_timer_t*) {
         return;
     }
     RefreshProgress();
+    if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us){s.cover_pending=false;LoadCovers(s.cover_w,s.cover_h);}
 }
 
 /* ---------- Dựng giao diện ---------- */
 
 // Native panel coordinates; calibrated provisionally from the front photo.
 // Unequal spacing is intentional: two gray bezel keys sit on the right.
-static constexpr int kKeyCenter[3] = {34, 439, 614};
+static constexpr int kKeyCenter[3] = {70, 439, 614};
 static constexpr const char* kActionNames[] = {"Đọc tiếp", "Thư viện", "Cài đặt", "Nhập sách"};
 static constexpr int kDefaultKeys = (1 << 2) | (2 << 4);
 static std::atomic<int> s_keymap{kDefaultKeys};
@@ -430,7 +407,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     const auto Y=[height](int v){return static_cast<lv_coord_t>(v*height/1150);};
     const auto pos=[&](lv_obj_t* o,int x,int y){lv_obj_set_pos(o,X(x),Y(y));};
     // Fixed composition in native portrait coordinates, below the real status bar.
-    MlAtelierArt(root,false,Y(783));
+    MlAtelierArt(root,false,Y(740));
     MlAtelierSun(root,X(232),Y(32));
     cover_w=X(420); cover_h=Y(596);
     s.cover=MlBox(root,false);
@@ -464,8 +441,8 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     pos(hint,38,912);
     for(int i=0;i<3;++i) {
         auto* key=MlBox(root,false); s.keys[i]=key;
-        const int kw=i==0?64:96;
-        lv_obj_set_size(key,X(kw),Y(78)); pos(key,kKeyCenter[i]-kw/2,1018);
+        const int kw=96;
+        lv_obj_set_size(key,X(kw),Y(64)); pos(key,kKeyCenter[i]-kw/2,1018);
         lv_obj_set_style_bg_opa(key,LV_OPA_TRANSP,0);
         lv_obj_add_flag(key,LV_OBJ_FLAG_CLICKABLE); HapticAttachClick(key);
         auto* arg=reinterpret_cast<void*>(static_cast<intptr_t>(i));
@@ -473,11 +450,11 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
         lv_obj_add_event_cb(key,OnHomeKeyClick,LV_EVENT_CLICKED,arg);
         // Latest approved reference shows captions. Keep the icon centers
         // on the hardware axes; clamp caption bounds at the screen edges.
-        constexpr int label_w=112;
-        const int label_x=std::clamp(kKeyCenter[i]-label_w/2,4,684-label_w-4);
+        constexpr int label_w=132;
+        const int label_x=kKeyCenter[i]-label_w/2;
         auto* label=MlLabel(root,kActionNames[KeyAction(i)],MlText::Meta,X(label_w),LV_LABEL_LONG_DOT);
         s.key_labels[i]=label;
-        pos(label,label_x,1098);
+        pos(label,label_x,1088);
         lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
         lv_obj_add_flag(label,LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(label);
@@ -551,7 +528,7 @@ lv_obj_t* HomeMinimal_CreateKeySettings() {
 
 static void InstallFontsOnce() {
     const unsigned generation = SdAccessMountGeneration();
-    if (generation == s_fonts_checked_generation) {
+    if (generation != 0 && generation == s_fonts_checked_generation) {
         return;
     }
     s_fonts_checked_generation = generation;
@@ -580,12 +557,14 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
 
     std::vector<std::string> paths;
     BookHomeSnapshotLoadRecentAbsPaths(paths);
-    s.path = paths.empty() ? std::string() : paths.front();
+    s.path = BookHomeSnapshotLoadLatestAbsPath();
+    if(s.path.empty()&&!paths.empty())s.path=paths.front();
 
     int cover_w=0,cover_h=0;
     BuildAtelier(s.root,width,height,cover_w,cover_h);
     s_cover_gen.fetch_add(1);
-    LoadCovers(cover_w-4,cover_h-4);
+    s.cover_w=cover_w-4;s.cover_h=cover_h-4;
+    LoadCovers(s.cover_w,s.cover_h);
     RefreshProgress();
     if(!s_keymap_loaded.load()) {
         TaskExecutor::Schedule([] {

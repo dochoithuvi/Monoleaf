@@ -136,12 +136,12 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     const bool valid = localtime_r(&now, &tm_info) != nullptr && tm_info.tm_year >= (2020 - 1900);
     static const char* kWd[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
     auto* weekday = MlLabel(col, valid ? kWd[tm_info.tm_wday % 7] : "", MlText::HeroLight);
-    lv_obj_set_style_margin_top(weekday, MlD(60), 0);
+    lv_obj_set_style_margin_top(weekday, MlD(24), 0);
     char day[8] = "--";
     char month[32] = "";
     if (valid) {
         std::snprintf(day, sizeof(day), "%d", tm_info.tm_mday);
-        std::snprintf(month, sizeof(month), "Tháng %d, %d", tm_info.tm_mon + 1, tm_info.tm_year + 1900);
+        std::strftime(month,sizeof(month),"%B %Y",&tm_info);
     }
     MlLabel(col, day, MlText::Huge);
     MlLabel(col, month, MlText::Hero);
@@ -164,7 +164,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     char duration[32];
     char line[64];
     MlFormatDuration(today, duration, sizeof(duration));
-    std::snprintf(line, sizeof(line), today >= 60 ? "Hôm nay anh đã đọc %s." : "Hôm nay chưa đọc trang nào.",
+    std::snprintf(line, sizeof(line), today >= 60 ? "You read for %s today." : "No reading yet today.",
                   duration);
     auto* note = MlLabel(col, line, MlText::Body, LV_HOR_RES - 2 * MlD(24), LV_LABEL_LONG_WRAP);
     lv_obj_set_style_margin_top(note, MlD(18), 0);
@@ -175,6 +175,9 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
 
     const std::string path = BookHomeSnapshotLoadLatestAbsPath();
     if (!path.empty()) {
+        auto* cover=MlBox(col,false);
+        lv_obj_set_size(cover,LV_PCT(100),MlD(165));
+        if(!HomeMinimal_AttachCachedCover(cover,path,MlD(116),MlD(157)))lv_obj_add_flag(cover,LV_OBJ_FLAG_HIDDEN);
         auto* card = MlCard(col, 16);
         lv_obj_set_style_pad_row(card, MlD(6), 0);
         MlLabel(card, "ĐANG ĐỌC", MlText::Caps);
