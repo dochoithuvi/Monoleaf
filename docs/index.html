@@ -57,6 +57,25 @@ a{color:var(--ink)}
     <div class="lang"><button data-l="en">EN</button><button data-l="vi">VI</button></div>
   </header>
   <p class="lead" data-t="lead"></p>
+  <section class="card" aria-label="Published firmware">
+    <h2>Published firmware / Firmware phát hành</h2>
+    <p id="publishedStatus" aria-live="polite">Checking GitHub Releases…</p>
+    <div class="row"><a id="publishedDownload" href="https://github.com/dochoithuvi/Monoleaf/releases">GitHub Releases</a><a href="./mobile/">Verified installer (USB / mobile)</a></div>
+    <p><small>For Atelier, use the verified installer to preserve settings when compatible. OTA packages are for compatible on-device updates only.</small></p>
+  </section>
+  <script type="module">
+    try {
+      const {releaseCatalog}=await import("./mobile/core.mjs?v=2.1");
+      const response=await fetch("https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=100",{cache:"no-store"});
+      if(!response.ok)throw Error("release request failed");
+      const list=releaseCatalog(await response.json());
+      if(!list.length)throw Error("no verified release");
+      const r=list[0], status=document.getElementById("publishedStatus"), link=document.getElementById("publishedDownload");
+      status.textContent=r.tag+(r.prerelease?" · Test release":"")+" · "+(r.size/1048576).toFixed(2)+" MiB";
+      link.href=r.url;link.textContent="Download Full BIN";
+    } catch (_) {document.getElementById("publishedStatus").textContent="Live catalog unavailable. See GitHub Releases or the verified installer.";}
+  </script>
+
   <div id="browserWarn" class="warn bad" hidden data-t="noSerial"></div>
 
   <section>
