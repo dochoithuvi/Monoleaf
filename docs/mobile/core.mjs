@@ -94,7 +94,30 @@ export async function verifyFull(data,expected=null){
   const resources=table.find(p=>p.name==="resources"),fonts=table.find(p=>p.name==="font_data");
   const keep=!!expected&&resources?.offset===0xa80000&&resources.size===0x64000&&fonts?.offset===0xae4000&&fonts.size===0x500000&&
     data.length>fonts.offset+32&&ascii(data,fonts.offset,4)==="EFNT";
-  if(!resources||resources.offset>=data.length)throw Error("Full BIN thiếu tài nguyên.");
+  if(!resources||resources.offset+resources.size>data.length||!fonts||fonts.offset+32>data.length||ascii(data,fonts.offset,4)!=="EFNT")throw Error("Full BIN thiếu tài nguyên hoặc fontpack.");
+  // For a manual image with no trusted release digest, check the glyph index and
+  // every payload extent; a valid app header alone cannot establish completeness.
+  if(!expected){
+    const off=fonts.offset,limit=Math.min(data.length,off+fonts.size);
+    const count=u32(data,off+8),view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+    const index=Number(view.getBigUint64(off+12,true)),payload=Number(view.getBigUint64(off+20,true));
+    if(u16(data,off+4)!==1||count<1||count>300000||index!==32||payload!==index+count*16||off+payload>limit)throw Error("Fontpack không hợp lệ.");
+    for(let i=0;i<count;i++){
+      const e=off+index+i*16,pos=u32(data,e+8),size=u16(data,e+12);
+      if(pos<payload||off+pos+size>limit)throw Error("Fontpack bị cắt hoặc glyph vượt phạm vi.");
+    }
+    // A bundled resource table, when present, must be complete too.
+    const rs=off+0x400000;
+    if(rs+4<=limit&&ascii(data,rs,4)==="MLRS"){
+      if(rs+8>limit)throw Error("Thiếu bảng tài nguyên font.");
+      const n=u16(data,rs+6);
+      if(u16(data,rs+4)!==1||n>128||rs+8+n*64>limit)throw Error("Bảng tài nguyên font lỗi.");
+      for(let i=0;i<n;i++){
+        const p=rs+8+i*64,start=u32(data,p+56),size=u32(data,p+60);
+        if(start<8+n*64||rs+start+size>limit)throw Error("File tài nguyên font bị cắt.");
+      }
+    }
+  }
   return {data,hash,version,release:expected,keep,table};
 }
 export function makePlan(fw,mode){

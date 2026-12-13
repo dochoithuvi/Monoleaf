@@ -9,6 +9,7 @@ for(const r of FALLBACK){
   assert.equal(fw.release.tag,r.tag);
   assert.equal(makePlan(fw,"full")[0].data,full);
   assert.equal((await verifyFull(full)).keep,false);
+  await assert.rejects(verifyFull(full.subarray(0,0xae4000+32)),/Fontpack|fontpack|tài nguyên/);
   const bad=full.slice();bad[100]^=1;await assert.rejects(verifyFull(bad,r),/SHA-256/);
   await assert.rejects(verifyFull(full.subarray(0,100)),/dung lượng/);
   const mock={chip:{CHIP_NAME:"ESP32-S31"},detectFlashSize:async()=>"16MB",flashMd5sum:async(a,n)=>md5(full.subarray(a,a+n))};

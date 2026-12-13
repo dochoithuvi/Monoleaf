@@ -75,7 +75,7 @@ async function accept(data,expected=null){
   }
   firmware=await verifyFull(data,expected);
   $("#unknown").hidden=!!firmware.release;
-  if(!firmware.keep)document.querySelector('input[name=mode][value=full]').checked=true;
+  document.querySelector('input[name=mode][value='+(firmware.keep?"keep":"full")+']').checked=true;
   $("#fileStatus").textContent=(firmware.release?firmware.release.tag+" · SHA-256 release PASS":"File ngoài release · kiểm tra cấu trúc PASS, chưa xác minh nguồn")+" · Firmware "+firmware.version+(firmware.keep?" · Có thể giữ cài đặt":" · Chỉ cài đầy đủ");
   log("SHA-256: "+firmware.hash);
 }
