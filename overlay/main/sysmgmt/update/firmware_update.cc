@@ -18,6 +18,7 @@
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
 #include "boards/common/board/board.h"
+#include "boards/common/bus/flash_access.h"
 #include "boards/common/input/input.h"
 #include "boards/common/storage/SdCardManager.hpp"
 #include "business/conversation/activation_polling.h"
@@ -129,7 +130,8 @@ static std::string PartitionHash(const char* label, uint32_t address, uint32_t s
     const auto* part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, label);
     if (!part || part->address != address || part->size != size) return {};
     uint8_t hash[32];
-    if (esp_partition_get_sha256(part, hash) != ESP_OK) return {};
+    FlashAccessGuard guard;
+    if (guard.status()!=ESP_OK || esp_partition_get_sha256(part, hash) != ESP_OK) return {};
     char hex[65] = {};
     for (size_t i=0;i<32;++i) std::snprintf(hex+2*i,3,"%02x",unsigned(hash[i]));
     return hex;
