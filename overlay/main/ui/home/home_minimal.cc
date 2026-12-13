@@ -203,9 +203,13 @@ static void LoadCovers(int max_w, int max_h) {
                     if (epub.Open(job.path.c_str(), false)) {
                         result->title = epub.Title();
                         result->author = epub.Author();
+                        // Home needs the original embedded cover at the hero slot size,
+                        // not the upstream sidecar's smaller fixed thumbnail resolution.
+                        epub.DecodeCoverImageToL8(max_w, max_h, result->image);
                         epub.Close();
                     }
-                    if (!GetListThumbnail(info.path.c_str(), max_w, max_h, info.file_size, info.mtime,
+                    if (result->image.empty() &&
+                        !GetListThumbnail(info.path.c_str(), max_w, max_h, info.file_size, info.mtime,
                                           result->image)) {
                         if (BookCoverLoader_LoadBookDetailCover(info, max_w, max_h, result->image) &&
                             !result->image.empty()) {
@@ -409,20 +413,25 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     auto* moon=MlBox(root,false);
     lv_obj_set_size(moon,X(308),X(308)); pos(moon,302,36);
     lv_obj_set_style_radius(moon,LV_RADIUS_CIRCLE,0);
-    lv_obj_set_style_bg_color(moon,lv_color_hex(0xe8e8e8),0);
+    lv_obj_set_style_bg_color(moon,lv_color_hex(0xc8c8c8),0);
     cover_w=X(420); cover_h=Y(596);
     s.cover=MlBox(root,false);
     lv_obj_set_size(s.cover,cover_w,cover_h); pos(s.cover,38,91);
-    lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);
-    lv_obj_set_style_border_width(s.cover,2,0);
+    lv_obj_set_style_bg_opa(s.cover, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(s.cover,0,0);
     auto title=s.path.empty()?std::string("monoleaf."):TitleFromPath(s.path.c_str());
     s.fallback=MlLabel(s.cover,title.c_str(),MlText::Hero,cover_w-X(36),LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(s.fallback,X(18),Y(40)); lv_obj_set_height(s.fallback,cover_h-Y(80));
+    lv_obj_set_style_bg_color(s.fallback, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(s.fallback, LV_OPA_COVER, 0);
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE); HapticAttachClick(s.cover);
     lv_obj_add_event_cb(s.cover,s.path.empty()?OnLibraryClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
     auto* track=MlBox(root,false); s.track_height=Y(305);
     lv_obj_set_size(track,X(6),s.track_height); pos(track,491,356);
-    lv_obj_set_style_bg_color(track,lv_color_hex(0xbcbcbc),0);
+    lv_obj_set_style_bg_color(track,lv_color_hex(0xb0b0b0),0);
+    lv_obj_set_style_border_color(track, UiColorForeground(), 0);
+    lv_obj_set_style_border_width(track, 1, 0);
+    lv_obj_set_style_border_post(track, true, 0);
     s.fill=MlBox(track,true); lv_obj_set_size(s.fill,X(6),1); lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
     auto* state=MlLabel(root,s.path.empty()?"THƯ VIỆN":"ĐANG ĐỌC",MlText::Caps,X(160));
     pos(state,514,382);

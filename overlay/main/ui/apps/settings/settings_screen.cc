@@ -1,4 +1,5 @@
 #include "ui/home/home_minimal.h"
+#include "ui/home/monoleaf_fonts.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
 #include <algorithm>
@@ -458,6 +459,12 @@ static void ShowHome() {
     s_ui.active_tab = -1;
     lv_obj_set_style_pad_row(s_ui.content_page, UiSy(8), 0);
     SettingsScreen::SetTitle(LangString_HOME_APP_SETTINGS);
+#if METALIO_MINIMAL_UI
+    lv_obj_set_style_text_font(s_ui.title, MlFont(MlText::Page), 0);
+    lv_obj_set_width(s_ui.title, LV_HOR_RES - UiSx(32));
+    lv_obj_set_style_text_align(s_ui.title, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_align(s_ui.title, LV_ALIGN_LEFT_MID, UiSx(16), 0);
+#endif
     lv_obj_add_flag(s_ui.back, LV_OBJ_FLAG_HIDDEN);
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_CONNECTIONS);
     auto* connections = SettingsCreateListGroup(s_ui.content_page);
@@ -504,6 +511,10 @@ static void ShowHome() {
         CreateHomeRow(system, id);
     }
     for (auto* group : {connections, display, preferences, system}) {
+#if METALIO_MINIMAL_UI
+        lv_obj_set_style_radius(group, 0, 0);
+        lv_obj_set_style_border_width(group, 0, 0);
+#endif
         lv_obj_set_style_border_width(lv_obj_get_child(group, -1), 0, 0);
     }
     lv_obj_update_layout(s_ui.content_page);
@@ -714,6 +725,7 @@ void SettingsScreen::ReloadAppearance() {
 void SettingsScreen::SetTitle(const char* title) {
     if (s_ui.title && title) {
         lv_label_set_text(s_ui.title, title);
+        lv_obj_set_style_text_align(s_ui.title, LV_TEXT_ALIGN_CENTER, 0);
         ScreenFitLabel(s_ui.title, LV_HOR_RES - UiSx(120), UiSy(48), UiFont(UiFontRole::TitleEmphasis));
         lv_obj_center(s_ui.title);
     }

@@ -47,7 +47,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 
 static constexpr const char* kTag = "MlLibrary";
 static constexpr const char* kScreenName = "ml_library";
-static constexpr int kPerPage = 5;
+static constexpr int kPerPage = 4;
 static constexpr int kMaxBooks = 2000;
 
 namespace {
@@ -286,7 +286,7 @@ static void ApplyLibraryCover(void* data) {
 }
 static void LoadVisibleCovers() {
     const uint32_t epoch=s_cover_epoch.load();
-    const int w=MlD(47)-4, h=MlD(64)-4;
+    const int w=MlD(54)-4, h=MlD(76)-4;
     std::vector<std::string> paths;
     for(int i=0;i<kPerPage;++i) {
         const int idx=s.page*kPerPage+i;
@@ -523,13 +523,13 @@ lv_obj_t* MonoleafLibrary_Create() {
     lv_obj_set_style_pad_hor(card, MlD(16), 0);
     lv_obj_set_style_pad_ver(card, MlD(2), 0);
     lv_obj_set_style_margin_top(card, MlD(8), 0);
-    const lv_coord_t cover_w = MlD(47);
-    const lv_coord_t right_w = MlD(56);
+    const lv_coord_t cover_w = MlD(54);
+    const lv_coord_t right_w = MlD(45);
     const lv_coord_t text_w = inner_w - cover_w - right_w - 2 * MlD(10);
     for (int i = 0; i < kPerPage; ++i) {
         RowUi& row = s.rows[i];
         row.row = MlRow(card, 10);
-        lv_obj_set_size(row.row, LV_PCT(100), MlD(72));
+        lv_obj_set_size(row.row, LV_PCT(100), MlD(90));
         if (i < kPerPage - 1) {
             lv_obj_set_style_border_color(row.row, UiColorForeground(), 0);
             lv_obj_set_style_border_width(row.row, std::max<lv_coord_t>(1, MlD(1)), 0);
@@ -539,13 +539,19 @@ lv_obj_t* MonoleafLibrary_Create() {
         HapticAttachClick(row.row);
         lv_obj_add_event_cb(row.row, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         row.cover = MlBox(row.row, false);
-        lv_obj_set_size(row.cover,cover_w,MlD(64));
+        lv_obj_set_size(row.cover,cover_w,MlD(76));
         lv_obj_set_style_border_color(row.cover,UiColorForeground(),0);
         lv_obj_set_style_border_width(row.cover,1,0);
         auto* text = MlColumn(row.row, 1);
-        row.title = MlLabel(text, "", MlText::Title, text_w);
-        row.author = MlLabel(text, "", MlText::Meta, text_w);
-        row.sub = MlLabel(text, "", MlText::Meta, text_w);
+        lv_obj_set_width(text, text_w);
+        // Explicit line budgets: long titles may use two lines, author and
+        // progress one line each. LVGL ellipsizes within the fixed height.
+        row.title = MlLabel(text, "", MlText::Title, text_w, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(row.title, 2 * lv_font_get_line_height(MlFont(MlText::Title)));
+        row.author = MlLabel(text, "", MlText::Meta, text_w, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(row.author, lv_font_get_line_height(MlFont(MlText::Meta)));
+        row.sub = MlLabel(text, "", MlText::Meta, text_w, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(row.sub, lv_font_get_line_height(MlFont(MlText::Meta)));
         auto* right = MlBox(row.row, false);
         lv_obj_set_size(right, right_w, MlD(40));
         row.status = MlLabel(right, "", MlText::MetaBold, right_w);

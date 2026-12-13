@@ -9,3 +9,6 @@ Not implemented: full Atelier redesign of every settings/transfer/reader subpage
 Hardware validation: confirm bezel mapping and icon centering; test no book / no SD / malformed EPUB / long metadata, quick Home transitions, custom Home key persistence and upstream non-Home bindings, USB/Wi-Fi transfer, KOReader sync, reader font & fallback glyphs, AA/clear/balanced refresh, RAM and battery. No stable OTA until passed.
 
 Font sources: Manrope Google Fonts ofl/manrope (OFL; blob 75274da58537d6123b14f2cd0c355ad4681fc2b3). Readerly R files from xZenLabs/zen-os v4.4.1, font name table credits Newsreader and Nico Verbruggen; OFL notices included. Fonts are bundled through font_data, not compiled into every screen. 
+
+## Preview 2 — hardware photo feedback
+Preview 1 app version was 0.5.0 (CI log confirms), not 0.4.0. Preview 2 uses 0.5.0.2 for clear identification. Home decodes embedded cover directly to hero bounds before fallback cache and removes thumbnail frame. Library uses four rows with explicit two-line title and one-line metadata bounds; settings landing removes rounded group outlines and uses larger left-aligned heading. Other settings subpages remain upstream; decorative landscape and advanced image engine remain incomplete. No hardware validation of this patch yet.
