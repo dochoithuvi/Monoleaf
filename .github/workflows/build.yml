@@ -3,8 +3,6 @@ name: Monoleaf (Metalio E-Ink 4 Plus)
 on:
   push:
     branches: [main, 'feat/atelier-0.5.0', 'feat/atelier-1.0']
-  release:
-    types: [published]   # tạo một Release trên GitHub → build lại và đính file .bin vào Release đó
   workflow_dispatch:
 
 permissions:
@@ -42,7 +40,7 @@ jobs:
           python -m pip install -q freetype-py fonttools
           python minimal/tools/build_atelier_fonts.py --base fw/main/assets/fonts/font.fontpack --fonts minimal/fonts/atelier --output fw/main/assets/fonts/font.fontpack
           # Số phiên bản Monoleaf (dạng số, để máy so sánh khi kiểm tra cập nhật trên GitHub Releases)
-          if [ "${{ github.event_name }}" = "release" ]; then ver="${{ github.event.release.tag_name }}"; else ver="$(cat minimal/VERSION)"; fi
+          ver="$(cat minimal/VERSION)"
           ver="${ver#v}"; ver="${ver#V}"
           echo "$ver" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "Bad version: $ver (dùng dạng v0.2.0)"; exit 1; }
           sed -i "s/set(PROJECT_VER \"[^\"]*\")/set(PROJECT_VER \"$ver\")/" fw/CMakeLists.txt
@@ -86,13 +84,58 @@ jobs:
             build.log
           if-no-files-found: warn
 
-      - name: Đính file vào Release
-        if: github.event_name == 'release'
-        uses: softprops/action-gh-release@v2
+  publish:
+    if: github.ref == 'refs/heads/feat/atelier-1.0'
+    needs: build
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: atelier-publish
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          tag_name: ${{ github.event.release.tag_name }}
-          files: |
-            out/monoleaf-full-*.bin
-            out/Monoleaf-app.bin
-            out/monoleaf-fonts-*.bin
-            out/ota_data_initial.bin
+          name: monoleaf
+          path: artifact
+      - name: Validate and publish versioned prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver="$(cat VERSION)"
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # Older development builds must not be published under existing tags.
+          if [[ "$ver" == 1.0.4 ]]; then exit 0; fi
+          tag="v$ver-atelier-test"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version already published; bump VERSION for a new release."
+            exit 0
+          fi
+          mkdir release
+          python - "$ver" "$tag" <<'PY'
+          import hashlib, pathlib, sys
+          ver,tag=sys.argv[1:]
+          out=pathlib.Path("artifact/out")
+          fulls=list(out.glob("monoleaf-full-*.bin"))
+          assert len(fulls)==1
+          full=fulls[0].read_bytes()
+          app=(out/"Monoleaf-app.bin").read_bytes()
+          assert 0xAE4020<len(full)<=0x1000000
+          assert 256<len(app)<=0x500000 and app[0]==0xe9
+          assert app[12:14]==bytes([32,0])
+          assert app[32:36]==bytes.fromhex("3254cdab")
+          assert app[48:80].split(b"\0",1)[0].decode()==ver
+          assert app[80:112].split(b"\0",1)[0]==b"Metalio-E-Ink4-Plus"
+          assert full[0x80000:0x80000+len(app)]==app
+          assert full[0xae4000:0xae4004]==b"EFNT"
+          # Full image trailing unwritten flash is erased FF. OTA refuses any different installed data.
+          flash=full.ljust(0x1000000,b"\xff")
+          fonts=hashlib.sha256(flash[0xae4000:0xfe4000]).hexdigest()
+          resources=hashlib.sha256(flash[0xa80000:0xae4000]).hexdigest()
+          dest=pathlib.Path("release")
+          (dest/f"monoleaf-full-{tag}.bin").write_bytes(full)
+          (dest/f"Monoleaf-ota-{fonts}-{resources}.bin").write_bytes(app)
+          PY
+          (cd release && sha256sum *.bin > SHA256SUMS)
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA"
