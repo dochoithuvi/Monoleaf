@@ -1,0 +1,52 @@
+name: Package Mobile Installer Preview
+on:
+  push:
+    branches: [feat/mobile-installer]
+    paths: ['.github/workflows/package-mobile-installer.yml']
+permissions:
+  contents: write
+  pages: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify source and make standalone page
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          bundle=Path("docs/vendor/esptool-js-0.7.1.bundle.js").read_text()
+          match=re.search(r"export\s*\{([^}]*)\};?\s*$",bundle)
+          assert match
+          pairs=[]
+          for item in match.group(1).split(","):
+              local,_,exported=item.strip().partition(" as ")
+              pairs.append(f"{(exported or local).strip()}:{local.strip()}")
+          loader="(function(){"+bundle[:match.start()]+"window.esptoolJs={"+",".join(pairs)+"};})();"
+          core=Path("docs/mobile/core.mjs").read_text()
+          core=re.sub(r"^export ", "", core, flags=re.M)
+          ui=Path("docs/mobile/mobile.mjs").read_text()
+          ui=re.sub(r'^import .*?;\n', "", ui, flags=re.M)
+          ui="const {ESPLoader,Transport}=window.esptoolJs;\n"+ui
+          page=Path("docs/mobile/index.html").read_text()
+          target='<script type="module" src="./mobile.mjs"></script>'
+          assert target in page
+          scripts="<script>"+loader.replace("</script","<\\/script")+"</script><script type=\"module\">"+(core+"\n"+ui).replace("</script","<\\/script")+"</script>"
+          page=page.replace(target,scripts).replace('href="../"','href="https://dochoithuvi.github.io/Monoleaf/"')
+          Path("monoleaf-mobile-installer-preview-1.html").write_text(page)
+          Path("/tmp/mobile-inline.mjs").write_text(core+"\n"+ui)
+          PY
+          node --check /tmp/mobile-inline.mjs
+          gh release view v0.5.0-atelier-preview.1 --json tagName,isPrerelease
+          gh release upload v0.5.0-atelier-preview.1 monoleaf-mobile-installer-preview-1.html
+      - name: Check hosted GitHub Pages status (read only)
+        run: |
+          gh api "repos/${{ github.repository }}/pages" --jq '{html_url,status,build_type,source}' || true
+          url="https://dochoithuvi.github.io/Monoleaf/mobile/"
+          http=$(curl -L --max-time 20 -sS -w '%{http_code}' -o /tmp/page.html "$url" || true)
+          echo "Hosted page HTTP: $http"
+          if [ "$http" = 200 ]; then grep -F 'Mobile Installer' /tmp/page.html && echo "Hosted page verified"; fi
