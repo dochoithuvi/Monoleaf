@@ -3,6 +3,7 @@ import { RELEASE,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mj
 const $=s=>document.querySelector(s);
 let firmware=null,busy=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
+const webusb=window.isSecureContext && typeof navigator.usb?.requestDevice==="function";
 const log=s=>{const el=$("#log");el.textContent+=String(s)+"\n";el.scrollTop=el.scrollHeight;};
 const status=s=>$("#status").textContent=s;
 const mode=()=>document.querySelector("input[name=mode]:checked").value;
@@ -10,10 +11,12 @@ function refresh(){
   for(const id of ["auto","pick","confirm","file"])$("#"+id).disabled=busy;
   document.querySelectorAll("input[name=mode]").forEach(el=>el.disabled=busy);
   $("#probe").disabled=busy||!native;
+  $("#serialScan").disabled=busy||!native;
+  $("#usbScan").disabled=busy||!webusb;
   $("#install").disabled=busy||!native||!firmware||!$("#confirm").checked;
 }
 function compat(){
-  $("#compat").textContent=native?"Web Serial khả dụng. Có thể kiểm tra USB.":"Chưa có Web Serial USB. Mở bằng Chrome Android 148 trở lên trong tab HTTPS (không dùng trình duyệt trong ứng dụng). Nếu vẫn không có, dùng máy tính.";
+  $("#compat").textContent="Web Serial: "+(native?"có API (chưa chắc nhận cổng USB)":"không có")+" · WebUSB: "+(webusb?"có API":"không có")+". Chrome Android chỉ hỗ trợ Serial trên một số thiết bị. Thử dò cả hai bên dưới.";
 }
 $("#download").href=RELEASE.url;
 async function accept(data){
@@ -46,6 +49,36 @@ $("#file").onchange=e=>{const f=e.target.files[0];if(f)load(async()=>{
 });e.target.value="";};
 $("#confirm").onchange=refresh;
 document.querySelectorAll("input[name=mode]").forEach(el=>el.onchange=()=>{$("#confirm").checked=false;refresh();});
+function hex(v){return Number.isInteger(v)?"0x"+v.toString(16).padStart(4,"0"):"không có";}
+async function scan(kind){
+  if(busy||(kind==="serial"?!native:!webusb))return;
+  busy=true;refresh();$("#log").textContent="";
+  try{
+    log("Mobile Installer 1.1 | "+navigator.userAgent);
+    log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
+    if(kind==="serial"){
+      status("Chọn cổng Serial bất kỳ…");
+      const port=await navigator.serial.requestPort();
+      const info=port.getInfo();
+      log("Serial VID="+hex(info.usbVendorId)+" PID="+hex(info.usbProductId));
+      status("Đã thấy cổng Serial; chưa mở cổng, chưa ghi flash.");
+    }else{
+      status("Chọn thiết bị USB bất kỳ…");
+      const dev=await navigator.usb.requestDevice({filters:[]});
+      log("WebUSB VID="+hex(dev.vendorId)+" PID="+hex(dev.productId));
+      log("Tên: "+(dev.productName||"(không có)")+"; hãng: "+(dev.manufacturerName||"(không có)"));
+      for(const conf of dev.configurations||[])for(const iface of conf.interfaces||[])for(const alt of iface.alternates||[]){
+        log("Interface "+iface.interfaceNumber+" class="+hex(alt.interfaceClass)+" subclass="+hex(alt.interfaceSubclass)+" protocol="+hex(alt.interfaceProtocol));
+        if(alt.interfaceClass===8)log("Mass storage: chế độ chép dữ liệu, không phải cổng nạp.");
+        if(alt.interfaceClass===2||alt.interfaceClass===10)log("CDC communication/data interface.");
+      }
+      status("Đã thấy thiết bị WebUSB. Chưa mở/claim interface, chưa ghi flash.");
+    }
+  }catch(e){log((e.name||"Error")+": "+(e.message||e));status("Không chọn được thiết bị "+kind+". Kiểm tra OTG, BOOT và danh sách thiết bị; có thể Chrome không hỗ trợ.");}
+  finally{busy=false;refresh();}
+}
+$("#serialScan").onclick=()=>scan("serial");
+$("#usbScan").onclick=()=>scan("usb");
 async function run(probe){
   if(busy||!native||(!probe&&(!firmware||!$("#confirm").checked)))return;
   busy=true;refresh();$("#progress").value=0;$("#log").textContent="";
@@ -54,7 +87,8 @@ async function run(probe){
   try{
     status("Chọn cổng USB…");
     // Request from the original user click, before any asynchronous preflight.
-    const port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a}]});
+    const port=await navigator.serial.requestPort();
+    const info=port.getInfo();log("Serial VID="+hex(info.usbVendorId)+" PID="+hex(info.usbProductId));
     if(navigator.wakeLock)try{wake=await navigator.wakeLock.request("screen");}catch(e){log("Không giữ sáng tự động; giữ màn hình bật.");}
     const terminal={clean(){},writeLine:log,write:s=>log(s)};
     transport=new Transport(port,true);
