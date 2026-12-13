@@ -181,10 +181,8 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         ESP_LOGW(TAG, "operation=query_github status=%d", status);
         return result;
     }
-    const auto fonts = PartitionHash("font_data",0xae4000,0x500000);
-    const auto resources = PartitionHash("resources",0xa80000,0x64000);
-    if (fonts.empty() || resources.empty()) return result;
-    const std::string expected = "Monoleaf-ota-" + fonts + "-" + resources + ".bin";
+    std::string expected;
+    bool partition_checked = false;
     cJSON* root = cJSON_Parse(body.c_str());
     if (root == nullptr || !cJSON_IsArray(root)) {
         cJSON_Delete(root);
@@ -213,10 +211,18 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
             const auto* digest = cJSON_GetObjectItemCaseSensitive(asset,"digest");
             const auto* size = cJSON_GetObjectItemCaseSensitive(asset,"size");
             const auto* state = cJSON_GetObjectItemCaseSensitive(asset,"state");
-            if (!cJSON_IsString(name)||expected!=name->valuestring||!cJSON_IsString(link)||
+            if (!cJSON_IsString(name)||std::strncmp(name->valuestring,"Monoleaf-ota-",13)!=0||!cJSON_IsString(link)||
                 !cJSON_IsString(digest)||std::strncmp(digest->valuestring,"sha256:",7)!=0||
                 !HexDigest(digest->valuestring+7)||!cJSON_IsNumber(size)||size->valuedouble<=0||
                 size->valuedouble>0x500000||!cJSON_IsString(state)||std::strcmp(state->valuestring,"uploaded")) continue;
+            // Only read flash if a newer, structurally valid OTA package exists.
+            if (!partition_checked) {
+                partition_checked = true;
+                const auto fonts = PartitionHash("font_data",0xae4000,0x500000);
+                const auto resources = PartitionHash("resources",0xa80000,0x64000);
+                if (!fonts.empty() && !resources.empty()) expected = "Monoleaf-ota-" + fonts + "-" + resources + ".bin";
+            }
+            if (expected.empty() || expected!=name->valuestring || cancelled()) continue;
             const std::string canonical=std::string("https://github.com/dochoithuvi/Monoleaf/releases/download/")+tag->valuestring+"/"+expected;
             if (canonical!=link->valuestring) continue;
             result.version=version;
@@ -225,6 +231,8 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         }
     }
     cJSON_Delete(root);
+    if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+    if (partition_checked && expected.empty()) return result;
     if (result.url.empty()) {
         result.status = FirmwareCheckStatus::Current;  // chưa có bản phát hành nào
         return result;
