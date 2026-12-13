@@ -118,9 +118,16 @@ jobs:
           fi
           if [[ "$ver" == 1.0.4 ]]; then exit 0; fi
           tag="v$ver-atelier-test"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Version already published; bump VERSION for a new release."
-            exit 0
+          existing="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish 2>/dev/null || true)"
+          if [[ -n "$existing" ]]; then
+            if [[ "$(jq -r .isDraft <<<"$existing")" != true ]]; then
+              echo "Version already published; bump VERSION for a new release."
+              exit 0
+            fi
+            if [[ "$(jq -r .targetCommitish <<<"$existing")" != "$GITHUB_SHA" ]]; then
+              echo "Draft belongs to another commit; review before publishing." >&2
+              exit 1
+            fi
           fi
           mkdir release
           python - "$ver" "$tag" <<'PY'
@@ -148,6 +155,8 @@ jobs:
           (dest/f"Monoleaf-ota-{fonts}-{resources}.bin").write_bytes(app)
           PY
           (cd release && sha256sum *.bin > SHA256SUMS)
-          gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA"
-          gh release upload "$tag" release/* --repo "$GITHUB_REPOSITORY"
+          if [[ -z "$existing" ]]; then
+            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA"
+          fi
+          gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"
