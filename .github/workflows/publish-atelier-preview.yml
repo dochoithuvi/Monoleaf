@@ -1,0 +1,114 @@
+name: Publish verified Atelier Preview 1
+on:
+  push:
+    branches: [release/atelier-preview-1]
+    paths: ['.github/workflows/publish-atelier-preview.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: 9178bca184885159452977444907f80b2f5ce9a8
+      RUN_ID: '49068186362'
+      ARTIFACT_ID: '16657142868'
+      TAG: v0.5.0-atelier-preview.1
+    steps:
+      - name: Verify source build and download exact artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > run.json
+          jq -e --arg sha "$SOURCE_SHA" '.head_sha==$sha and .conclusion=="success" and .head_branch=="feat/atelier-0.5.0"' run.json
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" > artifact.json
+          jq -e --arg sha "$SOURCE_SHA" --argjson run "$RUN_ID" '.expired==false and .workflow_run.head_sha==$sha and .workflow_run.id==$run' artifact.json
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" -o source.zip
+          echo "fa424ede9f99c6066d2b77c1a9cdf3028265e11eecfd50355de979a6c4ffed81  source.zip" | sha256sum -c -
+          unzip -q source.zip -d source
+      - name: Validate binary images and create manual-install package
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -F 'Dependency boundaries: PASS' source/build.log
+          grep -F 'Project build complete' source/build.log
+          grep -F 'Atelier fontpack: 21538 glyphs' source/build.log
+          mkdir -p release keep
+          python - <<'PY'
+          from pathlib import Path
+          import struct
+          out=Path("source/out")
+          app=(out/"Monoleaf-app.bin").read_bytes()
+          fonts=(out/"monoleaf-fonts-9178bca.bin").read_bytes()
+          full=(out/"monoleaf-full-9178bca.bin").read_bytes()
+          ota=(out/"ota_data_initial.bin").read_bytes()
+          assert len(app)==5082400 and len(app)<=0x500000 and app[0]==0xe9
+          assert len(fonts)==5201941 and len(fonts)<=0x500000 and fonts[:4]==b"EFNT"
+          assert len(full)==16621589 and len(full)<=0x1000000 and full[0x2000]==0xe9
+          assert full[0x80000:0x80000+len(app)]==app
+          assert full[0xae4000:0xae4000+len(fonts)]==fonts
+          assert full[0xd000:0xd000+len(ota)]==ota
+          magic, ver, flags, total, io, do, _=struct.unpack_from("<4sHHIQQI",fonts)
+          assert ver==1 and total==21538 and io==32 and do==io+16*total
+          for i in range(total):
+              key, off, size, _=struct.unpack_from("<QIHH",fonts,io+i*16)
+              assert do<=off<=off+size<=0x400000
+          table=fonts[0x400000:]
+          magic,version,count=struct.unpack_from("<4sHH",table)
+          assert magic==b"MLRS" and version==1 and count==8
+          names=set()
+          for i in range(count):
+              name,off,size=struct.unpack_from("<56sII",table,8+i*64)
+              name=name.rstrip(b"\0").decode()
+              assert name not in names and 8+64*count<=off<=off+size<=len(table)
+              names.add(name)
+          assert all(f"fonts_ttf/Readerly_R-{n}.ttf" in names for n in ("Regular","Bold","Italic","BoldItalic"))
+          assert "fonts_ttf/Manrope-OFL.txt" in names and "fonts_ttf/Readerly-OFL.txt" in names
+          tag="v0.5.0-atelier-preview.1"
+          Path(f"release/monoleaf-full-{tag}.bin").write_bytes(full)
+          Path(f"release/monoleaf-fonts-{tag}.bin").write_bytes(fonts)
+          Path("release/ota_data_initial.bin").write_bytes(ota)
+          # Never expose the exact OTA asset name at release level. v0.4 checks
+          # prereleases too, and an app-only update would omit the new font pack.
+          Path("keep/Monoleaf-app.bin").write_bytes(app)
+          Path(f"keep/monoleaf-fonts-{tag}.bin").write_bytes(fonts)
+          Path("keep/ota_data_initial.bin").write_bytes(ota)
+          print("PASS: image offsets, partition limits, exact merged payloads, EFNT and MLRS tables")
+          PY
+          cat > keep/README.txt <<'EOF'
+          Monoleaf 0.5.0 Atelier Preview 1 - Metalio E-Ink 4 Plus 470-global.
+          Extract all three .bin files. In the Monoleaf web installer, choose Keep my settings
+          and select the app, fontpack and OTA selector together. Fontpack is mandatory.
+          Back up settings and microSD first. No hardware testing yet. Do not install app only.
+          Manual esptool addresses: OTA 0xd000, app 0x80000, fonts 0xae4000.
+          Full image alternative: write at 0x0; may reset settings.
+          EOF
+          (cd keep && sha256sum *.bin > SHA256SUMS && zip -q ../release/monoleaf-atelier-preview-1-keep-settings.zip *)
+          (cd release && sha256sum *.bin *.zip > SHA256SUMS)
+      - name: Publish manual-only prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'EOF'
+          ## Monoleaf 0.5.0 Atelier — Preview 1
+
+          Bản thử nghiệm dành riêng cho Metalio E-Ink 4 Plus (470-global), nền CloudZao v2.0.90.
+          Home Atelier, ba nút tùy chỉnh, thư viện ảnh bìa lazy loading, Manrope UI, Readerly R và sửa raster chữ.
+
+          **Chưa kiểm thử trên máy thật. Không OTA.** Chưa hoàn thiện toàn bộ menu con hay Image Engine nâng cao.
+
+          ### Cài đặt
+          - Khuyến nghị: tải ZIP keep-settings, giải nén và chọn **cả ba** file BIN trong chế độ giữ cài đặt của trình cài Monoleaf. Fontpack mới bắt buộc kể cả khi nâng từ 0.4.0.
+          - Hoặc tải full BIN và cài ở địa chỉ 0x0 (có thể mất cài đặt). Sao lưu trước.
+          - Không flash app riêng; chỉ dùng cho đúng model 470-global.
+
+          ### Xác minh
+          Build ESP-IDF thành công, dependency checker PASS; kiểm tra SHA-256 artifact, giới hạn phân vùng, payload trong full image và bảng EFNT/MLRS trước phát hành.
+          App còn khoảng 3% phân vùng, fontpack còn khoảng 40 KiB.
+          Source: 9178bca184885159452977444907f80b2f5ce9a8
+          CI: https://github.com/dochoithuvi/Monoleaf/actions/runs/49068186362
+          EOF
+          gh release create "$TAG" release/* --target "$SOURCE_SHA" --title "Monoleaf 0.5.0 Atelier Preview 1" --prerelease --latest=false --notes-file notes.md
+          gh release view "$TAG" --json tagName,isPrerelease,url,assets
