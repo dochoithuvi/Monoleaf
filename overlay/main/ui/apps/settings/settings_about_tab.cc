@@ -270,7 +270,7 @@ void SettingsAboutTab_Build(lv_obj_t* page) {
     auto* update_list = SettingsCreateListGroup(update_section);
     SettingsCreateListRow(update_list, "Check for updates", "GitHub", OnFirmwareRowClicked);
     SettingsCreateSectionHint(update_section,
-                              "Needs Wi-Fi. New Monoleaf versions are also offered automatically after start-up.");
+                              "Needs Wi-Fi. New monoleaf. versions are also offered automatically after start-up.");
 #endif
 }
 

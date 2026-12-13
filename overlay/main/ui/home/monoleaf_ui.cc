@@ -242,7 +242,7 @@ static lv_obj_t* CreateTransferLanding() {
     MlPillButton(col,"‹",false,28,[](lv_event_t*){MlOpenTab(MlTab::Library);});
     MlLabel(col,"Import",MlText::Page);
     auto* rule=MlBox(col,true);lv_obj_set_size(rule,MlD(22),2);
-    const char* title[]={"USB-C","Monoleaf Drop","Scan storage"};
+    const char* title[]={"USB-C","monoleaf. Drop","Scan storage"};
     const char* detail[]={"Copy books over USB","Receive books over Wi-Fi · QR","Find new EPUBs on the SD card"};
     const char* icons[]={FONT_AWESOME_ANGLE_RIGHT,FONT_AWESOME_WIFI,FONT_AWESOME_IMAGE};
     for(int i=0;i<3;++i){

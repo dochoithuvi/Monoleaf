@@ -437,12 +437,14 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     // Fixed composition in native portrait coordinates, below the real status bar.
     MlAtelierArt(root,false,Y(740));
     MlAtelierSun(root,X(232),Y(32));
+    auto* wordmark=MlLabel(root,kMlWordmark,MlText::Hero);
+    pos(wordmark,38,8);
     cover_w=X(420); cover_h=Y(596);
     s.cover=MlBox(root,false);
     lv_obj_set_size(s.cover,cover_w,cover_h); pos(s.cover,38,91);
     lv_obj_set_style_bg_opa(s.cover, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s.cover,0,0);
-    auto title=s.path.empty()?std::string("monoleaf."):TitleFromPath(s.path.c_str());
+    auto title=s.path.empty()?std::string(kMlWordmark):TitleFromPath(s.path.c_str());
     s.fallback=MlLabel(s.cover,title.c_str(),MlText::Hero,cover_w-X(36),LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(s.fallback,X(18),Y(40)); lv_obj_set_height(s.fallback,cover_h-Y(80));
     lv_obj_set_style_bg_color(s.fallback, UiColorBackground(), 0);

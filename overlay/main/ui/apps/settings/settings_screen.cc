@@ -9,6 +9,7 @@
 #include <cstring>
 #include <string>
 #include <esp_log.h>
+#include <esp_app_desc.h>
 #include "business/telephony/ringtone_preferences.h"
 #include "wifi_station.h"
 #include "ui/common/runtime/page_lifecycle.h"
@@ -571,7 +572,7 @@ static void ShowAtelierCategory(int cat){
             break;
         case 5:
             for(auto id:{SettingsTab::kWifi,SettingsTab::kBluetooth,SettingsTab::kCellular})CreateHomeRow(group,id);
-            SettingsCreateListRow(group,"USB / Monoleaf Drop","",[](lv_event_t*){MlOpenTab(MlTab::Transfer);},0);
+            SettingsCreateListRow(group,"USB / monoleaf. Drop","",[](lv_event_t*){MlOpenTab(MlTab::Transfer);},0);
             break;
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
@@ -584,8 +585,12 @@ static void ShowHome(){
     auto* banner=MlBox(s_ui.content_page,false);
     lv_obj_set_size(banner,LV_PCT(100),MlD(86));
     MlAtelierArt(banner,true,0);
-    auto* brand=MlLabel(banner,"Monoleaf 1.0 Atelier",MlText::Title);
-    lv_obj_align(brand,LV_ALIGN_LEFT_MID,MlD(12),0);
+    auto* brand=MlLabel(banner,kMlWordmark,MlText::Hero);
+    lv_obj_set_pos(brand,MlD(12),MlD(10));
+    char edition[64];
+    std::snprintf(edition,sizeof(edition),"Atelier %s",esp_app_get_description()->version);
+    auto* version=MlLabel(banner,edition,MlText::Meta);
+    lv_obj_set_pos(version,MlD(12),MlD(43));
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
     const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
                          FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI};

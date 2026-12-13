@@ -9,6 +9,8 @@
 #include <lvgl.h>
 #include "ui/home/monoleaf_fonts.h"
 
+// Visible brand only; firmware identifiers and release asset names remain unchanged.
+inline constexpr char kMlWordmark[] = "monoleaf.";
 enum class MlTab { Home = 0, Library, Transfer, Settings };
 
 /** @brief Design units (360 px wide) to panel pixels. */

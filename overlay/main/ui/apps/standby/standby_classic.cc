@@ -130,8 +130,8 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     lv_obj_set_style_pad_top(col, MlD(30), 0);
     lv_obj_set_style_pad_bottom(col, MlD(24), 0);
 
-    auto* brand = MlLabel(col, "MONOLEAF", MlText::MetaBold);
-    lv_obj_set_style_text_letter_space(brand, MlD(5), 0);
+    auto* brand = MlLabel(col, kMlWordmark, MlText::Hero);
+    lv_obj_set_style_text_letter_space(brand, 0, 0);
     auto* rule = MlBox(col, true);
     lv_obj_set_size(rule, MlD(22), MlD(2));
     lv_obj_set_style_margin_top(rule, MlD(20), 0);
