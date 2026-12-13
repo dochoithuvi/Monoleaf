@@ -134,7 +134,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     time_t now = time(nullptr);
     struct tm tm_info = {};
     const bool valid = localtime_r(&now, &tm_info) != nullptr && tm_info.tm_year >= (2020 - 1900);
-    static const char* kWd[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
+    static const char* kWd[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
     auto* weekday = MlLabel(col, valid ? kWd[tm_info.tm_wday % 7] : "", MlText::HeroLight);
     lv_obj_set_style_margin_top(weekday, MlD(24), 0);
     char day[8] = "--";
@@ -180,7 +180,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
         if(!HomeMinimal_AttachCachedCover(cover,path,MlD(116),MlD(157)))lv_obj_add_flag(cover,LV_OBJ_FLAG_HIDDEN);
         auto* card = MlCard(col, 16);
         lv_obj_set_style_pad_row(card, MlD(6), 0);
-        MlLabel(card, "ĐANG ĐỌC", MlText::Caps);
+        MlLabel(card, "READING", MlText::Caps);
         const lv_coord_t inner = LV_HOR_RES - 2 * MlD(24) - 2 * MlD(16) - 2 * std::max<lv_coord_t>(2, MlD(1));
         const std::string title = TitleFromPath(path.c_str());
         MlLabel(card, title.c_str(), MlText::Title, inner);
@@ -195,7 +195,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
         }
         MlLabel(row, pct, MlText::MetaBold);
     }
-    auto* hint = MlLabel(col, "Nhấn nút nguồn để mở máy", MlText::MetaBold, LV_HOR_RES - 2 * MlD(24));
+    auto* hint = MlLabel(col, "Press power to wake", MlText::MetaBold, LV_HOR_RES - 2 * MlD(24));
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_margin_top(hint, MlD(14), 0);
 }

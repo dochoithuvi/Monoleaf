@@ -504,7 +504,7 @@ static void UpdateNumericBounds(BookSettingsSheetNumericRow& row) {
 static const char* SettingsPageTitle(int page) {
     switch (page) {
         case kAtelierAdvanced:
-            return "Tùy chỉnh nâng cao";
+            return "Advanced settings";
         case kSettingsRotation:
             return LangString_BOOK_ORIENT_TITLE;
         case kSettingsFooter:
@@ -1177,17 +1177,17 @@ static void AtelierQuickSettings(lv_obj_t* body){
     lv_obj_set_style_text_align(value,LV_TEXT_ALIGN_RIGHT,0);
     lv_obj_align(value,LV_ALIGN_RIGHT_MID,-UiSx(4),0);
     const int size=BookReaderPrefsFontSize();
-    AtelierSlider(body,"Cỡ chữ",kAdjustFont,size>0?size:BOARD_READER_FONT_SIZE,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX,size>0);
-    AtelierSlider(body,"Giãn dòng",static_cast<int>(BookTextOption::LineGap),TextValue(BookTextOption::LineGap),BOARD_READER_LINE_GAP_MIN,BOARD_READER_LINE_GAP_MAX);
+    AtelierSlider(body,"Font size",kAdjustFont,size>0?size:BOARD_READER_FONT_SIZE,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX,size>0);
+    AtelierSlider(body,"Line spacing",static_cast<int>(BookTextOption::LineGap),TextValue(BookTextOption::LineGap),BOARD_READER_LINE_GAP_MIN,BOARD_READER_LINE_GAP_MAX);
     const char* margins[]={"1","2","3","4"};
     const int presets[]={0,1,2,3};
-    SettingsRow(body,"Lề",4,margins,AtelierMargin,presets,BookReaderPrefsMarginPreset());
-    const char* weights[]={"Đậm","Vừa","Nhẹ"};
+    SettingsRow(body,"Margins",4,margins,AtelierMargin,presets,BookReaderPrefsMarginPreset());
+    const char* weights[]={"Bold","Medium","Light"};
     const int levels[]={10,11,12};
-    SettingsRow(body,"Độ đậm",3,weights,TextChoice,levels,10+TextValue(BookTextOption::AaStrength));
-    AddSwitchRow(body,"Khử răng cưa",SheetAntialias,SettingsColumn(body,{"Khử răng cưa","Ảnh EPUB"}));
-    AddSwitchRow(body,"Ảnh EPUB",SheetInlineImagesToggle,SettingsColumn(body,{"Khử răng cưa","Ảnh EPUB"}));
-    auto* more=SheetButton(body,"Tùy chỉnh nâng cao  ›",width,SettingsRowHeight(),SettingsNavigate,kAtelierAdvanced,false,0);
+    SettingsRow(body,"Weight",3,weights,TextChoice,levels,10+TextValue(BookTextOption::AaStrength));
+    AddSwitchRow(body,"Antialiasing",SheetAntialias,SettingsColumn(body,{"Antialiasing","EPUB images"}));
+    AddSwitchRow(body,"EPUB images",SheetInlineImagesToggle,SettingsColumn(body,{"Antialiasing","EPUB images"}));
+    auto* more=SheetButton(body,"Advanced settings  ›",width,SettingsRowHeight(),SettingsNavigate,kAtelierAdvanced,false,0);
     lv_obj_set_style_border_side(more,LV_BORDER_SIDE_TOP,0);
 }
 static void BuildSheetSettings(lv_obj_t* body) {

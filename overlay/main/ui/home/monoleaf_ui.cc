@@ -214,9 +214,9 @@ static void TransferOpen(lv_event_t* e) {
     const int mode = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     if (mode == 2) {
         const bool queued=MonoleafScheduleEpubImport(0,[](int,int) {
-            ScreenLvAsync([](void*){ScreenShowToast("Đã nhập tệp mới. Mở thư viện để xem.");});
+            ScreenLvAsync([](void*){ScreenShowToast("Import complete. Open Library.");});
         });
-        ScreenShowToast(queued?"Đã yêu cầu quét thẻ nhớ.":"Đang bận, thử lại sau.");
+        ScreenShowToast(queued?"SD scan requested.":"Busy. Try again.");
         return;
     }
     lv_async_call([](void* arg){
@@ -240,10 +240,10 @@ static lv_obj_t* CreateTransferLanding() {
     lv_obj_set_pos(col,MlD(18),MlD(18));
     lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
     MlPillButton(col,"‹",false,28,[](lv_event_t*){MlOpenTab(MlTab::Library);});
-    MlLabel(col,"Nhập sách",MlText::Page);
+    MlLabel(col,"Import",MlText::Page);
     auto* rule=MlBox(col,true);lv_obj_set_size(rule,MlD(22),2);
-    const char* title[]={"USB-C","Monoleaf Drop","Quét bộ nhớ"};
-    const char* detail[]={"Chép sách qua cáp","Nhận sách qua Wi-Fi · QR","Tìm EPUB mới trên thẻ nhớ"};
+    const char* title[]={"USB-C","Monoleaf Drop","Scan storage"};
+    const char* detail[]={"Copy books over USB","Receive books over Wi-Fi · QR","Find new EPUBs on the SD card"};
     const char* icons[]={FONT_AWESOME_ANGLE_RIGHT,FONT_AWESOME_WIFI,FONT_AWESOME_IMAGE};
     for(int i=0;i<3;++i){
         auto* card=MlCard(col,14);
@@ -304,7 +304,7 @@ lv_obj_t* MlPillNav(lv_obj_t* parent, MlTab active) {
     lv_obj_set_style_radius(nav, LV_RADIUS_CIRCLE, 0);
     lv_obj_add_flag(nav, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_align(nav, LV_ALIGN_BOTTOM_MID, 0, -MlD(14));
-    const char* names[] = {"Trang chủ", "Thư viện", "Nhập sách", "Cài đặt"};
+    const char* names[] = {"Home", "Library", "Import", "Settings"};
     for (int i = 0; i < 4; ++i) {
         const bool on = i == static_cast<int>(active);
         auto* cell = MlBox(nav, !on ? true : false);
@@ -350,8 +350,8 @@ const char* MlTodayText() {
         text[0] = '\0';
         return text;
     }
-    static const char* const kDays[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
-    std::snprintf(text, sizeof(text), "%s, %d tháng %d", kDays[local.tm_wday % 7], local.tm_mday, local.tm_mon + 1);
+    static const char* const kDays[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    std::snprintf(text, sizeof(text), "%s, %d/%d", kDays[local.tm_wday % 7], local.tm_mday, local.tm_mon + 1);
     return text;
 }
 
@@ -359,12 +359,12 @@ void MlFormatDuration(uint32_t seconds, char* out, size_t size) {
     const uint32_t minutes = seconds / 60;
     if (minutes >= 60) {
         if (minutes % 60 == 0) {
-            std::snprintf(out, size, "%u giờ", static_cast<unsigned>(minutes / 60));
+            std::snprintf(out, size, "%u h", static_cast<unsigned>(minutes / 60));
         } else {
-            std::snprintf(out, size, "%u giờ %u phút", static_cast<unsigned>(minutes / 60),
+            std::snprintf(out, size, "%u h %u min", static_cast<unsigned>(minutes / 60),
                           static_cast<unsigned>(minutes % 60));
         }
     } else {
-        std::snprintf(out, size, "%u phút", static_cast<unsigned>(minutes));
+        std::snprintf(out, size, "%u min", static_cast<unsigned>(minutes));
     }
 }

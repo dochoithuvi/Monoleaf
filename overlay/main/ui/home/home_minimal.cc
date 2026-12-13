@@ -286,7 +286,7 @@ static void SetProgress(int progress_x10, uint32_t seconds) {
         char duration[32];
         char text[48];
         MlFormatDuration(seconds, duration, sizeof(duration));
-        std::snprintf(text, sizeof(text), seconds < 60 ? "Chưa đọc" : "Đã đọc %s", duration);
+        std::snprintf(text, sizeof(text), seconds < 60 ? "Unread" : "Read %s", duration);
         lv_label_set_text(s.read_time, text);
     }
 }
@@ -340,7 +340,7 @@ static void OnTimer(lv_timer_t*) {
 // Native panel coordinates; calibrated provisionally from the front photo.
 // Unequal spacing is intentional: two gray bezel keys sit on the right.
 static constexpr int kKeyCenter[3] = {70, 439, 614};
-static constexpr const char* kActionNames[] = {"Đọc tiếp", "Thư viện", "Cài đặt", "Nhập sách"};
+static constexpr const char* kActionNames[] = {"Continue", "Library", "Settings", "Import"};
 static constexpr int kDefaultKeys = (1 << 2) | (2 << 4);
 static std::atomic<int> s_keymap{kDefaultKeys};
 static std::atomic<bool> s_keymap_loaded{false};
@@ -427,17 +427,17 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
     EpdSetContentRole(track,EpdContentRole::ApplicationImage);
     s.fill=MlBox(track,true); lv_obj_set_size(s.fill,X(6),1); lv_obj_set_style_radius(s.fill,LV_RADIUS_CIRCLE,0); lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
-    auto* state=MlLabel(root,s.path.empty()?"THƯ VIỆN":"ĐANG ĐỌC",MlText::Meta,X(160));
+    auto* state=MlLabel(root,s.path.empty()?"LIBRARY":"READING",MlText::Meta,X(160));
     pos(state,514,382); lv_obj_set_style_text_letter_space(state,1,0);
     auto* progress_rule=MlBox(root,true);lv_obj_set_size(progress_rule,X(28),2);pos(progress_rule,514,421);
     s.percent=MlLabel(root,"--",MlText::HeroLight,X(154)); pos(s.percent,514,448);
     s.read_time=MlLabel(root,"",MlText::Meta,X(152),LV_LABEL_LONG_WRAP); pos(s.read_time,514,532);
     s.author=MlLabel(root,"",MlText::Meta,X(608),LV_LABEL_LONG_DOT); pos(s.author,38,719);
     lv_obj_set_style_text_letter_space(s.author,2,0);
-    s.title=MlLabel(root,s.path.empty()?"Cuốn sách đầu tiên":title.c_str(),MlText::Page,X(608),LV_LABEL_LONG_DOT);
+    s.title=MlLabel(root,s.path.empty()?"Your first book":title.c_str(),MlText::Page,X(608),LV_LABEL_LONG_DOT);
     pos(s.title,38,763); lv_obj_set_height(s.title,Y(125));
     auto* divider=MlBox(root,true); lv_obj_set_size(divider,X(30),2); pos(divider,38,893);
-    auto* hint=MlLabel(root,s.path.empty()?"Thêm sách để bắt đầu đọc.":"Chạm bìa sách để đọc tiếp.",MlText::Meta,X(540),LV_LABEL_LONG_WRAP);
+    auto* hint=MlLabel(root,s.path.empty()?"Add a book to get started.":"Tap the cover to continue.",MlText::Meta,X(540),LV_LABEL_LONG_WRAP);
     pos(hint,38,912);
     for(int i=0;i<3;++i) {
         auto* key=MlBox(root,false); s.keys[i]=key;
@@ -482,7 +482,7 @@ static void KeyCycle(lv_event_t* e) {
 static void KeyReset(lv_event_t*) {s_key_draft=kDefaultKeys; RefreshDraft();}
 static void KeyBack(lv_event_t*) {MlOpenTab(MlTab::Home);}
 static void KeySave(lv_event_t*) {
-    if(!s_keymap_loaded.load()||s_keymap_saving.exchange(true)) {ScreenShowToast("Đang xử lý, thử lại sau.");return;}
+    if(!s_keymap_loaded.load()||s_keymap_saving.exchange(true)) {ScreenShowToast("Busy. Try again.");return;}
     const int draft=s_key_draft;
     if(!TaskExecutor::Schedule([draft] {
         Settings prefs("monoleaf",true);
@@ -491,9 +491,9 @@ static void KeySave(lv_event_t*) {
         s_keymap_saving.store(false);
         ScreenLvAsync([](void* arg){
             RefreshHomeKeys(nullptr);
-            ScreenShowToast(arg?"Đã lưu gán phím":"Không lưu được gán phím");
+            ScreenShowToast(arg?"Key assignments saved":"Could not save key assignments");
         },reinterpret_cast<void*>(static_cast<intptr_t>(ok)));
-    },TaskDomain::Storage)) {s_keymap_saving.store(false);ScreenShowToast("Không lưu được gán phím");}
+    },TaskDomain::Storage)) {s_keymap_saving.store(false);ScreenShowToast("Could not save key assignments");}
 }
 lv_obj_t* HomeMinimal_CreateKeySettings() {
     auto* scr=lv_obj_create(nullptr); s_key_editor=scr; s_key_draft=s_keymap.load();
@@ -503,10 +503,10 @@ lv_obj_t* HomeMinimal_CreateKeySettings() {
     auto* root=MlColumn(scr,16); lv_obj_set_pos(root,MlD(18),status.height+MlD(16));
     lv_obj_set_size(root,LV_HOR_RES-2*MlD(18),LV_VER_RES-status.height-MlD(20));
     MlAtelierArt(root,true,0);
-    MlLabel(root,"Gán phím",MlText::Page);
-    MlLabel(root,"PHÍM DƯỚI",MlText::Caps);
-    MlLabel(root,"Trang chủ · chạm để đổi chức năng",MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
-    const char* keys[]={"Nút trái (cam)","Nút giữa","Nút phải"};
+    MlLabel(root,"Buttons",MlText::Page);
+    MlLabel(root,"FRONT BUTTONS",MlText::Caps);
+    MlLabel(root,"Home · tap to change action",MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
+    const char* keys[]={"Left (orange)","Middle","Right"};
     for(int i=0;i<3;++i) {
         auto* row=MlRow(root,8); lv_obj_set_size(row,LV_PCT(100),MlD(60));
         lv_obj_set_flex_align(row,LV_FLEX_ALIGN_SPACE_BETWEEN,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
@@ -517,8 +517,8 @@ lv_obj_t* HomeMinimal_CreateKeySettings() {
         lv_obj_add_event_cb(row,KeyCycle,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
     }
     RefreshDraft();
-    MlPillButton(root,"Lưu",true,46,KeySave); MlPillButton(root,"Mặc định",false,44,KeyReset);
-    MlPillButton(root,"Về trang chủ",false,44,KeyBack);
+    MlPillButton(root,"Save",true,46,KeySave); MlPillButton(root,"Reset",false,44,KeyReset);
+    MlPillButton(root,"Back to Home",false,44,KeyBack);
     lv_obj_add_event_cb(scr,[](lv_event_t* e){
         if(lv_event_get_target(e)==s_key_editor){s_key_editor=nullptr;for(auto& l:s_key_labels) l=nullptr;}
     },LV_EVENT_DELETE,nullptr);

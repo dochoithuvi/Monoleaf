@@ -91,7 +91,7 @@ static lv_obj_t* CreateCellularSettings();
 static const char* s_keys_tab_name = nullptr;
 static const char* s_font_tab_name = nullptr;
 static const char* s_screen_tab_name = nullptr;
-static const char* s_kosync_tab_name = "Đồng bộ KOReader";  // Monoleaf
+static const char* s_kosync_tab_name = "KOReader sync";  // Monoleaf
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kWifi, &LangString_COMMON_WIFI, BuildWifiPage, SettingsNetworkTab_Reset},
     {SettingsTab::kFont, &s_font_tab_name, SettingsFontTab_Build, SettingsFontTab_Reset},
@@ -457,7 +457,7 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
 
 static void ShowHome();
 static void ShowAtelierCategory(int cat);
-static const char* const kAtelierCategories[]={"Hiển thị","Gán phím","Đồng bộ","Nhập sách","Hệ thống","Wi-Fi & USB"};
+static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Wi-Fi & USB"};
 static void OnAtelierCategory(lv_event_t* e) {
     lv_async_call([](void* arg){
         const int cat=static_cast<int>(reinterpret_cast<intptr_t>(arg));
@@ -490,7 +490,7 @@ static void ShowAtelierCategory(int cat){
             for(auto id:{SettingsTab::kScreen,SettingsTab::kFont,SettingsTab::kFrontlight})CreateHomeRow(group,id);
             break;
         case 1:
-            SettingsCreateListRow(group,"Phím dưới · Trang chủ","",[](lv_event_t*){
+            SettingsCreateListRow(group,"Front buttons · Home","",[](lv_event_t*){
                 lv_async_call([](void*){ScreenNavigateTo(HomeMinimal_CreateKeySettings);},nullptr);
             },0);
             for(auto id:{SettingsTab::kKeys,SettingsTab::kHaptic,SettingsTab::kPager})CreateHomeRow(group,id);
@@ -509,7 +509,7 @@ static void ShowHome(){
 #if METALIO_MINIMAL_UI
     TearDownActiveTab();lv_obj_clean(s_ui.content_page);
     s_ui.active_tab=-1;s_ui.atelier_category=-1;
-    AtelierTitle("Cài đặt");
+    AtelierTitle("Settings");
     auto* banner=MlBox(s_ui.content_page,false);
     lv_obj_set_size(banner,LV_PCT(100),MlD(100));
     MlAtelierArt(banner,true,0);
@@ -560,7 +560,7 @@ static void ShowHome(){
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_PREFERENCES);
     auto* preferences = SettingsCreateListGroup(s_ui.content_page);
 #if METALIO_MINIMAL_UI
-    SettingsCreateListRow(preferences, "Gán phím trang chủ", "Atelier", [](lv_event_t*) {
+    SettingsCreateListRow(preferences, "Home buttons", "Atelier", [](lv_event_t*) {
         lv_async_call([](void*) { ScreenNavigateTo(HomeMinimal_CreateKeySettings); }, nullptr);
     }, 0);
 #endif
