@@ -130,8 +130,9 @@ async function run(probe){
     log(e.stack||e);
     status(verified?"Đã ghi và xác minh đầy đủ; khởi động lại tự động thất bại. Thử khởi động máy bằng nút nguồn.":wrote?"Ghi chưa hoàn tất hoặc xác minh lỗi. Không coi là cài thành công; cần kiểm tra log và nạp lại bằng máy tính.":"Không ghi flash: "+(e.message||e));
   }finally{
-    try{if(transport)await transport.disconnect();}catch(e){log("Ngắt kết nối: "+e.message);}
-    finally{if(usbPort)try{await usbPort.close();}catch(e){log("USB close: "+e.message);}}
+    // Transport.disconnect waits indefinitely for locked writers on failed writes.
+    // For WebUSB close the device directly to cancel outstanding transfers.
+    try{if(usbPort)await usbPort.close();else if(transport)await transport.disconnect();}catch(e){log("Ngắt kết nối: "+e.message);}
     try{if(wake)await wake.release();}catch(_){}
     busy=false;refresh();
   }
