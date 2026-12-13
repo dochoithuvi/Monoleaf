@@ -10,6 +10,7 @@
 #include <esp_log.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
+#include <mbedtls/sha256.h>
 #include "firmware_image.h"
 #include "boards/common/board/board.h"
 #include "boards/common/bus/flash_access.h"
@@ -85,6 +86,20 @@ void FirmwareImage::MarkCurrentVersionValid() {
 }
 
 bool FirmwareImage::Upgrade(const std::string& firmware_url) {
+    std::string download_url=firmware_url, expected_hash;
+    const auto marker=download_url.find("#sha256=");
+    if(marker!=std::string::npos){
+        expected_hash=download_url.substr(marker+8);
+        download_url.resize(marker);
+        if(expected_hash.size()!=64 || expected_hash.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+           download_url.compare(0,8,"https://")!=0) return false;
+    }
+    struct HashContext {
+        mbedtls_sha256_context ctx;
+        HashContext(){mbedtls_sha256_init(&ctx);}
+        ~HashContext(){mbedtls_sha256_free(&ctx);}
+    } hash;
+    if(!expected_hash.empty() && mbedtls_sha256_starts(&hash.ctx,0)!=0) return false;
     esp_ota_handle_t update_handle = 0;
 
     FirmwareImageWriteGuard abort_incomplete{update_handle};
@@ -119,7 +134,7 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
         return false;
     }
     http->SetTimeout(30000);
-    if (!http->Open("GET", firmware_url)) {
+    if (!http->Open("GET", download_url)) {
         ESP_LOGE(TAG, "Failed to open HTTP connection");
         return false;
     }
@@ -130,7 +145,7 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
          ++hop) {
         const std::string location = http->GetResponseHeader("Location");
         http->Close();
-        if (location.empty()) {
+        if (location.empty() || (!expected_hash.empty() && location.compare(0,8,"https://")!=0)) {
             ESP_LOGE(TAG, "operation=download_image result=redirect_without_location status=%d", status);
             return false;
         }
@@ -175,6 +190,7 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
             return false;
         }
 
+        if(ret>0 && !expected_hash.empty() && mbedtls_sha256_update(&hash.ctx,reinterpret_cast<const unsigned char*>(buffer.get()+buffered),static_cast<size_t>(ret))!=0) return false;
         buffered += static_cast<size_t>(ret);
         if (ret == 0 && image_header_checked && total_read == content_length && buffered > 0) {
             const auto tail_err =
@@ -236,6 +252,13 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
         ESP_LOGE(TAG, "Incomplete firmware: %u/%u", static_cast<unsigned>(total_read),
                  static_cast<unsigned>(content_length));
         return false;
+    }
+    if(!expected_hash.empty()){
+        unsigned char digest[32];
+        if(mbedtls_sha256_finish(&hash.ctx,digest)!=0) return false;
+        char actual[65]={};
+        for(size_t i=0;i<32;++i) std::snprintf(actual+2*i,3,"%02x",unsigned(digest[i]));
+        if(expected_hash!=actual){ESP_LOGE(TAG,"OTA SHA-256 mismatch");return false;}
     }
     esp_err_t err = FinishFirmwareWrite(update_handle);
     if (err != ESP_OK) {
