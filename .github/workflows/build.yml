@@ -2,7 +2,7 @@ name: Monoleaf (Metalio E-Ink 4 Plus)
 
 on:
   push:
-    branches: [main, 'feat/atelier-0.5.0']
+    branches: [main, 'feat/atelier-0.5.0', 'feat/atelier-1.0']
   release:
     types: [published]   # tạo một Release trên GitHub → build lại và đính file .bin vào Release đó
   workflow_dispatch:

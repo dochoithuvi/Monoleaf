@@ -5,6 +5,9 @@
 #include "ui/home/monoleaf_ui.h"
 
 #include <algorithm>
+#include <cmath>
+#include <new>
+#include "infra/image/raster_image.h"
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -25,6 +28,40 @@ lv_coord_t MlD(int value) {
     return static_cast<lv_coord_t>((value * LV_HOR_RES + 180) / 360);
 }
 
+// Shared native-pixel L8 artwork; no full-screen bitmap and no image assets in flash.
+void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
+    if (LV_HOR_RES != 684 || LV_VER_RES != 1216 ||
+        !lv_color_eq(UiColorBackground(), lv_color_white())) return;
+    static RasterImage art[2];
+    auto& a = art[header ? 1 : 0];
+    if (a.empty()) {
+        const int w = 684, h = header ? 220 : 144;
+        try { a.pixels.resize(w*h); } catch (const std::bad_alloc&) { return; }
+        a.width=w; a.height=h;
+        for(int x=0;x<w;++x) {
+            const float u=x/683.0f;
+            const float r1=h*(0.70f-0.37f*u+0.11f*std::sin(13*u));
+            const float r2=h*(0.96f-0.47f*u+0.10f*std::sin(10*u+1.5f));
+            for(int yy=0;yy<h;++yy) {
+                float v=255;
+                if(header) {
+                    const float dx=x-513,dy=yy-102;
+                    if(dx*dx+dy*dy<88*88) v=170+85*std::clamp((yy-14)/176.0f,0.0f,1.0f);
+                }
+                if(yy>=r1) v=std::min(v,204+51*std::clamp((yy-r1)/(h*0.55f),0.0f,1.0f));
+                if(yy>=r2) v=std::min(v,187+68*std::clamp((yy-r2)/(h*0.45f),0.0f,1.0f));
+                a.pixels[yy*w+x]=static_cast<uint8_t>(std::clamp(int(v+8)/17,0,15)*17);
+            }
+        }
+        a.BindDsc();
+    }
+    auto* image=lv_image_create(parent);
+    lv_image_set_src(image,&a.dsc);
+    lv_obj_add_flag(image,LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_clear_flag(image,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(image,0,y);
+    lv_obj_move_background(image);
+}
 static lv_coord_t Hairline() {
     return std::max<lv_coord_t>(2, MlD(1));
 }
@@ -68,7 +105,7 @@ lv_obj_t* MlCard(lv_obj_t* parent, int pad_du) {
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(card, UiColorForeground(), 0);
     lv_obj_set_style_border_width(card, Hairline(), 0);
-    lv_obj_set_style_radius(card, MlD(20), 0);
+    lv_obj_set_style_radius(card, MlD(8), 0);
     lv_obj_set_style_pad_all(card, MlD(pad_du), 0);
     return card;
 }
@@ -114,8 +151,8 @@ lv_obj_t* MlProgress(lv_obj_t* parent, lv_coord_t width, int height_du, int perm
     auto* track = MlBox(parent, false);
     lv_obj_set_size(track, width, h);
     lv_obj_set_style_radius(track, h / 2, 0);
-    lv_obj_set_style_border_color(track, UiColorForeground(), 0);
-    lv_obj_set_style_border_width(track, std::max<lv_coord_t>(1, MlD(1)), 0);
+    lv_obj_set_style_bg_color(track, lv_color_hex(0xbcbcbc), 0);
+    lv_obj_set_style_border_width(track, 0, 0);
     lv_obj_set_style_clip_corner(track, true, 0);
     auto* fill = MlBox(track, true);
     lv_obj_set_height(fill, h);

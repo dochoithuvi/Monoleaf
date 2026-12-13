@@ -51,3 +51,5 @@ const char* MlTodayText();
 
 /** @brief "1 giờ 23 phút" / "12 phút" / "0 phút". */
 void MlFormatDuration(uint32_t seconds, char* out, size_t size);
+
+void MlAtelierArt(lv_obj_t* parent, bool header, int y);

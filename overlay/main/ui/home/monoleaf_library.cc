@@ -63,6 +63,7 @@ struct RowUi {
     lv_obj_t* author = nullptr;
     lv_obj_t* title = nullptr;
     lv_obj_t* sub = nullptr;
+    lv_obj_t* progress = nullptr;
     lv_obj_t* status = nullptr;      // "45%", "Xong", "Mới"
     lv_obj_t* resume = nullptr;      // "Tiếp tục" pill (first book only)
     int shown = -3;
@@ -216,6 +217,7 @@ static void SetRowProgress(RowUi& row, int x10, bool known) {
         std::snprintf(status, sizeof(status), "%d%%", x10 / 10);
     }
     lv_label_set_text(row.sub, sub);
+    if(row.progress) MlProgressSet(row.progress, known ? std::clamp(x10,0,1000) : 0);
     if (row.status != nullptr) {
         lv_label_set_text(row.status, status);
     }
@@ -286,7 +288,7 @@ static void ApplyLibraryCover(void* data) {
 }
 static void LoadVisibleCovers() {
     const uint32_t epoch=s_cover_epoch.load();
-    const int w=MlD(54)-4, h=MlD(76)-4;
+    const int w=MlD(73)-4, h=MlD(93)-4;
     std::vector<std::string> paths;
     for(int i=0;i<kPerPage;++i) {
         const int idx=s.page*kPerPage+i;
@@ -345,14 +347,8 @@ static void ShowPage() {
         lv_obj_center(placeholder);
         lv_label_set_text(row.author, "");
         lv_label_set_text(row.title, s.books[index].title.c_str());
-        const bool latest = !s.latest.empty() && s.books[index].path == s.latest;
-        if (latest) {
-            lv_obj_remove_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(row.status, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_remove_flag(row.status, LV_OBJ_FLAG_HIDDEN);
-        }
+        lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(row.status, LV_OBJ_FLAG_HIDDEN);
         row.shown = -3;
     }
     if (s.empty != nullptr) {
@@ -506,40 +502,37 @@ lv_obj_t* MonoleafLibrary_Create() {
     lv_obj_set_style_pad_hor(root, MlD(16), 0);
     lv_obj_set_style_pad_row(root, MlD(6), 0);
 
-    // Header: "Nhập sách" on the right, then the page title and the count.
+    MlAtelierArt(root,true,0);
+    // Editorial header.
     auto* header = MlRow(root, 0);
     lv_obj_set_size(header, LV_PCT(100), MlD(50));
-    lv_obj_set_flex_align(header, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    MlLabel(header, "Thư viện", MlText::Page);
     MlPillButton(header, "Nhập sách", false, 40, OnTransfer);
     auto* titles = MlColumn(root, 2);
     lv_obj_set_style_pad_left(titles, MlD(4), 0);
-    MlLabel(titles, "Thư viện", MlText::Page);
-    s.subtitle = MlLabel(titles, "", MlText::Body);
+    s.subtitle = MlLabel(titles, "", MlText::Meta);
+    MlLabel(titles,"GẦN ĐÂY",MlText::Caps);
 
-    const lv_coord_t border = std::max<lv_coord_t>(2, MlD(1));
-    const lv_coord_t inner_w = LV_HOR_RES - 2 * MlD(16) - 2 * MlD(16) - 2 * border;
+    const lv_coord_t inner_w = LV_HOR_RES - 2 * MlD(16);
     auto* card = MlColumn(root, 0);
     lv_obj_set_width(card, LV_PCT(100));
-    lv_obj_set_style_pad_hor(card, MlD(16), 0);
+    lv_obj_set_style_pad_hor(card, 0, 0);
     lv_obj_set_style_pad_ver(card, MlD(2), 0);
     lv_obj_set_style_margin_top(card, MlD(8), 0);
-    const lv_coord_t cover_w = MlD(54);
+    const lv_coord_t cover_w = MlD(73);
     const lv_coord_t right_w = MlD(45);
     const lv_coord_t text_w = inner_w - cover_w - right_w - 2 * MlD(10);
     for (int i = 0; i < kPerPage; ++i) {
         RowUi& row = s.rows[i];
         row.row = MlRow(card, 10);
-        lv_obj_set_size(row.row, LV_PCT(100), MlD(90));
-        if (i < kPerPage - 1) {
-            lv_obj_set_style_border_color(row.row, UiColorForeground(), 0);
-            lv_obj_set_style_border_width(row.row, std::max<lv_coord_t>(1, MlD(1)), 0);
-            lv_obj_set_style_border_side(row.row, LV_BORDER_SIDE_BOTTOM, 0);
-        }
+        lv_obj_set_size(row.row, LV_PCT(100), MlD(100));
+        // White space separates books.
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(row.row);
         lv_obj_add_event_cb(row.row, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         row.cover = MlBox(row.row, false);
-        lv_obj_set_size(row.cover,cover_w,MlD(76));
+        lv_obj_set_size(row.cover,cover_w,MlD(93));
         lv_obj_set_style_border_color(row.cover,UiColorForeground(),0);
         lv_obj_set_style_border_width(row.cover,1,0);
         auto* text = MlColumn(row.row, 1);
@@ -552,6 +545,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         lv_obj_set_height(row.author, lv_font_get_line_height(MlFont(MlText::Meta)));
         row.sub = MlLabel(text, "", MlText::Meta, text_w, LV_LABEL_LONG_DOT);
         lv_obj_set_height(row.sub, lv_font_get_line_height(MlFont(MlText::Meta)));
+        row.progress = MlProgress(text, text_w-MlD(8), 4, 0);
         auto* right = MlBox(row.row, false);
         lv_obj_set_size(right, right_w, MlD(40));
         row.status = MlLabel(right, "", MlText::MetaBold, right_w);

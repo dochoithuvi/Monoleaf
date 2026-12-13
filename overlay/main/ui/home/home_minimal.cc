@@ -410,10 +410,13 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     const auto X=[width](int v){return static_cast<lv_coord_t>(v*width/684);};
     const auto Y=[height](int v){return static_cast<lv_coord_t>(v*height/1150);};
     const auto pos=[&](lv_obj_t* o,int x,int y){lv_obj_set_pos(o,X(x),Y(y));};
+    MlAtelierArt(root,false,Y(890));
     auto* moon=MlBox(root,false);
     lv_obj_set_size(moon,X(308),X(308)); pos(moon,302,36);
     lv_obj_set_style_radius(moon,LV_RADIUS_CIRCLE,0);
-    lv_obj_set_style_bg_color(moon,lv_color_hex(0xc8c8c8),0);
+    lv_obj_set_style_bg_color(moon,lv_color_hex(0xb0b0b0),0);
+    lv_obj_set_style_bg_grad_color(moon,lv_color_hex(0xffffff),0);
+    lv_obj_set_style_bg_grad_dir(moon,LV_GRAD_DIR_VER,0);
     cover_w=X(420); cover_h=Y(596);
     s.cover=MlBox(root,false);
     lv_obj_set_size(s.cover,cover_w,cover_h); pos(s.cover,38,91);
@@ -438,7 +441,8 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     s.percent=MlLabel(root,"--",MlText::HeroLight,X(154)); pos(s.percent,514,436);
     s.read_time=MlLabel(root,"",MlText::Meta,X(152),LV_LABEL_LONG_WRAP); pos(s.read_time,514,504);
     s.author=MlLabel(root,"",MlText::Caps,X(608),LV_LABEL_LONG_DOT); pos(s.author,38,732);
-    s.title=MlLabel(root,s.path.empty()?"Cuốn sách đầu tiên":title.c_str(),MlText::Page,X(608),LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_letter_space(s.author,2,0);
+    s.title=MlLabel(root,s.path.empty()?"Cuốn sách đầu tiên":title.c_str(),MlText::HeroLight,X(608),LV_LABEL_LONG_DOT);
     pos(s.title,38,782); lv_obj_set_height(s.title,Y(136));
     auto* divider=MlBox(root,true); lv_obj_set_size(divider,X(30),2); pos(divider,38,933);
     auto* hint=MlLabel(root,s.path.empty()?"Thêm sách để bắt đầu đọc.":"Chạm bìa sách để đọc tiếp.",MlText::Body,X(600),LV_LABEL_LONG_WRAP);
@@ -494,7 +498,9 @@ lv_obj_t* HomeMinimal_CreateKeySettings() {
     EpdStatusBar status=ScreenCreateStatusBar(scr);
     auto* root=MlColumn(scr,16); lv_obj_set_pos(root,MlD(18),status.height+MlD(16));
     lv_obj_set_size(root,LV_HOR_RES-2*MlD(18),LV_VER_RES-status.height-MlD(20));
+    MlAtelierArt(root,true,0);
     MlLabel(root,"Gán phím",MlText::Page);
+    MlLabel(root,"PHÍM DƯỚI",MlText::Caps);
     MlLabel(root,"Trang chủ · chạm để đổi chức năng",MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
     const char* keys[]={"Nút trái (cam)","Nút giữa","Nút phải"};
     for(int i=0;i<3;++i) {
