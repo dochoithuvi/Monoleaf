@@ -1,17 +1,4 @@
-/**
- * @file home_minimal.cc
- * @brief Monoleaf — trang chủ (phương án C) cho Metalio 4 Plus.
- *
- * Bố cục (thiết kế 360 × 640, co giãn theo chiều rộng màn hình):
- *   - Thanh trạng thái của hệ thống (giờ, pin) do HomeScreen tạo sẵn.
- *   - Ngày hôm nay và nút tròn mở thư viện.
- *   - Thẻ "Đang đọc": bìa, tên sách, thời gian đã đọc, tiến độ, nút "Tiếp tục đọc".
- *   - Thẻ "Thống kê đọc": hôm nay, tuần này, tổng thời gian, số sách đã đọc xong.
- *   - Thanh tab dạng viên thuốc màu đen ở đáy: Trang chủ · Thư viện · Nhập sách · Cài đặt.
- *
- * E-Ink: chỉ đen/trắng, viền mảnh, không cuộn, không hiệu ứng; số liệu cập nhật tại chỗ.
- * Không đọc thẻ nhớ trên luồng LVGL — tiến độ và bìa được nạp trên luồng Storage.
- */
+/** Monoleaf Atelier: native portrait Home; asynchronous cover and metadata. */
 #include "ui/home/home_minimal.h"
 
 #include <algorithm>
@@ -32,6 +19,9 @@
 #include "business/reader/book_cover_sidecar.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
+#include "business/reader/epub_document.h"
+#include "infra/storage/settings.h"
+#include "ui/common/runtime/input/vk_key_handler.h"
 #include "business/reader/book_progress_cache.h"
 #include "business/reader/book_session.h"
 #include "business/reader/list_thumbnail_cache.h"
@@ -65,7 +55,11 @@ struct HomeUi {
     lv_obj_t* fill = nullptr;         // phần đen của thanh tiến độ
     lv_obj_t* percent = nullptr;      // "70%"
     lv_obj_t* read_time = nullptr;    // "Đã đọc 3 giờ 12 phút"
-    lv_obj_t* stat_values[4] = {};    // hôm nay, tuần này, tổng, đã xong
+    lv_obj_t* title = nullptr;
+    lv_obj_t* author = nullptr;
+    lv_obj_t* keys[3] = {};
+    lv_obj_t* fallback = nullptr;
+    lv_coord_t track_height = 0;
     int shown_x10 = -2;
     uint32_t shown_seconds = UINT32_MAX;
     lv_timer_t* timer = nullptr;
@@ -129,6 +123,7 @@ struct CoverResult {
     uint32_t gen = 0;
     size_t index = 0;
     RasterImage image;
+    std::string title, author;
 };
 
 static void FreeCoverImage(lv_event_t* e) {
@@ -140,6 +135,9 @@ static void ApplyCover(void* user_data) {
     if (result->gen != s_cover_gen.load() || s.root == nullptr || result->index != 0) {
         return;
     }
+    if (s.title && !result->title.empty()) lv_label_set_text(s.title, result->title.c_str());
+    if (s.author && !result->author.empty()) lv_label_set_text(s.author, result->author.c_str());
+    if (s.fallback && !result->title.empty()) lv_label_set_text(s.fallback, result->title.c_str());
     lv_obj_t* frame = s.cover;
     if (frame == nullptr || !lv_obj_is_valid(frame) || result->image.empty()) {
         return;
@@ -199,6 +197,13 @@ static void LoadCovers(int max_w, int max_h) {
                     info.format = DetectFormatByPath(job.path.c_str());
                     info.file_size = static_cast<size_t>(st.st_size);
                     info.mtime = st.st_mtime;
+                    result->title = info.title;
+                    EpubDocument epub;
+                    if (epub.Open(job.path.c_str(), false)) {
+                        result->title = epub.Title();
+                        result->author = epub.Author();
+                        epub.Close();
+                    }
                     if (!GetListThumbnail(info.path.c_str(), max_w, max_h, info.file_size, info.mtime,
                                           result->image)) {
                         if (BookCoverLoader_LoadBookDetailCover(info, max_w, max_h, result->image) &&
@@ -207,9 +212,6 @@ static void LoadCovers(int max_w, int max_h) {
                                                result->image);
                         }
                     }
-                }
-                if (result->image.empty()) {
-                    continue;
                 }
                 result->gen = gen;
                 result->index = job.index;
@@ -275,7 +277,13 @@ static void SetProgress(int progress_x10, uint32_t seconds) {
             std::snprintf(text, sizeof(text), "%d%%", std::clamp(progress_x10 / 10, 0, 100));
         }
         lv_label_set_text(s.percent, text);
-        MlProgressSet(s.fill, std::max(0, progress_x10));
+        if (s.fill) {
+            const auto filled = static_cast<lv_coord_t>(static_cast<int64_t>(s.track_height) * std::clamp(progress_x10, 0, 1000) / 1000);
+            lv_obj_set_height(s.fill, std::max<lv_coord_t>(1, filled));
+            lv_obj_set_pos(s.fill, 0, s.track_height - filled);
+            if (filled) lv_obj_clear_flag(s.fill, LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_add_flag(s.fill, LV_OBJ_FLAG_HIDDEN);
+        }
     }
     if (seconds != s.shown_seconds && s.read_time != nullptr) {
         s.shown_seconds = seconds;
@@ -285,36 +293,6 @@ static void SetProgress(int progress_x10, uint32_t seconds) {
         std::snprintf(text, sizeof(text), seconds < 60 ? "Chưa đọc" : "Đã đọc %s", duration);
         lv_label_set_text(s.read_time, text);
     }
-}
-
-static void RefreshStats() {
-    if (s.stat_values[0] == nullptr) {
-        return;
-    }
-    const BookHomeSnapshotWeekStats week = BookHomeSnapshotLoadWeekStats();
-    const BookHomeSnapshotAggregateStats total = BookHomeSnapshotLoadAggregateStats();
-    uint32_t today = 0;
-    if (week.valid) {
-        const std::time_t now = std::time(nullptr);
-        std::tm local{};
-        localtime_r(&now, &local);
-        const uint32_t date = static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 +
-                                                    local.tm_mday);
-        for (int i = 0; i < 7; ++i) {
-            if (week.dates[i] == date) {
-                today = week.seconds[i];
-            }
-        }
-    }
-    char text[40];
-    MlFormatDuration(today, text, sizeof(text));
-    lv_label_set_text(s.stat_values[0], week.valid ? text : "--");
-    MlFormatDuration(week.total_seconds, text, sizeof(text));
-    lv_label_set_text(s.stat_values[1], week.valid ? text : "--");
-    MlFormatDuration(total.total_seconds, text, sizeof(text));
-    lv_label_set_text(s.stat_values[2], total.valid ? text : "--");
-    std::snprintf(text, sizeof(text), "%d cuốn", total.finished_count);
-    lv_label_set_text(s.stat_values[3], total.valid ? text : "--");
 }
 
 /** @brief Cập nhật tiến độ từ bộ nhớ đệm; sách chưa có thì nạp trên luồng Storage. */
@@ -358,110 +336,174 @@ static void OnTimer(lv_timer_t*) {
         return;
     }
     RefreshProgress();
-    RefreshStats();
 }
 
 /* ---------- Dựng giao diện ---------- */
 
-static lv_obj_t* CenteredCaps(lv_obj_t* parent, const char* text) {
-    auto* label = MlLabel(parent, text, MlText::Caps, LV_PCT(100));
-    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_letter_space(label, MlD(1), 0);
-    return label;
-}
-
-static lv_obj_t* SpreadRow(lv_obj_t* parent) {
-    auto* row = MlRow(parent, 8);
-    lv_obj_set_width(row, LV_PCT(100));
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    return row;
-}
-
-static void BuildHeader(lv_obj_t* root) {
-    auto* row = SpreadRow(root);
-    lv_obj_set_height(row, MlD(50));
-    const char* today = MlTodayText();
-    MlLabel(row, today[0] != '\0' ? today : "Monoleaf", MlText::BodyBold);
-    auto* button = MlBox(row, false);
-    lv_obj_set_size(button, MlD(44), MlD(44));
-    lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_border_color(button, UiColorForeground(), 0);
-    lv_obj_set_style_border_width(button, std::max<lv_coord_t>(2, MlD(1)), 0);
-    lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
-    HapticAttachClick(button);
-    lv_obj_add_event_cb(button, OnLibraryClicked, LV_EVENT_CLICKED, nullptr);
-    auto* icon = lv_label_create(button);
-    lv_obj_set_style_text_font(icon, &font_awesome_30_1, 0);
-    lv_obj_set_style_text_color(icon, UiColorForeground(), 0);
-    lv_label_set_text(icon, FONT_AWESOME_MAGNIFYING_GLASS);
-    lv_obj_center(icon);
-}
-
-static void BuildReadingCard(lv_obj_t* root, lv_coord_t inner_w) {
-    auto* card = MlCard(root, 16);
-    lv_obj_set_style_pad_row(card, MlD(12), 0);
-    CenteredCaps(card, "ĐANG ĐỌC");
-    if (s.path.empty()) {
-        auto* empty = MlLabel(card, "Chưa có sách nào đang đọc. Chép sách vào thẻ nhớ hoặc qua Wi-Fi, rồi chọn trong thư viện.",
-                              MlText::Body, inner_w, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
-        auto* button = MlPillButton(card, "Mở thư viện", true, 48, OnLibraryClicked);
-        lv_obj_set_width(button, LV_PCT(100));
-        return;
+// Native panel coordinates; calibrated provisionally from the front photo.
+// Unequal spacing is intentional: two gray bezel keys sit on the right.
+static constexpr int kKeyCenter[3] = {34, 439, 614};
+static constexpr const char* kActionNames[] = {"Đọc tiếp", "Thư viện", "Cài đặt", "Nhập sách"};
+static constexpr int kDefaultKeys = (1 << 2) | (2 << 4);
+static std::atomic<int> s_keymap{kDefaultKeys};
+static std::atomic<bool> s_keymap_loaded{false};
+static std::atomic<bool> s_keymap_saving{false};
+static int KeyAction(int i) { return (s_keymap.load() >> (2*i)) & 3; }
+static void RunHomeAction(int action) {
+    switch (action) {
+        case 0: if (s.path.empty()) MlOpenTab(MlTab::Library); else OnContinueClicked(nullptr); break;
+        case 1: MlOpenTab(MlTab::Library); break;
+        case 2: MlOpenTab(MlTab::Settings); break;
+        case 3: MlOpenTab(MlTab::Transfer); break;
     }
-    auto* top = MlRow(card, 16);
-    lv_obj_set_width(top, LV_PCT(100));
-    const lv_coord_t cover_w = MlD(76), cover_h = MlD(108);
-    s.cover = MlBox(top, false);
-    lv_obj_set_size(s.cover, cover_w, cover_h);
-    lv_obj_set_style_border_color(s.cover, UiColorForeground(), 0);
-    lv_obj_set_style_border_width(s.cover, std::max<lv_coord_t>(2, MlD(1)), 0);
-    lv_obj_set_style_radius(s.cover, MlD(4), 0);
-    lv_obj_set_style_clip_corner(s.cover, true, 0);
-    const std::string title = TitleFromPath(s.path.c_str());
-    auto* initials = MlLabel(s.cover, title.c_str(), MlText::MetaBold, cover_w - MlD(12), LV_LABEL_LONG_WRAP);
-    lv_obj_set_pos(initials, MlD(6), MlD(6));
-    lv_obj_set_height(initials, cover_h - MlD(12));
-
-    auto* text = MlColumn(top, 6);
-    const lv_coord_t text_w = inner_w - cover_w - MlD(16);
-    auto* title_label = MlLabel(text, title.c_str(), MlText::Hero, text_w, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(title_label, 2 * lv_font_get_line_height(MlFont(MlText::Hero)));
-    lv_obj_set_style_max_height(title_label, 2 * lv_font_get_line_height(MlFont(MlText::Hero)), 0);
-    lv_label_set_long_mode(title_label, LV_LABEL_LONG_DOT);
-    s.read_time = MlLabel(text, "", MlText::Meta, text_w);
-
-    auto* line = SpreadRow(card);
-    MlLabel(line, "Tiến độ", MlText::MetaBold);
-    s.percent = MlLabel(line, "--", MlText::Meta);
-    s.fill = MlProgress(card, inner_w, 8, 0);
-    auto* button = MlPillButton(card, "Tiếp tục đọc  ›", true, 48, OnContinueClicked);
-    lv_obj_set_width(button, LV_PCT(100));
+}
+static void OnHomeKeyClick(lv_event_t* e) {
+    RunHomeAction(KeyAction(static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)))));
+}
+static void DrawHomeKey(lv_event_t* e) {
+    int i = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_current_target_obj(e), &a);
+    auto* layer = lv_event_get_layer(e);
+    const int edge = std::min<int>(44, lv_area_get_width(&a)-6);
+    const int x = (a.x1+a.x2-edge)/2, y = (a.y1+a.y2-edge)/2;
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.color = UiColorForeground(); d.width = 3;
+    d.round_start = true; d.round_end = true;
+    auto line = [&](int x1,int y1,int x2,int y2) {
+        d.p1 = {x+edge*x1/32,y+edge*y1/32};
+        d.p2 = {x+edge*x2/32,y+edge*y2/32};
+        lv_draw_line(layer,&d);
+    };
+    auto box = [&](int x1,int y1,int x2,int y2) {
+        line(x1,y1,x2,y1); line(x2,y1,x2,y2); line(x2,y2,x1,y2); line(x1,y2,x1,y1);
+    };
+    switch (KeyAction(i)) {
+        case 0:
+            line(2,5,9,4); line(9,4,16,8); line(16,8,23,4); line(23,4,30,5);
+            line(2,5,2,26); line(30,5,30,26); line(2,26,9,25); line(9,25,16,29);
+            line(16,29,23,25); line(23,25,30,26); line(16,8,16,29); break;
+        case 1:
+            box(3,5,9,28); box(12,3,18,28); line(21,6,26,4); line(26,4,31,26);
+            line(31,26,26,28); line(26,28,21,6); break;
+        case 2: {
+            constexpr int p[][2]={{12,2},{20,2},{21,6},{25,7},{29,5},{32,12},{28,15},{28,18},{32,21},{28,28},{24,26},{21,27},{20,31},{12,31},{11,27},{7,26},{3,28},{0,21},{4,18},{4,14},{0,11},{4,5},{8,7},{11,6},{12,2}};
+            for(unsigned j=1;j<sizeof(p)/sizeof(p[0]);++j) line(p[j-1][0],p[j-1][1],p[j][0],p[j][1]);
+            constexpr int c[][2]={{16,11},{20,13},{21,17},{19,21},{14,22},{11,18},{11,14},{16,11}};
+            for(unsigned j=1;j<sizeof(c)/sizeof(c[0]);++j) line(c[j-1][0],c[j-1][1],c[j][0],c[j][1]);
+            break;
+        }
+        case 3: line(16,2,16,21); line(7,13,16,22); line(16,22,25,13);
+            line(3,20,3,29); line(3,29,29,29); line(29,29,29,20); break;
+    }
+}
+static void RefreshHomeKeys(void*) {
+    for(auto* key:s.keys) if(key && lv_obj_is_valid(key)) lv_obj_invalidate(key);
+}
+static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& cover_w,int& cover_h) {
+    const auto X=[width](int v){return static_cast<lv_coord_t>(v*width/684);};
+    const auto Y=[height](int v){return static_cast<lv_coord_t>(v*height/1150);};
+    const auto pos=[&](lv_obj_t* o,int x,int y){lv_obj_set_pos(o,X(x),Y(y));};
+    auto* moon=MlBox(root,false);
+    lv_obj_set_size(moon,X(308),X(308)); pos(moon,302,36);
+    lv_obj_set_style_radius(moon,LV_RADIUS_CIRCLE,0);
+    lv_obj_set_style_bg_color(moon,lv_color_hex(0xe8e8e8),0);
+    cover_w=X(420); cover_h=Y(596);
+    s.cover=MlBox(root,false);
+    lv_obj_set_size(s.cover,cover_w,cover_h); pos(s.cover,38,91);
+    lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);
+    lv_obj_set_style_border_width(s.cover,2,0);
+    auto title=s.path.empty()?std::string("monoleaf."):TitleFromPath(s.path.c_str());
+    s.fallback=MlLabel(s.cover,title.c_str(),MlText::Hero,cover_w-X(36),LV_LABEL_LONG_WRAP);
+    lv_obj_set_pos(s.fallback,X(18),Y(40)); lv_obj_set_height(s.fallback,cover_h-Y(80));
+    lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE); HapticAttachClick(s.cover);
+    lv_obj_add_event_cb(s.cover,s.path.empty()?OnLibraryClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
+    auto* track=MlBox(root,false); s.track_height=Y(305);
+    lv_obj_set_size(track,X(6),s.track_height); pos(track,491,356);
+    lv_obj_set_style_bg_color(track,lv_color_hex(0xbcbcbc),0);
+    s.fill=MlBox(track,true); lv_obj_set_size(s.fill,X(6),1); lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
+    auto* state=MlLabel(root,s.path.empty()?"THƯ VIỆN":"ĐANG ĐỌC",MlText::Caps,X(160));
+    pos(state,514,382);
+    s.percent=MlLabel(root,"--",MlText::HeroLight,X(154)); pos(s.percent,514,436);
+    s.read_time=MlLabel(root,"",MlText::Meta,X(152),LV_LABEL_LONG_WRAP); pos(s.read_time,514,504);
+    s.author=MlLabel(root,"",MlText::Caps,X(608),LV_LABEL_LONG_DOT); pos(s.author,38,732);
+    s.title=MlLabel(root,s.path.empty()?"Cuốn sách đầu tiên":title.c_str(),MlText::Page,X(608),LV_LABEL_LONG_DOT);
+    pos(s.title,38,782); lv_obj_set_height(s.title,Y(136));
+    auto* divider=MlBox(root,true); lv_obj_set_size(divider,X(30),2); pos(divider,38,933);
+    auto* hint=MlLabel(root,s.path.empty()?"Thêm sách để bắt đầu đọc.":"Chạm bìa sách để đọc tiếp.",MlText::Body,X(600),LV_LABEL_LONG_WRAP);
+    pos(hint,38,951);
+    for(int i=0;i<3;++i) {
+        auto* key=MlBox(root,false); s.keys[i]=key;
+        const int kw=i==0?64:96;
+        lv_obj_set_size(key,X(kw),Y(90)); pos(key,kKeyCenter[i]-kw/2,1052);
+        lv_obj_add_flag(key,LV_OBJ_FLAG_CLICKABLE); HapticAttachClick(key);
+        auto* arg=reinterpret_cast<void*>(static_cast<intptr_t>(i));
+        lv_obj_add_event_cb(key,DrawHomeKey,LV_EVENT_DRAW_MAIN,arg);
+        lv_obj_add_event_cb(key,OnHomeKeyClick,LV_EVENT_CLICKED,arg);
+    }
+}
+bool HomeMinimal_HandleBottomKey(int index) {
+    if(index<0||index>2||!s.root||lv_obj_get_screen(s.root)!=lv_screen_active()) return false;
+    RunHomeAction(KeyAction(index)); return true;
 }
 
-static void BuildStatsCard(lv_obj_t* root, lv_coord_t inner_w) {
-    auto* card = MlCard(root, 16);
-    lv_obj_set_style_pad_row(card, MlD(14), 0);
-    CenteredCaps(card, "THỐNG KÊ ĐỌC");
-    auto* grid = MlRow(card, 0);
-    lv_obj_set_width(grid, LV_PCT(100));
-    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_row(grid, MlD(14), 0);
-    static const char* const kIcons[] = {FONT_AWESOME_CLOCK, FONT_AWESOME_CALENDAR, FONT_AWESOME_STAR,
-                                         FONT_AWESOME_CIRCLE_CHECK};
-    static const char* const kNames[] = {"Hôm nay", "Tuần này", "Tổng thời gian", "Đã đọc xong"};
-    for (int i = 0; i < 4; ++i) {
-        auto* cell = MlRow(grid, 10);
-        lv_obj_set_width(cell, inner_w / 2);
-        auto* icon = lv_label_create(cell);
-        lv_obj_set_style_text_font(icon, &font_awesome_30_1, 0);
-        lv_obj_set_style_text_color(icon, UiColorForeground(), 0);
-        lv_label_set_text(icon, kIcons[i]);
-        auto* col = MlColumn(cell, 0);
-        const lv_coord_t text_w = inner_w / 2 - MlD(10) - MlD(30);
-        MlLabel(col, kNames[i], MlText::Meta, text_w);
-        s.stat_values[i] = MlLabel(col, "--", MlText::BodyBold, text_w);
+// Only the Home short-press assignments are overridden. Existing upstream
+// bindings retain control of side keys, long presses and all other screens.
+static int s_key_draft=kDefaultKeys;
+static lv_obj_t* s_key_editor=nullptr;
+static lv_obj_t* s_key_labels[3]={};
+static void RefreshDraft() {
+    for(int i=0;i<3;++i) if(s_key_labels[i]) lv_label_set_text(s_key_labels[i],kActionNames[(s_key_draft>>(2*i))&3]);
+}
+static void KeyCycle(lv_event_t* e) {
+    const int i=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    const int next=(((s_key_draft>>(2*i))&3)+1)&3;
+    s_key_draft=(s_key_draft&~(3<<(2*i)))|(next<<(2*i)); RefreshDraft();
+}
+static void KeyReset(lv_event_t*) {s_key_draft=kDefaultKeys; RefreshDraft();}
+static void KeyBack(lv_event_t*) {MlOpenTab(MlTab::Home);}
+static void KeySave(lv_event_t*) {
+    if(!s_keymap_loaded.load()||s_keymap_saving.exchange(true)) {ScreenShowToast("Đang xử lý, thử lại sau.");return;}
+    const int draft=s_key_draft;
+    if(!TaskExecutor::Schedule([draft] {
+        Settings prefs("monoleaf",true);
+        const bool ok=prefs.SetInt("atelier_keys",draft)&&prefs.Commit();
+        if(ok) s_keymap.store(draft);
+        s_keymap_saving.store(false);
+        ScreenLvAsync([](void* arg){
+            RefreshHomeKeys(nullptr);
+            ScreenShowToast(arg?"Đã lưu gán phím":"Không lưu được gán phím");
+        },reinterpret_cast<void*>(static_cast<intptr_t>(ok)));
+    },TaskDomain::Storage)) {s_keymap_saving.store(false);ScreenShowToast("Không lưu được gán phím");}
+}
+lv_obj_t* HomeMinimal_CreateKeySettings() {
+    auto* scr=lv_obj_create(nullptr); s_key_editor=scr; s_key_draft=s_keymap.load();
+    lv_obj_set_style_bg_color(scr,UiColorBackground(),0); lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,0);
+    lv_obj_clear_flag(scr,LV_OBJ_FLAG_SCROLLABLE); ScreenSetIsHome(false);
+    EpdStatusBar status=ScreenCreateStatusBar(scr);
+    auto* root=MlColumn(scr,16); lv_obj_set_pos(root,MlD(18),status.height+MlD(16));
+    lv_obj_set_size(root,LV_HOR_RES-2*MlD(18),LV_VER_RES-status.height-MlD(20));
+    MlLabel(root,"Gán phím",MlText::Page);
+    MlLabel(root,"Trang chủ · chạm để đổi chức năng",MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
+    const char* keys[]={"Nút trái (cam)","Nút giữa","Nút phải"};
+    for(int i=0;i<3;++i) {
+        auto* row=MlRow(root,8); lv_obj_set_size(row,LV_PCT(100),MlD(60));
+        lv_obj_set_flex_align(row,LV_FLEX_ALIGN_SPACE_BETWEEN,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_border_color(row,UiColorForeground(),0);
+        lv_obj_set_style_border_width(row,1,0); lv_obj_set_style_border_side(row,LV_BORDER_SIDE_BOTTOM,0);
+        MlLabel(row,keys[i],MlText::BodyBold); s_key_labels[i]=MlLabel(row,"",MlText::Body);
+        lv_obj_add_flag(row,LV_OBJ_FLAG_CLICKABLE); HapticAttachClick(row);
+        lv_obj_add_event_cb(row,KeyCycle,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
     }
+    RefreshDraft();
+    MlPillButton(root,"Lưu",true,46,KeySave); MlPillButton(root,"Mặc định",false,44,KeyReset);
+    MlPillButton(root,"Về trang chủ",false,44,KeyBack);
+    lv_obj_add_event_cb(scr,[](lv_event_t* e){
+        if(lv_event_get_target(e)==s_key_editor){s_key_editor=nullptr;for(auto& l:s_key_labels) l=nullptr;}
+    },LV_EVENT_DELETE,nullptr);
+    VkKeyScreenDesc desc; desc.factory=HomeMinimal_CreateKeySettings;
+    VkKey_AttachScreen(scr,"atelier_keys",desc); return scr;
 }
 
 static void InstallFontsOnce() {
@@ -482,10 +524,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     s.root = MlBox(screen, false);
     lv_obj_set_pos(s.root, 0, status_height);
     lv_obj_set_size(s.root, width, height);
-    lv_obj_set_flex_flow(s.root, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_hor(s.root, MlD(16), 0);
-    lv_obj_set_style_pad_top(s.root, MlD(2), 0);
-    lv_obj_set_style_pad_row(s.root, MlD(12), 0);
+
     lv_obj_add_event_cb(
         s.root,
         [](lv_event_t* e) {
@@ -499,16 +538,19 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     BookHomeSnapshotLoadRecentAbsPaths(paths);
     s.path = paths.empty() ? std::string() : paths.front();
 
-    const lv_coord_t inner_w = width - 2 * MlD(16) - 2 * MlD(16) - 2 * std::max<lv_coord_t>(2, MlD(1));
-    BuildHeader(s.root);
-    BuildReadingCard(s.root, inner_w);
-    BuildStatsCard(s.root, inner_w);
-    MlPillNav(s.root, MlTab::Home);
-
+    int cover_w=0,cover_h=0;
+    BuildAtelier(s.root,width,height,cover_w,cover_h);
     s_cover_gen.fetch_add(1);
-    LoadCovers(MlD(76) - 2 * MlD(2), MlD(108) - 2 * MlD(2));
+    LoadCovers(cover_w-4,cover_h-4);
     RefreshProgress();
-    RefreshStats();
+    if(!s_keymap_loaded.load()) {
+        TaskExecutor::Schedule([] {
+            Settings prefs("monoleaf",false);
+            s_keymap.store(std::clamp<int>(prefs.GetInt("atelier_keys",kDefaultKeys),0,63));
+            s_keymap_loaded.store(true);
+            ScreenLvAsync(RefreshHomeKeys);
+        },TaskDomain::Storage);
+    }
     InstallFontsOnce();
     // Mỗi lần về trang chủ (tối đa 15 giây một lần, và ngay khi thẻ vừa gắn lại / vừa rút khỏi máy tính):
     // tìm .epub và phông chữ ở mọi thư mục trên thẻ và đưa vào đúng chỗ.
@@ -526,20 +568,11 @@ void HomeMinimal_Stop() {
 }
 
 bool HomeMinimal_OnVkKey(const char* key) {
-    if (key == nullptr) {
-        return false;
-    }
-    if (std::strcmp(key, "vk_next") == 0) {
-        // Nút "trang sau" trên trang chủ: đọc tiếp cuốn gần nhất.
-        s_pending_open.clear();
-        lv_async_call(OpenPendingAsync, nullptr);
-        return true;
-    }
-    if (std::strcmp(key, "vk_prev") == 0) {
-        MlOpenTab(MlTab::Library);
-        return true;
-    }
-    return std::strcmp(key, "vk_home") == 0;  // đã ở trang chủ
+    if(!key)return false;
+    if(!std::strcmp(key,"vk_home"))return HomeMinimal_HandleBottomKey(0);
+    if(!std::strcmp(key,"vk_prev"))return HomeMinimal_HandleBottomKey(1);
+    if(!std::strcmp(key,"vk_next"))return HomeMinimal_HandleBottomKey(2);
+    return false;
 }
 
 bool HomeMinimal_OnPageKey(const char* key, bool long_press) {
