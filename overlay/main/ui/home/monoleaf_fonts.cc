@@ -23,7 +23,7 @@
 static constexpr const char* kTag = "MlFonts";
 static constexpr uint16_t kBold = 0x8000;
 static constexpr size_t kResourceOffset = 0x400000;  // see tools/build_font_data.py
-static constexpr const char* kReaderFont = "bevietnampro_40_2.ef";
+static constexpr const char* kReaderFont = "Readerly_R-Regular.ttf";
 static constexpr const char* kOldReaderFont = "misans_40_2.ef";
 
 namespace {
@@ -55,7 +55,7 @@ bool MlFontsBundled() {
         }
         GlyphInfo glyph{};
         state = get_glyph(0x1EC7u /* ệ */, 30 | kBold, 2, &glyph) ? 1 : 0;
-        ESP_LOGI(kTag, "Be Vietnam Pro fontpack %s", state ? "present" : "missing (old font_data)");
+        ESP_LOGI(kTag, "Monoleaf UI fontpack %s", state ? "present" : "missing (old font_data)");
     }
     return state == 1;
 }
@@ -67,7 +67,12 @@ const lv_font_t* MlFont(MlText style) {
     }
     const Spec& spec = kSpecs[index];
     if (MlFontsBundled()) {
-        if (const lv_font_t* font = fontpack_lv_font_get(spec.bold ? (spec.px | kBold) : spec.px, 2)) {
+        const auto key = spec.bold ? (spec.px | kBold) : spec.px;
+        GlyphInfo sample{};
+        if (spec.px >= 34 && get_glyph(0x1EC7u, key, 4, &sample)) {
+            if (const lv_font_t* font = fontpack_lv_font_get(key, 4)) return font;
+        }
+        if (const lv_font_t* font = fontpack_lv_font_get(key, 2)) {
             return font;
         }
     }
@@ -155,18 +160,18 @@ int MlInstallBundledFonts() {
         }
     }
 
-    // Switch the reader to Be Vietnam Pro once, if it still uses the old default font.
+    // Switch the reader to Readerly R once, if it still uses the old default font.
     Settings flags("monoleaf", true);
-    if (!flags.GetBool("reader_bvp", false)) {
+    if (!flags.GetBool("reader_atelier", false)) {
         struct stat st{};
-        const std::string font_path = std::string(SD_PATH_FONTS) + "/" + kReaderFont;
+        const std::string font_path = std::string(SD_PATH_FONT_SRC) + "/" + kReaderFont;
         if (stat(font_path.c_str(), &st) == 0) {
             const char* current = BookReaderPrefsFontFile();
-            if (current == nullptr || current[0] == '\0' || std::strcmp(current, kOldReaderFont) == 0) {
-                BookReaderPrefsSetFontFile(kReaderFont, 0);
+            if (current == nullptr || current[0] == '\0' || std::strcmp(current, kOldReaderFont) == 0 || std::strcmp(current, "bevietnampro_40_2.ef") == 0) {
+                BookReaderPrefsSetFontFile(kReaderFont, 36);
                 ESP_LOGI(kTag, "reader font switched to %s", kReaderFont);
             }
-            flags.SetBool("reader_bvp", true);
+            flags.SetBool("reader_atelier", true);
             flags.Commit();
         }
     }

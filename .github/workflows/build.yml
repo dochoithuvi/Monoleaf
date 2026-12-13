@@ -2,7 +2,7 @@ name: Monoleaf (Metalio E-Ink 4 Plus)
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/atelier-0.5.0']
   release:
     types: [published]   # tạo một Release trên GitHub → build lại và đính file .bin vào Release đó
   workflow_dispatch:
@@ -38,6 +38,9 @@ jobs:
         shell: bash
         run: |
           cp -a minimal/overlay/. fw/
+          . "$IDF_PATH/export.sh" > /dev/null
+          python -m pip install -q freetype-py fonttools
+          python minimal/tools/build_atelier_fonts.py --base fw/main/assets/fonts/font.fontpack --fonts minimal/fonts/atelier --output fw/main/assets/fonts/font.fontpack
           # Số phiên bản Monoleaf (dạng số, để máy so sánh khi kiểm tra cập nhật trên GitHub Releases)
           if [ "${{ github.event_name }}" = "release" ]; then ver="${{ github.event.release.tag_name }}"; else ver="$(cat minimal/VERSION)"; fi
           ver="${ver#v}"; ver="${ver#V}"
