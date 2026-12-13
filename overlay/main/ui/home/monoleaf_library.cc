@@ -431,12 +431,14 @@ lv_obj_t* MonoleafLibrary_Create() {
     MlPillButton(header, "Nhập sách", false, 40, OnTransfer);
     auto* titles = MlColumn(root, 2);
     lv_obj_set_style_pad_left(titles, MlD(4), 0);
-    MlLabel(titles, "THƯ VIỆN", MlText::Page);
+    MlLabel(titles, "Thư viện", MlText::Page);
     s.subtitle = MlLabel(titles, "", MlText::Body);
 
     const lv_coord_t border = std::max<lv_coord_t>(2, MlD(1));
     const lv_coord_t inner_w = LV_HOR_RES - 2 * MlD(16) - 2 * MlD(16) - 2 * border;
-    auto* card = MlCard(root, 16);
+    auto* card = MlColumn(root, 0);
+    lv_obj_set_width(card, LV_PCT(100));
+    lv_obj_set_style_pad_hor(card, MlD(16), 0);
     lv_obj_set_style_pad_ver(card, MlD(2), 0);
     lv_obj_set_style_margin_top(card, MlD(8), 0);
     const lv_coord_t number_w = MlD(26);
@@ -481,7 +483,7 @@ lv_obj_t* MonoleafLibrary_Create() {
     s.page_label = MlLabel(pager, "", MlText::MetaBold);
     RoundIconButton(pager, FONT_AWESOME_ANGLE_RIGHT, OnNext);
 
-    MlPillNav(root, MlTab::Library);
+    // Invisible UI: no persistent Home shortcut bar on library.
 
     VkKeyScreenDesc desc;
     desc.factory = MonoleafLibrary_Create;

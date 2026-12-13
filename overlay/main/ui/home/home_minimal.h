@@ -30,3 +30,7 @@ bool HomeMinimal_AppAllowed(int ui_app_id);
 
 /** @brief Chuỗi giao diện theo ngôn ngữ hệ thống: zh-CN → tiếng Trung, còn lại → tiếng Anh (hoặc Việt). */
 const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh);
+
+// Home short-click actions share the same map as the on-screen icons.
+bool HomeMinimal_HandleBottomKey(int index);
+lv_obj_t* HomeMinimal_CreateKeySettings();

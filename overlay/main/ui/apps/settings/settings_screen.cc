@@ -476,6 +476,11 @@ static void ShowHome() {
     }
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_PREFERENCES);
     auto* preferences = SettingsCreateListGroup(s_ui.content_page);
+#if METALIO_MINIMAL_UI
+    SettingsCreateListRow(preferences, "Gán phím trang chủ", "Atelier", [](lv_event_t*) {
+        lv_async_call([](void*) { ScreenNavigateTo(HomeMinimal_CreateKeySettings); }, nullptr);
+    }, 0);
+#endif
     for (auto id : {
              SettingsTab::kHaptic,
 #if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
