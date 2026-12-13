@@ -122,82 +122,92 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     StandbyClassic_todos.clear();
     StandbyClassic_State().date_lbl = nullptr;  // không để luồng ngày gốc ghi đè
 
+    // Atelier sleep: artwork, date, reading summary and one horizontal book card.
+    MlAtelierArt(root, false, LV_VER_RES - MlD(132));
     auto* col = MlColumn(root, 0);
     lv_obj_set_size(col, LV_HOR_RES, LV_VER_RES);
-    lv_obj_set_style_pad_hor(col, MlD(24), 0);
+    lv_obj_set_style_pad_hor(col, MlD(20), 0);
     lv_obj_set_style_pad_top(col, MlD(30), 0);
-    lv_obj_set_style_pad_bottom(col, MlD(22), 0);
+    lv_obj_set_style_pad_bottom(col, MlD(24), 0);
 
     auto* brand = MlLabel(col, "MONOLEAF", MlText::MetaBold);
     lv_obj_set_style_text_letter_space(brand, MlD(5), 0);
+    auto* rule = MlBox(col, true);
+    lv_obj_set_size(rule, MlD(22), MlD(2));
+    lv_obj_set_style_margin_top(rule, MlD(20), 0);
+    auto* hero = MlBox(col, false);
+    lv_obj_set_size(hero, LV_PCT(100), MlD(225));
+    lv_obj_set_style_bg_opa(hero, LV_OPA_TRANSP, 0);
+    MlAtelierArt(hero, true, MlD(55));
 
     time_t now = time(nullptr);
     struct tm tm_info = {};
     const bool valid = localtime_r(&now, &tm_info) != nullptr && tm_info.tm_year >= (2020 - 1900);
     static const char* kWd[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-    auto* weekday = MlLabel(col, valid ? kWd[tm_info.tm_wday % 7] : "", MlText::HeroLight);
-    lv_obj_set_style_margin_top(weekday, MlD(24), 0);
-    char day[8] = "--";
-    char month[32] = "";
     if (valid) {
+        auto* weekday = MlLabel(hero, kWd[tm_info.tm_wday % 7], MlText::HeroLight);
+        lv_obj_set_pos(weekday, 0, MlD(16));
+        char day[8], month[32];
         std::snprintf(day, sizeof(day), "%d", tm_info.tm_mday);
-        std::strftime(month,sizeof(month),"%B %Y",&tm_info);
+        std::strftime(month, sizeof(month), "%B %Y", &tm_info);
+        auto* numeral = MlLabel(hero, day, MlText::Huge);
+        lv_obj_set_pos(numeral, 0, MlD(42));
+        auto* date = MlLabel(hero, month, MlText::HeroLight);
+        lv_obj_set_pos(date, 0, MlD(164));
+    } else {
+        auto* unset = MlLabel(hero, "Date not set", MlText::HeroLight);
+        lv_obj_set_pos(unset, 0, MlD(28));
+        auto* tip = MlLabel(hero, "Connect Wi-Fi to set the date.", MlText::Body, MlD(220), LV_LABEL_LONG_WRAP);
+        lv_obj_set_pos(tip, 0, MlD(65));
     }
-    MlLabel(col, day, MlText::Huge);
-    MlLabel(col, month, MlText::Hero);
-    auto* rule = MlBox(col, true);
-    lv_obj_set_size(rule, MlD(56), MlD(3));
-    lv_obj_set_style_margin_top(rule, MlD(20), 0);
 
-    // Thời gian đọc hôm nay (chỉ đọc bộ nhớ, không chạm thẻ nhớ khi đang vào chờ)
     uint32_t today = 0;
     const BookHomeSnapshotWeekStats week = BookHomeSnapshotLoadWeekStats();
     if (week.valid && valid) {
-        const uint32_t date = static_cast<uint32_t>((tm_info.tm_year + 1900) * 10000 + (tm_info.tm_mon + 1) * 100 +
-                                                    tm_info.tm_mday);
-        for (int i = 0; i < 7; ++i) {
-            if (week.dates[i] == date) {
-                today = week.seconds[i];
-            }
-        }
+        const uint32_t date = static_cast<uint32_t>((tm_info.tm_year + 1900) * 10000 + (tm_info.tm_mon + 1) * 100 + tm_info.tm_mday);
+        for (int i = 0; i < 7; ++i) if (week.dates[i] == date) today = week.seconds[i];
     }
-    char duration[32];
-    char line[64];
+    char duration[32], line[64];
     MlFormatDuration(today, duration, sizeof(duration));
-    std::snprintf(line, sizeof(line), today >= 60 ? "You read for %s today." : "No reading yet today.",
-                  duration);
-    auto* note = MlLabel(col, line, MlText::Body, LV_HOR_RES - 2 * MlD(24), LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_margin_top(note, MlD(18), 0);
+    if (!valid) std::snprintf(line, sizeof(line), "Today's reading time unavailable.");
+    else std::snprintf(line, sizeof(line), today >= 60 ? "You read for %s today." : "No reading yet today.", duration);
+    MlLabel(col, line, MlText::Body, LV_PCT(100), LV_LABEL_LONG_WRAP);
 
     auto* spacer = MlBox(col, false);
+    lv_obj_set_style_bg_opa(spacer, LV_OPA_TRANSP, 0);
     lv_obj_set_width(spacer, LV_PCT(100));
     lv_obj_set_flex_grow(spacer, 1);
 
     const std::string path = BookHomeSnapshotLoadLatestAbsPath();
     if (!path.empty()) {
-        auto* cover=MlBox(col,false);
-        lv_obj_set_size(cover,LV_PCT(100),MlD(165));
-        if(!HomeMinimal_AttachCachedCover(cover,path,MlD(116),MlD(157)))lv_obj_add_flag(cover,LV_OBJ_FLAG_HIDDEN);
-        auto* card = MlCard(col, 16);
-        lv_obj_set_style_pad_row(card, MlD(6), 0);
-        MlLabel(card, "READING", MlText::Caps);
-        const lv_coord_t inner = LV_HOR_RES - 2 * MlD(24) - 2 * MlD(16) - 2 * std::max<lv_coord_t>(2, MlD(1));
-        const std::string title = TitleFromPath(path.c_str());
-        MlLabel(card, title.c_str(), MlText::Title, inner);
-        BookSession::ProgressPeek peek;
-        const bool has = BookProgressCacheTryGet(path.c_str(), peek) && peek.progress_x10 >= 0;
-        auto* row = MlRow(card, 10);
-        lv_obj_set_width(row, LV_PCT(100));
-        MlProgress(row, inner - MlD(64), 8, has ? peek.progress_x10 : 0);
-        char pct[8] = "--";
-        if (has) {
-            std::snprintf(pct, sizeof(pct), "%d%%", std::clamp(peek.progress_x10 / 10, 0, 100));
+        auto* card = MlCard(col, 12);
+        auto* book = MlRow(card, 12);
+        lv_obj_set_width(book, LV_PCT(100));
+        auto* cover = MlBox(book, false);
+        lv_obj_set_size(cover, MlD(84), MlD(116));
+        if (!HomeMinimal_AttachCachedCover(cover, path, MlD(84), MlD(116))) {
+            auto* placeholder = MlLabel(cover, "EPUB", MlText::Meta);
+            lv_obj_center(placeholder);
         }
-        MlLabel(row, pct, MlText::MetaBold);
+        auto* detail = MlColumn(book, 8);
+        lv_obj_set_width(detail, 0);
+        lv_obj_set_flex_grow(detail, 1);
+        MlLabel(detail, "CURRENTLY READING", MlText::Caps, LV_PCT(100));
+        const std::string title = TitleFromPath(path.c_str());
+        auto* title_label = MlLabel(detail, title.c_str(), MlText::Title, LV_PCT(100), LV_LABEL_LONG_DOT);
+        lv_obj_set_height(title_label, MlD(48));
+        BookSession::ProgressPeek peek{};
+        const bool has = BookProgressCacheTryGet(path.c_str(), peek) && peek.progress_x10 >= 0;
+        auto* row = MlRow(detail, 6);
+        lv_obj_set_width(row, LV_PCT(100));
+        if (has) MlProgress(row, MlD(132), 7, std::clamp(static_cast<int>(peek.progress_x10), 0, 1000));
+        char pct[24] = "Progress unavailable";
+        if (has) std::snprintf(pct, sizeof(pct), "%d%%", std::clamp(peek.progress_x10 / 10, 0, 100));
+        MlLabel(row, pct, MlText::Meta);
     }
-    auto* hint = MlLabel(col, "Press power to wake", MlText::MetaBold, LV_HOR_RES - 2 * MlD(24));
+    auto* hint = MlLabel(col, "Press power to wake", MlText::Meta, LV_PCT(100));
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_margin_top(hint, MlD(14), 0);
+    lv_obj_set_style_margin_top(hint, MlD(72), 0);
 }
 #endif
 
