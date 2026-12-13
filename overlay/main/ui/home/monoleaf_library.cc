@@ -14,6 +14,12 @@
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
+#include <sys/stat.h>
+#include "business/reader/epub_document.h"
+#include "business/reader/book_cover_sidecar.h"
+#include "business/reader/list_thumbnail_cache.h"
+#include "infra/image/raster_image.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include <memory>
 #include <new>
 #include <string>
@@ -41,7 +47,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 
 static constexpr const char* kTag = "MlLibrary";
 static constexpr const char* kScreenName = "ml_library";
-static constexpr int kPerPage = 6;
+static constexpr int kPerPage = 5;
 static constexpr int kMaxBooks = 2000;
 
 namespace {
@@ -53,7 +59,8 @@ struct Book {
 
 struct RowUi {
     lv_obj_t* row = nullptr;
-    lv_obj_t* number = nullptr;
+    lv_obj_t* cover = nullptr;
+    lv_obj_t* author = nullptr;
     lv_obj_t* title = nullptr;
     lv_obj_t* sub = nullptr;
     lv_obj_t* status = nullptr;      // "45%", "Xong", "Mới"
@@ -78,6 +85,7 @@ struct LibraryUi {
 
 static LibraryUi s;
 static std::atomic<uint32_t> s_generation{0};
+static std::atomic<uint32_t> s_cover_epoch{0};
 static std::atomic<bool> s_progress_loading{false};
 static std::string s_pending_open;
 
@@ -249,11 +257,81 @@ static int PageCount() {
     return std::max(1, static_cast<int>((s.books.size() + kPerPage - 1) / kPerPage));
 }
 
+struct LibraryCoverResult {
+    uint32_t epoch = 0;
+    int row = 0;
+    RasterImage image;
+    std::string title, author;
+};
+static void FreeLibraryCover(lv_event_t* e) {
+    delete static_cast<RasterImage*>(lv_event_get_user_data(e));
+}
+static void ApplyLibraryCover(void* data) {
+    std::unique_ptr<LibraryCoverResult> r(static_cast<LibraryCoverResult*>(data));
+    if(!s.screen || r->epoch!=s_cover_epoch.load() || r->row<0 || r->row>=kPerPage) return;
+    auto& row=s.rows[r->row];
+    if(!r->title.empty()) lv_label_set_text(row.title,r->title.c_str());
+    if(!r->author.empty()) lv_label_set_text(row.author,r->author.c_str());
+    if(r->image.empty() || !row.cover) return;
+    auto* img=new(std::nothrow) RasterImage(std::move(r->image));
+    if(!img) return;
+    img->BindDsc();
+    lv_obj_clean(row.cover);
+    auto* obj=lv_image_create(row.cover);
+    lv_image_set_src(obj,&img->dsc);
+    lv_obj_add_event_cb(obj,FreeLibraryCover,LV_EVENT_DELETE,img);
+    EpdSetContentRole(obj,EpdContentRole::Cover);
+    lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(obj);
+}
+static void LoadVisibleCovers() {
+    const uint32_t epoch=s_cover_epoch.load();
+    const int w=MlD(47)-4, h=MlD(64)-4;
+    std::vector<std::string> paths;
+    for(int i=0;i<kPerPage;++i) {
+        const int idx=s.page*kPerPage+i;
+        if(idx>=static_cast<int>(s.books.size())) break;
+        paths.push_back(s.books[idx].path);
+    }
+    if(paths.empty()) return;
+    TaskExecutor::Schedule([paths,epoch,w,h] {
+        for(int i=0;i<static_cast<int>(paths.size());++i) {
+            if(epoch!=s_cover_epoch.load()) return;
+            auto result=std::unique_ptr<LibraryCoverResult>(new(std::nothrow) LibraryCoverResult);
+            if(!result) return;
+            result->epoch=epoch; result->row=i;
+            {
+                SdAccessTransaction transaction;
+                if(!transaction || SdAccessIsQuiescing()) return;
+                struct stat st{};
+                if(stat(paths[i].c_str(),&st)!=0) continue;
+                BookInfo info;
+                info.path=paths[i];info.title=TitleFromPath(info.path.c_str());
+                info.format=DetectFormatByPath(info.path.c_str());
+                info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
+                result->title=info.title;
+                EpubDocument epub;
+                if(epub.Open(info.path.c_str(),false)){
+                    result->title=epub.Title();result->author=epub.Author();epub.Close();
+                }
+                if(epoch!=s_cover_epoch.load()) return;
+                if(!GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image)) {
+                    if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image)&&!result->image.empty())
+                        CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                }
+            }
+            if(epoch!=s_cover_epoch.load()) return;
+            auto* raw=result.release();
+            if(!ScreenLvAsync(ApplyLibraryCover,raw)) delete raw;
+        }
+    },TaskDomain::Storage);
+}
 static void ShowPage() {
     if (s.screen == nullptr) {
         return;
     }
     s.page = std::clamp(s.page, 0, PageCount() - 1);
+    s_cover_epoch.fetch_add(1);
     for (int i = 0; i < kPerPage; ++i) {
         RowUi& row = s.rows[i];
         const int index = s.page * kPerPage + i;
@@ -262,9 +340,10 @@ static void ShowPage() {
             continue;
         }
         lv_obj_remove_flag(row.row, LV_OBJ_FLAG_HIDDEN);
-        char number[8];
-        std::snprintf(number, sizeof(number), "%d.", index + 1);
-        lv_label_set_text(row.number, number);
+        lv_obj_clean(row.cover);
+        auto* placeholder=MlLabel(row.cover,"EPUB",MlText::MetaBold);
+        lv_obj_center(placeholder);
+        lv_label_set_text(row.author, "");
         lv_label_set_text(row.title, s.books[index].title.c_str());
         const bool latest = !s.latest.empty() && s.books[index].path == s.latest;
         if (latest) {
@@ -287,6 +366,7 @@ static void ShowPage() {
     std::snprintf(text, sizeof(text), "Trang %d / %d", s.page + 1, PageCount());
     lv_label_set_text(s.page_label, s.loaded ? text : "Đang đọc thẻ nhớ...");
     RefreshProgress();
+    LoadVisibleCovers();
 }
 
 static void ApplyScan(void* user_data) {
@@ -389,6 +469,7 @@ static lv_obj_t* RoundIconButton(lv_obj_t* parent, const char* symbol, lv_event_
 
 lv_obj_t* MonoleafLibrary_Create() {
     s_generation.fetch_add(1);
+    s_cover_epoch.fetch_add(1);
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
     }
@@ -407,6 +488,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         [](lv_event_t* e) {
             if (lv_event_get_target(e) == s.screen) {
                 s_generation.fetch_add(1);
+                s_cover_epoch.fetch_add(1);
                 if (s.timer != nullptr) {
                     lv_timer_delete(s.timer);
                 }
@@ -441,13 +523,13 @@ lv_obj_t* MonoleafLibrary_Create() {
     lv_obj_set_style_pad_hor(card, MlD(16), 0);
     lv_obj_set_style_pad_ver(card, MlD(2), 0);
     lv_obj_set_style_margin_top(card, MlD(8), 0);
-    const lv_coord_t number_w = MlD(26);
-    const lv_coord_t right_w = MlD(84);
-    const lv_coord_t text_w = inner_w - number_w - right_w - 2 * MlD(10);
+    const lv_coord_t cover_w = MlD(47);
+    const lv_coord_t right_w = MlD(56);
+    const lv_coord_t text_w = inner_w - cover_w - right_w - 2 * MlD(10);
     for (int i = 0; i < kPerPage; ++i) {
         RowUi& row = s.rows[i];
         row.row = MlRow(card, 10);
-        lv_obj_set_size(row.row, LV_PCT(100), MlD(54));
+        lv_obj_set_size(row.row, LV_PCT(100), MlD(72));
         if (i < kPerPage - 1) {
             lv_obj_set_style_border_color(row.row, UiColorForeground(), 0);
             lv_obj_set_style_border_width(row.row, std::max<lv_coord_t>(1, MlD(1)), 0);
@@ -456,16 +538,20 @@ lv_obj_t* MonoleafLibrary_Create() {
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(row.row);
         lv_obj_add_event_cb(row.row, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-        row.number = MlLabel(row.row, "", MlText::MetaBold, number_w);
-        auto* text = MlColumn(row.row, 0);
+        row.cover = MlBox(row.row, false);
+        lv_obj_set_size(row.cover,cover_w,MlD(64));
+        lv_obj_set_style_border_color(row.cover,UiColorForeground(),0);
+        lv_obj_set_style_border_width(row.cover,1,0);
+        auto* text = MlColumn(row.row, 1);
         row.title = MlLabel(text, "", MlText::Title, text_w);
+        row.author = MlLabel(text, "", MlText::Meta, text_w);
         row.sub = MlLabel(text, "", MlText::Meta, text_w);
         auto* right = MlBox(row.row, false);
         lv_obj_set_size(right, right_w, MlD(40));
         row.status = MlLabel(right, "", MlText::MetaBold, right_w);
         lv_obj_set_style_text_align(row.status, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_align(row.status, LV_ALIGN_RIGHT_MID, 0, 0);
-        row.resume = MlPillButton(right, "Tiếp tục", true, 36, nullptr);
+        row.resume = MlLabel(right, "Đọc ›", MlText::MetaBold, right_w);
         lv_obj_align(row.resume, LV_ALIGN_RIGHT_MID, 0, 0);
         lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_HIDDEN);
