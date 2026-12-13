@@ -8,6 +8,11 @@
 #include <cmath>
 #include <new>
 #include "infra/image/raster_image.h"
+#include "business/reader/monoleaf_epub_import.h"
+#include "ui/apps/cloud/cloud_screen.h"
+#include "ui/common/runtime/input/vk_key_handler.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/widgets/screen_common.h"
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -177,6 +182,65 @@ static lv_obj_t* CreateLibrary() {
     return MonoleafLibrary_Create();
 }
 
+static lv_obj_t* CreateTransferLanding();
+static void TransferOpen(lv_event_t* e) {
+    const int mode = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if (mode == 2) {
+        const bool queued=MonoleafScheduleEpubImport(0,[](int,int) {
+            ScreenLvAsync([](void*){ScreenShowToast("Đã nhập tệp mới. Mở thư viện để xem.");});
+        });
+        ScreenShowToast(queued?"Đã yêu cầu quét thẻ nhớ.":"Đang bận, thử lại sau.");
+        return;
+    }
+    lv_async_call([](void* arg){
+        CloudScreen::SetInitialUsb(reinterpret_cast<intptr_t>(arg)==0);
+        UiOpenApp(UiAppId::Cloud);
+    },reinterpret_cast<void*>(static_cast<intptr_t>(mode)));
+}
+static lv_obj_t* CreateTransferLanding() {
+    auto* scr=lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(scr,UiColorBackground(),0);
+    lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,0);
+    lv_obj_clear_flag(scr,LV_OBJ_FLAG_SCROLLABLE);
+    ScreenSetIsHome(false);
+    const auto status=ScreenCreateStatusBar(scr);
+    auto* root=MlBox(scr,false);
+    lv_obj_set_pos(root,0,status.height);
+    lv_obj_set_size(root,LV_HOR_RES,LV_VER_RES-status.height);
+    MlAtelierArt(root,true,0);
+    MlAtelierArt(root,false,LV_VER_RES-status.height-144);
+    auto* col=MlColumn(root,16);
+    lv_obj_set_pos(col,MlD(18),MlD(18));
+    lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
+    MlPillButton(col,"‹",false,28,[](lv_event_t*){MlOpenTab(MlTab::Library);});
+    MlLabel(col,"Nhập sách",MlText::Page);
+    auto* rule=MlBox(col,true);lv_obj_set_size(rule,MlD(22),2);
+    const char* title[]={"USB-C","Monoleaf Drop","Quét bộ nhớ"};
+    const char* detail[]={"Chép sách qua cáp","Nhận sách qua Wi-Fi · QR","Tìm EPUB mới trên thẻ nhớ"};
+    const char* icons[]={FONT_AWESOME_ANGLE_RIGHT,FONT_AWESOME_WIFI,FONT_AWESOME_IMAGE};
+    for(int i=0;i<3;++i){
+        auto* card=MlCard(col,14);
+        lv_obj_set_height(card,MlD(90));
+        lv_obj_set_flex_flow(card,LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(card,LV_FLEX_ALIGN_START,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(card,MlD(14),0);
+        auto* icon=lv_label_create(card);
+        lv_label_set_text(icon,icons[i]);
+        lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
+        lv_obj_set_style_text_color(icon,UiColorForeground(),0);
+        lv_obj_set_width(icon,MlD(32));
+        auto* text=MlColumn(card,3);
+        const int tw=LV_HOR_RES-2*MlD(18+14)-MlD(50);
+        MlLabel(text,title[i],MlText::Title,tw);
+        MlLabel(text,detail[i],MlText::Meta,tw,LV_LABEL_LONG_WRAP);
+        lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);
+        HapticAttachClick(card);
+        lv_obj_add_event_cb(card,TransferOpen,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+    }
+    VkKeyScreenDesc keys;keys.factory=CreateTransferLanding;
+    VkKey_AttachScreen(scr,"atelier_transfer",keys);
+    return scr;
+}
 static void RunTab(void* user_data) {
     switch (static_cast<MlTab>(reinterpret_cast<intptr_t>(user_data))) {
         case MlTab::Home:
@@ -186,7 +250,7 @@ static void RunTab(void* user_data) {
             ScreenNavigateTo(CreateLibrary);
             break;
         case MlTab::Transfer:
-            UiOpenApp(UiAppId::Cloud);
+            ScreenNavigateTo(CreateTransferLanding);
             break;
         case MlTab::Settings:
             UiOpenApp(UiAppId::Settings);

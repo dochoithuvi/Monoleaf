@@ -1,5 +1,6 @@
 #include "ui/home/home_minimal.h"
 #include "ui/home/monoleaf_fonts.h"
+#include "ui/home/monoleaf_ui.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
 #include <algorithm>
@@ -125,6 +126,7 @@ struct SettingsShellUi {
     lv_obj_t* back = nullptr;  // 子页返回按钮
     lv_coord_t home_offset = 0;  // 返回设置首页时恢复的位置
     lv_obj_t* content_page = nullptr;  // 首页和独立功能页共用的内容容器
+    int atelier_category = -1;
     int active_tab = -1;  // -1 为设置首页，其余为功能表索引
     bool content_built = false;  // 当前功能已构建，离开时须清理
 };
@@ -453,7 +455,80 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
     lv_obj_move_to_index(icon, 0);
 }
 
-static void ShowHome() {
+static void ShowHome();
+static void ShowAtelierCategory(int cat);
+static const char* const kAtelierCategories[]={"Hiển thị","Gán phím","Đồng bộ","Nhập sách","Hệ thống","Wi-Fi & USB"};
+static void OnAtelierCategory(lv_event_t* e) {
+    lv_async_call([](void* arg){
+        const int cat=static_cast<int>(reinterpret_cast<intptr_t>(arg));
+        if(!s_ui.content_page)return;
+        if(cat==3){MlOpenTab(MlTab::Transfer);return;}
+        if(cat==2){s_ui.atelier_category=-1;ShowTab(TabIndexOf(SettingsTab::kKosync));return;}
+        ShowAtelierCategory(cat);
+    },lv_event_get_user_data(e));
+}
+static void AtelierTitle(const char* title){
+    SettingsScreen::SetTitle(title);
+    lv_obj_set_style_text_font(s_ui.title,MlFont(MlText::HeroLight),0);
+    lv_obj_set_width(s_ui.title,LV_HOR_RES-UiSx(70));
+    lv_obj_set_style_text_align(s_ui.title,LV_TEXT_ALIGN_LEFT,0);
+    lv_obj_align(s_ui.title,LV_ALIGN_LEFT_MID,UiSx(52),0);
+    lv_obj_clear_flag(s_ui.back,LV_OBJ_FLAG_HIDDEN);
+}
+static void AtelierGroup(lv_obj_t* group){
+    lv_obj_set_style_radius(group,0,0);
+    lv_obj_set_style_border_width(group,0,0);
+}
+static void ShowAtelierCategory(int cat){
+    if(cat<0||cat>=6)return;
+    TearDownActiveTab();lv_obj_clean(s_ui.content_page);
+    s_ui.active_tab=-1;s_ui.atelier_category=cat;
+    AtelierTitle(kAtelierCategories[cat]);
+    auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
+    switch(cat){
+        case 0:
+            for(auto id:{SettingsTab::kScreen,SettingsTab::kFont,SettingsTab::kFrontlight})CreateHomeRow(group,id);
+            break;
+        case 1:
+            SettingsCreateListRow(group,"Phím dưới · Trang chủ","",[](lv_event_t*){
+                lv_async_call([](void*){ScreenNavigateTo(HomeMinimal_CreateKeySettings);},nullptr);
+            },0);
+            for(auto id:{SettingsTab::kKeys,SettingsTab::kHaptic,SettingsTab::kPager})CreateHomeRow(group,id);
+            break;
+        case 4:
+            for(auto id:{SettingsTab::kAbout,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLanguage,SettingsTab::kLog})CreateHomeRow(group,id);
+            break;
+        case 5:
+            for(auto id:{SettingsTab::kWifi,SettingsTab::kBluetooth,SettingsTab::kCellular})CreateHomeRow(group,id);
+            SettingsCreateListRow(group,"USB / Monoleaf Drop","",[](lv_event_t*){MlOpenTab(MlTab::Transfer);},0);
+            break;
+    }
+    lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
+}
+static void ShowHome(){
+#if METALIO_MINIMAL_UI
+    TearDownActiveTab();lv_obj_clean(s_ui.content_page);
+    s_ui.active_tab=-1;s_ui.atelier_category=-1;
+    AtelierTitle("Cài đặt");
+    auto* banner=MlBox(s_ui.content_page,false);
+    lv_obj_set_size(banner,LV_PCT(100),MlD(100));
+    MlAtelierArt(banner,true,0);
+    auto* brand=MlLabel(banner,"Monoleaf 1.0 Atelier",MlText::Title);
+    lv_obj_align(brand,LV_ALIGN_LEFT_MID,MlD(12),0);
+    auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
+    const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
+                         FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI};
+    for(int i=0;i<6;++i){
+        auto* row=SettingsCreateListRow(group,kAtelierCategories[i],"",OnAtelierCategory,i);
+        lv_obj_set_style_min_height(row,MlD(58),0);
+        auto* icon=lv_label_create(row);
+        lv_label_set_text(icon,icons[i]);lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
+        lv_obj_set_width(icon,MlD(32));lv_obj_move_to_index(icon,0);
+    }
+    lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
+    VkKey_SetScreenFactory(kScreenId,SettingsScreen::Create);
+#else
+
     TearDownActiveTab();
     lv_obj_clean(s_ui.content_page);
     s_ui.active_tab = -1;
@@ -520,6 +595,8 @@ static void ShowHome() {
     lv_obj_update_layout(s_ui.content_page);
     lv_obj_scroll_to_y(s_ui.content_page, s_ui.home_offset, LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId, SettingsScreen::Create);
+
+#endif
 }
 
 static void OnScreenDeleted(lv_event_t* e) {
@@ -551,9 +628,10 @@ static bool HandleSettingsBack() {
             return true;
         }
 #endif
-        ShowHome();
+        if (s_ui.atelier_category >= 0) ShowAtelierCategory(s_ui.atelier_category); else ShowHome();
         return true;
     }
+    if (s_ui.atelier_category >= 0) { ShowHome(); return true; }
     return false;
 }
 
@@ -635,7 +713,7 @@ static lv_obj_t* CreateInternal() {
     s_ui.back = SettingsCreateBackButton(header, nullptr);
     lv_obj_align(s_ui.back, LV_ALIGN_LEFT_MID, UiSx(6), 0);
     lv_obj_add_event_cb(s_ui.back, [](lv_event_t*) {
-        HandleSettingsBack();
+        if (!HandleSettingsBack()) ScreenGoHome();
     }, LV_EVENT_CLICKED, nullptr);
 
     auto* content = lv_obj_create(scr);

@@ -1339,7 +1339,7 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     lv_obj_set_style_bg_opa(tab_row, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(tab_row, UiColorForeground(), 0);
     lv_obj_set_style_border_width(tab_row, kTabBorderW, 0);
-    lv_obj_set_style_radius(tab_row, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(tab_row, UiSx(5), 0);
     lv_obj_set_style_clip_corner(tab_row, true, 0);
     lv_obj_set_flex_flow(tab_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(tab_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -1412,7 +1412,7 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     lv_obj_set_style_bg_opa(list_frame, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(list_frame, kListFrameBorderW, 0);
     lv_obj_set_style_border_color(list_frame, UiColorForeground(), 0);
-    lv_obj_set_style_radius(list_frame, kListFrameRadius, 0);
+    lv_obj_set_style_radius(list_frame, 0, 0);
     lv_obj_set_style_pad_all(list_frame, kListFramePad, 0);
     lv_obj_set_flex_flow(list_frame, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(list_frame, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
@@ -1849,6 +1849,9 @@ static void Cloud_RebootAfterStorageError() {
     });
 }
 
+static bool s_initial_usb=false;
+void CloudScreen::SetInitialUsb(bool usb){s_initial_usb=usb;}
+
 lv_obj_t* CloudScreen::Create() {
     auto& st = s_cloud;
     InvalidateSession();
@@ -1911,7 +1914,8 @@ lv_obj_t* CloudScreen::Create() {
     s_last_user_sync_us = 0;
     BuildCloudMainChrome(scr, status.height);
 #if METALIO_MINIMAL_UI
-    EnterCloudMode(kCloudModeAp);  // Monoleaf: mở thẳng điểm phát Wi-Fi để chép sách từ điện thoại
+    EnterCloudMode(s_initial_usb?kCloudModeUsb:kCloudModeAp);
+    s_initial_usb=false;
 #else
     EnterCloudMode(kCloudModeApp);
 #endif
