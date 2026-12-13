@@ -21,5 +21,5 @@ jobs:
           node --check docs/mobile/mobile.mjs
           node --check docs/mobile/webusb-cdc.mjs
           node tools/test_webusb_cdc.mjs
-          gh release download v0.5.0-atelier-preview.1 --pattern 'monoleaf-full-*.bin' --dir /tmp/mobile
-          node tools/test_mobile_installer.mjs /tmp/mobile/monoleaf-full-v0.5.0-atelier-preview.1.bin
+          for tag in v1.0.0-atelier-test.1 v0.5.0-atelier-preview.1 v0.4.0 v0.3.0 v0.2.0 v0.1.0; do gh release download "$tag" --pattern 'monoleaf-full-*.bin' --dir /tmp/mobile; done
+          node tools/test_mobile_installer.mjs /tmp/mobile

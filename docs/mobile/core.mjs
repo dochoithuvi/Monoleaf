@@ -1,14 +1,4 @@
-// Pinned, manual-install-only Atelier Preview 1. No OTA or arbitrary binaries.
-export const RELEASE = Object.freeze({
-  tag: "v0.5.0-atelier-preview.1",
-  size: 16621589,
-  sha256: "c300711800c2f1b1b793c16ab3502008fe3e59355fadf00e99b74fdf1e39be2a",
-  url: "https://github.com/dochoithuvi/Monoleaf/releases/download/v0.5.0-atelier-preview.1/monoleaf-full-v0.5.0-atelier-preview.1.bin",
-  flashSize: 0x1000000,
-  app: {address:0x80000,size:5082400},
-  fonts: {address:0xae4000,size:5201941},
-  ota: {address:0xd000,size:8192}
-});
+// Universal installer for Metalio 4 Plus, with release SHA-256 and image integrity checks.
 export function md5(bytes) {
   const K = new Uint32Array(64), S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
   for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
@@ -40,32 +30,93 @@ export function md5(bytes) {
 export async function sha256(data) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),b=>b.toString(16).padStart(2,"0")).join("");
 }
-export async function verifyFull(data) {
-  if (!(data instanceof Uint8Array) || data.length!==RELEASE.size) throw Error("Sai dung lượng. Chọn đúng Full BIN Atelier Preview 1.");
-  if(await sha256(data)!==RELEASE.sha256) throw Error("SHA-256 không khớp. Không thể cài file này.");
-  if(data[0x2000]!==0xe9 || data[RELEASE.app.address]!==0xe9 ||
-     String.fromCharCode(...data.subarray(RELEASE.fonts.address,RELEASE.fonts.address+4))!=="EFNT")
-    throw Error("Sai cấu trúc firmware.");
-  return data;
+const FLASH=0x1000000;
+const u32=(d,i)=>new DataView(d.buffer,d.byteOffset,d.byteLength).getUint32(i,true);
+const u16=(d,i)=>new DataView(d.buffer,d.byteOffset,d.byteLength).getUint16(i,true);
+const ascii=(d,i,n)=>new TextDecoder().decode(d.subarray(i,i+n)).split("\0")[0];
+export function releaseCatalog(releases){
+  return releases.filter(r=>!r.draft&&r.published_at).flatMap(r=>(r.assets||[]).filter(a=>
+    /^monoleaf-full-[a-zA-Z0-9._-]+\.bin$/.test(a.name)&&a.state==="uploaded"&&a.size>=0x80000&&a.size<=FLASH&&
+    /^sha256:[a-f0-9]{64}$/.test(a.digest||"")&&
+    a.browser_download_url==="https://github.com/dochoithuvi/Monoleaf/releases/download/"+r.tag_name+"/"+a.name
+  ).map(a=>({tag:r.tag_name,name:a.name,size:a.size,sha256:a.digest.slice(7),url:a.browser_download_url,published:r.published_at,prerelease:r.prerelease}))).sort((a,b)=>b.published.localeCompare(a.published));
 }
-export function makePlan(data,mode) {
-  if(mode==="full") return [{name:"Full firmware",address:0,data}];
-  if(mode!=="keep") throw Error("Chế độ cài không hợp lệ");
-  return ["app","fonts","ota"].map(name=>{
-    const {address,size}=RELEASE[name];
-    return {name,address,data:data.slice(address,address+size)};
+export function partitions(data){
+  if(data.length<0x80000||data.length>FLASH)throw Error("Cần Full BIN Metalio 4 Plus (tối đa 16 MiB), không dùng app BIN riêng.");
+  const result=[];let found=false;
+  for(let p=0x8000;p<0x8c00;p+=32){
+    const magic=u16(data,p);
+    if(magic===0xebeb){
+      if(md5(data.subarray(0x8000,p))!==Array.from(data.subarray(p+16,p+32),b=>b.toString(16).padStart(2,"0")).join(""))throw Error("MD5 bảng phân vùng không khớp.");
+      found=true;break;
+    }
+    if(magic!==0x50aa)throw Error("Bảng phân vùng không hợp lệ.");
+    const offset=u32(data,p+4),size=u32(data,p+8),name=ascii(data,p+12,16);
+    if(!size||offset<0x9000||offset%4096||size%4096||offset+size>FLASH||result.some(x=>x.name===name||offset<x.offset+x.size&&x.offset<offset+size))throw Error("Phân vùng chồng lấn hoặc vượt flash.");
+    result.push({name,offset,size,type:data[p+2],subtype:data[p+3]});
+  }
+  if(!found)throw Error("Thiếu checksum bảng phân vùng.");
+  const get=n=>result.find(x=>x.name===n);
+  for(const [name,offset,size,type,subtype] of [["nvs",0x9000,0x4000,1,2],["otadata",0xd000,0x2000,1,0],["ota_0",0x80000,0x500000,0,16],["ota_1",0x580000,0x500000,0,17]]){
+    const p=get(name);
+    if(!p||p.offset!==offset||p.size!==size||p.type!==type||p.subtype!==subtype)throw Error("Không đúng layout Metalio 4 Plus: "+name);
+  }
+  return result;
+}
+async function validateImage(data,offset,limit,app=false){
+  if(offset+24>data.length||data[offset]!==0xe9||u16(data,offset+12)!==32)throw Error("Không đúng ESP32-S31: image 0x"+offset.toString(16));
+  const count=data[offset+1];if(count<1||count>16)throw Error("Số segment không hợp lệ.");
+  let cursor=offset+24,checksum=0xef;
+  for(let i=0;i<count;i++){
+    if(cursor+8>limit)throw Error("Segment header lỗi.");
+    const len=u32(data,cursor+4);cursor+=8;
+    if(len>limit-cursor)throw Error("Segment vượt phạm vi.");
+    for(let j=0;j<len;j++)checksum^=data[cursor+j];
+    cursor+=len;
+  }
+  const end=offset+Math.ceil((cursor-offset+1)/16)*16;
+  if(end>limit||data[end-1]!==checksum)throw Error("Checksum ESP image không khớp.");
+  if(data[offset+23]===1){
+    if(end+32>limit||await sha256(data.subarray(offset,end))!==Array.from(data.subarray(end,end+32),b=>b.toString(16).padStart(2,"0")).join(""))throw Error("SHA-256 nội bộ ESP image không khớp.");
+  }else if(app)throw Error("App thiếu SHA-256 nội bộ.");
+  if(app){
+    if(u32(data,offset+32)!==0xabcd5432||ascii(data,offset+80,32)!=="Metalio-E-Ink4-Plus")throw Error("Không nhận diện được ứng dụng Metalio 4 Plus.");
+    return ascii(data,offset+48,32);
+  }
+}
+export async function verifyFull(data,expected=null){
+  if(!(data instanceof Uint8Array)||data.length<0x80000||data.length>FLASH)throw Error("Sai dung lượng: chọn Full BIN (tối đa 16 MiB), không chọn app/font BIN hoặc ZIP.");
+  const hash=await sha256(data);
+  if(expected&&(data.length!==expected.size||hash!==expected.sha256))throw Error("SHA-256 hoặc dung lượng không khớp release.");
+  const table=partitions(data);
+  await validateImage(data,0x2000,0x8000);
+  const version=await validateImage(data,0x80000,Math.min(data.length,0x580000),true);
+  const resources=table.find(p=>p.name==="resources"),fonts=table.find(p=>p.name==="font_data");
+  const keep=!!expected&&resources?.offset===0xa80000&&resources.size===0x64000&&fonts?.offset===0xae4000&&fonts.size===0x500000&&
+    data.length>fonts.offset+32&&ascii(data,fonts.offset,4)==="EFNT";
+  if(!resources||resources.offset>=data.length)throw Error("Full BIN thiếu tài nguyên.");
+  return {data,hash,version,release:expected,keep,table};
+}
+export function makePlan(fw,mode){
+  if(mode==="full")return [{name:"Full firmware",address:0,data:fw.data}];
+  if(mode!=="keep"||!fw.keep)throw Error("Bản này chỉ hỗ trợ cài đầy đủ.");
+  // Include resource partition too: fonts and resources may change between releases.
+  return ["ota_0","resources","font_data","otadata"].map(name=>{
+    const p=fw.table.find(x=>x.name===name);
+    const data=new Uint8Array(p.size);data.fill(255);
+    data.set(fw.data.subarray(p.offset,p.offset+p.size));
+    return {name,address:p.offset,data};
   });
 }
-export async function checkDevice(loader,data,mode) {
-  if(!loader.chip || loader.chip.CHIP_NAME!=="ESP32-S31") throw Error("Sai chip: chỉ hỗ trợ ESP32-S31. Chưa ghi dữ liệu.");
+export async function checkDevice(loader,fw,mode){
+  if(loader.chip?.CHIP_NAME!=="ESP32-S31")throw Error("Sai chip: chỉ hỗ trợ ESP32-S31. Chưa ghi dữ liệu.");
   const size=await loader.detectFlashSize();
-  if(String(size).replace(/\s/g,"").toUpperCase()!=="16MB") throw Error("Flash không phải 16 MB ("+size+"). Chưa ghi dữ liệu.");
+  if(String(size).replace(/\s/g,"").toUpperCase()!=="16MB")throw Error("Flash không phải 16 MB ("+size+"). Chưa ghi dữ liệu.");
   if(mode==="keep"){
-    // The existing partition table must match the release before writing app/font/OTA.
-    // Compare exactly 0xC00 bytes of partition-table data (not unused sector padding).
-    const expected=md5(data.subarray(0x8000,0x8c00));
+    if(!fw.keep)throw Error("Bản này chỉ hỗ trợ cài đầy đủ.");
+    const expected=md5(fw.data.subarray(0x8000,0x8c00));
     const actual=await loader.flashMd5sum(0x8000,0xc00);
-    if(String(actual).toLowerCase()!==expected) throw Error("Bảng phân vùng không khớp Atelier. Không ghi; dùng máy tính để kiểm tra, không tự chuyển sang Full.");
+    if(String(actual).toLowerCase()!==expected)throw Error("Bảng phân vùng không khớp. Chưa ghi; không tự chuyển sang Full.");
   }
 }
 export async function writeVerified(loader,parts,onProgress,onVerify) {

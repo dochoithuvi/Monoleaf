@@ -1,8 +1,9 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
-import { RELEASE,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs";
+import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs?v=2.0";
+import { FALLBACK } from "./catalog.mjs?v=2.0";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=1.2";
 const $=s=>document.querySelector(s);
-let firmware=null,busy=false;
+let firmware=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
 const webusb=window.isSecureContext && typeof navigator.usb?.requestDevice==="function";
 const log=s=>{const el=$("#log");el.textContent+=String(s)+"\n";el.scrollTop=el.scrollHeight;};
@@ -11,45 +12,103 @@ const mode=()=>document.querySelector("input[name=mode]:checked").value;
 const channel=()=>document.querySelector("input[name=transport]:checked").value;
 const available=()=>channel()==="webusb"?webusb:native;
 function refresh(){
-  for(const id of ["auto","pick","confirm","file"])$("#"+id).disabled=busy;
+  for(const id of ["auto","pick","confirm","file","releases","reload","unofficial"])$("#"+id).disabled=busy;
   document.querySelectorAll("input[name=mode],input[name=transport],#manualBoot").forEach(el=>el.disabled=busy);
+  const keep=document.querySelector('input[name=mode][value=keep]');
+  keep.disabled=busy||!firmware?.keep;
+  $("#auto").disabled=busy||!catalog.length;
+  $("#reload").disabled=busy||catalogLoading;
   $("#probe").disabled=busy||!available();
   $("#serialScan").disabled=busy||!native;
   $("#usbScan").disabled=busy||!webusb;
-  $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked;
+  $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked||(!firmware.release&&!$("#unofficial").checked);
 }
 function compat(){
   $("#compat").textContent="Web Serial: "+(native?"có API (chưa chắc nhận cổng USB)":"không có")+" · WebUSB: "+(webusb?"có API":"không có")+". Chrome Android chỉ hỗ trợ Serial trên một số thiết bị. Thử dò cả hai bên dưới.";
 }
-$("#download").href=RELEASE.url;
-async function accept(data){
-  firmware=null;
-  $("#fileStatus").textContent="Đang kiểm tra SHA-256…";
-  firmware=await verifyFull(data);
-  $("#fileStatus").textContent="Đã xác minh Full BIN ✓ — sẵn sàng.";
-  log("SHA-256 PASS: "+RELEASE.sha256);
+const selected=()=>catalog[Number($("#releases").value)]||catalog[0];
+function invalidate(){
+  firmware=null;$("#confirm").checked=false;$("#unofficial").checked=false;
+  $("#unknown").hidden=true;$("#fileStatus").textContent="Chưa có firmware.";refresh();
 }
-async function load(fn){
-  if(busy)return;busy=true;firmware=null;refresh();
-  try{await accept(await fn());}
-  catch(e){$("#fileStatus").textContent=String(e.message||e);log(e.message||e);}
+function renderCatalog(){
+  const sel=$("#releases");sel.replaceChildren();
+  catalog.forEach((r,i)=>{
+    const opt=document.createElement("option");opt.value=String(i);
+    opt.textContent=r.tag+(i===0?" · Mới nhất":"")+(r.prerelease?" · Thử nghiệm":"");
+    sel.append(opt);
+  });
+  $("#download").href=selected()?.url||"https://github.com/dochoithuvi/Monoleaf/releases";
+  refresh();
+}
+async function timedFetch(url,ms=120000){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
+  try{
+    const r=await fetch(url,{signal:controller.signal,cache:"no-store",credentials:"omit"});
+    if(!r.ok)throw Error("HTTP "+r.status);
+    return await r.arrayBuffer();
+  }finally{clearTimeout(timer);}
+}
+async function updateCatalog(){
+  if(busy||catalogLoading)return;
+  catalogLoading=true;refresh();
+  try{
+    const list=[];
+    for(let page=1;page<=10;page++){
+      const r=JSON.parse(new TextDecoder().decode(await timedFetch("https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=100&page="+page,15000)));
+      if(!Array.isArray(r))throw Error("Danh sách release lỗi");
+      list.push(...r);if(r.length<100)break;
+    }
+    const found=releaseCatalog(list);
+    if(!found.length)throw Error("Không có Full BIN kèm SHA-256.");
+    if(busy||firmware)return; // never switch selected firmware during a user operation
+    catalog=found;renderCatalog();
+    $("#catalogStatus").textContent="Đã cập nhật GitHub · "+catalog.length+" phiên bản. Mới nhất: "+catalog[0].tag;
+  }catch(e){$("#catalogStatus").textContent="Không lấy được danh sách trực tiếp; dùng danh sách dự phòng đã xác minh.";}
+  finally{catalogLoading=false;refresh();}
+}
+async function accept(data,expected=null){
+  $("#fileStatus").textContent="Đang xác minh firmware…";
+  if(!expected){
+    const hash=await sha256(data);
+    expected=catalog.find(r=>r.sha256===hash&&r.size===data.length)||null;
+  }
+  firmware=await verifyFull(data,expected);
+  $("#unknown").hidden=!!firmware.release;
+  if(!firmware.keep)document.querySelector('input[name=mode][value=full]').checked=true;
+  $("#fileStatus").textContent=(firmware.release?firmware.release.tag+" · SHA-256 release PASS":"File ngoài release · kiểm tra cấu trúc PASS, chưa xác minh nguồn")+" · Firmware "+firmware.version+(firmware.keep?" · Có thể giữ cài đặt":" · Chỉ cài đầy đủ");
+  log("SHA-256: "+firmware.hash);
+}
+async function load(fn,expected=null){
+  if(busy)return;invalidate();busy=true;refresh();
+  try{await accept(await fn(),expected);}
+  catch(e){firmware=null;$("#fileStatus").textContent=String(e.message||e);log(e.message||e);}
   finally{busy=false;refresh();}
 }
-$("#auto").onclick=()=>load(async()=>{
-  $("#fileStatus").textContent="Đang tải…";
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);
-  try{
-    const r=await fetch(RELEASE.url,{signal:controller.signal,cache:"no-store",credentials:"omit"});
-    if(!r.ok)throw Error("HTTP "+r.status);
-    return new Uint8Array(await r.arrayBuffer());
-  }catch(e){throw Error("Không tải trực tiếp được (mạng/CORS). Bấm Tải Full BIN về điện thoại, rồi Chọn Full BIN đã tải.");}
-  finally{clearTimeout(timer);}
-});
+$("#releases").onchange=()=>{invalidate();$("#download").href=selected().url;};
+$("#reload").onclick=()=>{invalidate();updateCatalog();};
+$("#auto").onclick=()=>{
+  const r=selected();if(!r)return;
+  load(async()=>{
+    $("#fileStatus").textContent="Đang tải "+r.tag+"…";
+    const mirror="https://raw.githubusercontent.com/dochoithuvi/Monoleaf/mobile-firmware-cache/"+r.sha256+".bin";
+    for(const url of [mirror,r.url]){
+      try{
+        const data=new Uint8Array(await timedFetch(url));
+        if(data.length!==r.size||await sha256(data)!==r.sha256)throw Error("Checksum tải về không khớp");
+        return data;
+      }catch(e){log("Tải "+url+": "+e.message);}
+    }
+    throw Error("Không tải tự động được. Bấm Tải Full BIN về điện thoại rồi chọn file.");
+  },r);
+};
 $("#pick").onclick=()=>$("#file").click();
 $("#file").onchange=e=>{const f=e.target.files[0];if(f)load(async()=>{
-  if(f.size!==RELEASE.size)throw Error("Sai dung lượng. Chọn Full BIN, không chọn ZIP.");
+  if(f.size<0x80000||f.size>0x1000000)throw Error("Chọn Full BIN, không chọn ZIP hoặc app riêng.");
   return new Uint8Array(await f.arrayBuffer());
 });e.target.value="";};
+$("#unofficial").onchange=refresh;
+renderCatalog();updateCatalog();
 $("#confirm").onchange=refresh;
 document.querySelectorAll("input[name=mode]").forEach(el=>el.onchange=()=>{$("#confirm").checked=false;refresh();});
 function hex(v){return Number.isInteger(v)?"0x"+v.toString(16).padStart(4,"0"):"không có";}
@@ -57,7 +116,7 @@ async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("Mobile Installer 1.2 | "+navigator.userAgent);
+    log("Mobile Installer 2.0 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Chọn cổng Serial bất kỳ…");
@@ -84,7 +143,7 @@ $("#serialScan").onclick=()=>scan("serial");
 $("#usbScan").onclick=()=>scan("usb");
 document.querySelectorAll("input[name=transport]").forEach(el=>el.onchange=refresh);
 async function run(probe){
-  if(busy||!available()||(!probe&&(!firmware||!$("#confirm").checked)))return;
+  if(busy||!available()||(!probe&&(!firmware||!$("#confirm").checked||(!firmware.release&&!$("#unofficial").checked))))return;
   busy=true;refresh();$("#progress").value=0;$("#log").textContent="";
   let transport=null,loader=null,wake=null,usbPort=null,verified=false,wrote=false;
   const selectedMode=mode();
@@ -92,7 +151,7 @@ async function run(probe){
     status("Chọn cổng USB…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("Mobile Installer 1.2 | "+navigator.userAgent);
+    log("Mobile Installer 2.0 | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){
