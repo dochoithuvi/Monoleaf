@@ -285,7 +285,7 @@ void SettingsCreateSectionTitle(lv_obj_t* page, const char* text) {
     lv_label_set_text(title, text);
     lv_obj_set_width(title, LV_PCT(100));
     lv_label_set_long_mode(title, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(title, UiFont(), 0);
+    lv_obj_set_style_text_font(title, MlFont(MlText::Key), 0);
     lv_obj_set_style_text_color(title, UiColorForeground(), 0);
     lv_obj_set_style_pad_left(title, UiSx(8), 0);
     lv_obj_clear_flag(title, LV_OBJ_FLAG_CLICKABLE);
@@ -352,7 +352,7 @@ lv_obj_t* SettingsCreateListRow(lv_obj_t* parent, const char* title, const char*
         lv_label_set_text(detail, value);
         lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_style_text_font(detail, MlFont(MlText::Body), 0);
+        lv_obj_set_style_text_font(detail, MlFont(MlText::Key), 0);
     }
     if (callback && show_arrow) {
         auto* arrow = lv_label_create(row);
@@ -368,7 +368,7 @@ void SettingsSetListRowCurrent(lv_obj_t* row, bool current) {
     }
     auto* title = lv_obj_get_child(row, 0);
     auto* value = lv_obj_get_child(row, 1);
-    const auto* title_font = UiFont(current ? UiFontRole::Emphasis : UiFontRole::Body);
+    const auto* title_font = MlFont(current ? MlText::Title : MlText::Key);
     if (lv_obj_get_style_text_font(title, LV_PART_MAIN) != title_font) {
         lv_obj_set_style_text_font(title, title_font, 0);
     }
