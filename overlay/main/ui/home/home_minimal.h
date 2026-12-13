@@ -38,3 +38,6 @@ lv_obj_t* HomeMinimal_CreateKeySettings();
 #include <string>
 // UI thread only; never reads SD during standby.
 bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
+
+// Call on UI task after reader first page is presented; no synchronous SD I/O.
+void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author);

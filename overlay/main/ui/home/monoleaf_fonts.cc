@@ -162,7 +162,7 @@ int MlInstallBundledFonts() {
 
     // Switch the reader to Readerly R once, if it still uses the old default font.
     Settings flags("monoleaf", true);
-    if (!flags.GetBool("reader_atelier_v2", false)) {
+    if (!flags.GetBool("reader_atel_v2", false)) {
         struct stat st{};
         const std::string font_path = std::string(SD_PATH_FONT_SRC) + "/" + kReaderFont;
         if (stat(font_path.c_str(), &st) == 0) {
@@ -171,7 +171,7 @@ int MlInstallBundledFonts() {
                 BookReaderPrefsSetFontFile(kReaderFont, 36);
                 ESP_LOGI(kTag, "reader font switched to %s", kReaderFont);
             }
-            flags.SetBool("reader_atelier_v2", true);
+            flags.SetBool("reader_atel_v2", true);
             flags.Commit();
         }
     }

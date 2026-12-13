@@ -61,7 +61,6 @@ struct HomeUi {
     lv_obj_t* keys[3] = {};
     lv_obj_t* key_labels[3] = {};
     lv_obj_t* fallback = nullptr;
-    bool cover_pending = false;
     bool cover_ready = false;
     int cover_w = 0, cover_h = 0;
     int64_t cover_retry_us = 0;
@@ -76,7 +75,10 @@ struct HomeUi {
 static HomeUi s;
 static std::atomic<bool> s_loading{false};
 static std::atomic<int64_t> s_retry_at{0};
-static std::atomic<uint32_t> s_cover_gen{0};  // đổi mỗi lần dựng lại trang chủ: bỏ kết quả bìa cũ
+static std::atomic<uint32_t> s_cover_gen{0}; // latest cover request, survives screen changes
+static std::string s_pending_hero;
+static unsigned s_pending_mount=0;
+static int64_t s_pending_until=0;
 static unsigned s_fonts_checked_generation = 0;
 
 const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh) {
@@ -127,7 +129,6 @@ static void OnLibraryClicked(lv_event_t*) {
 
 struct CoverResult {
     uint32_t gen = 0;
-    size_t index = 0;
     RasterImage image;
     std::string title, author, path;
     unsigned mount = 0;
@@ -172,55 +173,81 @@ static bool ShowCachedHero() {
 }
 static void ApplyCover(void* user_data) {
     std::unique_ptr<CoverResult> result(static_cast<CoverResult*>(user_data));
-    if(result->gen!=s_cover_gen.load()||!s.root||result->path!=s.path)return;
-    s.cover_pending=false;
-    s.cover_retry_us=esp_timer_get_time()+10*1000000LL;
+    if(result->gen!=s_cover_gen.load())return;
+    s_pending_hero.clear();
     if(result->mount!=SdAccessMountGeneration())return;
-    if(s.title&&!result->title.empty())lv_label_set_text(s.title,result->title.c_str());
-    if(s.author&&!result->author.empty())lv_label_set_text(s.author,result->author.c_str());
+    const bool current=s.root&&result->path==s.path;
+    if(current){
+        s.cover_retry_us=esp_timer_get_time()+10*1000000LL;
+        if(s.title&&!result->title.empty())lv_label_set_text(s.title,result->title.c_str());
+        if(s.author&&!result->author.empty())lv_label_set_text(s.author,result->author.c_str());
+    }
     if(result->image.empty())return;
-    try {
+    try{
         s_hero={result->path,result->title,result->author,result->mount,
                 std::make_shared<RasterImage>(std::move(result->image))};
     }catch(const std::bad_alloc&){return;}
-    ShowCachedHero();
+    if(current)ShowCachedHero();
 }
-static void LoadCovers(int max_w,int max_h) {
-    if(s.path.empty()||max_w<=0||max_h<=0||s.cover_pending||ShowCachedHero())return;
-    if(esp_timer_get_time()<s.cover_retry_us)return;
-    const uint32_t gen=s_cover_gen.load();
-    const std::string path=s.path;
-    s.cover_pending=true;
-    s.cover_retry_us=esp_timer_get_time()+30*1000000LL;
-    const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h]{
+// Warm the next Home/standby after the reader has presented its first page.
+// Reuse the existing on-card cover sidecar, rather than introducing a second
+// persistent cache format. Never decode the book on the UI thread.
+static void RequestHero(const std::string& path,int max_w,int max_h,
+                        const std::string& title={},const std::string& author={}){
+    if(path.empty()||max_w<=0||max_h<=0||HeroMatches(path))return;
+    const auto mount=SdAccessMountGeneration();
+    const auto now=esp_timer_get_time();
+    if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until)return;
+    const auto gen=s_cover_gen.fetch_add(1)+1;
+    s_pending_hero=path;s_pending_mount=mount;s_pending_until=now+30*1000000LL;
+    const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h,mount,title,author]{
+        if(gen!=s_cover_gen.load())return;
         auto result=std::unique_ptr<CoverResult>(new(std::nothrow) CoverResult);
         if(!result)return;
-        result->gen=gen;result->path=path;result->mount=SdAccessMountGeneration();
-        if(gen!=s_cover_gen.load())return;
+        result->gen=gen;result->path=path;result->mount=mount;
         {
             SdAccessTransaction transaction;
             struct stat st{};
-            if(transaction&&!SdAccessIsQuiescing()&&stat(path.c_str(),&st)==0){
+            if(transaction&&!SdAccessIsQuiescing()&&mount==SdAccessMountGeneration()&&stat(path.c_str(),&st)==0){
                 BookInfo info;
-                info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
+                info.path=path;info.title=title.empty()?TitleFromPath(path.c_str()):title;info.author=author;
+                info.format=DetectFormatByPath(path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
-                result->title=info.title;
-                const bool cached=GetListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
-                EpubDocument epub;
-                if(info.format==BookFormat::kEpub&&epub.Open(path.c_str(),false)){
-                    result->title=epub.Title();result->author=epub.Author();
-                    if(!cached||result->image.empty()){
-                        epub.DecodeCoverImageToL8(max_w,max_h,result->image);
-                        if(!result->image.empty())CacheListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
+                result->title=info.title;result->author=info.author;
+                GetListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
+                if(result->image.empty()&&BookCoverSidecarAdequate(path.c_str(),max_w,max_h))
+                    BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image);
+                if(info.format==BookFormat::kEpub&&(result->image.empty()||author.empty())){
+                    EpubDocument epub;
+                    if(epub.Open(path.c_str(),false)){
+                        if(!epub.Title().empty())result->title=epub.Title();
+                        if(!epub.Author().empty())result->author=epub.Author();
+                        if(result->image.empty()){
+                            epub.DecodeCoverImageToL8(max_w,max_h,result->image);
+                            if(!result->image.empty()&&gen==s_cover_gen.load())
+                                SaveBookCoverSidecarFromL8(path.c_str(),result->image);
+                        }
+                        epub.Close();
                     }
-                    epub.Close();
                 }
-                if(result->image.empty())BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image);
+                if(result->image.empty()&&info.format!=BookFormat::kEpub)
+                    BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image);
+                if(!result->image.empty()&&gen==s_cover_gen.load())
+                    CacheListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
             }
         }
+        if(gen!=s_cover_gen.load())return;
         auto* raw=result.release();if(!ScreenLvAsync(ApplyCover,raw))delete raw;
     },TaskDomain::Storage);
-    if(!scheduled)s.cover_pending=false;
+    if(!scheduled){s_pending_hero.clear();s_pending_until=0;}
+}
+void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author){
+    RequestHero(path,416,592,title,author);
+}
+static void LoadCovers(int max_w,int max_h){
+    if(s.path.empty()||ShowCachedHero()||esp_timer_get_time()<s.cover_retry_us)return;
+    s.cover_retry_us=esp_timer_get_time()+5*1000000LL;
+    RequestHero(s.path,max_w,max_h);
 }
 
 /* ---------- Tự nhập .epub từ khắp thẻ nhớ ---------- */
@@ -332,7 +359,7 @@ static void OnTimer(lv_timer_t*) {
         return;
     }
     RefreshProgress();
-    if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us){s.cover_pending=false;LoadCovers(s.cover_w,s.cover_h);}
+    if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
 }
 
 /* ---------- Dựng giao diện ---------- */
@@ -562,7 +589,6 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
 
     int cover_w=0,cover_h=0;
     BuildAtelier(s.root,width,height,cover_w,cover_h);
-    s_cover_gen.fetch_add(1);
     s.cover_w=cover_w-4;s.cover_h=cover_h-4;
     LoadCovers(s.cover_w,s.cover_h);
     RefreshProgress();
@@ -584,7 +610,6 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
 
 void HomeMinimal_Stop() {
     BindingDispatchSetHomeShortcutHandler(nullptr);
-    s_cover_gen.fetch_add(1);
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
     }

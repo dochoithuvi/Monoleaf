@@ -31,6 +31,7 @@
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "ui/apps/book/book_screen.h"
+#include "ui/home/home_minimal.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/book_text_util.h"
 #include "ui/apps/book/reader/book_auto_turn.h"
@@ -144,6 +145,7 @@ static void AsyncOpenDone(void* user_data) {
         ShowReadSettingsSheet(false);
     }
     BeginReadingTimeTracking();
+    HomeMinimal_PrewarmCover(st.reader.session->Info().path,st.reader.session->Title(),st.reader.session->Author());
     MonoleafKosyncOnBookOpened();  // Monoleaf: KOReader sync
 }
 
