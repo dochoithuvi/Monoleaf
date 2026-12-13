@@ -320,8 +320,8 @@ void UpdateLastSync(){
     if(!s_ui.last_sync)return;
     const time_t when=static_cast<time_t>(KosyncLastPushTime(s_ui.book_path));
     struct tm local{};
-    char text[64]="No confirmed upload this session";
-    if(when>1577836800&&localtime_r(&when,&local))std::strftime(text,sizeof(text),"Last upload: %b %d, %H:%M",&local);
+    char text[64]="Not confirmed";
+    if(when>1577836800&&localtime_r(&when,&local))std::strftime(text,sizeof(text),"%b %d, %H:%M",&local);
     lv_label_set_text(s_ui.last_sync,text);
 }
 struct ManualResult{uint32_t generation;std::string message;};
@@ -371,7 +371,7 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     lv_obj_set_size(hero,LV_PCT(100),MlD(106));
     MlAtelierArt(hero,true,0);
     auto* brand=MlLabel(hero,"M O N O L E A F   S Y N C",MlText::Caps);lv_obj_set_pos(brand,MlD(10),MlD(14));
-    auto* intro=MlLabel(hero,"Keep your reading position across devices.",MlText::Body,MlD(205),LV_LABEL_LONG_WRAP);lv_obj_set_pos(intro,MlD(10),MlD(38));
+    auto* intro=MlLabel(hero,"Keep your reading position across devices.",MlText::Key,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(intro,MlD(10),MlD(38));
     s_ui.book_path=BookHomeSnapshotLoadLatestAbsPath();
     auto* card=MlCard(page,10);
     auto* book=MlRow(card,8);lv_obj_set_width(book,LV_PCT(100));
@@ -382,22 +382,19 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     auto* detail=MlColumn(book,4);lv_obj_set_width(detail,0);lv_obj_set_flex_grow(detail,1);
     MlLabel(detail,"CURRENT BOOK",MlText::Caps);
     const auto title=s_ui.book_path.empty()?std::string("No book selected"):TitleFromPath(s_ui.book_path.c_str());
-    MlLabel(detail,title.c_str(),MlText::Title,MlD(180),LV_LABEL_LONG_DOT);
+    MlLabel(detail,title.c_str(),MlText::Key,LV_PCT(100),LV_LABEL_LONG_DOT);
     BookSession::ProgressPeek peek{};
     const bool known=!s_ui.book_path.empty()&&BookProgressCacheTryGet(s_ui.book_path.c_str(),peek)&&peek.progress_x10>=0;
     char progress[32]="Progress unavailable";
     if(known)std::snprintf(progress,sizeof(progress),"%d%% read",peek.progress_x10/10);
-    MlLabel(detail,progress,MlText::Meta);
+    MlLabel(detail,progress,MlText::Key);
     if(known)MlProgress(detail,MlD(170),5,peek.progress_x10);
-    s_ui.last_sync=MlLabel(page,"",MlText::Meta,MlD(300),LV_LABEL_LONG_WRAP);
-    UpdateLastSync();
     auto* toggle_section = SettingsCreateSection(page, "Reading progress");
     auto* toggle_group = SettingsCreateListGroup(toggle_section);
+    auto* last_row = SettingsCreateListRow(toggle_group, "Last upload", "Not confirmed", nullptr, 0, false);
+    s_ui.last_sync = RowValueLabel(last_row);
+    UpdateLastSync();
     s_ui.toggle = SettingsCreateToggle(toggle_group, "Automatic sync", OnToggle);
-    SettingsCreateSectionHint(toggle_section,
-                              "Save progress on book close and offer to jump to a newer position. "
-                              "Works with KOReader and other Monoleaf devices.");
-
     s_ui.sync_button=MlPillButton(page,"Sync now",true,44,OnSyncNow);
     s_ui.status=SettingsCreateSectionHint(page,"Syncs reading progress only. No books or settings are uploaded.");
     auto* account = SettingsCreateSection(page, "Account");
