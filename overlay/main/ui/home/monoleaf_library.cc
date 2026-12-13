@@ -232,7 +232,7 @@ static void SetRowProgress(RowUi& row, int x10, bool known) {
     lv_label_set_text(row.sub, sub);
     if(row.progress) {
         MlProgressSet(row.progress,known?std::clamp(x10,0,1000):0);
-        lv_obj_set_flag(lv_obj_get_parent(row.progress),LV_OBJ_FLAG_HIDDEN,!known||x10<=0);
+        lv_obj_set_flag(lv_obj_get_parent(lv_obj_get_parent(row.progress)),LV_OBJ_FLAG_HIDDEN,!known||x10<=0);
         lv_obj_set_flag(row.sub,LV_OBJ_FLAG_HIDDEN,known&&x10>0);
     }
     if (row.status != nullptr) {
@@ -701,7 +701,7 @@ lv_obj_t* MonoleafLibrary_Create() {
     lv_obj_set_style_margin_top(card, MlD(8), 0);
     const lv_coord_t cover_w = MlD(73);
     const lv_coord_t right_w = MlD(45);
-    const lv_coord_t text_w = inner_w - cover_w - right_w - 2 * MlD(10);
+    const lv_coord_t text_w = inner_w - cover_w - MlD(10);
     for (int i = 0; i < kPerPage; ++i) {
         RowUi& row = s.rows[i];
         row.row = MlRow(card, 10);
@@ -713,25 +713,25 @@ lv_obj_t* MonoleafLibrary_Create() {
         row.cover = MlBox(row.row, false);
         lv_obj_set_size(row.cover,cover_w,MlD(86));
         lv_obj_set_style_border_color(row.cover,UiColorForeground(),0);
-        lv_obj_set_style_border_width(row.cover,1,0);
-        auto* text = MlColumn(row.row, 1);
+        lv_obj_set_style_border_width(row.cover,0,0);
+        lv_obj_set_style_bg_opa(row.cover,LV_OPA_TRANSP,0);
+        auto* text = MlColumn(row.row, 3);
         lv_obj_set_width(text, text_w);
         // Explicit line budgets: long titles may use two lines, author and
         // progress one line each. LVGL ellipsizes within the fixed height.
         row.title = MlLabel(text, "", MlText::Title, text_w, LV_LABEL_LONG_DOT);
-        lv_obj_set_height(row.title, 2 * lv_font_get_line_height(MlFont(MlText::Title)));
+        lv_obj_set_height(row.title, LV_SIZE_CONTENT);
+        lv_obj_set_style_max_height(row.title, 2 * lv_font_get_line_height(MlFont(MlText::Title)),0);
         row.author = MlLabel(text, "", MlText::Meta, text_w, LV_LABEL_LONG_DOT);
         lv_obj_set_height(row.author, lv_font_get_line_height(MlFont(MlText::Meta)));
         row.sub = MlLabel(text, "", MlText::Meta, text_w, LV_LABEL_LONG_DOT);
         lv_obj_set_height(row.sub, lv_font_get_line_height(MlFont(MlText::Meta)));
-        row.progress = MlProgress(text, text_w-MlD(8), 4, 0);
-        auto* right = MlBox(row.row, false);
-        lv_obj_set_size(right, right_w, MlD(40));
-        row.status = MlLabel(right, "", MlText::MetaBold, right_w);
-        lv_obj_set_style_text_align(row.status, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_align(row.status, LV_ALIGN_RIGHT_MID, 0, 0);
-        row.resume = MlLabel(right, "Đọc ›", MlText::MetaBold, right_w);
-        lv_obj_align(row.resume, LV_ALIGN_RIGHT_MID, 0, 0);
+        auto* progress_row=MlRow(text,6);
+        lv_obj_set_size(progress_row,text_w,lv_font_get_line_height(MlFont(MlText::Meta)));
+        row.progress=MlProgress(progress_row,text_w-right_w-MlD(6),4,0);
+        row.status=MlLabel(progress_row,"",MlText::Meta,right_w);
+        lv_obj_set_style_text_align(row.status,LV_TEXT_ALIGN_RIGHT,0);
+        row.resume=MlLabel(text,"Read",MlText::MetaBold,right_w);
         lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_HIDDEN);
     }

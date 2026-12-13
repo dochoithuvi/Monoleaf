@@ -469,7 +469,7 @@ static void OnAtelierCategory(lv_event_t* e) {
 }
 static void AtelierTitle(const char* title){
     SettingsScreen::SetTitle(title);
-    lv_obj_set_style_text_font(s_ui.title,MlFont(MlText::HeroLight),0);
+    lv_obj_set_style_text_font(s_ui.title,MlFont(MlText::Page),0);
     lv_obj_set_width(s_ui.title,LV_HOR_RES-UiSx(70));
     lv_obj_set_style_text_align(s_ui.title,LV_TEXT_ALIGN_LEFT,0);
     lv_obj_align(s_ui.title,LV_ALIGN_LEFT_MID,UiSx(52),0);
@@ -518,7 +518,8 @@ static void ShowHome(){
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
     const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
                          FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI};
-    for(int i=0;i<6;++i){
+    constexpr int order[]={5,0,1,2,3,4};
+    for(int i:order){
         auto* row=SettingsCreateListRow(group,kAtelierCategories[i],"",OnAtelierCategory,i);
         lv_obj_set_style_min_height(row,MlD(58),0);
         auto* icon=lv_label_create(row);

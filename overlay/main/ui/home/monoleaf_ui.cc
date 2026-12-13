@@ -183,7 +183,8 @@ lv_obj_t* MlProgress(lv_obj_t* parent, lv_coord_t width, int height_du, int perm
     auto* track = MlBox(parent, false);
     lv_obj_set_size(track, width, h);
     lv_obj_set_style_radius(track, h / 2, 0);
-    lv_obj_set_style_bg_color(track, lv_color_hex(0xbcbcbc), 0);
+    lv_obj_set_style_bg_color(track, lv_color_hex(0x999999), 0);
+    EpdSetContentRole(track,EpdContentRole::ApplicationImage);
     lv_obj_set_style_border_width(track, 0, 0);
     lv_obj_set_style_clip_corner(track, true, 0);
     auto* fill = MlBox(track, true);
@@ -198,8 +199,7 @@ void MlProgressSet(lv_obj_t* fill, int permille) {
         return;
     }
     lv_obj_t* track = lv_obj_get_parent(fill);
-    lv_obj_update_layout(track);
-    const lv_coord_t w = lv_obj_get_width(track);
+    const lv_coord_t w = lv_obj_get_style_width(track,LV_PART_MAIN);
     lv_obj_set_width(fill, static_cast<lv_coord_t>(static_cast<int64_t>(w) * std::clamp(permille, 0, 1000) / 1000));
 }
 
@@ -235,7 +235,7 @@ static lv_obj_t* CreateTransferLanding() {
     lv_obj_set_pos(root,0,status.height);
     lv_obj_set_size(root,LV_HOR_RES,LV_VER_RES-status.height);
     MlAtelierArt(root,true,0);
-    MlAtelierArt(root,false,LV_VER_RES-status.height-144);
+    MlAtelierArt(root,false,LV_VER_RES-status.height-260);
     auto* col=MlColumn(root,16);
     lv_obj_set_pos(col,MlD(18),MlD(18));
     lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));

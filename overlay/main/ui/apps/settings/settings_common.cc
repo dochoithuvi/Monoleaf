@@ -5,6 +5,7 @@
 #include "assets/lang_config.h"
 #include "assets/lang_reader.h"
 #include "ui/common/drawing/font/ui_fonts.h"
+#include "ui/home/monoleaf_fonts.h"
 #include "ui/apps/settings/settings_common.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/drawing/font/font_awesome.h"
@@ -344,14 +345,14 @@ lv_obj_t* SettingsCreateListRow(lv_obj_t* parent, const char* title, const char*
     lv_obj_set_width(label, 0);
     lv_obj_set_flex_grow(label, 1);
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(label, UiFont(), 0);
+    lv_obj_set_style_text_font(label, MlFont(MlText::Key), 0);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
     if (value && (value[0] || !show_arrow)) {
         auto* detail = lv_label_create(row);
         lv_label_set_text(detail, value);
         lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_style_text_font(detail, UiFont(UiFontRole::Caption), 0);
+        lv_obj_set_style_text_font(detail, MlFont(MlText::Body), 0);
     }
     if (callback && show_arrow) {
         auto* arrow = lv_label_create(row);
