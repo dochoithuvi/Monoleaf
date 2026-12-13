@@ -7,6 +7,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <esp_app_desc.h>
+#include <esp_partition.h>
+#include <cstdio>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -121,9 +123,23 @@ bool FirmwareUpdate::VersionChecked() const {
 /* ---------- Monoleaf: cập nhật từ GitHub Releases thay cho máy chủ Cloud Zao ---------- */
 static constexpr const char* kMonoleafReleasesApi =
     "https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=5";
-// Từ v0.4 (gói phông Be Vietnam Pro trong font_data): bản cũ hơn dùng tên "Metalio-E-Ink4-Plus.bin" nên không tự
-// nhảy lên bản cần phông mới qua OTA.
-static constexpr const char* kMonoleafAppAsset = "Monoleaf-app.bin";
+// Compatibility is derived from the actual on-device data partitions, not a version guess.
+// A mismatched or unreadable resource/font partition must use the web installer.
+static std::string PartitionHash(const char* label, uint32_t address, uint32_t size) {
+    const auto* part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, label);
+    if (!part || part->address != address || part->size != size) return {};
+    uint8_t hash[32];
+    if (esp_partition_get_sha256(part, hash) != ESP_OK) return {};
+    char hex[65] = {};
+    for (size_t i=0;i<32;++i) std::snprintf(hex+2*i,3,"%02x",unsigned(hash[i]));
+    return hex;
+}
+static bool HexDigest(const char* value) {
+    if (!value || std::strlen(value)!=64) return false;
+    for (const char* p=value;*p;++p)
+        if (!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='f'))) return false;
+    return true;
+}
 
 FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& still_needed) try {
     FirmwareCheckResult result;
@@ -163,41 +179,48 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         ESP_LOGW(TAG, "operation=query_github status=%d", status);
         return result;
     }
+    const auto fonts = PartitionHash("font_data",0xae4000,0x500000);
+    const auto resources = PartitionHash("resources",0xa80000,0x64000);
+    if (fonts.empty() || resources.empty()) return result;
+    const std::string expected = "Monoleaf-ota-" + fonts + "-" + resources + ".bin";
     cJSON* root = cJSON_Parse(body.c_str());
     if (root == nullptr || !cJSON_IsArray(root)) {
         cJSON_Delete(root);
         ESP_LOGW(TAG, "operation=query_github result=bad_json");
         return result;
     }
-    // Bản phát hành mới nhất (kể cả pre-release), bỏ bản nháp và bản không có file ứng dụng.
-    cJSON* release = nullptr;
+    const cJSON* release = nullptr;
     cJSON_ArrayForEach(release, root) {
         const cJSON* draft = cJSON_GetObjectItemCaseSensitive(release, "draft");
         const cJSON* tag = cJSON_GetObjectItemCaseSensitive(release, "tag_name");
         const cJSON* assets = cJSON_GetObjectItemCaseSensitive(release, "assets");
-        if (cJSON_IsTrue(draft) || !cJSON_IsString(tag) || !cJSON_IsArray(assets)) {
-            continue;
-        }
-        std::string url;
+        if (cJSON_IsTrue(draft) || !cJSON_IsString(tag) || !cJSON_IsArray(assets)) continue;
+        std::string version = tag->valuestring;
+        if (!version.empty() && (version[0]=='v' || version[0]=='V')) version.erase(0,1);
+        const std::string suffix="-atelier-test";
+        if (version.size()>suffix.size() && version.compare(version.size()-suffix.size(),suffix.size(),suffix)==0)
+            version.resize(version.size()-suffix.size());
+        else continue; // explicit Atelier channel only
+        bool newer=false;
+        if (!FirmwareVersionIsNewer(result.current,version,newer) || !newer) continue;
+        if (!result.version.empty() && (!FirmwareVersionIsNewer(result.version,version,newer)||!newer)) continue;
         const cJSON* asset = nullptr;
         cJSON_ArrayForEach(asset, assets) {
-            const cJSON* name = cJSON_GetObjectItemCaseSensitive(asset, "name");
-            const cJSON* link = cJSON_GetObjectItemCaseSensitive(asset, "browser_download_url");
-            if (cJSON_IsString(name) && cJSON_IsString(link) && std::strcmp(name->valuestring, kMonoleafAppAsset) == 0) {
-                url = link->valuestring;
-                break;
-            }
+            const auto* name = cJSON_GetObjectItemCaseSensitive(asset,"name");
+            const auto* link = cJSON_GetObjectItemCaseSensitive(asset,"browser_download_url");
+            const auto* digest = cJSON_GetObjectItemCaseSensitive(asset,"digest");
+            const auto* size = cJSON_GetObjectItemCaseSensitive(asset,"size");
+            const auto* state = cJSON_GetObjectItemCaseSensitive(asset,"state");
+            if (!cJSON_IsString(name)||expected!=name->valuestring||!cJSON_IsString(link)||
+                !cJSON_IsString(digest)||std::strncmp(digest->valuestring,"sha256:",7)!=0||
+                !HexDigest(digest->valuestring+7)||!cJSON_IsNumber(size)||size->valuedouble<=0||
+                size->valuedouble>0x500000||!cJSON_IsString(state)||std::strcmp(state->valuestring,"uploaded")) continue;
+            const std::string canonical=std::string("https://github.com/dochoithuvi/Monoleaf/releases/download/")+tag->valuestring+"/"+expected;
+            if (canonical!=link->valuestring) continue;
+            result.version=version;
+            result.url=canonical+"#sha256="+(digest->valuestring+7);
+            break;
         }
-        if (url.empty()) {
-            continue;
-        }
-        std::string version = tag->valuestring;
-        if (!version.empty() && (version[0] == 'v' || version[0] == 'V')) {
-            version.erase(0, 1);
-        }
-        result.version = version;
-        result.url = url;
-        break;
     }
     cJSON_Delete(root);
     if (result.url.empty()) {
