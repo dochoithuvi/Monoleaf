@@ -1,0 +1,23 @@
+name: Mobile installer checks
+on:
+  push:
+    branches: [feat/mobile-installer, main]
+    paths: ['docs/mobile/**','tools/test_mobile_installer.mjs','.github/workflows/mobile-installer.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JS and validate exact release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --check docs/mobile/core.mjs
+          node --check docs/mobile/mobile.mjs
+          gh release download v0.5.0-atelier-preview.1 --pattern 'monoleaf-full-*.bin' --dir /tmp/mobile
+          node tools/test_mobile_installer.mjs /tmp/mobile/monoleaf-full-v0.5.0-atelier-preview.1.bin
