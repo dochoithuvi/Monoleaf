@@ -5,6 +5,15 @@
 #include "ui/apps/settings/settings_kosync_tab.h"
 
 #include <atomic>
+#include <ctime>
+#include <memory>
+#include <new>
+#include "ui/home/monoleaf_ui.h"
+#include "ui/home/home_minimal.h"
+#include "business/reader/book_home_snapshot.h"
+#include "business/reader/book_library.h"
+#include "business/reader/book_progress_cache.h"
+#include "business/reader/book_session.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -27,6 +36,9 @@ struct KosyncTabUi {
     lv_obj_t* user_row = nullptr;
     lv_obj_t* password_row = nullptr;
     lv_obj_t* status = nullptr;
+    lv_obj_t* last_sync = nullptr;
+    lv_obj_t* sync_button = nullptr;
+    std::string book_path;
     lv_obj_t* editor = nullptr;    // full-screen text editor panel
     lv_obj_t* keyboard = nullptr;  // on-screen keyboard card
     lv_obj_t* edit_label = nullptr;
@@ -304,6 +316,50 @@ void OnTestClicked(lv_event_t*) {
     }
 }
 
+void UpdateLastSync(){
+    if(!s_ui.last_sync)return;
+    const time_t when=static_cast<time_t>(KosyncLastPushTime(s_ui.book_path));
+    struct tm local{};
+    char text[64]="No confirmed upload this session";
+    if(when>1577836800&&localtime_r(&when,&local))std::strftime(text,sizeof(text),"Last upload: %b %d, %H:%M",&local);
+    lv_label_set_text(s_ui.last_sync,text);
+}
+struct ManualResult{uint32_t generation;std::string message;};
+void FinishManual(uint32_t generation,const char* message){
+    auto* result=new(std::nothrow) ManualResult{generation,message};
+    if(!result)return;
+    if(!ScreenLvAsync([](void* arg){
+        std::unique_ptr<ManualResult> result(static_cast<ManualResult*>(arg));
+        if(result->generation!=s_generation.load())return;
+        if(s_ui.sync_button)lv_obj_clear_state(s_ui.sync_button,LV_STATE_DISABLED);
+        SetStatus(result->message.c_str());UpdateLastSync();
+    },result))delete result;
+}
+void OnSyncNow(lv_event_t*){
+    if(!KosyncReady(KosyncLoadConfig())){SetStatus("Enable sync and set up your account first.");return;}
+    const auto path=s_ui.book_path;
+    BookSession::ProgressPeek peek{};
+    if(path.empty()||!BookProgressCacheTryGet(path.c_str(),peek)||peek.progress_x10<0){
+        SetStatus("Open your book first to load its reading position.");return;
+    }
+    const auto generation=s_generation.load();
+    const int local=peek.progress_x10;
+    lv_obj_add_state(s_ui.sync_button,LV_STATE_DISABLED);
+    SetStatus("Checking remote progress...");
+    if(!KosyncRequestPull(path,[generation,path,local](bool ok,const KosyncRemote& remote){
+        if(generation!=s_generation.load())return;
+        if(!ok){FinishManual(generation,"Could not check remote progress. Nothing uploaded.");return;}
+        if(remote.found&&remote.permille>local){
+            FinishManual(generation,"Remote position is ahead. Open the book to resume it.");return;
+        }
+        // The manual screen has percentage only. Do not replace an equal remote XPointer.
+        if(remote.found&&remote.permille==local){FinishManual(generation,"Progress already matches.");return;}
+        if(!KosyncRequestPush(path,local,-1,[generation](bool saved){
+            FinishManual(generation,saved?"Reading progress uploaded.":"Upload failed. Try again.");
+        }))FinishManual(generation,"Sync is busy or disabled.");
+    }))FinishManual(generation,"Sync could not start.");
+}
+
 }  // namespace
 
 void SettingsKosyncTab_Build(lv_obj_t* page) {
@@ -311,13 +367,39 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     s_ui = {};
     s_generation.fetch_add(1);
 
-    auto* toggle_section = SettingsCreateSection(page, "KOReader sync");
+    auto* hero=MlBox(page,false);
+    lv_obj_set_size(hero,LV_PCT(100),MlD(106));
+    MlAtelierArt(hero,true,0);
+    auto* brand=MlLabel(hero,"M O N O L E A F   S Y N C",MlText::Caps);lv_obj_set_pos(brand,MlD(10),MlD(14));
+    auto* intro=MlLabel(hero,"Keep your reading position across devices.",MlText::Body,MlD(205),LV_LABEL_LONG_WRAP);lv_obj_set_pos(intro,MlD(10),MlD(38));
+    s_ui.book_path=BookHomeSnapshotLoadLatestAbsPath();
+    auto* card=MlCard(page,10);
+    auto* book=MlRow(card,8);lv_obj_set_width(book,LV_PCT(100));
+    auto* cover=MlBox(book,false);lv_obj_set_size(cover,MlD(72),MlD(96));
+    if(!HomeMinimal_AttachCachedCover(cover,s_ui.book_path,MlD(72),MlD(96))){
+        auto* placeholder=MlLabel(cover,"EPUB",MlText::Meta);lv_obj_center(placeholder);
+    }
+    auto* detail=MlColumn(book,4);lv_obj_set_width(detail,0);lv_obj_set_flex_grow(detail,1);
+    MlLabel(detail,"CURRENT BOOK",MlText::Caps);
+    const auto title=s_ui.book_path.empty()?std::string("No book selected"):TitleFromPath(s_ui.book_path.c_str());
+    MlLabel(detail,title.c_str(),MlText::Title,MlD(180),LV_LABEL_LONG_DOT);
+    BookSession::ProgressPeek peek{};
+    const bool known=!s_ui.book_path.empty()&&BookProgressCacheTryGet(s_ui.book_path.c_str(),peek)&&peek.progress_x10>=0;
+    char progress[32]="Progress unavailable";
+    if(known)std::snprintf(progress,sizeof(progress),"%d%% read",peek.progress_x10/10);
+    MlLabel(detail,progress,MlText::Meta);
+    if(known)MlProgress(detail,MlD(170),5,peek.progress_x10);
+    s_ui.last_sync=MlLabel(page,"",MlText::Meta,MlD(300),LV_LABEL_LONG_WRAP);
+    UpdateLastSync();
+    auto* toggle_section = SettingsCreateSection(page, "Reading progress");
     auto* toggle_group = SettingsCreateListGroup(toggle_section);
-    s_ui.toggle = SettingsCreateToggle(toggle_group, "Sync reading progress", OnToggle);
+    s_ui.toggle = SettingsCreateToggle(toggle_group, "Automatic sync", OnToggle);
     SettingsCreateSectionHint(toggle_section,
                               "Save progress on book close and offer to jump to a newer position. "
                               "Works with KOReader and other Monoleaf devices.");
 
+    s_ui.sync_button=MlPillButton(page,"Sync now",true,44,OnSyncNow);
+    s_ui.status=SettingsCreateSectionHint(page,"Syncs reading progress only. No books or settings are uploaded.");
     auto* account = SettingsCreateSection(page, "Account");
     auto* group = SettingsCreateListGroup(account);
     s_ui.server_row = SettingsCreateListRow(group, "Server", "...", OnFieldClicked,
@@ -328,7 +410,7 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
                                               static_cast<intptr_t>(KosyncField::kPassword));
     SettingsCreateListRow(group, "Test connection", "", OnTestClicked, 0);
 
-    s_ui.status = SettingsCreateSectionHint(account,
+    SettingsCreateSectionHint(account,
                                             "Create a free KOReader account (Tools → Progress sync → "
                                             "Register), then enter the same credentials here. Position matches by percentage, "
                                             "so KOReader may differ by a few lines.");

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -281,7 +282,7 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
                 }
                 return;
             }
-            TaskExecutor::Schedule(
+            const bool queued=TaskExecutor::Schedule(
                 [config, hash, done]() {
                     KosyncRemote remote;
                     std::string body;
@@ -308,49 +309,50 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
                     }
                 },
                 TaskDomain::Network);
+            if(!queued&&done)done(false,KosyncRemote{});
         },
         TaskDomain::Storage);
 }
 
-bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index) {
-    const KosyncConfig config = KosyncLoadConfig();
-    if (!KosyncReady(config) || book_path.empty()) {
-        return false;
-    }
-    permille = std::clamp(permille, 0, 1000);
-    return TaskExecutor::Schedule(
-        [config, book_path, permille, chapter_index]() {
-            const std::string hash = PartialMd5(book_path);
-            if (hash.empty()) {
-                return;
+namespace {
+std::mutex s_push_mutex;
+std::string s_push_path;
+int64_t s_push_time=0;
+}
+int64_t KosyncLastPushTime(const std::string& path) {
+    std::lock_guard<std::mutex> lock(s_push_mutex);
+    return path==s_push_path?s_push_time:0;
+}
+bool KosyncRequestPush(const std::string& book_path,int permille,int chapter_index,
+                       std::function<void(bool)> done) {
+    const KosyncConfig config=KosyncLoadConfig();
+    if(!KosyncReady(config)||book_path.empty())return false;
+    permille=std::clamp(permille,0,1000);
+    return TaskExecutor::Schedule([config,book_path,permille,chapter_index,done]{
+        const std::string hash=PartialMd5(book_path);
+        if(hash.empty()){if(done)done(false);return;}
+        const bool queued=TaskExecutor::Schedule([config,hash,book_path,permille,chapter_index,done]{
+            cJSON* root=cJSON_CreateObject();
+            if(!root){if(done)done(false);return;}
+            char progress[64];
+            if(chapter_index>=0)std::snprintf(progress,sizeof(progress),"/body/DocFragment[%d]/body",chapter_index+1);
+            else std::snprintf(progress,sizeof(progress),"%d",permille);
+            cJSON_AddStringToObject(root,"document",hash.c_str());
+            cJSON_AddStringToObject(root,"progress",progress);
+            cJSON_AddNumberToObject(root,"percentage",permille/1000.0);
+            cJSON_AddStringToObject(root,"device",kDeviceName);
+            cJSON_AddStringToObject(root,"device_id",Board::GetInstance().GetUuid().c_str());
+            char* json=cJSON_PrintUnformatted(root);cJSON_Delete(root);
+            if(!json){if(done)done(false);return;}
+            std::string body(json);cJSON_free(json);
+            const int status=Request(config,"PUT","/syncs/progress",std::move(body),nullptr);
+            const bool ok=status>=200&&status<300;
+            if(ok){
+                std::lock_guard<std::mutex> lock(s_push_mutex);
+                s_push_path=book_path;s_push_time=static_cast<int64_t>(std::time(nullptr));
             }
-            TaskExecutor::Schedule(
-                [config, hash, permille, chapter_index]() {
-                    cJSON* root = cJSON_CreateObject();
-                    if (root == nullptr) {
-                        return;
-                    }
-                    char progress[64];
-                    if (chapter_index >= 0) {
-                        std::snprintf(progress, sizeof(progress), "/body/DocFragment[%d]/body", chapter_index + 1);
-                    } else {
-                        std::snprintf(progress, sizeof(progress), "%d", permille);
-                    }
-                    cJSON_AddStringToObject(root, "document", hash.c_str());
-                    cJSON_AddStringToObject(root, "progress", progress);
-                    cJSON_AddNumberToObject(root, "percentage", permille / 1000.0);
-                    cJSON_AddStringToObject(root, "device", kDeviceName);
-                    cJSON_AddStringToObject(root, "device_id", Board::GetInstance().GetUuid().c_str());
-                    char* json = cJSON_PrintUnformatted(root);
-                    cJSON_Delete(root);
-                    if (json == nullptr) {
-                        return;
-                    }
-                    std::string body(json);
-                    cJSON_free(json);
-                    Request(config, "PUT", "/syncs/progress", std::move(body), nullptr);
-                },
-                TaskDomain::Network);
-        },
-        TaskDomain::Storage);
+            if(done)done(ok);
+        },TaskDomain::Network);
+        if(!queued&&done)done(false);
+    },TaskDomain::Storage);
 }
