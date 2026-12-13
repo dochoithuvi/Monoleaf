@@ -59,6 +59,7 @@ struct HomeUi {
     lv_obj_t* title = nullptr;
     lv_obj_t* author = nullptr;
     lv_obj_t* keys[3] = {};
+    lv_obj_t* key_labels[3] = {};
     lv_obj_t* fallback = nullptr;
     lv_coord_t track_height = 0;
     int shown_x10 = -2;
@@ -151,6 +152,20 @@ static void ApplyCover(void* user_data) {
     // Ẩn bìa chữ, đặt ảnh vào giữa khung; ảnh được giải phóng cùng đối tượng.
     for (uint32_t i = 0; i < lv_obj_get_child_count(frame); ++i) {
         lv_obj_add_flag(lv_obj_get_child(frame, i), LV_OBJ_FLAG_HIDDEN);
+    }
+    // Shadow follows the real cover dimensions, not the fixed hero slot.
+    // Render as gray content and allow the soft edges outside the frame.
+    if (!UiThemeIsDark()) {
+        lv_obj_add_flag(frame, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+        auto* backing = MlBox(frame,false);
+        lv_obj_set_size(backing,image->width,image->height);
+        lv_obj_set_style_radius(backing,3,0);
+        lv_obj_set_style_shadow_color(backing,lv_color_black(),0);
+        lv_obj_set_style_shadow_opa(backing,LV_OPA_40,0);
+        lv_obj_set_style_shadow_width(backing,24,0);
+        lv_obj_set_style_shadow_offset_y(backing,12,0);
+        EpdSetContentRole(backing,EpdContentRole::ApplicationImage);
+        lv_obj_center(backing);
     }
     auto* img = lv_image_create(frame);
     lv_obj_add_event_cb(img, FreeCoverImage, LV_EVENT_DELETE, image);
@@ -404,7 +419,11 @@ static void DrawHomeKey(lv_event_t* e) {
     }
 }
 static void RefreshHomeKeys(void*) {
-    for(auto* key:s.keys) if(key && lv_obj_is_valid(key)) lv_obj_invalidate(key);
+    for(int i=0;i<3;++i) {
+        if(s.keys[i] && lv_obj_is_valid(s.keys[i])) lv_obj_invalidate(s.keys[i]);
+        if(s.key_labels[i] && lv_obj_is_valid(s.key_labels[i]))
+            lv_label_set_text(s.key_labels[i],kActionNames[KeyAction(i)]);
+    }
 }
 static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& cover_w,int& cover_h) {
     const auto X=[width](int v){return static_cast<lv_coord_t>(v*width/684);};
@@ -446,12 +465,23 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     for(int i=0;i<3;++i) {
         auto* key=MlBox(root,false); s.keys[i]=key;
         const int kw=i==0?64:96;
-        lv_obj_set_size(key,X(kw),Y(90)); pos(key,kKeyCenter[i]-kw/2,1052);
+        lv_obj_set_size(key,X(kw),Y(78)); pos(key,kKeyCenter[i]-kw/2,1018);
         lv_obj_set_style_bg_opa(key,LV_OPA_TRANSP,0);
         lv_obj_add_flag(key,LV_OBJ_FLAG_CLICKABLE); HapticAttachClick(key);
         auto* arg=reinterpret_cast<void*>(static_cast<intptr_t>(i));
         lv_obj_add_event_cb(key,DrawHomeKey,LV_EVENT_DRAW_MAIN,arg);
         lv_obj_add_event_cb(key,OnHomeKeyClick,LV_EVENT_CLICKED,arg);
+        // Latest approved reference shows captions. Keep the icon centers
+        // on the hardware axes; clamp caption bounds at the screen edges.
+        constexpr int label_w=112;
+        const int label_x=std::clamp(kKeyCenter[i]-label_w/2,4,684-label_w-4);
+        auto* label=MlLabel(root,kActionNames[KeyAction(i)],MlText::Meta,X(label_w),LV_LABEL_LONG_DOT);
+        s.key_labels[i]=label;
+        pos(label,label_x,1098);
+        lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+        lv_obj_add_flag(label,LV_OBJ_FLAG_CLICKABLE);
+        HapticAttachClick(label);
+        lv_obj_add_event_cb(label,OnHomeKeyClick,LV_EVENT_CLICKED,arg);
     }
 }
 bool HomeMinimal_HandleBottomKey(int index) {

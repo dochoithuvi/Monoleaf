@@ -638,6 +638,14 @@ lv_obj_t* HomeScreen::Create() {
         lv_obj_set_style_text_font(scr, UiFont(), 0);
         lv_obj_set_style_text_color(scr, UiColorForeground(), 0);
         EpdStatusBar status = ScreenCreateStatusBar(scr);
+        // Atelier reference: battery icon and percentage on the left;
+        // clock remains bound to the shared centered status overlay.
+        // Preserve live Wi-Fi/mute indicators rather than fake fixed values.
+        if (status.battery_label && status.battery_pct_label) {
+            auto* group=lv_obj_get_parent(status.battery_label);
+            lv_obj_move_to_index(group,0);
+            lv_obj_move_to_index(status.battery_label,0);
+        }
         HomeMinimal_Build(scr, status.height);
         lv_obj_add_event_cb(scr, Home_OnHomeDeleted, LV_EVENT_DELETE, nullptr);
         ScreenSetIsHome(true);
