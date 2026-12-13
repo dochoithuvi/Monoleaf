@@ -1114,13 +1114,18 @@ static void BuildFooterCustom(lv_obj_t* body, int width) {
 
 // Atelier quick controls: preview slider values during drag, commit only on release.
 // Do not repaginate or reload a font continuously as the user's finger moves.
+static void AtelierFormatValue(char* buf,size_t len,int option,int value){
+    if(option==static_cast<int>(BookTextOption::AaStrength)){
+        const char* names[]={"Strong","Medium","Light"};std::snprintf(buf,len,"%s",names[std::clamp(value,0,2)]);
+    }else std::snprintf(buf,len,"%d px",value);
+}
 static void AtelierSliderEvent(lv_event_t* event) {
     auto* slider=lv_event_get_current_target_obj(event);
     auto* label=lv_obj_get_child(lv_obj_get_parent(slider),1);
     const int option=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
     const int value=lv_slider_get_value(slider);
     if(lv_event_get_code(event)==LV_EVENT_VALUE_CHANGED) {
-        char buf[20];std::snprintf(buf,sizeof(buf),"%d px",value);lv_label_set_text(label,buf);
+        char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);lv_label_set_text(label,buf);
         return;
     }
     if(lv_event_get_code(event)!=LV_EVENT_RELEASED&&lv_event_get_code(event)!=LV_EVENT_PRESS_LOST)return;
@@ -1137,7 +1142,7 @@ static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,
     auto* row=SheetBox(body,width,height);
     auto* caption=SheetLabel(row,title);
     lv_obj_align(caption,LV_ALIGN_TOP_LEFT,0,0);
-    char buf[20];std::snprintf(buf,sizeof(buf),"%d px",value);
+    char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);
     auto* label=SheetLabel(row,buf);
     lv_obj_align(label,LV_ALIGN_TOP_RIGHT,0,0);
     auto* slider=lv_slider_create(row);
@@ -1172,7 +1177,8 @@ static void AtelierQuickSettings(lv_obj_t* body){
     lv_label_set_text(title,"Font");
     lv_obj_set_width(title,UiSx(65));
     lv_obj_align(title,LV_ALIGN_LEFT_MID,UiSx(4),0);
-    auto* value=SheetLabel(font,BookReaderPrefsFontFile(),UiFont(UiFontRole::Caption));
+    const char* file=BookReaderPrefsFontFile();
+    auto* value=SheetLabel(font,std::strcmp(file,"Readerly_R-Regular.ttf")==0?"Readerly R":file,UiFont(UiFontRole::Caption));
     lv_obj_set_width(value,width-UiSx(85));lv_label_set_long_mode(value,LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(value,LV_TEXT_ALIGN_RIGHT,0);
     lv_obj_align(value,LV_ALIGN_RIGHT_MID,-UiSx(4),0);
@@ -1182,9 +1188,7 @@ static void AtelierQuickSettings(lv_obj_t* body){
     const char* margins[]={"1","2","3","4"};
     const int presets[]={0,1,2,3};
     SettingsRow(body,"Margins",4,margins,AtelierMargin,presets,BookReaderPrefsMarginPreset());
-    const char* weights[]={"Bold","Medium","Light"};
-    const int levels[]={10,11,12};
-    SettingsRow(body,"Weight",3,weights,TextChoice,levels,10+TextValue(BookTextOption::AaStrength));
+    AtelierSlider(body,"Weight",static_cast<int>(BookTextOption::AaStrength),TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0);
     AddSwitchRow(body,"Antialiasing",SheetAntialias,SettingsColumn(body,{"Antialiasing","EPUB images"}));
     AddSwitchRow(body,"EPUB images",SheetInlineImagesToggle,SettingsColumn(body,{"Antialiasing","EPUB images"}));
     auto* more=SheetButton(body,"Advanced settings  ›",width,SettingsRowHeight(),SettingsNavigate,kAtelierAdvanced,false,0);
@@ -2612,7 +2616,7 @@ void ResizeReadingBottomSheet() {
         desired = std::max<int>(UiSy(440), header_h + FontGridBodyHeight() + nav_h + 2 * kReadingCardBorderWidth);
     }
     const bool atelier_quick=st.settings.reader_tab==3&&st.settings.reader_settings_page==kSettingsHome&&LV_HOR_RES<LV_VER_RES;
-    const int limit = atelier_quick ? LV_VER_RES*73/100 : compact ? LV_VER_RES * 3 / 5
+    const int limit = atelier_quick ? LV_VER_RES*68/100 : compact ? LV_VER_RES * 3 / 5
                       : full || st.settings.reader_tab == 1
                           ? LV_VER_RES
                           : LV_VER_RES - (st.reader.status_h > 0 ? st.reader.status_h : 40);

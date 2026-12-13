@@ -3,6 +3,7 @@
 #include "ui/home/monoleaf_ui.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
+#include "business/reader/book_reader_prefs.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -91,7 +92,7 @@ static lv_obj_t* CreateCellularSettings();
 static const char* s_keys_tab_name = nullptr;
 static const char* s_font_tab_name = nullptr;
 static const char* s_screen_tab_name = nullptr;
-static const char* s_kosync_tab_name = "KOReader sync";  // Monoleaf
+static const char* s_kosync_tab_name = "Sync";  // Monoleaf
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kWifi, &LangString_COMMON_WIFI, BuildWifiPage, SettingsNetworkTab_Reset},
     {SettingsTab::kFont, &s_font_tab_name, SettingsFontTab_Build, SettingsFontTab_Reset},
@@ -479,6 +480,67 @@ static void AtelierGroup(lv_obj_t* group){
     lv_obj_set_style_radius(group,0,0);
     lv_obj_set_style_border_width(group,0,0);
 }
+// Real settings only: do not expose VCOM as a cosmetic contrast slider.
+static void DisplayRefreshChoice(lv_event_t* e){
+    const auto value=static_cast<EpdRefreshProfile>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if(EpdSetRefreshProfile(value)){
+        auto* row=lv_obj_get_parent(lv_event_get_current_target_obj(e));
+        for(uint32_t i=0;i<lv_obj_get_child_count(row);++i){
+            auto* button=lv_obj_get_child(row,i);
+            const bool active=button==lv_event_get_current_target_obj(e);
+            lv_obj_set_style_bg_color(button,active?UiColorForeground():UiColorBackground(),0);
+            lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
+        }
+    }else ScreenShowToast("Refresh profile unavailable.");
+}
+static void DisplayStrength(lv_event_t* e){
+    auto* slider=lv_event_get_current_target_obj(e);
+    const int value=lv_slider_get_value(slider);
+    const char* names[]={"Strong","Medium","Light"};
+    lv_label_set_text(lv_obj_get_child(lv_obj_get_parent(slider),0),names[std::clamp(value,0,2)]);
+    if(lv_event_get_code(e)==LV_EVENT_RELEASED||lv_event_get_code(e)==LV_EVENT_PRESS_LOST){
+        BookReaderPrefsSetAntialias(1);
+        BookReaderPrefsSetTextValue(BookTextOption::AaStrength,value);
+    }
+}
+static void DisplayImages(lv_event_t* e){
+    BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
+}
+static void BuildAtelierDisplay(lv_obj_t* page){
+    auto* preview=MlBox(page,false);
+    lv_obj_set_size(preview,LV_PCT(100),MlD(112));lv_obj_set_style_radius(preview,MlD(7),0);
+    lv_obj_set_style_border_width(preview,1,0);lv_obj_set_style_border_color(preview,UiColorForeground(),0);
+    MlAtelierArt(preview,true,0);
+    auto* sample=MlLabel(preview,"A moment of stillness",MlText::Title,MlD(255));lv_obj_set_pos(sample,MlD(12),MlD(12));
+    auto* line=MlLabel(preview,"Read clearly.\nRead at your own pace.",MlText::Body,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(line,MlD(12),MlD(41));
+    auto* strength=SettingsCreateSection(page,"Text weight");
+    auto* slider_row=MlColumn(strength,6);lv_obj_set_width(slider_row,LV_PCT(100));
+    const char* names[]={"Strong","Medium","Light"};
+    const int value=std::clamp(BookReaderPrefsTextValue(BookTextOption::AaStrength),0,2);
+    MlLabel(slider_row,names[value],MlText::Body);
+    auto* slider=lv_slider_create(slider_row);lv_obj_set_size(slider,LV_PCT(100),MlD(6));
+    lv_slider_set_range(slider,0,2);lv_slider_set_value(slider,value,LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(slider,lv_color_hex(0xbcbcbc),LV_PART_MAIN);
+    lv_obj_set_style_bg_color(slider,UiColorForeground(),LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(slider,UiColorBackground(),LV_PART_KNOB);
+    lv_obj_set_style_border_color(slider,UiColorForeground(),LV_PART_KNOB);lv_obj_set_style_border_width(slider,2,LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider,MlD(4),LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(slider,0,LV_PART_KNOB);
+    for(auto code:{LV_EVENT_VALUE_CHANGED,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})lv_obj_add_event_cb(slider,DisplayStrength,code,nullptr);
+    auto* refresh=SettingsCreateSection(page,"Refresh");
+    auto* row=MlRow(refresh,4);lv_obj_set_width(row,LV_PCT(100));
+    const char* profiles[]={"Fast","Balanced","Clear"};
+    const int values[]={2,1,0};
+    for(int i=0;i<3;++i){
+        const bool active=static_cast<int>(EpdGetRefreshProfile())==values[i];
+        auto* btn=MlPillButton(row,profiles[i],active,36,DisplayRefreshChoice,reinterpret_cast<void*>(static_cast<intptr_t>(values[i])));
+        lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
+    }
+    auto* images=SettingsCreateListGroup(page);
+    auto* toggle=SettingsCreateToggle(images,"EPUB images",DisplayImages);
+    lv_obj_set_state(toggle,LV_STATE_CHECKED,BookReaderPrefsInlineImages()!=0);
+    SettingsCreateSectionHint(page,"Text weight affects antialiased reading text. Refresh changes the actual panel waveform.");
+}
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=6)return;
     TearDownActiveTab();lv_obj_clean(s_ui.content_page);
@@ -487,6 +549,9 @@ static void ShowAtelierCategory(int cat){
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
     switch(cat){
         case 0:
+            lv_obj_delete(group);
+            BuildAtelierDisplay(s_ui.content_page);
+            group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
             for(auto id:{SettingsTab::kScreen,SettingsTab::kFont,SettingsTab::kFrontlight})CreateHomeRow(group,id);
             break;
         case 1:

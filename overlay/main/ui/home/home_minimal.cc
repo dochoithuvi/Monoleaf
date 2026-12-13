@@ -31,6 +31,7 @@
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/application_ui.h"
 #include "ui/apps/book/book_screen.h"
+#include "ui/apps/settings/settings_screen.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -507,7 +508,8 @@ static void KeyCycle(lv_event_t* e) {
     s_key_draft=(s_key_draft&~(3<<(2*i)))|(next<<(2*i)); RefreshDraft();
 }
 static void KeyReset(lv_event_t*) {s_key_draft=kDefaultKeys; RefreshDraft();}
-static void KeyBack(lv_event_t*) {MlOpenTab(MlTab::Home);}
+static void KeyBack(lv_event_t*) {MlOpenTab(MlTab::Settings);}
+static void KeyNative(lv_event_t*) {lv_async_call([](void*){ScreenNavigateTo(SettingsScreen::CreateKeys);},nullptr);}
 static void KeySave(lv_event_t*) {
     if(!s_keymap_loaded.load()||s_keymap_saving.exchange(true)) {ScreenShowToast("Busy. Try again.");return;}
     const int draft=s_key_draft;
@@ -527,25 +529,44 @@ lv_obj_t* HomeMinimal_CreateKeySettings() {
     lv_obj_set_style_bg_color(scr,UiColorBackground(),0); lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,0);
     lv_obj_clear_flag(scr,LV_OBJ_FLAG_SCROLLABLE); ScreenSetIsHome(false);
     EpdStatusBar status=ScreenCreateStatusBar(scr);
-    auto* root=MlColumn(scr,16); lv_obj_set_pos(root,MlD(18),status.height+MlD(16));
+    auto* root=MlColumn(scr,6); lv_obj_set_pos(root,MlD(18),status.height+MlD(8));
+    lv_obj_add_flag(root,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_scroll_dir(root,LV_DIR_VER);
     lv_obj_set_size(root,LV_HOR_RES-2*MlD(18),LV_VER_RES-status.height-MlD(20));
     MlAtelierArt(root,true,0);
-    MlLabel(root,"Buttons",MlText::Page);
+    MlLabel(root,"Button mapping",MlText::Hero);
+    MlLabel(root,"Choose what the front keys do on Home.",MlText::Meta,MlD(320),LV_LABEL_LONG_WRAP);
     MlLabel(root,"FRONT BUTTONS",MlText::Caps);
-    MlLabel(root,"Home · tap to change action",MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
+    auto* diagram=MlBox(root,false);lv_obj_set_size(diagram,LV_PCT(100),MlD(82));
+    auto* bezel=MlBox(diagram,false);lv_obj_set_size(bezel,MlD(294),MlD(57));lv_obj_align(bezel,LV_ALIGN_TOP_MID,0,0);
+    lv_obj_set_style_radius(bezel,MlD(9),0);lv_obj_set_style_border_width(bezel,2,0);lv_obj_set_style_border_color(bezel,UiColorForeground(),0);
+    auto* screen=MlBox(bezel,false);lv_obj_set_size(screen,MlD(270),MlD(18));lv_obj_align(screen,LV_ALIGN_TOP_MID,0,0);
+    lv_obj_set_style_border_width(screen,1,0);lv_obj_set_style_border_color(screen,UiColorForeground(),0);
+    const int centers[]={32,192,264};const char* captions[]={"Left","Middle","Right"};
+    for(int i=0;i<3;++i){
+        auto* key=MlBox(bezel,true);lv_obj_set_size(key,MlD(i==0?22:48),MlD(18));
+        lv_obj_set_style_radius(key,LV_RADIUS_CIRCLE,0);lv_obj_set_pos(key,MlD(centers[i]-(i==0?11:24)),MlD(27));
+        auto* label=MlLabel(diagram,captions[i],MlText::Meta,MlD(68));lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+        lv_obj_set_pos(label,MlD(15+centers[i]-34),MlD(61));
+    }
     const char* keys[]={"Left (orange)","Middle","Right"};
     for(int i=0;i<3;++i) {
-        auto* row=MlRow(root,8); lv_obj_set_size(row,LV_PCT(100),MlD(60));
+        auto* row=MlRow(root,8); lv_obj_set_size(row,LV_PCT(100),MlD(39));
         lv_obj_set_flex_align(row,LV_FLEX_ALIGN_SPACE_BETWEEN,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_border_color(row,UiColorForeground(),0);
         lv_obj_set_style_border_width(row,1,0); lv_obj_set_style_border_side(row,LV_BORDER_SIDE_BOTTOM,0);
-        MlLabel(row,keys[i],MlText::BodyBold); s_key_labels[i]=MlLabel(row,"",MlText::Body);
+        auto* shape=MlBox(row,true);lv_obj_set_size(shape,MlD(i==0?16:25),MlD(12));lv_obj_set_style_radius(shape,LV_RADIUS_CIRCLE,0);
+        MlLabel(row,keys[i],MlText::Body); s_key_labels[i]=MlLabel(row,"",MlText::BodyBold);
+        MlLabel(row,"›",MlText::Body);
         lv_obj_add_flag(row,LV_OBJ_FLAG_CLICKABLE); HapticAttachClick(row);
         lv_obj_add_event_cb(row,KeyCycle,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
     }
     RefreshDraft();
-    MlPillButton(root,"Save",true,46,KeySave); MlPillButton(root,"Reset",false,44,KeyReset);
-    MlPillButton(root,"Back to Home",false,44,KeyBack);
+    auto* actions=MlRow(root,8);lv_obj_set_width(actions,LV_PCT(100));
+    auto* save=MlPillButton(actions,"Save",true,36,KeySave);lv_obj_set_width(save,0);lv_obj_set_flex_grow(save,1);
+    auto* reset=MlPillButton(actions,"Reset",false,36,KeyReset);lv_obj_set_width(reset,0);lv_obj_set_flex_grow(reset,1);
+    MlLabel(root,"SIDE BUTTONS & GESTURES",MlText::Caps);
+    MlPillButton(root,"Physical key assignments  ›",false,40,KeyNative);
+    MlPillButton(root,"Back to Settings",false,34,KeyBack);
     lv_obj_add_event_cb(scr,[](lv_event_t* e){
         if(lv_event_get_target(e)==s_key_editor){s_key_editor=nullptr;for(auto& l:s_key_labels) l=nullptr;}
     },LV_EVENT_DELETE,nullptr);
