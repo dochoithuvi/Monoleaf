@@ -339,6 +339,7 @@ static void ChangeSavedNetwork(WifiSetupResult& result) {
 static void RunSession(void* context) {
     auto owner = std::unique_ptr<WifiSetupSessionPtr>(static_cast<WifiSetupSessionPtr*>(context));
     auto& session = **owner;
+    WifiSetupRequest handoff_result;
     for (;;) {
         std::unique_ptr<WifiSetupWork> work;
         {
@@ -382,9 +383,10 @@ static void RunSession(void* context) {
                 if (!session.closing.load()) {
                     session.station_was_active = true;
                     session.closing.store(true);
+                    handoff_result=result;
                 }
             }
-            result->completed.store(true, std::memory_order_release);
+            if (!handoff_result) result->completed.store(true, std::memory_order_release);
             {
                 std::lock_guard<std::mutex> lock(session.mutex);
                 session.busy = false;
@@ -429,7 +431,11 @@ static void RunSession(void* context) {
         }
         if (session.station_was_active && session.resume_station.load() &&
             !PowerLifecycleIsStandby() && WifiStation::GetInstance().IsUserEnabled()) {
-            WifiStation::GetInstance().Start();
+            const auto error=WifiStation::GetInstance().Start();
+            if (error!=ESP_OK && handoff_result) {
+                handoff_result->ok=false;
+                std::snprintf(handoff_result->error,sizeof(handoff_result->error),"Network saved. Reconnect failed; retry Wi-Fi.");
+            }
         }
         if (session.radio_reserved) {
             WifiRadio::GetInstance().EndStationSetup();
@@ -442,6 +448,7 @@ static void RunSession(void* context) {
         session.task = nullptr;
         session.closed.store(true, std::memory_order_release);
     }
+    if (handoff_result) handoff_result->completed.store(true,std::memory_order_release);
     owner.reset();
     vTaskDelete(nullptr);
 }

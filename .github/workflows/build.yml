@@ -131,6 +131,7 @@ jobs:
             fi
           fi
           python -m unittest discover -s tools -p 'test_validate_release.py' -v
+          python3 tools/test_reader_regressions.py
           python tools/validate_release.py "$ver" "$tag" artifact/out release
           (cd release && sha256sum *.bin > SHA256SUMS && sha256sum --check SHA256SUMS)
           notes_file="release-notes.md"

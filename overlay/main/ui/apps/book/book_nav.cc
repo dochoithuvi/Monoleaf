@@ -70,7 +70,14 @@ static bool page_work_busy = false;                                  // 仅由 U
 static uint32_t page_work_generation = 0;                            // 在途页面任务接受时的代次
 static int pending_direction = 0;                                    // 成功导航后保留到实际正文发布的移动方向
 static std::vector<std::unique_ptr<ReaderPageResult>> prefetched; // 按位置接管的可选页面
-static int prefetch_failed = 0; // 当前位置已失败的距离，避免无休止重试
+// Remember every failed nearby slot, not only the most recent failure.
+static uint8_t prefetch_failed_mask = 0;
+static uint8_t PrefetchFailureBit(int distance) {
+    if (distance == 0 || distance < -3 || distance > 3) return 0;
+    return static_cast<uint8_t>(1u << (distance < 0 ? distance + 3 : distance + 2));
+}
+static void MarkPrefetchFailed(int distance) { prefetch_failed_mask |= PrefetchFailureBit(distance); }
+static bool PrefetchFailed(int distance) { return (prefetch_failed_mask & PrefetchFailureBit(distance)) != 0; }
 static int prefetch_direction = 1; // 最近一次实际翻页方向
 static std::recursive_mutex prefetch_mutex; // 保护回收回调与 UI 缓存访问
 static std::atomic<bool> prefetch_reclaim_pending{false};
@@ -755,8 +762,11 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
                 page->value -= result->value;
             }
             prefetched.erase(std::remove_if(prefetched.begin(), prefetched.end(),
-                                            [](const auto& page) { return page->value == 0; }), prefetched.end());
-            prefetch_failed = 0;
+                                            [](const auto& page) {
+                                                const int distance=page->value*prefetch_direction;
+                                                return distance<=0 || distance>3;
+                                            }), prefetched.end());
+            prefetch_failed_mask = 0;
         } else if (result->kind != BookNavKind::kRefresh) {
             InvalidateReaderPagePrefetch();
         }
@@ -846,7 +856,7 @@ void PollReaderPageWork() {
         if ((!output->navigation_ready ||
              (!output->chapter_only && (!output->ok || output->raster.empty()))) &&
             !output->deferred && !discard_prefetch) {
-            prefetch_failed = prefetch_value;
+            MarkPrefetchFailed(prefetch_value);
         }
         if (!discard_prefetch && output->token == generation && output->navigation_ready && st.reader.session &&
             ((output->ok && !output->raster.empty()) ||
@@ -871,11 +881,11 @@ void PollReaderPageWork() {
                 try {
                     prefetched.push_back(std::move(output));
                 } catch (const std::bad_alloc&) {
-                    prefetch_failed = prefetch_value;
+                    MarkPrefetchFailed(prefetch_value);
                     ESP_LOGD(kTag, "operation=prefetch stage=retain result=no_memory");
                 }
             } else {
-                prefetch_failed = prefetch_value;
+                MarkPrefetchFailed(prefetch_value);
             }
         }
         output.reset();
@@ -903,7 +913,7 @@ void PollReaderPageWork() {
     const uint32_t resumed = FirmwarePrefetchResumeGeneration();
     if (resumed != resumed_generation && FirmwarePrefetchAllowed() && !ReaderWorkersBusy()) {
         resumed_generation = resumed;
-        prefetch_failed = 0;
+        prefetch_failed_mask = 0;
         if (!pending && st.reader.session && st.reader.session->IsPageImagesMode() &&
             st.reader.session->CanPrefetchPageImage()) {
             StartPageImageWorker();
@@ -945,7 +955,7 @@ void PollReaderPageWork() {
                  (target < -1 || target > st.reader.session->PageCount()))) {
                 break;
             }
-            if (distance == prefetch_failed) {
+            if (PrefetchFailed(distance)) {
                 continue;
             }
             auto found = std::find_if(prefetched.begin(), prefetched.end(),
@@ -971,7 +981,7 @@ void PollReaderPageWork() {
                 prefetched.erase(found);
             }
             if (!page) {
-                prefetch_failed = distance;
+                MarkPrefetchFailed(distance);
                 ESP_LOGD(kTag, "operation=prefetch stage=create_result result=no_memory");
                 break;
             }
@@ -981,7 +991,7 @@ void PollReaderPageWork() {
             }
             page->chapter_only = chapter_only;
             if (!page->cursor) {
-                prefetch_failed = distance;
+                MarkPrefetchFailed(distance);
                 ESP_LOGD(kTag, "operation=prefetch stage=create_cursor result=unavailable");
                 break;
             }
@@ -996,7 +1006,7 @@ void PollReaderPageWork() {
                 page_work_busy = prefetching = true;
                 prefetch_value = distance;
             } else {
-                prefetch_failed = distance;
+                MarkPrefetchFailed(distance);
             }
             break;
         }
@@ -1129,7 +1139,7 @@ void CancelReaderPageWork() {
 void InvalidateReaderPagePrefetch() {
     std::lock_guard<std::recursive_mutex> cache_lock(prefetch_mutex);
     std::vector<std::unique_ptr<ReaderPageResult>>().swap(prefetched);
-    prefetch_failed = 0;
+    prefetch_failed_mask = 0;
     if (prefetching) {
         discard_prefetch = true;
         CancelReaderPagePreparation();

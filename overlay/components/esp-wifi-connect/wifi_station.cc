@@ -36,9 +36,9 @@ static void ApplyApSelection(wifi_config_t& config) {
     config.sta.channel = 0;
 }
 
-static void ApplyWifiProfile() {
-    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
-    ESP_ERROR_CHECK(esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N));
+static esp_err_t ApplyWifiProfile() {
+    const auto error=esp_wifi_set_ps(WIFI_PS_NONE);
+    return error==ESP_OK ? esp_wifi_set_protocol(WIFI_IF_STA,WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N) : error;
 }
 
 static esp_err_t NetifInitOnce()
@@ -115,11 +115,13 @@ void WifiStation::Stop() {
     }
 
     // Reset the WiFi stack
-    ESP_ERROR_CHECK(esp_wifi_stop());
-    ESP_ERROR_CHECK(esp_wifi_deinit());
+    const auto stopped=esp_wifi_stop();
+    if (stopped!=ESP_ERR_WIFI_NOT_STARTED && stopped!=ESP_ERR_WIFI_NOT_INIT) ESP_ERROR_CHECK(stopped);
+    const auto deinit=esp_wifi_deinit();
+    if (deinit!=ESP_ERR_WIFI_NOT_INIT) ESP_ERROR_CHECK(deinit);
 
     if (station_netif_ != nullptr) {
-        esp_netif_destroy(station_netif_);
+        esp_netif_destroy_default_wifi(station_netif_);
         station_netif_ = nullptr;
     }
 
@@ -204,8 +206,8 @@ esp_err_t WifiStation::ResumeFromLp() {
     // 须先清 pause：esp_wifi_start 可能同步抛 STA_START，否则扫网被丢掉
     lp_paused_ = false;
     fast_reconnect_on_start_ = !ssid_.empty();
-    ApplyWifiProfile();
-    esp_err_t err = esp_wifi_start();
+    esp_err_t err = ApplyWifiProfile();
+    if (err==ESP_OK) err=esp_wifi_start();
     if (err != ESP_OK) {
         lp_paused_ = true;
         fast_reconnect_on_start_ = false;
@@ -241,10 +243,11 @@ esp_err_t WifiStation::Start() {
     }
 
     // Initialize the TCP/IP stack
-    ESP_ERROR_CHECK(NetifInitOnce());
-
-    // Create the default event loop
+    const auto netif_error=NetifInitOnce();
+    if (netif_error!=ESP_OK) return netif_error;
+    if (!event_group_) return ESP_ERR_NO_MEM;
     station_netif_ = esp_netif_create_default_wifi_sta();
+    if (!station_netif_) return ESP_ERR_NO_MEM;
 
     // Initialize the WiFi stack in station mode
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
@@ -258,20 +261,21 @@ esp_err_t WifiStation::Start() {
         return error;
     }
 
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT,
-                                                        ESP_EVENT_ANY_ID,
-                                                        &WifiStation::WifiEventHandler,
-                                                        this,
-                                                        &instance_any_id_));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT,
-                                                        IP_EVENT_STA_GOT_IP,
-                                                        &WifiStation::IpEventHandler,
-                                                        this,
-                                                        &instance_got_ip_));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ApplyWifiProfile();
-    lp_paused_ = false;
-    ESP_ERROR_CHECK(esp_wifi_start());
+    auto fail=[this](esp_err_t code) {
+        ESP_LOGE(TAG,"operation=start stage=configure code=%d",static_cast<int>(code));
+        Stop();
+        return code;
+    };
+    auto configured=esp_event_handler_instance_register(WIFI_EVENT,ESP_EVENT_ANY_ID,
+        &WifiStation::WifiEventHandler,this,&instance_any_id_);
+    if(configured!=ESP_OK) return fail(configured);
+    configured=esp_event_handler_instance_register(IP_EVENT,IP_EVENT_STA_GOT_IP,
+        &WifiStation::IpEventHandler,this,&instance_got_ip_);
+    if(configured!=ESP_OK) return fail(configured);
+    configured=esp_wifi_set_mode(WIFI_MODE_STA);
+    if(configured!=ESP_OK) return fail(configured);
+    configured=ApplyWifiProfile();
+    if(configured!=ESP_OK) return fail(configured);
 
     // Setup the timer to scan WiFi
     esp_timer_create_args_t timer_args = {
@@ -291,7 +295,11 @@ esp_err_t WifiStation::Start() {
         .name = "WiFiScanTimer",
         .skip_unhandled_events = true
     };
-    ESP_ERROR_CHECK(esp_timer_create(&timer_args, &timer_handle_));
+    configured=esp_timer_create(&timer_args,&timer_handle_);
+    if(configured!=ESP_OK) return fail(configured);
+    lp_paused_=false;
+    configured=esp_wifi_start();
+    if(configured!=ESP_OK) return fail(configured);
     return ESP_OK;
 }
 

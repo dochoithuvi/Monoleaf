@@ -7,6 +7,7 @@ Target: Metalio E-Ink 4 Plus, international `470-global` profile. Freeze new fea
 - CI build and image validation pass, release assets and SHA256SUMS match.
 - The OTA image fits both 5 MiB app slots with at least 64 KiB spare.
 - Host release validator tests pass, including corrupted/truncated images, wrong chip/project/version and full/app mismatch.
+- Host tests compile actual reader prefetch-failure bookkeeping and glyph clipping helpers; all 64 failure masks and 10,000 clipping cases must pass.
 - Inspect the generated rollback configuration and bootloader; do not claim rollback from app-side APIs alone.
 - No unreviewed changes to the flash partition layout, waveform or font/resource format.
 

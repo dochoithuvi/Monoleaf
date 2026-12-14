@@ -267,7 +267,7 @@ static void OnFirmwareRowClicked(lv_event_t* e) {
     if (!s_tab_alive.load(std::memory_order_acquire)) {
         return;
     }
-    if (s_check_busy.exchange(true, std::memory_order_acq_rel)) {
+    if (FirmwareUpdate::GetInstance().IsBusy() || s_check_busy.exchange(true, std::memory_order_acq_rel)) {
         return;
     }
     if (OtaConfirmDialog::IsActive()) {
@@ -304,7 +304,7 @@ static void OnFirmwareRowClicked(lv_event_t* e) {
 #if METALIO_MINIMAL_UI
 static void InstallCheckedUpdate(lv_event_t*) {
     if(!s_update_status || s_update_offer.status!=FirmwareCheckStatus::Available ||
-       s_update_offer.url.empty() || s_check_busy.exchange(true,std::memory_order_acq_rel)) return;
+       s_update_offer.url.empty() || FirmwareUpdate::GetInstance().IsBusy() || s_check_busy.exchange(true,std::memory_order_acq_rel)) return;
     const auto gen=s_check_gen.load(std::memory_order_acquire);
     UpdatePageBusy(true);
     const bool shown=OtaConfirmDialog::ShowAsync(s_update_offer.current.c_str(),s_update_offer.version.c_str(),
@@ -315,8 +315,9 @@ static void InstallCheckedUpdate(lv_event_t*) {
             UpdatePageBusy(false);
             if(choice!=OtaConfirmDialog::Choice::Upgrade || !s_update_status) return;
             if(FirmwareUpdate::GetInstance().RequestFromUrl(s_update_offer.url,s_update_offer.current,s_update_offer.version)){
-                UpdatePageStatus("Preparing update...");
-                UpdatePageBusy(true);
+                // The full-screen updater owns interaction while busy.
+                // On failure the user can retry from this page without reopening it.
+                UpdatePageStatus("Update requested. Check again if installation fails.");
             }else UpdatePageStatus("Could not start update. Try again.");
         });
     s_about_prompt=shown;

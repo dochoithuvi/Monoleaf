@@ -163,6 +163,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         result.status = FirmwareCheckStatus::Deferred;
         return result;
     }
+    FirmwareMemoryDemand metadata_budget(256 * 1024);
     PowerNeedHold network_hold(PowerNeed::OtaDownload);
     auto& board = Board::GetInstance();
     // Only an explicit on-device check may enable the user's Wi-Fi switch.
@@ -206,7 +207,6 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     if (network == nullptr) {
         return result;
     }
-    FirmwareMemoryDemand metadata_budget(256 * 1024);
     auto http = network->CreateHttp(0);
     if (!http) {
         return result;
@@ -214,6 +214,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     const int64_t http_deadline=esp_timer_get_time()+30000000;
     http->SetTimeout(15000);
     http->SetRequestDeadline(http_deadline);
+    http->SetReceiveBufferSize(16*1024);
     http->SetHeader("User-Agent", "Monoleaf-Metalio-E-Ink4-Plus");
     http->SetHeader("Accept", "application/vnd.github+json");
     if (!http->Open("GET", kMonoleafReleasesApi)) {
@@ -265,7 +266,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     }
     std::string expected, latest_full, latest_notes;
     bool partition_checked = false;
-    std::unique_ptr<cJSON,decltype(&cJSON_Delete)> parsed(cJSON_Parse(body.c_str()), &cJSON_Delete);
+    std::unique_ptr<cJSON,decltype(&cJSON_Delete)> parsed(cJSON_ParseWithOpts(body.c_str(),nullptr,true), &cJSON_Delete);
     std::string().swap(body);
     cJSON* root=parsed.get();
     if (root == nullptr || !cJSON_IsArray(root)) {
@@ -562,6 +563,7 @@ bool FirmwareUpdate::TrySdCard() try {
         return false;
     }
 
+    FirmwareMemoryDemand memory_hold(256 * 1024);
     PowerNeedHold download(PowerNeed::OtaDownload);
     if (!PrepareExecution()) {
         return false;
