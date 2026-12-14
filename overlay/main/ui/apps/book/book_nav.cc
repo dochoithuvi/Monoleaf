@@ -931,11 +931,12 @@ void PollReaderPageWork() {
                                   : session.ChapterIndex() > 0;
         const int boundary = prefetch_direction > 0 ? session.PageCount() - session.CurrentPage()
                                                    : -session.CurrentPage() - 1;
-        const bool prepare_chapter = adjacent && !session.HasCurrentPagePreview();
+        const bool near_boundary = boundary >= -3 && boundary <= 3;
+        const bool prepare_chapter = adjacent && near_boundary && !session.HasCurrentPagePreview();
         // When the chapter boundary is distant, prioritize the next two page turns
         // before preparing the following chapter. Keep existing memory limits.
         const int chapter_slot = prepare_chapter && (boundary > 2 || boundary < -2) ? 3 : 2;
-        for (int offset = 1; size_t(offset) <= prefetched.size() + 3; ++offset) {
+        for (int offset = 1; offset <= (prepare_chapter ? 3 : 2); ++offset) {
             const int distance = offset == chapter_slot && prepare_chapter ? boundary
                                  : (offset > chapter_slot && prepare_chapter ? offset - 1 : offset) * prefetch_direction;
             const int target = st.reader.session->CurrentPage() + distance;
@@ -1086,6 +1087,7 @@ void PollReaderPageWork() {
     result->token = generation;
     result->started_us = requested_us;
     const bool pixels_ready = cached && !result->raster.empty();
+    ESP_LOGD(kTag, "page cache hit=%d raster_ready=%d", cached ? 1 : 0, pixels_ready ? 1 : 0);
     page_work_generation = generation;
     if (cached) {
         result->queue_us = esp_timer_get_time() - requested_us;

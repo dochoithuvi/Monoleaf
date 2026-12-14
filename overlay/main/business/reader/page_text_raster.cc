@@ -45,6 +45,29 @@ static void PlotInk(RasterImage& img, int x, int y) {
 
 static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a8, uint16_t box_w, uint16_t box_h,
                         uint32_t stride, bool antialias, bool rotate = false, int rotated_height = 0) {
+    // Most pages use horizontal text. Clip once per glyph instead of
+    // checking both destination coordinates for every covered pixel.
+    if (!rotate) {
+        const int left=std::max(0,-dst_x), top=std::max(0,-dst_y);
+        const int right=std::min<int>(box_w,static_cast<int>(img.width)-dst_x);
+        const int bottom=std::min<int>(box_h,static_cast<int>(img.height)-dst_y);
+        if(left>=right || top>=bottom)return;
+        for(int gy=top;gy<bottom;++gy){
+            const auto* src=a8+static_cast<size_t>(gy)*stride+left;
+            auto* dst=img.pixels.data()+static_cast<size_t>(dst_y+gy)*img.width+dst_x+left;
+            const int count=right-left;
+            if(antialias){
+                for(int i=0;i<count;++i){
+                    const unsigned c=src[i];
+                    if(c==255)dst[i]=0;
+                    else if(c!=0 && dst[i]!=0)dst[i]=(unsigned(dst[i])*(255-c)+127)/255;
+                }
+            }else{
+                for(int i=0;i<count;++i)if(src[i]>=128)dst[i]=0;
+            }
+        }
+        return;
+    }
     const int output_w = rotate && rotated_height > 0 ? rotated_height : box_w;
     for (uint16_t gy = 0; gy < box_h; ++gy) {
         const uint8_t* row = a8 + static_cast<size_t>(gy) * stride;
@@ -67,7 +90,8 @@ static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a
 // 字形重叠合成后统一加深灰边；整块黑白像素无需重写。
 static bool FinishTextRaster(RasterImage& image, bool antialias, int strength,
                              const std::atomic<bool>* cancelled) {
-    if (antialias) {
+    const int darken = (2 - std::clamp(strength, 0, 2)) * 2;
+    if (antialias && darken != 0) {
         for (int y = 0; y < image.height; ++y) {
             if (RasterCancelled(cancelled)) {
                 image.Reset();
@@ -85,14 +109,14 @@ static bool FinishTextRaster(RasterImage& image, bool antialias, int strength,
                 for (unsigned byte = 0; byte < sizeof(pixels); ++byte) {
                     auto& pixel = image.pixels[offset + byte];
                     if (pixel != 0 && pixel != 255) {
-                        pixel -= pixel * (2 - std::clamp(strength, 0, 2)) * 2 / 5;
+                        pixel -= pixel * darken / 5;
                     }
                 }
             }
             for (; offset < end; ++offset) {
                 auto& pixel = image.pixels[offset];
                 if (pixel != 0 && pixel != 255) {
-                    pixel -= pixel * (2 - std::clamp(strength, 0, 2)) * 2 / 5;
+                    pixel -= pixel * darken / 5;
                 }
             }
         }

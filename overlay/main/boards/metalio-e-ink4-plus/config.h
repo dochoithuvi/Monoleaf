@@ -155,7 +155,7 @@
 #define BOARD_READER_LINE_SPACING_PERCENT 10          // 自动行距占字体行框的百分比
 #define BOARD_READER_LINE_GAP_MIN 0                   // 手动行距下限，像素
 #define BOARD_READER_LINE_GAP_MAX 48                  // 手动行距上限，像素
-#define BOARD_READER_PARA_GAP_DEFAULT 56              // 默认额外段距，像素
+#define BOARD_READER_PARA_GAP_DEFAULT 12              // 默认额外段距，像素
 #define BOARD_READER_PARA_GAP_MIN 0                   // 段距下限，像素
 #define BOARD_READER_PARA_GAP_MAX 104                 // 段距上限，像素
 #define BOARD_READER_AA_DEFAULT 1                     // Atelier: preserve glyph coverage by default

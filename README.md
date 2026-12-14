@@ -83,6 +83,7 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
+| 1.0.11 | Compact paragraph presets (12 px standard), clipped horizontal glyph blit and bounded near-page prefetch. Performance benchmarks pending. |
 | 1.0.10 | Top-level Software update, native Sleep-style power-off screen, font family cards with style selection on the current font directory page, and revised page prefetch priority. Hardware validation pending. |
 | 1.0.9 | Softer landscape gradients, a dedicated Software update screen, release notes and USB-install guidance. See Releases for publication status. |
 | 1.0.8 | Balanced sleep date, revised reader information layout, progress line and monoleaf. Drop branding. |

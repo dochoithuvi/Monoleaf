@@ -66,8 +66,8 @@ struct TextLineSpacing {
 
     /** @brief 按已经过的间隔及收紧容量分配累计位移，保持像素取整结果一致 */
     int Offset(int slot, int used_capacity = 0) const {
-        return (capacity > 0 ? -static_cast<int>(static_cast<int64_t>(shrink) * used_capacity / capacity) : 0) +
-               (gaps > 0 ? static_cast<int>(static_cast<int64_t>(extra) * slot / gaps) : 0);
+        return (shrink != 0 && capacity > 0 ? -static_cast<int>(static_cast<int64_t>(shrink) * used_capacity / capacity) : 0) +
+               (extra != 0 && gaps > 0 ? static_cast<int>(static_cast<int64_t>(extra) * slot / gaps) : 0);
     }
 };
 
