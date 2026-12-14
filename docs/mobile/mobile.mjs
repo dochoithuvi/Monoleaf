@@ -68,7 +68,7 @@ async function updateCatalog(){
     if(!found.length)throw Error("Không có Full BIN kèm SHA-256.");
     if(busy||firmware){$("#catalogStatus").textContent="Giữ phiên bản đang chọn. Làm mới để lấy danh sách mới.";return;} // never switch selected firmware during a user operation
     catalog=found;renderCatalog();
-    $("#catalogStatus").textContent="GitHub · "+catalog.length+" phiên bản;
+    $("#catalogStatus").textContent="GitHub · "+catalog.length+" phiên bản";
   }catch(e){$("#catalogStatus").textContent="Đang dùng danh sách dự phòng; có thể chưa phải bản mới nhất.";}
   finally{catalogLoading=false;refresh();}
 }
