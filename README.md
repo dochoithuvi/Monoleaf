@@ -16,7 +16,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 | Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, and adjustable reading information. |
 | Library | Browse your books with cover thumbnails and reading progress. |
 | Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
-| Settings | Wi-Fi & USB, Display, Buttons, Sync, Import and System as separate categories. |
+| Settings | Wi-Fi & USB, Display, Buttons, Sync, Import, System and Software update as separate categories (1.0.10). |
 | Import | USB transfer, local Wi-Fi file management and SD-card scanning. |
 | Sync | KOReader-compatible reading-position synchronization with confirmed upload status. |
 
@@ -43,7 +43,7 @@ Use only images intended for the Metalio E-Ink 4 Plus international model. Do no
 The Atelier OTA client introduced in 1.0.5 checks GitHub Releases over Wi-Fi. It only offers an application update when the installed font and resource partitions match the package's compatibility hashes. The download is verified with SHA-256 before selecting the new boot partition.
 
 - In 1.0.5–1.0.8, use **Settings → System → About → Check for updates**.
-- The dedicated **Settings → System → Software update** page is introduced in 1.0.9, with current version, release notes, an explicit install confirmation and guidance when USB is required.
+- In 1.0.9, the dedicated page is **Settings → System → Software update**; from 1.0.10 it is **Settings → Software update**, with current version, release notes, an explicit install confirmation and guidance when USB is required.
 - If a release changes the font or resource partitions, use the Web Installer rather than forcing OTA.
 - First-time installation and recovery require a compatible USB firmware image. Automatic rollback and end-to-end OTA reliability have not been fully validated on hardware.
 
@@ -83,6 +83,7 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
+| 1.0.10 | Top-level Software update, native Sleep-style power-off screen, font family cards with style selection on the current font directory page, and revised page prefetch priority. Hardware validation pending. |
 | 1.0.9 | Softer landscape gradients, a dedicated Software update screen, release notes and USB-install guidance. See Releases for publication status. |
 | 1.0.8 | Balanced sleep date, revised reader information layout, progress line and monoleaf. Drop branding. |
 | 1.0.7 | Fixed Sync page stacking; Wi-Fi & USB moved to the top of Settings. |
