@@ -112,7 +112,7 @@ void StandbyClassic_ApplyWeatherUi() {
  * @brief Màn hình chờ tối giản: ngày lớn, một câu ngắn, thẻ "Đang đọc" ở đáy.
  * Không hiện đồng hồ vì màn E-Ink đóng băng khi chờ — giờ sẽ sai ngay sau đó.
  */
-static void StandbyMinimal_BuildUi(lv_obj_t* root) {
+static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
     // Monoleaf phương án C: ngày thật to, thời gian đã đọc hôm nay, thẻ "Đang đọc" bo góc.
     lv_obj_set_style_bg_color(root, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
@@ -167,7 +167,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     }
 
     uint32_t today = 0;
-    const BookHomeSnapshotWeekStats week = BookHomeSnapshotLoadWeekStats();
+    const BookHomeSnapshotWeekStats week = powered_off ? BookHomeSnapshotWeekStats{} : BookHomeSnapshotLoadWeekStats();
     if (week.valid && valid) {
         const uint32_t date = static_cast<uint32_t>((tm_info.tm_year + 1900) * 10000 + (tm_info.tm_mon + 1) * 100 + tm_info.tm_mday);
         for (int i = 0; i < 7; ++i) if (week.dates[i] == date) today = week.seconds[i];
@@ -176,7 +176,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     MlFormatDuration(today, duration, sizeof(duration));
     if (!valid) std::snprintf(line, sizeof(line), "Today's reading time unavailable.");
     else std::snprintf(line, sizeof(line), today >= 60 ? "You read for %s today." : "No reading yet today.", duration);
-    MlLabel(col, line, MlText::Body, LV_PCT(100), LV_LABEL_LONG_WRAP);
+    if (!powered_off) MlLabel(col, line, MlText::Body, LV_PCT(100), LV_LABEL_LONG_WRAP);
 
     auto* spacer = MlBox(col, false);
     lv_obj_set_style_bg_opa(spacer, LV_OPA_TRANSP, 0);
@@ -210,9 +210,13 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
         if (has) std::snprintf(pct, sizeof(pct), "%d%%", std::clamp(peek.progress_x10 / 10, 0, 100));
         MlLabel(row, pct, MlText::Meta);
     }
-    auto* hint = MlLabel(col, "Press power to wake", MlText::Meta, LV_PCT(100));
+    auto* hint = MlLabel(col, powered_off ? "Powered off" : "Press power to wake", MlText::Meta, LV_PCT(100));
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_margin_top(hint, MlD(72), 0);
+}
+
+void MonoleafPoweredOff_BuildUi(lv_obj_t* root) {
+    StandbyMinimal_BuildUi(root, true);
 }
 #endif
 

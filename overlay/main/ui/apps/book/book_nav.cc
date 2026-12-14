@@ -932,9 +932,12 @@ void PollReaderPageWork() {
         const int boundary = prefetch_direction > 0 ? session.PageCount() - session.CurrentPage()
                                                    : -session.CurrentPage() - 1;
         const bool prepare_chapter = adjacent && !session.HasCurrentPagePreview();
+        // When the chapter boundary is distant, prioritize the next two page turns
+        // before preparing the following chapter. Keep existing memory limits.
+        const int chapter_slot = prepare_chapter && (boundary > 2 || boundary < -2) ? 3 : 2;
         for (int offset = 1; size_t(offset) <= prefetched.size() + 3; ++offset) {
-            const int distance = offset == 2 && prepare_chapter ? boundary
-                                 : (offset > 2 && prepare_chapter ? offset - 1 : offset) * prefetch_direction;
+            const int distance = offset == chapter_slot && prepare_chapter ? boundary
+                                 : (offset > chapter_slot && prepare_chapter ? offset - 1 : offset) * prefetch_direction;
             const int target = st.reader.session->CurrentPage() + distance;
             if ((!st.reader.session->HasCurrentPagePreview() &&
                  (target < -1 || target > st.reader.session->PageCount()))) {
@@ -952,7 +955,7 @@ void PollReaderPageWork() {
             const size_t frame = size_t(std::max<int>(0, st.reader.viewport_w)) *
                                  std::max<int>(0, st.reader.viewport_h);
             if (chapter_only ? !FirmwarePsramCanAllocate(frame) : !CanPrefetchReaderPage()) {
-                if (offset == 1 && prepare_chapter) {
+                if (offset < chapter_slot && prepare_chapter) {
                     continue;
                 }
                 break;

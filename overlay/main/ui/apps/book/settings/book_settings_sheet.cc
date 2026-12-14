@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <cmath>
+#include <cctype>
+#include "infra/monoleaf_config.h"
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
@@ -1422,6 +1424,42 @@ struct BookSettingsSheetSheetPageGesture {
 };
 
 static BookSettingsSheetSheetPageGesture s_font_pages, s_toc_pages;
+#if METALIO_MINIMAL_UI
+struct MlFontFamily { std::string name; std::vector<int> members; };
+static std::vector<MlFontFamily> s_ml_families;
+static std::string s_ml_open_family;
+static std::pair<std::string,std::string> MlFontName(const std::string& file) {
+    std::string stem=file.substr(file.find_last_of('/')+1);
+    const auto dot=stem.rfind('.');
+    if(dot!=std::string::npos) stem.resize(dot);
+    std::string low=stem;
+    for(char& c:low)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    // Only vector fonts: bitmap filenames also encode a fixed size.
+    if(IsTtfFileName(file.c_str())){
+        struct Style {const char* suffix;const char* label;};
+        static constexpr Style styles[]={{"semibolditalic","Semibold Italic"},{"bolditalic","Bold Italic"},
+            {"mediumitalic","Medium Italic"},{"regularitalic","Regular Italic"},{"extrabold","Extra Bold"},
+            {"semibold","Semibold"},{"demibold","Semibold"},{"regular","Regular"},{"medium","Medium"},
+            {"italic","Italic"},{"light","Light"},{"bold","Bold"},{"thin","Thin"},{"black","Black"}};
+        for(const auto& style:styles){
+            const size_t n=std::strlen(style.suffix);
+            if(low.size()<=n || low.compare(low.size()-n,n,style.suffix)!=0)continue;
+            size_t end=low.size()-n;
+            if(low[end-1]!='-' && low[end-1]!='_' && low[end-1]!=' ')continue;
+            while(end&&(stem[end-1]=='-'||stem[end-1]=='_'||stem[end-1]==' '))--end;
+            if(end)return {stem.substr(0,end),style.label};
+        }
+    }
+    return {stem,IsTtfFileName(file.c_str())?"Regular":""};
+}
+static void MlFontOpenFamily(lv_event_t* e){
+    lv_event_stop_bubbling(e);
+    const auto index=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if(index<0)s_ml_open_family.clear();
+    else if(index<static_cast<int>(s_ml_families.size()))s_ml_open_family=s_ml_families[index].name;
+    RequestSettingsSheetPaint();
+}
+#endif
 
 static void ChangeSheetListPage(BookSettingsSheetSheetPageGesture& pages, int direction) {
     ScreenScrollbarShow(pages.list);
@@ -1435,6 +1473,9 @@ static void ChangeSheetListPage(BookSettingsSheetSheetPageGesture& pages, int di
             return;
         }
         settings.font_list_page = page;
+#if METALIO_MINIMAL_UI
+        s_ml_open_family.clear();
+#endif
         StartReadFontScan();
         RequestSettingsSheetPaint();
         return;
@@ -1568,6 +1609,66 @@ static void BuildSheetFonts(lv_obj_t* body) {
                                                         : LangString_BOOK_FONT_EMPTY,
                          Book_ItemFont());
     } else {
+#if METALIO_MINIMAL_UI
+        if(!st.settings.font_multi){
+            s_ml_families.clear();
+            for(int i=0;i<static_cast<int>(st.settings.font_entries.size());++i){
+                const auto name=MlFontName(st.settings.font_entries[i].file).first;
+                auto it=std::find_if(s_ml_families.begin(),s_ml_families.end(),[&](const auto& f){return f.name==name;});
+                if(it==s_ml_families.end())s_ml_families.push_back({name,{i}});
+                else it->members.push_back(i);
+            }
+            auto opened=std::find_if(s_ml_families.begin(),s_ml_families.end(),[](const auto& f){return f.name==s_ml_open_family;});
+            const bool detail=opened!=s_ml_families.end()&&opened->members.size()>1;
+            if(!detail)s_ml_open_family.clear();
+            const int top=detail?UiSy(38):0;
+            const int h=std::max(1,(lv_obj_get_content_height(list)-top-2*gap)/3);
+            if(detail){
+                auto* back=SheetButton(list,"<  Font families",lv_obj_get_content_width(list),UiSy(32),MlFontOpenFamily,-1);
+                lv_obj_set_pos(back,0,0);
+            }
+            const int count=detail?static_cast<int>(opened->members.size()):static_cast<int>(s_ml_families.size());
+            for(int slot=0;slot<count;++slot){
+                const auto& family=detail?*opened:s_ml_families[slot];
+                const int i=detail?family.members[slot]:family.members.front();
+                const auto& entry=st.settings.font_entries[i];
+                const bool group=!detail&&family.members.size()>1;
+                const bool active=group?std::any_of(family.members.begin(),family.members.end(),[&](int j){
+                    return st.settings.font_entries[j].file==BookReaderPrefsFontFile();
+                }):entry.file==BookReaderPrefsFontFile();
+                auto* card=SheetButton(list,"",card_w,h,group?MlFontOpenFamily:OnSheetFontSelect,group?slot:0,active,UiSx(7));
+                lv_obj_set_pos(card,(slot%3)*(card_w+gap),top+(slot/3)*(h+gap));
+                if(!group){
+                    lv_obj_set_user_data(card,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+                    lv_obj_add_event_cb(card,OnSheetFontLongPressed,LV_EVENT_LONG_PRESSED,nullptr);
+                }
+                const auto parts=MlFontName(entry.file);
+                auto* label=lv_obj_get_child(card,0);
+                lv_label_set_text(label,(detail?parts.second:family.name).c_str());
+                const int tw=std::max(1,card_w-UiSx(12));
+                const int th=std::max(1,std::min<int>(text_height,(h-UiSy(12))/2));
+                ScreenFitLabel(label,tw,th,Book_ItemFont());
+                lv_obj_set_width(label,tw);
+                lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);
+                lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+                lv_obj_set_height(label,lv_obj_get_style_text_font(label,LV_PART_MAIN)->line_height);
+                lv_obj_align(label,LV_ALIGN_TOP_MID,0,UiSy(4));
+                char meta[48];
+                if(group)std::snprintf(meta,sizeof(meta),"%u styles  >",static_cast<unsigned>(family.members.size()));
+                else if(IsTtfFileName(entry.file.c_str()))std::snprintf(meta,sizeof(meta),"%s",detail?"TTF / OTF":parts.second.c_str());
+                else std::snprintf(meta,sizeof(meta),"EF %dpx",entry.size_px);
+                auto* info=SheetLabel(card,meta,Book_ItemFont());
+                lv_obj_set_style_text_color(info,active?UiColorBackground():UiColorForeground(),0);
+                ScreenFitLabel(info,tw,th,Book_ItemFont());
+                lv_obj_set_width(info,tw);
+                lv_label_set_long_mode(info,LV_LABEL_LONG_DOT);
+                lv_obj_set_style_text_align(info,LV_TEXT_ALIGN_CENTER,0);
+                lv_obj_set_height(info,lv_obj_get_style_text_font(info,LV_PART_MAIN)->line_height);
+                lv_obj_align(info,LV_ALIGN_BOTTOM_MID,0,-UiSy(4));
+            }
+        }else
+#endif
+        {
         for (int i = 0; i < static_cast<int>(st.settings.font_entries.size()); ++i) {
             const auto& entry = st.settings.font_entries[i];
             const bool active = st.settings.font_multi ? FontItemSelected(i) : entry.file == BookReaderPrefsFontFile();
@@ -1607,6 +1708,8 @@ static void BuildSheetFonts(lv_obj_t* body) {
             lv_obj_set_height(info, lv_obj_get_style_text_font(info, LV_PART_MAIN)->line_height);
             lv_obj_align(info, LV_ALIGN_BOTTOM_MID, 0, -UiSy(4));
         }
+
+        }
         s_font_pages.list = list;
         s_font_pages.pages = FontListPageCount();
         ScreenConfigurePagedViewport(list, s_font_pages.pages > 1);
@@ -1625,6 +1728,10 @@ static void BuildSheetFonts(lv_obj_t* body) {
 }
 
 static bool RefreshSheetFontControls() {
+#if METALIO_MINIMAL_UI
+    // The grouped grid has a different child-to-entry mapping; rebuild rather than misaddress controls.
+    return false;
+#endif
     auto& st = Book_State();
     auto& settings = st.settings;
     if (st.ttf.ttf_mode != BookUiState::TtfMode::kNone || settings.font_multi ||
@@ -2659,6 +2766,9 @@ void SelectReadingSheetTab(int tab) {
         Book_State().settings.reader_settings_page = kSettingsHome;
     }
     if (tab == 1) {
+#if METALIO_MINIMAL_UI
+        s_ml_open_family.clear();
+#endif
         StartReadFontScan(true);
     } else {
         CancelReadFontScan();

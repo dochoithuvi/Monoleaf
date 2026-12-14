@@ -482,11 +482,12 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
 
 static void ShowHome();
 static void ShowAtelierCategory(int cat);
-static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Wi-Fi & USB"};
+static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Wi-Fi & USB","Software update"};
 static void OnAtelierCategory(lv_event_t* e) {
     lv_async_call([](void* arg){
         const int cat=static_cast<int>(reinterpret_cast<intptr_t>(arg));
         if(!s_ui.content_page)return;
+        if(cat==6){s_ui.atelier_category=-1;ShowTab(TabIndexOf(SettingsTab::kSoftwareUpdate));return;}
         if(cat==3){MlOpenTab(MlTab::Transfer);return;}
         if(cat==2){s_ui.atelier_category=-1;ShowTab(TabIndexOf(SettingsTab::kKosync));return;}
         ShowAtelierCategory(cat);
@@ -586,7 +587,7 @@ static void ShowAtelierCategory(int cat){
             for(auto id:{SettingsTab::kKeys,SettingsTab::kHaptic,SettingsTab::kPager})CreateHomeRow(group,id);
             break;
         case 4:
-            for(auto id:{SettingsTab::kAbout,SettingsTab::kSoftwareUpdate,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLanguage,SettingsTab::kLog})CreateHomeRow(group,id);
+            for(auto id:{SettingsTab::kAbout,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLanguage,SettingsTab::kLog})CreateHomeRow(group,id);
             break;
         case 5:
             for(auto id:{SettingsTab::kWifi,SettingsTab::kBluetooth,SettingsTab::kCellular})CreateHomeRow(group,id);
@@ -611,11 +612,11 @@ static void ShowHome(){
     lv_obj_set_pos(version,MlD(12),MlD(43));
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
     const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
-                         FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI};
-    constexpr int order[]={5,0,1,2,3,4};
+                         FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI,FONT_AWESOME_ARROWS_ROTATE};
+    constexpr int order[]={5,0,1,2,3,4,6};
     for(int i:order){
         auto* row=SettingsCreateListRow(group,kAtelierCategories[i],"",OnAtelierCategory,i);
-        lv_obj_set_style_min_height(row,MlD(48),0);
+        lv_obj_set_style_min_height(row,MlD(43),0);
         auto* icon=lv_label_create(row);
         lv_label_set_text(icon,icons[i]);lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
         lv_obj_set_width(icon,MlD(32));lv_obj_move_to_index(icon,0);
