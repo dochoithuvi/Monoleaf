@@ -1,0 +1,32 @@
+# Stability First — release qualification
+
+Target: Metalio E-Ink 4 Plus, international `470-global` profile. Freeze new features while qualifying a candidate. Record firmware tag, commit, device revision, SD card, font, settings and battery level. Compare against 1.0.12 on the same device.
+
+## Automated checks (required)
+
+- CI build and image validation pass, release assets and SHA256SUMS match.
+- The OTA image fits both 5 MiB app slots with at least 64 KiB spare.
+- Host release validator tests pass, including corrupted/truncated images, wrong chip/project/version and full/app mismatch.
+- Inspect the generated rollback configuration and bootloader; do not claim rollback from app-side APIs alone.
+- No unreviewed changes to the flash partition layout, waveform or font/resource format.
+
+## Hardware qualification (not yet executed)
+
+| Area | Required test | Proposed acceptance criteria |
+| --- | --- | --- |
+| Boot and shutdown | 20 cold starts, 20 sleep/wake cycles, 10 shutdowns | No unexpected resets, hang, vendor shutdown image or lost reading position |
+| Wi-Fi | 20 on/off and reconnect cycles; wrong password, router off, weak signal, no credentials, Drop and return to STA | No unexpected resets; errors recover without reboot; saved network reconnects |
+| Software update | Check with Wi-Fi off/on, no saved network, rate limit, network loss, navigate away during check | Stays in page or cancels safely; no spontaneous Home navigation, no stuck disabled button |
+| OTA | Compatible previous image to candidate, mismatched assets, interrupted download, corrupt image, recovery by USB | Failed downloads do not select new boot slot; successful update retains settings; verify rollback separately if supported |
+| Reading | 500 page turns across EPUB/TXT and multiple chapters, reverse turns, font changes, bookmarks and resume | No crashes, missing pages or wrong progress; record median and p95 button-to-visible-page time |
+| RAM | Record internal/DMA/PSRAM free, largest blocks and low-water marks after boot and repeated reading, Wi-Fi and OTA | No allocation failures or sustained downward trend after warm-up; prefetch yields under memory pressure |
+| Battery | 8 h sleep and 2 h scripted reading at fixed light level and network mode; repeat at least twice | No unexplained wakes or regression versus baseline beyond measurement uncertainty |
+| Display | Inspect light/dark text, Vietnamese, gray artwork, page refresh and ghosting | Readable text; no new persistent ghosting or hard seam |
+
+Collect serial logs for any unexpected reset, including reset reason and backtrace. Measure panel refresh separately from CPU navigation/raster work. Do not lower AA or lengthen full-refresh intervals merely to improve a benchmark.
+
+## Release decision
+
+The release candidate remains an Atelier prerelease until all required hardware results are recorded and reviewed. Stable promotion must be deliberate, not automatic after a successful build. Current automatic publishing creates only the test-channel tag. A stable tag/channel and installer/OTA discovery must be verified together before promotion. Keep the last known-good full image and USB recovery procedure available.
+
+Rollback remains unverified: the pinned upstream checked-in sdkconfig has bootloader rollback disabled; verify the generated configuration and actual installed bootloader before changing that policy. Enabling it may require a full USB installation, not only an app OTA. Do not intentionally interrupt a flash/boot test without a recoverable test device and a verified full backup.

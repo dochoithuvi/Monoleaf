@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <memory>
+#include "infra/diagnostics/firmware_memory.h"
 #include <cerrno>
 #include <cstring>
 #include <cJSON.h>
@@ -204,11 +206,14 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     if (network == nullptr) {
         return result;
     }
+    FirmwareMemoryDemand metadata_budget(256 * 1024);
     auto http = network->CreateHttp(0);
     if (!http) {
         return result;
     }
+    const int64_t http_deadline=esp_timer_get_time()+30000000;
     http->SetTimeout(15000);
+    http->SetRequestDeadline(http_deadline);
     http->SetHeader("User-Agent", "Monoleaf-Metalio-E-Ink4-Plus");
     http->SetHeader("Accept", "application/vnd.github+json");
     if (!http->Open("GET", kMonoleafReleasesApi)) {
@@ -216,8 +221,40 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         return result;
     }
     const int status = http->GetStatusCode();
-    const std::string body = http->ReadAll();
+    // Bound both memory and elapsed time, even if the server sends chunked data.
+    constexpr size_t kMetadataLimit=96*1024;
+    const size_t declared=http->GetBodyLength();
+    std::string body;
+    if(status!=200 || declared>kMetadataLimit){
+        http->Close();
+        result.notes=status==403 || status==429?"Update service is rate limited. Try again later.":"Update service unavailable or response too large.";
+        return result;
+    }
+    body.reserve(declared ? declared : 4096);
+    char chunk[1024];
+    for(;;){
+        if(cancelled() || esp_timer_get_time()>=http_deadline){
+            http->Close();
+            if(cancelled())result.status=FirmwareCheckStatus::Deferred;
+            else result.notes="Update check timed out. Try again.";
+            return result;
+        }
+        const int n=http->Read(chunk,sizeof(chunk));
+        if(n<0 || static_cast<size_t>(n)>sizeof(chunk) ||
+           static_cast<size_t>(n)>kMetadataLimit-body.size()){
+            http->Close();
+            result.notes="Incomplete or oversized update response. Try again.";
+            return result;
+        }
+        if(!n)break;
+        body.append(chunk,static_cast<size_t>(n));
+    }
     http->Close();
+    http.reset();
+    if(declared && body.size()!=declared){
+        result.notes="Incomplete update response. Try again.";
+        return result;
+    }
     if (cancelled()) {
         result.status = FirmwareCheckStatus::Deferred;
         return result;
@@ -228,9 +265,10 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     }
     std::string expected, latest_full, latest_notes;
     bool partition_checked = false;
-    cJSON* root = cJSON_Parse(body.c_str());
+    std::unique_ptr<cJSON,decltype(&cJSON_Delete)> parsed(cJSON_Parse(body.c_str()), &cJSON_Delete);
+    std::string().swap(body);
+    cJSON* root=parsed.get();
     if (root == nullptr || !cJSON_IsArray(root)) {
-        cJSON_Delete(root);
         ESP_LOGW(TAG, "operation=query_github result=bad_json");
         return result;
     }
@@ -302,7 +340,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
             break;
         }
     }
-    cJSON_Delete(root);
+    parsed.reset();
     if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
     bool full_newer=false;
     if(!latest_full.empty() && (result.version.empty() ||

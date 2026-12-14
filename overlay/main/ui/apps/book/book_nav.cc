@@ -181,6 +181,7 @@ static bool CanPrefetchReaderPage() {
     const size_t frame = size_t(std::max<int>(0, st.reader.viewport_w)) * std::max<int>(0, st.reader.viewport_h);
     const size_t used = PrefetchBytes();
     return frame && FirmwarePrefetchAllowed() &&
+           used <= 2 * frame && frame <= 2 * frame - used &&
            used + frame <= FirmwarePsramCacheBudget(used) &&
            FirmwarePsramCanAllocate(frame * 2);
 }

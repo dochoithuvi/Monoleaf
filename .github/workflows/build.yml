@@ -72,6 +72,7 @@ jobs:
           python -m esptool --chip esp32s31 merge-bin -o "$GITHUB_WORKSPACE/out/monoleaf-full-$ver.bin" @flash_args
           cp *.bin "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
           cp flash_args "$GITHUB_WORKSPACE/out/"
+          if [ -f sdkconfig ]; then grep -E 'BOOTLOADER_APP_ROLLBACK_ENABLE|CONFIG_APP_ROLLBACK_ENABLE' sdkconfig > "$GITHUB_WORKSPACE/out/rollback-config.txt" || true; fi
           # Từ v0.4: ứng dụng mang tên Monoleaf-app.bin để máy chạy v0.3 trở về trước (phông cũ) không tự cập nhật OTA
           # lên bản cần gói phông mới; gói phông đi kèm riêng để trình cài web ghi mà vẫn giữ cài đặt.
           cp Metalio-E-Ink4-Plus.bin "$GITHUB_WORKSPACE/out/Monoleaf-app.bin"
@@ -129,32 +130,9 @@ jobs:
               exit 1
             fi
           fi
-          mkdir release
-          python - "$ver" "$tag" <<'PY'
-          import hashlib, pathlib, sys
-          ver,tag=sys.argv[1:]
-          out=pathlib.Path("artifact/out")
-          fulls=list(out.glob("monoleaf-full-*.bin"))
-          assert len(fulls)==1
-          full=fulls[0].read_bytes()
-          app=(out/"Monoleaf-app.bin").read_bytes()
-          assert 0xAE4020<len(full)<=0x1000000
-          assert 256<len(app)<=0x500000 and app[0]==0xe9
-          assert app[12:14]==bytes([32,0])
-          assert app[32:36]==bytes.fromhex("3254cdab")
-          assert app[48:80].split(b"\0",1)[0].decode()==ver
-          assert app[80:112].split(b"\0",1)[0]==b"Metalio-E-Ink4-Plus"
-          assert full[0x80000:0x80000+len(app)]==app
-          assert full[0xae4000:0xae4004]==b"EFNT"
-          # Full image trailing unwritten flash is erased FF. OTA refuses any different installed data.
-          flash=full.ljust(0x1000000,b"\xff")
-          fonts=hashlib.sha256(flash[0xae4000:0xfe4000]).hexdigest()
-          resources=hashlib.sha256(flash[0xa80000:0xae4000]).hexdigest()
-          dest=pathlib.Path("release")
-          (dest/f"monoleaf-full-{tag}.bin").write_bytes(full)
-          (dest/f"Monoleaf-ota-{fonts}-{resources}.bin").write_bytes(app)
-          PY
-          (cd release && sha256sum *.bin > SHA256SUMS)
+          python -m unittest discover -s tools -p 'test_validate_release.py' -v
+          python tools/validate_release.py "$ver" "$tag" artifact/out release
+          (cd release && sha256sum *.bin > SHA256SUMS && sha256sum --check SHA256SUMS)
           notes_file="release-notes.md"
           if [[ -f "docs/releases/$ver.md" ]]; then
             cat "docs/releases/$ver.md" > "$notes_file"

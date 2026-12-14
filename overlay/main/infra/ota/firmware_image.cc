@@ -56,7 +56,10 @@ static bool ValidFirmwareHeader(const char* data, size_t size) {
     esp_app_desc_t description{};
     memcpy(&header, data, sizeof(header));
     memcpy(&description, data + sizeof(header) + sizeof(esp_image_segment_header_t), sizeof(description));
-    return header.magic == ESP_IMAGE_HEADER_MAGIC && description.magic_word == ESP_APP_DESC_MAGIC_WORD;
+    // ESP32-S31 image chip ID 32; reject unrelated projects before writing image data.
+    const auto* running=esp_app_get_description();
+    return header.magic == ESP_IMAGE_HEADER_MAGIC && description.magic_word == ESP_APP_DESC_MAGIC_WORD &&
+           header.chip_id == 32 && std::strncmp(description.project_name,running->project_name,sizeof(description.project_name))==0;
 }
 
 void FirmwareImage::MarkCurrentVersionValid() {
@@ -132,7 +135,9 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
         ESP_LOGE(TAG, "operation=download_image result=no_memory");
         return false;
     }
+    const int64_t download_deadline=esp_timer_get_time()+900000000LL;
     http->SetTimeout(30000);
+    http->SetRequestDeadline(download_deadline);
     if (!http->Open("GET", download_url)) {
         ESP_LOGE(TAG, "Failed to open HTTP connection");
         return false;
@@ -154,6 +159,7 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
             return false;
         }
         http->SetTimeout(30000);
+        http->SetRequestDeadline(download_deadline);
         if (!http->Open("GET", location)) {
             ESP_LOGE(TAG, "Failed to open HTTP connection after redirect");
             return false;
@@ -183,9 +189,11 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
     size_t total_read = 0, recent_read = 0;
     auto last_calc_time = esp_timer_get_time();
     while (true) {
+        if(esp_timer_get_time()>=download_deadline){ESP_LOGE(TAG,"OTA download deadline exceeded");return false;}
         int ret = http->Read(buffer.get() + buffered, kBufferSize - buffered);
-        if (ret < 0) {
-            ESP_LOGE(TAG, "Failed to read HTTP data: %s", esp_err_to_name(ret));
+        if (ret < 0 || static_cast<size_t>(ret)>kBufferSize-buffered ||
+            static_cast<size_t>(ret)>content_length-total_read) {
+            ESP_LOGE(TAG, "OTA read failed or exceeded advertised length");
             return false;
         }
 
