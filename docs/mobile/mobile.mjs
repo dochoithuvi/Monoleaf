@@ -18,16 +18,17 @@ function refresh(){
   const keep=document.querySelector('input[name=mode][value=keep]');
   keep.disabled=busy||!firmware?.keep;
   $("#auto").disabled=busy||!catalog.length;
+  $("#catalogStatus").setAttribute("aria-busy",String(catalogLoading));
   $("#reload").disabled=busy||catalogLoading;
   $("#probe").disabled=busy||!available();
   $("#serialScan").disabled=busy||!native;
   $("#usbScan").disabled=busy||!webusb;
   $("#cleanWarning").hidden=mode()!=="clean";
-  $("#install").textContent=mode()==="clean"?"Xóa toàn bộ flash và cài Monoleaf":"Cài Monoleaf";
+  $("#install").textContent=mode()==="clean"?"Xóa toàn bộ flash và cài monoleaf.":"Cài monoleaf.";
   $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked);
 }
 function compat(){
-  $("#compat").textContent="Web Serial: "+(native?"có API (chưa chắc nhận cổng USB)":"không có")+" · WebUSB: "+(webusb?"có API":"không có")+". Chrome Android chỉ hỗ trợ Serial trên một số thiết bị. Thử dò cả hai bên dưới.";
+  $("#compat").textContent=!native&&!webusb?"Trình duyệt chưa hỗ trợ kết nối USB. Dùng Chrome / Edge trên máy tính hoặc Chrome Android có OTG.": "Kết nối: "+(channel()==="webusb"?"WebUSB CDC":"Web Serial")+". Có thể đổi trong mục nâng cao.";
 }
 const selected=()=>catalog[Number($("#releases").value)]||catalog[0];
 function invalidate(){
@@ -65,10 +66,10 @@ async function updateCatalog(){
     }
     const found=releaseCatalog(list);
     if(!found.length)throw Error("Không có Full BIN kèm SHA-256.");
-    if(busy||firmware)return; // never switch selected firmware during a user operation
+    if(busy||firmware){$("#catalogStatus").textContent="Giữ phiên bản đang chọn. Làm mới để lấy danh sách mới.";return;} // never switch selected firmware during a user operation
     catalog=found;renderCatalog();
-    $("#catalogStatus").textContent="Đã cập nhật GitHub · "+catalog.length+" phiên bản. Mới nhất: "+catalog[0].tag;
-  }catch(e){$("#catalogStatus").textContent="Không lấy được danh sách trực tiếp; dùng danh sách dự phòng đã xác minh.";}
+    $("#catalogStatus").textContent="GitHub · "+catalog.length+" phiên bản;
+  }catch(e){$("#catalogStatus").textContent="Đang dùng danh sách dự phòng; có thể chưa phải bản mới nhất.";}
   finally{catalogLoading=false;refresh();}
 }
 async function accept(data,expected=null){
@@ -103,7 +104,7 @@ $("#auto").onclick=()=>{
         return data;
       }catch(e){log("Tải "+url+": "+e.message);}
     }
-    throw Error("Không tải tự động được. Bấm Tải Full BIN về điện thoại rồi chọn file.");
+    throw Error("Không tải tự động được. Mở Chọn Full BIN thủ công, tải file rồi chọn lại.");
   },r);
 };
 $("#pick").onclick=()=>$("#file").click();
@@ -121,7 +122,7 @@ async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("Mobile Installer 2.1 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.2 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Chọn cổng Serial bất kỳ…");
@@ -146,7 +147,7 @@ async function scan(kind){
 }
 $("#serialScan").onclick=()=>scan("serial");
 $("#usbScan").onclick=()=>scan("usb");
-document.querySelectorAll("input[name=transport]").forEach(el=>el.onchange=refresh);
+document.querySelectorAll("input[name=transport]").forEach(el=>el.onchange=()=>{compat();refresh();});
 async function run(probe){
   if(busy||!available()||(!probe&&(!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked))))return;
   busy=true;refresh();$("#progress").value=0;$("#log").textContent="";
@@ -156,7 +157,7 @@ async function run(probe){
     status("Chọn cổng USB…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("Mobile Installer 2.1 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.2 | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){
@@ -197,6 +198,7 @@ async function run(probe){
     }
   }catch(e){
     log(e.stack||e);
+    $("#technical").open=true;
     status(verified?"Đã ghi và xác minh đầy đủ; khởi động lại tự động thất bại. Thử khởi động máy bằng nút nguồn.":wrote?"Xóa/ghi chưa hoàn tất hoặc xác minh lỗi. Không coi là cài thành công; giữ kết nối, vào BOOT và nạp lại Full BIN (nếu cần dùng máy tính).":"Không ghi flash: "+(e.message||e));
   }finally{
     // Transport.disconnect waits indefinitely for locked writers on failed writes.
@@ -211,5 +213,5 @@ $("#probe").onclick=()=>run(true);
 $("#install").onclick=()=>run(false);
 $("#copy").onclick=async()=>{try{await navigator.clipboard.writeText($("#log").textContent);$("#copy").textContent="Đã sao chép";}catch(e){$("#copy").textContent="Hãy chọn và sao chép log thủ công";}};
 window.addEventListener("beforeunload",e=>{if(busy){e.preventDefault();e.returnValue="";}});
-if(!webusb&&native)document.querySelector('input[name=transport][value=serial]').checked=true;
+if(!available()){if(native)document.querySelector('input[name=transport][value=serial]').checked=true;else if(webusb)document.querySelector('input[name=transport][value=webusb]').checked=true;}
 compat();refresh();

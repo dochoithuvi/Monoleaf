@@ -2,7 +2,7 @@ name: Mobile installer checks
 on:
   push:
     branches: [feat/mobile-installer, main]
-    paths: ['docs/mobile/**','tools/test_mobile_installer.mjs','.github/workflows/mobile-installer.yml']
+    paths: ['docs/index.html','docs/src/installer.html','docs/mobile/**','tools/build_installer.py','tools/test_mobile_installer.mjs','tools/test_installer_pages.py','.github/workflows/mobile-installer.yml']
 permissions:
   contents: read
 jobs:
@@ -17,9 +17,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python3 tools/build_installer.py
+          git diff --exit-code -- docs/index.html docs/mobile/index.html
+          python3 tools/test_installer_pages.py
           node --check docs/mobile/core.mjs
           node --check docs/mobile/mobile.mjs
           node --check docs/mobile/webusb-cdc.mjs
           node tools/test_webusb_cdc.mjs
-          for tag in v1.0.2-atelier-test v1.0.0-atelier-test.1 v0.5.0-atelier-preview.1 v0.4.0 v0.3.0 v0.2.0 v0.1.0; do gh release download "$tag" --pattern 'monoleaf-full-*.bin' --dir /tmp/mobile; done
+          node --input-type=module -e 'import {FALLBACK} from "./docs/mobile/catalog.mjs"; for(const r of FALLBACK) console.log(r.tag)' | while read -r tag; do gh release download "$tag" --pattern 'monoleaf-full-*.bin' --dir /tmp/mobile; done
           node tools/test_mobile_installer.mjs /tmp/mobile

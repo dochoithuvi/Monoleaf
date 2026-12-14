@@ -1,5 +1,32 @@
 export const FALLBACK = [
   {
+    "tag": "v1.0.13-atelier-test",
+    "name": "monoleaf-full-v1.0.13-atelier-test.bin",
+    "size": 16621589,
+    "sha256": "0b1a29096d1f3ca3a477fcf6c97fb8cda1cfbbcf3ad93746d9d122ed0005561b",
+    "url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.13-atelier-test/monoleaf-full-v1.0.13-atelier-test.bin",
+    "published": "2026-12-14T08:47:17Z",
+    "prerelease": true
+  },
+  {
+    "tag": "v1.0.12-atelier-test",
+    "name": "monoleaf-full-v1.0.12-atelier-test.bin",
+    "size": 16621589,
+    "sha256": "eb97acf0e05bd1720546a469a7d896245756e810cf5cd18bc2ff1a6d666e5905",
+    "url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.12-atelier-test/monoleaf-full-v1.0.12-atelier-test.bin",
+    "published": "2026-12-14T07:12:47Z",
+    "prerelease": true
+  },
+  {
+    "tag": "v1.0.11-atelier-test",
+    "name": "monoleaf-full-v1.0.11-atelier-test.bin",
+    "size": 16621589,
+    "sha256": "f42e8c62e0f948e2eaedd5be12b9b9e0693fab3c9afbff87d4b153fedef6a15d",
+    "url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.11-atelier-test/monoleaf-full-v1.0.11-atelier-test.bin",
+    "published": "2026-12-14T06:37:14Z",
+    "prerelease": true
+  },
+  {
     "tag": "v1.0.2-atelier-test",
     "name": "monoleaf-full-v1.0.2-atelier-test.bin",
     "size": 16621589,

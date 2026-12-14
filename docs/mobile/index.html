@@ -1,38 +1,64 @@
 <!doctype html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f8f7f3"><title>Monoleaf · Mobile Installer</title>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f2"><title>monoleaf. · Mobile Installer</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f8f7f3;color:#171717;font:16px/1.5 system-ui,-apple-system,sans-serif}main{max-width:540px;margin:auto;padding:24px 20px max(32px,env(safe-area-inset-bottom))}header{border-bottom:1px solid;padding-bottom:18px;margin-bottom:24px}h1{font-size:38px;letter-spacing:-2px;line-height:1;margin:8px 0}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0}small,.muted{color:#555}section{border-top:1px solid #bcbab5;padding:20px 0}button,a.btn{display:block;width:100%;min-height:52px;border:1px solid #171717;border-radius:8px;background:white;color:#171717;padding:13px 16px;font:600 16px/1.35 system-ui;text-align:center;text-decoration:none;cursor:pointer;margin:10px 0}button.primary{background:#171717;color:white}button:disabled{opacity:.45;cursor:default}label.choice{display:flex;gap:12px;align-items:flex-start;background:white;border:1px solid #bcbab5;border-radius:8px;padding:14px;margin:10px 0}input[type=radio],input[type=checkbox]{accent-color:#171717;flex-shrink:0;width:20px;height:20px;margin:3px 0}label.choice small{display:block}progress{width:100%;height:10px;accent-color:#171717}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;border:1px solid #ccc;padding:12px;max-height:240px;overflow:auto;font-size:12px}#status{font-weight:650;overflow-wrap:anywhere}.warn{background:#fff;border-left:3px solid #171717;padding:10px 12px}a{color:#171717}button:focus-visible,a:focus-visible{outline:3px solid #777;outline-offset:3px}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700}footer{font-size:13px;color:#555}
-</style></head>
-<body><main>
-<header><div class="eyebrow">Metalio E-Ink 4 Plus · 470-global</div><h1>monoleaf.</h1><p>Mobile Installer <span class="muted">/ 2.1 · Universal</span></p></header>
-<p id="compat" class="warn" role="status">Đang kiểm tra trình duyệt…</p>
-<p class="muted">Android Chrome · WebUSB CDC / Web Serial · USB-C truyền dữ liệu · OTG. Chỉ dành cho đúng Metalio 4 Plus. Không tắt màn hình hoặc rút cáp khi ghi.</p>
-<section><h2>01 — Firmware từ GitHub</h2><label for="releases"><strong>Chọn phiên bản</strong></label><select id="releases" style="width:100%;min-height:52px;font:inherit;padding:10px;border:1px solid #171717;border-radius:8px;background:white"></select><p id="catalogStatus" class="muted">Đang lấy danh sách release…</p><button id="reload">Làm mới danh sách</button>
-<button id="auto">Tải firmware tự động</button>
-<a class="btn" id="download" href="#">Tải Full BIN về điện thoại</a>
-<h2 style="margin-top:24px">Hoặc cài thủ công</h2><p class="muted">Chọn Full BIN của Metalio 4 Plus. Không chọn app BIN, font BIN hoặc ZIP riêng.</p><button id="pick">Chọn file .bin trên điện thoại</button><input id="file" type="file" accept=".bin,application/octet-stream" hidden>
-<div id="unknown" hidden><label class="choice"><input id="unofficial" type="checkbox"><span>File không thuộc release đã xác minh. Tôi xác nhận nguồn file và đúng model 470-global; chấp nhận chỉ cài đầy đủ.</span></label></div><p id="fileStatus" aria-live="polite" class="muted">Chưa có firmware.</p></section>
-<section><h2>02 — Cách cài</h2>
-<label class="choice"><input type="radio" name="mode" value="keep" checked disabled><span><strong>Giữ cài đặt</strong><small>Chỉ dành cho release xác minh, layout tương thích. Ghi app + tài nguyên + fontpack + bộ chọn khởi động; kiểm tra bảng phân vùng trước.</small></span></label>
-<label class="choice"><input type="radio" name="mode" value="full"><span><strong>Cài đầy đủ / cứu máy</strong><small>Ghi full image. Có thể mất Wi-Fi và cài đặt trong máy. Sao lưu trước.</small></span></label>
-<label class="choice"><input type="radio" name="mode" value="clean"><span><strong>Cài sạch hoàn toàn / Clean Install</strong><small>Xóa toàn bộ flash 16 MiB, xác minh đã sạch rồi ghi Full BIN. Không chỉ ghi đè.</small></span></label>
-<div id="cleanWarning" hidden><p class="warn" style="border-color:#a51b1b"><strong>Cảnh báo: mất dữ liệu trong flash.</strong> Firmware cũ, Wi-Fi, cấu hình, tiến độ đọc và dữ liệu lưu trong flash sẽ bị xóa. Không chủ động xóa thẻ microSD; vẫn nên sao lưu thẻ. Nếu mất kết nối sau khi xóa, cần vào BOOT để nạp lại Full BIN.</p><label class="choice"><input id="cleanConfirm" type="checkbox"><span>Tôi hiểu và đồng ý xóa toàn bộ flash trước khi cài.</span></label></div>
-<label class="choice"><input id="confirm" type="checkbox"><span>Máy là Metalio 4 Plus bản 470-global; đã sao lưu và đồng ý với chế độ cài đã chọn.</span></label>
-</section>
-<section><h2>03 — Kết nối USB</h2>
-<p>Thoát USB Transfer trên máy đọc sách. Cắm cáp, nếu không nhận thì giữ nút BOOT cam khi cắm lại. Chọn thiết bị Espressif trong hộp thoại Chrome.</p>
-<button id="serialScan" disabled>Dò tất cả cổng Serial (không ghi)</button>
-<button id="usbScan" disabled>Dò thiết bị WebUSB (không ghi)</button>
-<p class="muted">Dò USB chỉ đọc VID/PID; chưa mở cổng hay vào bootloader. Nếu thấy ổ chép sách, tắt USB Transfer, đưa máy vào BOOT rồi thử lại.</p>
-<label class="choice"><input type="radio" name="transport" value="webusb" checked><span><strong>WebUSB CDC (khuyến nghị Android)</strong><small>Espressif 303a:1001 · interface 0/1. Không dùng interface JTAG.</small></span></label>
-<label class="choice"><input type="radio" name="transport" value="serial"><span><strong>Web Serial</strong><small>Đường nạp cũ.</small></span></label>
-<label class="choice"><input id="manualBoot" type="checkbox"><span>Máy đã ở BOOT: không tự reset khi kết nối. Chỉ bật nếu đã đưa máy vào chế độ nạp thủ công.</span></label>
-<button id="probe" disabled>Kiểm tra kết nối (không ghi flash)</button>
-<button class="primary" id="install" disabled>Cài Monoleaf</button>
-<progress id="progress" max="100" value="0" aria-label="Tiến độ"></progress>
-<p id="status" role="status">Chưa kết nối.</p>
-<details open><summary>Nhật ký kỹ thuật</summary><pre id="log"></pre><button id="copy">Sao chép log</button></details>
-</section><footer>Không gửi file lên máy chủ. Dùng esptool-js 0.7.1 đã có trong Monoleaf. Bản 2.1 chưa kiểm thử ghi trên máy thật. Nếu có lỗi, không flash tiếp bằng cách bỏ qua xác minh. <a href="../">Trình cài máy tính</a> · <a href="https://github.com/dochoithuvi/Monoleaf/releases">Release</a></footer>
-<noscript>JavaScript bắt buộc.</noscript></main><script type="module" src="./mobile.mjs?v=2.1"></script></body></html>
+:root{color-scheme:light;--paper:#f7f6f2;--white:#fff;--ink:#20211f;--muted:#62635f;--line:#ddded8;--accent:#f4b45b}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:620px;margin:auto;padding:32px 20px max(32px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
+h1{font-size:clamp(36px,8vw,48px);letter-spacing:-.065em;line-height:1.02;margin:0 0 8px;font-weight:800}
+h2{font-size:17px;letter-spacing:-.025em;margin:0 0 14px;display:flex;align-items:center;gap:10px}
+h2 span{display:inline-grid;place-items:center;width:28px;height:28px;border:1px solid var(--line);border-radius:50%;font-size:12px;flex:none}
+p{margin:6px 0 12px}small,.muted{color:var(--muted);font-size:13px}a{color:inherit;text-underline-offset:3px}
+.badge{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12px;white-space:nowrap;text-decoration:none;background:var(--white)}
+.lead{margin:0;color:var(--muted);font-size:13px}.notice{padding:12px 14px;border-left:3px solid var(--accent);background:#fff9ee;border-radius:4px;margin:14px 0}
+section{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0}
+button,select,.btn{font:inherit;color:var(--ink);background:var(--white);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:10px 14px;max-width:100%}
+button,.btn{cursor:pointer;font-weight:650;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--ink);border-color:var(--ink);color:white;width:100%;margin-top:12px;min-height:52px}
+button.soft{background:var(--paper);width:100%;margin:10px 0}select{width:100%}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.textbtn{border:0;background:none;padding:6px 0;min-height:36px;font-size:13px;text-decoration:underline;text-underline-offset:3px}.row .textbtn{margin-left:auto}
+label.choice{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px;margin:9px 0}
+label.choice:has(input:checked){border-color:var(--ink);background:#fafaf7}label.choice:has(input:disabled){opacity:.58}
+label.choice small{display:block;margin-top:3px}input[type=radio],input[type=checkbox]{accent-color:var(--ink);width:19px;height:19px;margin:3px 0;flex-shrink:0}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--muted)}
+details p{font-size:13px}.warn{border-left:3px solid #a84230;background:#fff3ee;padding:12px;border-radius:5px}
+progress{width:100%;height:9px;accent-color:var(--ink);margin-top:16px}#status,#fileStatus,#catalogStatus{overflow-wrap:anywhere}
+#status{font-weight:650;min-height:1.5em}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:12px;border-radius:8px;max-height:220px;overflow:auto;font-size:12px}
+.feedback{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#efeee9;border-color:transparent}.feedback h2{margin:0 0 4px}.feedback p{margin:0;font-size:13px;color:var(--muted)}.feedback .btn{background:var(--accent);border-color:transparent;white-space:nowrap}
+footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
+:focus-visible{outline:3px solid #b66e14;outline-offset:3px}
+@media(max-width:440px){main{padding:22px 14px 28px}section{padding:16px}.feedback{align-items:stretch;flex-direction:column}.feedback .btn{width:100%}}
+</style>
+</head>
+<body data-platform="mobile"><main>
+<header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">Mobile Installer · Metalio E-Ink 4 Plus</p></div><a class="badge" href="../">Máy tính ↗</a></header>
+<p class="notice"><strong>Chỉ dành cho Metalio 4 Plus (470-global).</strong> Sao lưu trước khi cài. Không rút cáp hoặc tắt màn hình khi đang ghi.</p>
+<p id="compat" class="muted" role="status">Đang kiểm tra trình duyệt…</p>
+<section><h2><span>1</span> Firmware</h2>
+<label for="releases" class="muted">Phiên bản</label><select id="releases"></select>
+<div class="row"><small id="catalogStatus" role="status">Đang lấy phiên bản mới nhất…</small><button id="reload" class="textbtn" type="button">Làm mới</button></div>
+<button id="auto" class="soft" type="button">Tải & xác minh firmware</button>
+<details><summary>Chọn Full BIN thủ công</summary><p>Chỉ chọn Full BIN đúng model, không chọn OTA BIN, font BIN hoặc ZIP.</p><div class="row"><button id="pick" type="button">Chọn file .bin</button><a id="download" href="https://github.com/dochoithuvi/Monoleaf/releases">Tải Full BIN</a></div><input id="file" type="file" accept=".bin,application/octet-stream" hidden></details>
+<div id="unknown" hidden><label class="choice"><input id="unofficial" type="checkbox"><span>File ngoài release đã xác minh. Tôi xác nhận nguồn file và đúng model 470-global; chỉ cài đầy đủ.</span></label></div>
+<p id="fileStatus" class="muted" aria-live="polite">Chưa có firmware.</p></section>
+<section><h2><span>2</span> Cách cài</h2>
+<label class="choice"><input type="radio" name="mode" value="keep" disabled><span><strong>Giữ cài đặt</strong><small>Chỉ khi release và bảng phân vùng tương thích.</small></span></label>
+<label class="choice"><input type="radio" name="mode" value="full" checked><span><strong>Cài đầy đủ</strong><small>Có thể mất Wi-Fi và cài đặt trong máy.</small></span></label>
+<details><summary>Cài sạch hoàn toàn (nâng cao)</summary><label class="choice"><input type="radio" name="mode" value="clean"><span><strong>Clean Install</strong><small>Xóa toàn bộ flash 16 MiB, xác minh đã sạch rồi ghi Full BIN.</small></span></label></details>
+<div id="cleanWarning" hidden><p class="warn"><strong>Cảnh báo: mất dữ liệu trong flash.</strong> Firmware cũ, Wi-Fi, cấu hình, tiến độ đọc và dữ liệu lưu trong flash sẽ bị xóa. Không chủ động xóa microSD; vẫn cần sao lưu. Mất kết nối sau khi xóa có thể phải vào BOOT để nạp lại.</p><label class="choice"><input id="cleanConfirm" type="checkbox"><span>Tôi hiểu và đồng ý xóa toàn bộ flash trước khi cài.</span></label></div>
+<label class="choice"><input id="confirm" type="checkbox"><span>Tôi xác nhận đúng model, đã sao lưu và đồng ý với cách cài đã chọn.</span></label></section>
+<section><h2><span>3</span> Kết nối & cài đặt</h2><p>Thoát USB Transfer trên máy đọc sách, cắm cáp USB-C truyền dữ liệu và chọn thiết bị Espressif khi được hỏi.</p>
+<button id="install" class="primary" disabled>Cài monoleaf.</button><progress id="progress" max="100" value="0" aria-label="Tiến độ cài đặt"></progress><p id="status" role="status">Chưa kết nối.</p>
+<details id="advanced"><summary>Kết nối nâng cao & xử lý lỗi</summary><p>Nếu không nhận máy, thử cáp khác hoặc giữ nút BOOT cam khi cắm lại. Android cần hỗ trợ OTG.</p>
+<label class="choice"><input type="radio" name="transport" value="webusb" checked><span><strong>WebUSB CDC</strong><small>Ưu tiên Android · Espressif 303a:1001.</small></span></label>
+<label class="choice"><input type="radio" name="transport" value="serial" ><span><strong>Web Serial</strong><small>Ưu tiên Chrome / Edge trên máy tính.</small></span></label>
+<label class="choice"><input id="manualBoot" type="checkbox"><span>Máy đã vào BOOT thủ công; không tự reset khi kết nối.</span></label>
+<div class="row"><button id="probe" disabled>Kiểm tra kết nối</button><button id="serialScan" disabled>Dò Serial</button><button id="usbScan" disabled>Dò WebUSB</button></div><p class="muted">Các phép kiểm tra trên không ghi flash.</p>
+</details><details id="technical"><summary>Nhật ký kỹ thuật</summary><pre id="log"></pre><button id="copy" type="button">Sao chép log</button></details></section>
+<section class="feedback"><div><h2>Góp ý firmware</h2><p>Báo lỗi, đề xuất tính năng hoặc chia sẻ trải nghiệm. Gửi kèm phiên bản firmware và cách tái hiện lỗi nếu có.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
+<footer><p>Firmware thử nghiệm; CI không thay thế kiểm thử trên máy thật. Không bỏ qua xác minh nếu có lỗi. File được xử lý trong trình duyệt, không tải lên máy chủ.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="../">Máy tính</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.2</p></footer>
+<noscript>JavaScript bắt buộc để cài firmware.</noscript></main><script type="module" src="./mobile.mjs?v=2.2"></script></body></html>

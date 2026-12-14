@@ -1,0 +1,27 @@
+"""Check generated pages keep every required installer control."""
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+ROOT = Path(__file__).resolve().parents[1]
+js = (ROOT / "docs/mobile/mobile.mjs").read_text()
+required = set(re.findall(r'\$\("#([\w-]+)"\)', js))
+required.update(["auto","pick","confirm","file","releases","reload","unofficial","cleanConfirm"])
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.ids=[]; self.radios={}; self.facebook=False
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs)
+        if "id" in a:self.ids.append(a["id"])
+        if tag=="input" and a.get("type")=="radio":
+            self.radios.setdefault(a["name"],[]).append((a["value"],"checked" in a))
+        if tag=="a" and a.get("href")=="https://www.facebook.com/thanhcopp/":self.facebook=True
+for name,transport in [("docs/index.html","serial"),("docs/mobile/index.html","webusb")]:
+    p=Page();p.feed((ROOT/name).read_text())
+    assert len(p.ids)==len(set(p.ids)), name
+    assert required<=set(p.ids), (name,required-set(p.ids))
+    assert {v for v,_ in p.radios["mode"]}=={"keep","full","clean"}
+    assert [v for v,c in p.radios["mode"] if c]==["full"]
+    assert {v for v,_ in p.radios["transport"]}=={"webusb","serial"}
+    assert [v for v,c in p.radios["transport"] if c]==[transport]
+    assert p.facebook
+    print("PASS",name)
