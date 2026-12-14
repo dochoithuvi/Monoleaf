@@ -155,16 +155,16 @@ jobs:
           (dest/f"Monoleaf-ota-{fonts}-{resources}.bin").write_bytes(app)
           PY
           (cd release && sha256sum *.bin > SHA256SUMS)
-          notes="Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA"
+          notes_file="release-notes.md"
           if [[ -f "docs/releases/$ver.md" ]]; then
-            notes="$(cat "docs/releases/$ver.md")" "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes "$notes"
+            cat "docs/releases/$ver.md" > "$notes_file"
+            printf '\n\n' >> "$notes_file"
+          else
+            : > "$notes_file"
           fi
-          gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"
-\n\n'"$notes"
-          fi
+          printf '%s\n' "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA" >> "$notes_file"
           if [[ -z "$existing" ]]; then
-            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA"
+            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes-file "$notes_file"
           fi
           gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"
