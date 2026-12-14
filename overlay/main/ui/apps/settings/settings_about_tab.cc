@@ -43,7 +43,7 @@ static lv_obj_t* s_update_check=nullptr;
 static lv_obj_t* s_update_install=nullptr;
 static FirmwareCheckResult s_update_offer;
 static void UpdatePageStatus(const char* text) {
-    if(s_update_status && text) lv_label_set_text(s_update_status,text);
+    if(s_update_status && lv_obj_is_valid(s_update_status) && text) lv_label_set_text(s_update_status,text);
 }
 static void UpdatePageBusy(bool busy) {
     if(s_update_check) lv_obj_set_state(s_update_check,LV_STATE_DISABLED,busy);
@@ -186,7 +186,8 @@ static void AsyncApplyCheckResult(void* p) try {
             lv_obj_clear_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
         }else{
             lv_label_set_text(s_update_version,"No update selected");
-            UpdatePageStatus(s_update_offer.status==FirmwareCheckStatus::Current?"You're up to date.":"Check failed or interrupted. Connect Wi-Fi and retry.");
+            UpdatePageStatus(s_update_offer.status==FirmwareCheckStatus::Current?"You're up to date.":
+                (!s_update_offer.notes.empty()?s_update_offer.notes.c_str():"Check failed or interrupted. Connect Wi-Fi and retry."));
             lv_obj_add_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
         }
         lv_obj_set_flag(s_update_install,LV_OBJ_FLAG_HIDDEN,!available);
@@ -262,6 +263,7 @@ static void OnFirmwareRowClicked(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
         return;
     }
+    lv_event_stop_bubbling(e);
     if (!s_tab_alive.load(std::memory_order_acquire)) {
         return;
     }
@@ -281,6 +283,7 @@ static void OnFirmwareRowClicked(lv_event_t* e) {
         lv_obj_add_flag(s_update_install,LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
         lv_label_set_text(s_update_version,"Checking...");
+        UpdatePageStatus(Board::GetInstance().IsNetworkReady()?"Checking for updates...":"Connecting to saved Wi-Fi...");
         UpdatePageBusy(true);
     }
 #endif
@@ -330,6 +333,7 @@ void SettingsSoftwareUpdate_Build(lv_obj_t* page){
     s_tab_alive.store(true,std::memory_order_release);
     s_update_offer={};
     auto* hero=MlBox(page,false);
+    lv_obj_add_event_cb(hero,[](lv_event_t*){SettingsAboutTab_Reset();},LV_EVENT_DELETE,nullptr);
     lv_obj_set_size(hero,LV_PCT(100),MlD(108));
     MlAtelierArt(hero,true,0);
     auto* brand=MlLabel(hero,kMlWordmark,MlText::Hero);

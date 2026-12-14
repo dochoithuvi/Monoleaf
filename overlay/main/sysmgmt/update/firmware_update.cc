@@ -12,6 +12,12 @@
 #include <cstdio>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <esp_wifi.h>
+#include <wifi_station.h>
+#include <ssid_manager.h>
+#include "business/network/wifi_setup.h"
+#include "business/network/network_settings.h"
+#include "boards/common/board/dual_network_board.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "firmware_update.h"
@@ -156,7 +162,45 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         return result;
     }
     PowerNeedHold network_hold(PowerNeed::OtaDownload);
-    auto* network = Board::GetInstance().GetNetwork();
+    auto& board = Board::GetInstance();
+    // Only an explicit on-device check may enable the user's Wi-Fi switch.
+    // Boot checks must never turn it on or interfere with local file transfer.
+    if (!board.IsNetworkReady()) {
+        if (!still_needed) { result.status=FirmwareCheckStatus::Deferred; return result; }
+        if (NetworkSettingsCurrentType()!=NetworkType::WIFI || board.IsWifiConfigMode()) {
+            result.notes="Connect to Wi-Fi before checking for updates."; return result;
+        }
+        if (SsidManager::GetInstance().GetSsidList().empty()) {
+            result.notes="No saved Wi-Fi. Add a network in Settings > Wi-Fi & USB, then retry."; return result;
+        }
+        const int64_t close_deadline=esp_timer_get_time()+3000000;
+        while (!WifiSetupIsClosed() && !cancelled() && esp_timer_get_time()<close_deadline)
+            vTaskDelay(pdMS_TO_TICKS(50));
+        wifi_mode_t mode=WIFI_MODE_NULL;
+        if (!WifiSetupIsClosed() || NetworkWifiGetSwitchState()==NetworkWifiSwitchState::kSwitching ||
+            (esp_wifi_get_mode(&mode)==ESP_OK && (mode & WIFI_MODE_AP)!=0)) {
+            result.notes="Wi-Fi is busy. Close file transfer or network setup and retry."; return result;
+        }
+        if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+        auto& wifi=WifiStation::GetInstance();
+        if (!wifi.IsUserEnabled()) {
+            if (!Display::WaitPanelIdle(2000) || wifi.SetUserEnabled(true)!=ESP_OK) {
+                result.notes="Could not enable Wi-Fi. Please retry."; return result;
+            }
+        }
+        const int64_t deadline=esp_timer_get_time()+20000000;
+        while (!board.IsNetworkReady() && !cancelled() && esp_timer_get_time()<deadline) {
+            if (!wifi.IsUserEnabled()) break;
+            board.EnsureNetworkReady(1000);
+            if (!board.IsNetworkReady()) vTaskDelay(pdMS_TO_TICKS(100));
+        }
+        if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+        if (!board.IsNetworkReady()) {
+            result.notes="Could not connect to a saved Wi-Fi network. Check Wi-Fi settings and retry."; return result;
+        }
+    }
+    if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+    auto* network = board.GetNetwork();
     if (network == nullptr) {
         return result;
     }

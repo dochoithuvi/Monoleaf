@@ -57,11 +57,11 @@ void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
                 float v=255;
                 if(header) {
                     const float dx=x-513,dy=yy-102;
-                    if(dx*dx+dy*dy<88*88) v=170+85*std::clamp((yy-14)/176.0f,0.0f,1.0f);
+                    if(dx*dx+dy*dy<88*88) v=119+102*std::clamp((yy-14)/176.0f,0.0f,1.0f);
                 }
                 const float d1=yy-r1,d2=yy-r2;
-                const float mist1=57.0f*smooth((d1+6.0f)/12.0f)*(1.0f-smooth(d1/(h*0.68f)));
-                const float mist2=87.0f*smooth((d2+6.0f)/12.0f)*(1.0f-smooth(d2/(h*0.65f)));
+                const float mist1=88.0f*smooth((d1+4.0f)/8.0f)*(1.0f-smooth(d1/(h*0.68f)));
+                const float mist2=126.0f*smooth((d2+4.0f)/8.0f)*(1.0f-smooth(d2/(h*0.65f)));
                 v=std::min(v,255.0f-std::max(mist1,mist2));
                 // Both image edges must meet the white canvas with zero visible seam.
                 const float fade=smooth(yy/18.0f)*(1.0f-smooth((yy-h*0.64f)/(h*0.36f-1.0f)));
@@ -93,7 +93,7 @@ void MlAtelierSun(lv_obj_t* parent,int x,int y) {
         for(int yy=0;yy<side;++yy)for(int xx=0;xx<side;++xx){
             const float dx=xx-center,dy=yy-center;
             const float edge=std::clamp(center-std::sqrt(dx*dx+dy*dy)+0.5f,0.0f,1.0f);
-            const float tone=119+136*std::clamp(yy/(side*0.88f),0.0f,1.0f);
+            const float tone=85+136*std::clamp(yy/(side*0.94f),0.0f,1.0f);
             const int v=static_cast<int>(255-(255-tone)*edge+0.5f);
             sun.pixels[yy*side+xx]=static_cast<uint8_t>(std::clamp((v+8)/17,0,15)*17);
         }
