@@ -181,7 +181,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         ESP_LOGW(TAG, "operation=query_github status=%d", status);
         return result;
     }
-    std::string expected;
+    std::string expected, latest_full, latest_notes;
     bool partition_checked = false;
     cJSON* root = cJSON_Parse(body.c_str());
     if (root == nullptr || !cJSON_IsArray(root)) {
@@ -203,6 +203,32 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         else continue; // explicit Atelier channel only
         bool newer=false;
         if (!FirmwareVersionIsNewer(result.current,version,newer) || !newer) continue;
+        const auto* notes = cJSON_GetObjectItemCaseSensitive(release,"body");
+        const auto release_notes = [&]() -> std::string {
+            if (!cJSON_IsString(notes)) return {};
+            const char* raw=notes->valuestring;
+            size_t n=std::min<size_t>(std::strlen(raw),600);
+            while(n && (static_cast<unsigned char>(raw[n]) & 0xc0)==0x80) --n;
+            return std::string(raw,n);
+        };
+        const std::string full_name=std::string("monoleaf-full-")+tag->valuestring+".bin";
+        const cJSON* full_asset=nullptr;
+        cJSON_ArrayForEach(full_asset,assets) {
+            const auto* name=cJSON_GetObjectItemCaseSensitive(full_asset,"name");
+            const auto* state=cJSON_GetObjectItemCaseSensitive(full_asset,"state");
+            const auto* size=cJSON_GetObjectItemCaseSensitive(full_asset,"size");
+            const auto* digest=cJSON_GetObjectItemCaseSensitive(full_asset,"digest");
+            if(cJSON_IsString(name)&&full_name==name->valuestring&&cJSON_IsString(state)&&
+               std::strcmp(state->valuestring,"uploaded")==0&&cJSON_IsNumber(size)&&size->valuedouble>0x80000&&
+               size->valuedouble<=0x1000000&&cJSON_IsString(digest)&&
+               std::strncmp(digest->valuestring,"sha256:",7)==0&&HexDigest(digest->valuestring+7)){
+                bool is_newer=false;
+                if(latest_full.empty()||(FirmwareVersionIsNewer(latest_full,version,is_newer)&&is_newer)){
+                    latest_full=version;latest_notes=release_notes();
+                }
+                break;
+            }
+        }
         if (!result.version.empty() && (!FirmwareVersionIsNewer(result.version,version,newer)||!newer)) continue;
         const cJSON* asset = nullptr;
         cJSON_ArrayForEach(asset, assets) {
@@ -226,12 +252,22 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
             const std::string canonical=std::string("https://github.com/dochoithuvi/Monoleaf/releases/download/")+tag->valuestring+"/"+expected;
             if (canonical!=link->valuestring) continue;
             result.version=version;
+            result.notes=release_notes();
             result.url=canonical+"#sha256="+(digest->valuestring+7);
             break;
         }
     }
     cJSON_Delete(root);
     if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+    bool full_newer=false;
+    if(!latest_full.empty() && (result.version.empty() ||
+       (FirmwareVersionIsNewer(result.version,latest_full,full_newer)&&full_newer))){
+        result.version=latest_full;
+        result.notes=latest_notes;
+        result.url.clear();
+        result.status=FirmwareCheckStatus::Current; // newer release exists, but requires USB installer
+        return result;
+    }
     if (partition_checked && expected.empty()) return result;
     if (result.url.empty()) {
         result.status = FirmwareCheckStatus::Current;  // chưa có bản phát hành nào

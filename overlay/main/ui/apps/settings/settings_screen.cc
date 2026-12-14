@@ -77,6 +77,7 @@ enum class SettingsTab : int {
     kTest = 8,
     kLog = 9,
     kAbout = 10,     // 关于始终放最后
+    kSoftwareUpdate = 19,
     kKosync = 18,    // Monoleaf: KOReader Sync
 };
 
@@ -93,6 +94,10 @@ static lv_obj_t* CreateCellularSettings();
 static const char* s_keys_tab_name = nullptr;
 static const char* s_font_tab_name = nullptr;
 static const char* s_screen_tab_name = nullptr;
+#if METALIO_MINIMAL_UI
+void SettingsSoftwareUpdate_Build(lv_obj_t* page);
+static const char* s_software_update_name = "Software update";
+#endif
 static const char* s_kosync_tab_name = "Sync";  // Monoleaf
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kWifi, &LangString_COMMON_WIFI, BuildWifiPage, SettingsNetworkTab_Reset},
@@ -115,6 +120,9 @@ static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kTest, &LangString_SETTINGS_TAB_TEST, SettingsTestTab_Build, nullptr},
     {SettingsTab::kLog, &LangString_SETTINGS_TAB_LOG, SettingsLogTab_Build, SettingsLogTab_Reset},
     {SettingsTab::kKosync, &s_kosync_tab_name, SettingsKosyncTab_Build, SettingsKosyncTab_Reset},
+#if METALIO_MINIMAL_UI
+    {SettingsTab::kSoftwareUpdate, &s_software_update_name, SettingsSoftwareUpdate_Build, SettingsAboutTab_Reset},
+#endif
     {SettingsTab::kAbout, &LangString_SETTINGS_TAB_ABOUT, SettingsAboutTab_Build, SettingsAboutTab_Reset},
 };
 static constexpr int kTabCount = sizeof(kTabs) / sizeof(kTabs[0]);
@@ -321,6 +329,7 @@ static const char* TabIcon(SettingsTab id) {
         case SettingsTab::kDateTime: return FONT_AWESOME_CLOCK;
         case SettingsTab::kTest: return FONT_AWESOME_MICROCHIP_AI;
         case SettingsTab::kLog: return FONT_AWESOME_PEN_TO_SQUARE;
+        case SettingsTab::kSoftwareUpdate:
         case SettingsTab::kKosync: return FONT_AWESOME_ARROWS_ROTATE;
         default: return FONT_AWESOME_CIRCLE_INFO;
     }
@@ -577,7 +586,7 @@ static void ShowAtelierCategory(int cat){
             for(auto id:{SettingsTab::kKeys,SettingsTab::kHaptic,SettingsTab::kPager})CreateHomeRow(group,id);
             break;
         case 4:
-            for(auto id:{SettingsTab::kAbout,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLanguage,SettingsTab::kLog})CreateHomeRow(group,id);
+            for(auto id:{SettingsTab::kAbout,SettingsTab::kSoftwareUpdate,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLanguage,SettingsTab::kLog})CreateHomeRow(group,id);
             break;
         case 5:
             for(auto id:{SettingsTab::kWifi,SettingsTab::kBluetooth,SettingsTab::kCellular})CreateHomeRow(group,id);

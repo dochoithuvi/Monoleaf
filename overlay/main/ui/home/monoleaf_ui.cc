@@ -43,6 +43,12 @@ void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
         const int w = 684, h = header ? 220 : 260;
         try { a.pixels.resize(w*h); } catch (const std::bad_alloc&) { return; }
         a.width=w; a.height=h;
+        const auto smooth=[](float t){
+            t=std::clamp(t,0.0f,1.0f);
+            return t*t*(3.0f-2.0f*t);
+        };
+        // Ordered 4x4 dithering between panel levels, no extra buffer.
+        static constexpr uint8_t bayer[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
         for(int x=0;x<w;++x) {
             const float u=x/683.0f;
             const float r1=h*(0.85f-0.66f*u+0.085f*std::sin(13*u));
@@ -53,9 +59,15 @@ void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
                     const float dx=x-513,dy=yy-102;
                     if(dx*dx+dy*dy<88*88) v=170+85*std::clamp((yy-14)/176.0f,0.0f,1.0f);
                 }
-                if(yy>=r1) v=std::min(v,187+68*std::clamp((yy-r1)/(h*0.60f),0.0f,1.0f));
-                if(yy>=r2) v=std::min(v,153+102*std::clamp((yy-r2)/(h*0.55f),0.0f,1.0f));
-                a.pixels[yy*w+x]=static_cast<uint8_t>(std::clamp(int(v+8)/17,0,15)*17);
+                const float d1=yy-r1,d2=yy-r2;
+                const float mist1=57.0f*smooth((d1+6.0f)/12.0f)*(1.0f-smooth(d1/(h*0.68f)));
+                const float mist2=87.0f*smooth((d2+6.0f)/12.0f)*(1.0f-smooth(d2/(h*0.65f)));
+                v=std::min(v,255.0f-std::max(mist1,mist2));
+                // Both image edges must meet the white canvas with zero visible seam.
+                const float fade=smooth(yy/18.0f)*(1.0f-smooth((yy-h*0.64f)/(h*0.36f-1.0f)));
+                v=255.0f-(255.0f-v)*fade;
+                const int q=std::clamp(int(v/17.0f+(bayer[yy&3][x&3]+0.5f)/16.0f),0,15);
+                a.pixels[yy*w+x]=static_cast<uint8_t>(q*17);
             }
         }
         a.BindDsc();
