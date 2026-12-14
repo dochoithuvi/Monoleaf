@@ -1,203 +1,129 @@
-# Monoleaf
+# monoleaf.
 
-A minimal reading firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31, 4.7" 684 × 1216 E-Ink),
-built on top of Cloud Zao's official firmware.
+**A quieter way to read.**
 
-> **Status:** builds cleanly, **not yet tested on real hardware**. Back up your microSD card before flashing.
+An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP32-S31, 4.7-inch 684 × 1216 E-Ink display — built on Cloud Zao's open-source firmware. Atelier brings a calm monochrome interface, thoughtful typography and lightweight artwork to a pocket-sized reader.
 
-## What it looks like
+[**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Development source**](https://github.com/dochoithuvi/Monoleaf/tree/feat/atelier-1.0)
 
-Black and white, Vietnamese, set in **Be Vietnam Pro**, no scrolling. A black pill-shaped tab bar at the bottom of
-the home and library screens has four buttons:
+> **Experimental firmware.** Atelier releases are test builds for the international Wi-Fi model (`470-global`). CI success does not establish hardware stability. Some versions have been tried on a real device, but comprehensive hardware validation is still pending. Back up your microSD card and settings before installing.
 
-| Button | What it does |
+## The Atelier experience
+
+| Screen | Experience |
 | --- | --- |
-| House | **Trang chủ** (home): today's date; a *Đang đọc* card with the cover, title, time read, progress and a big **Tiếp tục đọc** button; a *Thống kê đọc* card with reading time today, this week, in total and books finished |
-| Book | **Thư viện** (library): every book on the card as a numbered list, six per page, recently read first; the latest book has a **Tiếp tục** button; page keys or ‹ › turn pages |
-| Download | **Nhập sách**: transfer books over Wi-Fi |
-| Gear | **Cài đặt**: settings |
+| Home | Real book cover, author, title, reading progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
+| Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, and adjustable reading information. |
+| Library | Browse your books with cover thumbnails and reading progress. |
+| Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
+| Settings | Wi-Fi & USB, Display, Buttons, Sync, Import and System as separate categories. |
+| Import | USB transfer, local Wi-Fi file management and SD-card scanning. |
+| Sync | KOReader-compatible reading-position synchronization with confirmed upload status. |
 
-- **Standby screen:** MONOLEAF, the weekday, the day in very large type, the month, today's reading time and a
-  rounded *Đang đọc* card. There is no clock: the E-Ink panel freezes in standby, so a clock would be wrong a minute
-  later. Press the power key to go to standby.
-- **Keyboard:** the key you press turns black for about a quarter of a second, so you can see each press on E-Ink.
-- **Bottom keys on the home screen:** next page = continue reading, previous page = open the shelf.
-- **Language:** the Monoleaf screens (home, library, standby, KOReader sync) are in Vietnamese. Stock screens
-  inside Settings, Transfer and the reader menus are still in English for now.
-- **Fonts:** Be Vietnam Pro (SIL Open Font License) is built into the font partition at every interface size, and
-  the reading fonts `bevietnampro_36/40/44_2.ef` and `BeVietnamPro-Regular/Bold.ttf` are copied to the card on first
-  start; 40 px Be Vietnam Pro becomes the default reading font.
-- **Books anywhere on the card:** every time you return to the home screen (and right after the card is remounted,
-  e.g. after copying over USB), Monoleaf looks for `.epub` files in every folder of the microSD card and moves them
-  into the library folder `metalio/e-ink/books/`, keeping their names (`Name (2).epub` if a name is taken).
-  System folders and everything under `metalio/` are skipped. A short message tells you how many were added.
-- **Real covers:** the recent books on the home screen show their cover (loaded in the background and cached).
-- **Proper word wrapping:** Latin-script text (English, Vietnamese, French…) wraps only between words, and justified
-  lines are stretched at the spaces instead of between letters. Only a word longer than a whole line is hyphenated.
-  Chinese text keeps character-by-character layout.
-- **Fonts anywhere on the card:** `.ttf` / `.otf` files found on the card are moved into
-  `metalio/e-ink/fonts_ttf`, where the reading settings list them.
-- **Sharp text:** text is drawn in crisp 1-bit black and white by default. If you prefer smoother (grey,
-  anti-aliased) reading text, turn on anti-aliasing in the reading settings.
-- **Updates from GitHub:** when Wi-Fi is on at start-up, Monoleaf checks this repository's
-  [Releases](https://github.com/dochoithuvi/Monoleaf/releases) and offers to install a newer version
-  (Settings → About → *Check for updates*). If Wi-Fi comes up later, it checks again every two minutes until one
-  check succeeds. It never contacts Cloud Zao's update server.
-- **KOReader Sync:** Settings → *KOReader Sync* takes the server, username and password of a KOReader progress-sync
-  account (typed on the on-screen keyboard; only an MD5 hash of the password is stored, as KOReader does). Your
-  position is uploaded when you close a book; when you open a book that another device has read further, Monoleaf
-  asks whether to jump there. Positions are matched by percentage (EPUBs also send the chapter to KOReader), so
-  between Monoleaf devices it is exact, while KOReader may land a few lines or at the start of the chapter.
-  Create the account in KOReader first: *Tools → Progress sync → Register*. The default server is
-  `https://sync.koreader.rocks`; a self-hosted koreader-sync-server works too.
+- English-first interface, with Vietnamese text support.
+- Manrope interface typography and Readerly R reading typography; custom reading fonts remain supported.
+- Shared grayscale landscape artwork and cached book covers, designed to limit unnecessary rendering and memory use.
+- Reading information can be customized; the newer default layout places battery, time and chapter at the top and a slim progress indicator and page count at the bottom. Existing custom preferences are respected.
+- Reading-focused firmware: nonessential assistant and cloud features are hidden or disabled, while the upstream reading engine and core hardware support are retained.
 
-### Removed
+## Install or update
 
-- **Apps:** Baiwen AI assistant, Daily checklist, Wallpaper, 4G calls, App Store and WorkBuddy. Every way into them is
-  blocked: they are not on the home screen, holding BOOT no longer opens the AI, and a key bound to *Open AI* does nothing.
-- **Background services:** AI activation polling and voice preparation, the AI chat and image stores, weather,
-  checklist sync and cloud reading sync no longer start. Less network traffic, longer battery life.
-- **Cloud Zao online update:** replaced by Monoleaf's own GitHub Releases check (see above), so the stock firmware is
-  never offered over Monoleaf. You can also update with the web installer, esptool, or by copying
-  `Metalio-E-Ink4-Plus.bin` to the root of the microSD card (the stock SD-card update still works).
-- **Transfer:** the *Cloud* tab (needs a Cloud Zao account) is gone; Transfer opens straight on the Wi-Fi hotspot.
-- **Settings:** *Theme* (stock home grid styles), *Chat* (AI) and *Test* (factory tests) are hidden.
+### Web Installer (recommended)
 
-The removed apps' code is still compiled so the core firmware stays intact.
+1. Back up your books, reading progress and settings. Charge the device and use a reliable USB-C data cable.
+2. Open the [Web Installer](https://dochoithuvi.github.io/Monoleaf/) on a computer with Chrome or Edge, or use the [verified installer](https://dochoithuvi.github.io/Monoleaf/mobile/) on a supported browser/device.
+3. Select a published Atelier release from the live catalog, or download its matching Full BIN from [Releases](https://github.com/dochoithuvi/Monoleaf/releases) and follow the installer's file-selection instructions.
+4. Use **Keep settings** only if the installer explicitly confirms compatibility. Otherwise use a complete installation after backing up. A complete image can overwrite device settings.
+5. Connect the reader, review the selected firmware and installation mode, and follow the on-screen instructions. Do not disconnect during flashing.
 
-## Install
+Use only images intended for the Metalio E-Ink 4 Plus international model. Do not upload an OTA app BIN as a complete image. Browser USB/serial support varies by platform; a desktop browser is the fallback.
 
-### Easiest: the web installer
+### Smart OTA
 
-Use **Chrome or Edge** on a computer (Safari and Firefox cannot talk to USB devices).
+The Atelier OTA client introduced in 1.0.5 checks GitHub Releases over Wi-Fi. It only offers an application update when the installed font and resource partitions match the package's compatibility hashes. The download is verified with SHA-256 before selecting the new boot partition.
 
-1. Download the firmware (step 1 below) and unzip it.
-2. Open the installer, either online at **https://dochoithuvi.github.io/Monoleaf/** (when GitHub Pages is on)
-   or locally: download this repository (*Code → Download ZIP*), unzip it and open `docs/index.html` in Chrome.
-   The page is a single file and works offline.
-3. Drop the `.bin` files from the `out` folder onto the page. It recognises each file and its address.
-4. Pick **Keep my settings** (recommended) or **Complete image**.
-5. Plug the Metalio in with a USB-C data cable, click **Connect & install** and choose the device in the list.
-   Wait for *Done*; the device restarts into Monoleaf.
+- In 1.0.5–1.0.8, use **Settings → System → About → Check for updates**.
+- The dedicated **Settings → System → Software update** page is introduced in 1.0.9, with current version, release notes, an explicit install confirmation and guidance when USB is required.
+- If a release changes the font or resource partitions, use the Web Installer rather than forcing OTA.
+- First-time installation and recovery require a compatible USB firmware image. Automatic rollback and end-to-end OTA reliability have not been fully validated on hardware.
 
-The installer refuses to write anything unless the connected chip is an ESP32-S31, and it verifies every write.
-It uses [esptool-js](https://github.com/espressif/esptool-js) 0.7.1 (Apache-2.0), bundled in `docs/vendor/`.
-To rebuild the page after editing `docs/src/installer.html`: `python3 tools/build_installer.py`.
+### Advanced: command-line recovery
 
-### Command line (esptool)
-
-#### 1. Download
-
-1. Open [**Releases**](https://github.com/dochoithuvi/Monoleaf/releases) and download the files of the latest
-   release. (Development builds are also on the [**Actions**](https://github.com/dochoithuvi/Monoleaf/actions) tab,
-   under *Artifacts*, when you are signed in to GitHub.)
-2. You need:
-   - `monoleaf-full-<version>.bin` (complete image), **or**
-   - `Monoleaf-app.bin`, `monoleaf-fonts-<version>.bin` and `ota_data_initial.bin` (keeps your settings).
-
-> **Coming from v0.3 or older:** v0.4 needs the new font pack in the device's `font_data` partition, which an
-> over-the-air update cannot write. Install v0.4 once with the web installer or esptool (either option below).
-> Later versions update over the air again. (Releases up to v0.3 named the app `Metalio-E-Ink4-Plus.bin`; from v0.4
-> it is `Monoleaf-app.bin`, so older devices are not offered an update they could not use.)
-
-#### 2. Install esptool
-
-On a computer with Python 3:
+Use Espressif's esptool only with the correct complete firmware image and device. A full flash can reset settings.
 
 ```bash
-pip install esptool
+python -m pip install esptool
+esptool --chip esp32s31 --port <PORT> write-flash 0x0 monoleaf-full-<release-tag>.bin
 ```
 
-#### 3. Connect the device
+Replace the port and filename with your actual values. For returning to stock firmware, obtain the correct complete image from [Cloud Zao](https://github.com/CloudZao/Metalio-E-INK4-Plus) and follow its recovery instructions.
 
-Plug the Metalio into the computer with a USB-C data cable and find its port:
+## monoleaf. Drop
 
-- **Windows:** Device Manager → *Ports (COM & LPT)*, e.g. `COM5`
-- **macOS:** `ls /dev/cu.usbmodem*`
-- **Linux:** `ls /dev/ttyACM*`
+Open **Settings → Import** or the transfer entry, choose the Wi-Fi transfer option, join the reader's hotspot, and open `http://192.168.4.1` in your browser. Follow the address displayed on the reader if it differs.
 
-If the virtual USB disk is turned on (*Transfer → USB transfer*), turn it off first.
+The embedded file manager uses the monoleaf. identity from 1.0.8, with a neutral palette, warm accent, dark mode and existing file operations. Auto-sort directs supported files into the appropriate folders. No Internet connection is needed to load the local interface.
 
-#### 4. Flash
-
-**Option A — keep your settings (recommended).** Wi-Fi, language and other saved settings stay:
-
-```bash
-esptool --chip esp32s31 --port <PORT> write-flash 0xd000 ota_data_initial.bin 0x80000 Monoleaf-app.bin 0xae4000 monoleaf-fonts-<version>.bin
-```
-
-**Option B — complete image.** Also rewrites the bootloader, partition table, resources and fonts.
-Saved settings may be erased; your microSD card (books, reading progress, fonts) is not touched:
-
-```bash
-esptool --chip esp32s31 --port <PORT> write-flash 0x0 monoleaf-full-<version>.bin
-```
-
-When esptool finishes, the device restarts into Monoleaf. If it does not, press the power key or unplug and
-replug it.
-
-### Go back to the stock firmware
-
-Download `metalio-e-ink4-plus.bin` from [CloudZao/Metalio-E-INK4-Plus](https://github.com/CloudZao/Metalio-E-INK4-Plus)
-and flash it the same way as Option B, at address `0x0`.
-
-## How it is built
-
-This repository does **not** contain the full source. It holds only the files that Monoleaf changes or adds,
-in `overlay/`. On every push to `main`, GitHub Actions:
-
-1. downloads Cloud Zao's firmware at commit `6ef40d7` (v2.0.90),
-2. copies `overlay/` on top of it,
-3. builds the `470-global` profile with ESP-IDF 6.1.0 for the ESP32-S31,
-4. merges the images and uploads them as the `monoleaf` artifact.
-
-### Changed files
-
-| File | Change |
+| Content | SD-card folder |
 | --- | --- |
-| `main/ui/home/home_minimal.h/.cc` | New: the home screen (option C cards) |
-| `main/ui/home/monoleaf_ui.h/.cc` | New: cards, pill buttons, progress bars, the pill tab bar |
-| `main/ui/home/monoleaf_library.h/.cc` | New: the library list |
-| `main/ui/home/monoleaf_fonts.h/.cc` | New: Be Vietnam Pro text styles; copies the bundled reading fonts to the card |
-| `main/ui/common/drawing/font/fontpack_lvgl.cc` | More font slots, bold sizes, Vietnamese diacritics inside the line height |
-| `main/ui/common/widgets/screen_keyboard.cc` | Pressed keys light up |
-| `main/assets/fonts/font.fontpack` | font_data image built by `tools/build_font_data.py` (Be Vietnam Pro + MiSans CJK + reading fonts) |
-| `main/ui/home/home_screen.cc` | Builds the minimal home instead of the app grid |
-| `main/ui/application_ui.cc` | Only Reader, Transfer and Settings can open |
-| `main/ui/apps/assistant/assistant_screen.cc` | `RequestOpen()` does nothing |
-| `main/ui/apps/book/book_screen.h/.cc` | Adds `BookScreen::CreateForPath()` to open a book from home |
-| `main/ui/apps/book/book_vk.cc` | Holding BOOT while reading no longer opens the AI |
-| `main/ui/apps/standby/standby_classic.cc` | Minimal standby screen |
-| `main/business/reader/monoleaf_epub_import.h/.cc` | New: finds `.epub` and `.ttf`/`.otf` files anywhere on the card and moves them where the device looks for them |
-| `main/sysmgmt/application.cc` | No AI, weather, checklist, cloud sync or Cloud Zao update check at boot; retries the GitHub check when Wi-Fi comes up |
-| `main/ui/apps/settings/settings_about_tab.cc` | *Check for updates* row |
-| `main/business/reader/vertical_text.h`, `text_spacing.h`, `book_session.cc`, `html_content.cc` | Word wrapping and justification for Latin-script text (UTF-8 aware) |
-| `main/ui/apps/settings/settings_screen.cc` | Hides Theme, Chat and Test; adds KOReader Sync |
-| `main/ui/apps/settings/settings_kosync_tab.h/.cc` | New: the KOReader Sync settings page |
-| `main/business/reader/monoleaf_kosync.h/.cc` | New: KOReader sync client (book ID, upload, download) |
-| `main/ui/apps/book/reader/monoleaf_kosync_reader.h/.cc` | New: upload on close, "jump there?" on open |
-| `main/ui/apps/book/reader/book_open_worker.cc`, `main/ui/apps/book/book_nav.cc` | Call the sync hooks |
-| `main/ui/apps/cloud/cloud_screen.cc` | Transfer without the Cloud tab, opens on the Wi-Fi hotspot |
-| `main/boards/metalio-e-ink4-plus/config.h` | Reading text 1-bit by default; Be Vietnam Pro as the default reading font |
-| `main/sysmgmt/update/firmware_update.cc` | Update check against GitHub Releases; no error pop-up at start-up |
-| `main/infra/ota/firmware_image.cc` | Follows the download redirect used by GitHub Releases |
+| Books | `metalio/e-ink/books/` |
+| Wallpapers | `metalio/e-ink/wallpaper/` |
+| Device fonts | `metalio/e-ink/fonts/` |
+| Fonts to convert | `metalio/e-ink/fonts_ttf/` |
 
-Build flags:
+SD scanning also imports supported EPUB and TTF/OTF files from eligible folders. Keep a backup: import can move files into the canonical library paths.
 
-- `-DMETALIO_MINIMAL_UI=0` turns Monoleaf off (stock UI).
-- `-DMETALIO_MINIMAL_UI_VIETNAMESE=0` switches the remaining translated messages back to English.
+## Reading progress sync
 
-## Versions and releases
+Go to **Settings → Sync** and configure a KOReader progress-sync account. Create the account in KOReader first if necessary. The default service is `https://sync.koreader.rocks`; a compatible self-hosted server is also supported.
 
-- The version is in the `VERSION` file (numbers only, e.g. `0.2.0`) and becomes the firmware version shown in
-  Settings → About.
-- To publish: create a release on GitHub with a tag like `v0.2.0` (numbers only after the `v`). GitHub Actions builds
-  it with that version and attaches `monoleaf-full-v0.4.0.bin`, `Monoleaf-app.bin`, `monoleaf-fonts-v0.4.0.bin` and
-  `ota_data_initial.bin`.
-  Devices then see it as an update. Draft releases are ignored; pre-releases are offered too.
+Progress can be uploaded when closing a book, and a newer remote position can be offered on reopening. Cross-device positions may be approximate due to different pagination. This synchronizes reading progress, not book files or all device settings.
 
-## License
+## Release history
 
-Monoleaf's own files (`overlay/` and the workflow) are GPL-3.0, see `LICENSE`.
-The stock firmware is by Cloud Zao under the MIT license, see `NOTICE.md`.
-Be Vietnam Pro is © The Be Vietnam Pro Project Authors, under the SIL Open Font License 1.1 (`fonts/BeVietnamPro-OFL.txt`).
+| Version | Highlights |
+| --- | --- |
+| 1.0.9 | Softer landscape gradients, a dedicated Software update screen, release notes and USB-install guidance. See Releases for publication status. |
+| 1.0.8 | Balanced sleep date, revised reader information layout, progress line and monoleaf. Drop branding. |
+| 1.0.7 | Fixed Sync page stacking; Wi-Fi & USB moved to the top of Settings. |
+| 1.0.6 | Unified lowercase monoleaf. wordmark. |
+| 1.0.5 | Smart OTA compatibility checks, streaming SHA-256 and automatic release publishing. |
+
+For the latest **published** version and downloadable assets, check [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases). The development branch can contain newer, unverified changes.
+
+## Development
+
+The active Atelier firmware is on [`feat/atelier-1.0`](https://github.com/dochoithuvi/Monoleaf/tree/feat/atelier-1.0). The default branch also hosts the installer; its firmware source may differ from Atelier.
+
+This repository contains an overlay rather than a complete copy of upstream firmware. The Atelier GitHub Actions workflow:
+
+1. Checks out Cloud Zao firmware at commit `6ef40d7c06bffb79fd2571eb8b856accc6781ba4` (v2.0.90).
+2. Applies `overlay/` and generates the Atelier font pack.
+3. Builds the `470-global` profile using ESP-IDF 6.1 for ESP32-S31.
+4. Creates and validates the complete image and app image.
+5. On the active Atelier branch, publishes a versioned test release with the Full BIN, compatibility-specific OTA BIN and `SHA256SUMS`, only after successful build and upload.
+
+The numeric firmware version comes from `VERSION`. Use a new version for new published firmware; existing releases are not silently replaced. Version-specific release notes belong in `docs/releases/<version>.md`. The installer retrieves published release information rather than requiring a manual firmware version update.
+
+| Area | Source location (within the Atelier overlay) |
+| --- | --- |
+| Home, artwork and typography | `main/ui/home/` |
+| Reader and pagination | `main/ui/apps/book/`, `main/business/reader/` |
+| Settings and Sync | `main/ui/apps/settings/` |
+| Sleep | `main/ui/apps/standby/` |
+| Local file manager | `main/ui/apps/cloud/ap/fileman.html` |
+| Update checks and OTA | `main/sysmgmt/update/`, `main/infra/ota/` |
+
+See the [Atelier design and validation notes](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/ATELIER-1.0.md) for implementation history and outstanding design gaps.
+
+## Testing and limitations
+
+Please report the firmware version, reproduction steps, and photos or logs when possible in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues).
+
+Priority checks include reader pagination and resume, sleep/wake, long Vietnamese titles, E-Ink ghosting, settings navigation, file transfer, Sync and OTA compatibility. No independently measured battery-life or page-turn speed improvement is claimed. Chapter-opening artwork and other remaining concept refinements are not yet complete.
+
+## Credits and license
+
+monoleaf. is an independent modification of [Cloud Zao's Metalio E-Ink4-Plus firmware](https://github.com/CloudZao/Metalio-E-INK4-Plus), released under the MIT license. See [NOTICE.md](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/NOTICE.md). Monoleaf's own contributions are GPL-3.0; see [LICENSE](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/LICENSE).
+
+Fonts: [Manrope (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/atelier/Manrope-OFL.txt), [Readerly (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/atelier/Readerly-OFL.txt), and [Be Vietnam Pro (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/BeVietnamPro-OFL.txt). The original firmware and font assets retain their respective licenses.
