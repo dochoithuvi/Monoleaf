@@ -60,7 +60,11 @@ static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a
                 for(int i=0;i<count;++i){
                     const unsigned c=src[i];
                     if(c==255)dst[i]=0;
-                    else if(c!=0 && dst[i]!=0)dst[i]=(unsigned(dst[i])*(255-c)+127)/255;
+                    else if(c!=0 && dst[i]!=0){
+                        // White background is the common case. Exactly equivalent to
+                        // (255*(255-c)+127)/255 without multiplication or division.
+                        dst[i]=dst[i]==255 ? 255-c : (unsigned(dst[i])*(255-c)+127)/255;
+                    }
                 }
             }else{
                 for(int i=0;i<count;++i)if(src[i]>=128)dst[i]=0;
@@ -68,15 +72,15 @@ static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a
         }
         return;
     }
-    const int output_w = rotate && rotated_height > 0 ? rotated_height : box_w;
+    const int output_w = rotated_height > 0 ? rotated_height : box_w;
     for (uint16_t gy = 0; gy < box_h; ++gy) {
         const uint8_t* row = a8 + static_cast<size_t>(gy) * stride;
         for (int gx = 0; gx < output_w; ++gx) {
-            const uint8_t coverage = row[rotate && rotated_height > 0 ? gx * box_w / output_w : gx];
+            const uint8_t coverage = row[rotated_height > 0 ? gx * box_w / output_w : gx];
             // Preserve coverage in the actual pre-rasterized reading path.
             if (antialias ? coverage != 0 : coverage >= 128) {
-                const int x = dst_x + (rotate ? box_h - 1 - gy : gx);
-                const int y = dst_y + (rotate ? gx : gy);
+                const int x = dst_x + box_h - 1 - gy;
+                const int y = dst_y + gx;
                 if (x < 0 || y < 0 || x >= img.width || y >= img.height) {
                     continue;
                 }

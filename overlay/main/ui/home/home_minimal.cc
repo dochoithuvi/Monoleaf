@@ -10,7 +10,6 @@
 #include <memory>
 #include <new>
 #include <string>
-#include <vector>
 #include <sys/stat.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -56,7 +55,10 @@ struct HomeUi {
     lv_obj_t* cover = nullptr;        // khung bìa
     lv_obj_t* fill = nullptr;         // phần đen của thanh tiến độ
     lv_obj_t* percent = nullptr;      // "70%"
-    lv_obj_t* read_time = nullptr;    // "Đã đọc 3 giờ 12 phút"
+    lv_obj_t* read_time = nullptr;
+    lv_obj_t* streak = nullptr;
+    int shown_streak = -2;
+    int64_t streak_refresh_us = 0;    // "Đã đọc 3 giờ 12 phút"
     lv_obj_t* title = nullptr;
     lv_obj_t* author = nullptr;
     lv_obj_t* keys[3] = {};
@@ -355,11 +357,31 @@ static void RefreshProgress() {
     }
 }
 
+static void RefreshStreak() {
+    if(!s.streak)return;
+    const auto now=esp_timer_get_time();
+    if(now<s.streak_refresh_us)return;
+    s.streak_refresh_us=now+60*1000000LL;
+    const int days=BookHomeSnapshotReadingStreak();
+    if(days==s.shown_streak)return;
+    s.shown_streak=days;
+    if(days<=0){
+        lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    char text[40];
+    std::snprintf(text,sizeof(text),"%d%s-day reading streak",days,
+                  days>=static_cast<int>(kBookHomeSnapshotDayCount)?"+":"");
+    lv_label_set_text(s.streak,text);
+    lv_obj_clear_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
+}
+
 static void OnTimer(lv_timer_t*) {
     if (s.root == nullptr || lv_obj_get_screen(s.root) != lv_screen_active()) {
         return;
     }
     RefreshProgress();
+    RefreshStreak();
     if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
 }
 
@@ -469,6 +491,9 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     auto* divider=MlBox(root,true); lv_obj_set_size(divider,X(30),2); pos(divider,38,893);
     auto* hint=MlLabel(root,s.path.empty()?"Add a book to get started.":"Tap the cover to continue.",MlText::Meta,X(540),LV_LABEL_LONG_WRAP);
     pos(hint,38,912);
+    s.streak=MlLabel(root,"",MlText::Meta,X(608),LV_LABEL_LONG_DOT);
+    pos(s.streak,38,956);
+    lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
     for(int i=0;i<3;++i) {
         auto* key=MlBox(root,false); s.keys[i]=key;
         const int kw=96;
@@ -605,16 +630,14 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
         },
         LV_EVENT_DELETE, nullptr);
 
-    std::vector<std::string> paths;
-    BookHomeSnapshotLoadRecentAbsPaths(paths);
     s.path = BookHomeSnapshotLoadLatestAbsPath();
-    if(s.path.empty()&&!paths.empty())s.path=paths.front();
 
     int cover_w=0,cover_h=0;
     BuildAtelier(s.root,width,height,cover_w,cover_h);
     s.cover_w=cover_w-4;s.cover_h=cover_h-4;
     LoadCovers(s.cover_w,s.cover_h);
     RefreshProgress();
+    RefreshStreak();
     if(!s_keymap_loaded.load()) {
         TaskExecutor::Schedule([] {
             Settings prefs("monoleaf",false);
@@ -628,7 +651,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     // tìm .epub và phông chữ ở mọi thư mục trên thẻ và đưa vào đúng chỗ.
     MonoleafScheduleEpubImport(15000, OnImported);
     s.timer = lv_timer_create(OnTimer, kRefreshMs, nullptr);
-    ESP_LOGI(kTag, "built recent=%u", static_cast<unsigned>(paths.size()));
+    ESP_LOGI(kTag, "built has_recent=%d", !s.path.empty());
 }
 
 void HomeMinimal_Stop() {
