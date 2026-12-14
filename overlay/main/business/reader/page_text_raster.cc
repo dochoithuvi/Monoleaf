@@ -54,7 +54,7 @@ static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a
         if(left>=right || top>=bottom)return;
         for(int gy=top;gy<bottom;++gy){
             const auto* src=a8+static_cast<size_t>(gy)*stride+left;
-            auto* dst=img.pixels.data()+static_cast<size_t>(dst_y+gy)*img.width+dst_x+left;
+            auto* dst=img.pixels.data()+static_cast<size_t>(dst_y+gy)*img.width+static_cast<size_t>(dst_x+left);
             const int count=right-left;
             if(antialias){
                 for(int i=0;i<count;++i){
