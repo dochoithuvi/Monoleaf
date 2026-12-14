@@ -40,7 +40,7 @@ Use only images intended for the Metalio E-Ink 4 Plus international model. Do no
 
 ### Smart OTA
 
-The Atelier OTA client introduced in 1.0.5 checks GitHub Releases over Wi-Fi. It only offers an application update when the installed font and resource partitions match the package's compatibility hashes. The download is verified with SHA-256 before selecting the new boot partition.
+The Atelier OTA client introduced in 1.0.5 checks GitHub Releases over Wi-Fi. Starting with the 1.0.13 stability candidate, checks are initiated explicitly from Software update; there is no boot-time update prompt or periodic OTA polling. It only offers an application update when the installed font and resource partitions match the package's compatibility hashes. The download is verified with SHA-256 before selecting the new boot partition.
 
 - In 1.0.5–1.0.8, use **Settings → System → About → Check for updates**.
 - In 1.0.9, the dedicated page is **Settings → System → Software update**; from 1.0.10 it is **Settings → Software update**, with current version, release notes, an explicit install confirmation and guidance when USB is required.
@@ -83,6 +83,9 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
+| 1.0.13 | Stability candidate: bounded OTA metadata, download deadlines, Wi-Fi scan error handling, bounded reader cache, manual update checks and stricter CI release validation. Hardware validation pending. |
+| 1.0.12 | Wi-Fi reconnect without intentional reboot, explicit update checks over saved Wi-Fi, stronger landscape contrast. Hardware validation pending. |
+| 1.0.11 | Compact paragraph presets (12 px standard), clipped horizontal glyph blit and bounded near-page prefetch. Performance benchmarks pending. |
 | 1.0.10 | Top-level Software update, native Sleep-style power-off screen, font family cards with style selection on the current font directory page, and revised page prefetch priority. Hardware validation pending. |
 | 1.0.9 | Softer landscape gradients, a dedicated Software update screen, release notes and USB-install guidance. See Releases for publication status. |
 | 1.0.8 | Balanced sleep date, revised reader information layout, progress line and monoleaf. Drop branding. |
@@ -116,6 +119,10 @@ The numeric firmware version comes from `VERSION`. Use a new version for new pub
 | Update checks and OTA | `main/sysmgmt/update/`, `main/infra/ota/` |
 
 See the [Atelier design and validation notes](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/ATELIER-1.0.md) for implementation history and outstanding design gaps.
+
+## Stability First
+
+Atelier remains a test channel until a named release candidate passes the [hardware release checklist](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md). CI validates image identity, matching full/app assets, checksums and a minimum 64 KiB OTA slot headroom. A successful build alone is not a stable release. No claim of automatic rollback is made until the bootloader and interruption behavior are verified on hardware.
 
 ## Testing and limitations
 
