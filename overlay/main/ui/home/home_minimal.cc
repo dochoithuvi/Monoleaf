@@ -57,6 +57,8 @@ struct HomeUi {
     lv_obj_t* percent = nullptr;      // "70%"
     lv_obj_t* read_time = nullptr;
     lv_obj_t* streak = nullptr;
+    lv_obj_t* streak_number = nullptr;
+    lv_obj_t* streak_caption = nullptr;
     int shown_streak = -2;
     int64_t streak_refresh_us = 0;    // "Đã đọc 3 giờ 12 phút"
     lv_obj_t* title = nullptr;
@@ -369,10 +371,11 @@ static void RefreshStreak() {
         lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
         return;
     }
-    char text[40];
-    std::snprintf(text,sizeof(text),"%d%s-day reading streak",days,
-                  days>=static_cast<int>(kBookHomeSnapshotDayCount)?"+":"");
-    lv_label_set_text(s.streak,text);
+    const bool capped=days>=static_cast<int>(kBookHomeSnapshotDayCount);
+    char number[24];
+    std::snprintf(number,sizeof(number),capped?"%d+ days":"%d-day",days);
+    lv_label_set_text(s.streak_number,number);
+    lv_label_set_text(s.streak_caption,capped?"of consecutive reading":"reading streak");
     lv_obj_clear_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -486,13 +489,23 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     s.read_time=MlLabel(root,"",MlText::Meta,X(152),LV_LABEL_LONG_WRAP); pos(s.read_time,514,532);
     s.author=MlLabel(root,"",MlText::Meta,X(608),LV_LABEL_LONG_DOT); pos(s.author,38,719);
     lv_obj_set_style_text_letter_space(s.author,2,0);
-    s.title=MlLabel(root,s.path.empty()?"Your first book":title.c_str(),MlText::Page,X(608),LV_LABEL_LONG_DOT);
-    pos(s.title,38,763); lv_obj_set_height(s.title,Y(125));
-    auto* divider=MlBox(root,true); lv_obj_set_size(divider,X(30),2); pos(divider,38,893);
-    auto* hint=MlLabel(root,s.path.empty()?"Add a book to get started.":"Tap the cover to continue.",MlText::Meta,X(540),LV_LABEL_LONG_WRAP);
-    pos(hint,38,912);
-    s.streak=MlLabel(root,"",MlText::Meta,X(608),LV_LABEL_LONG_DOT);
-    pos(s.streak,38,956);
+    // Flow with the actual title height: a short title must not reserve two lines.
+    // The bounded two-line title keeps the content clear of the fixed front keys.
+    auto* book_info=MlColumn(root,4);
+    lv_obj_set_width(book_info,X(608));
+    pos(book_info,38,763);
+    s.title=MlLabel(book_info,s.path.empty()?"Your first book":title.c_str(),MlText::Page,X(608),LV_LABEL_LONG_DOT);
+    const auto title_line=static_cast<lv_coord_t>(MlFont(MlText::Page)->line_height);
+    const auto title_gap=lv_obj_get_style_text_line_space(s.title,LV_PART_MAIN);
+    const auto two_lines=2*title_line+std::max<lv_coord_t>(0,title_gap);
+    lv_obj_set_style_max_height(s.title,two_lines<=Y(140)?two_lines:title_line,0);
+    lv_obj_set_height(s.title,LV_SIZE_CONTENT);
+    auto* divider=MlBox(book_info,true);
+    lv_obj_set_size(divider,X(30),2);
+    MlLabel(book_info,s.path.empty()?"Add a book to get started.":"Tap the cover to continue.",MlText::Meta,X(608),LV_LABEL_LONG_WRAP);
+    s.streak=MlRow(book_info,4);
+    s.streak_number=MlLabel(s.streak,"",MlText::MetaBold);
+    s.streak_caption=MlLabel(s.streak,"reading streak",MlText::Meta);
     lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
     for(int i=0;i<3;++i) {
         auto* key=MlBox(root,false); s.keys[i]=key;
