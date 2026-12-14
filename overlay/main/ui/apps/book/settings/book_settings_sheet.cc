@@ -1622,7 +1622,7 @@ static void BuildSheetFonts(lv_obj_t* body) {
             const bool detail=opened!=s_ml_families.end()&&opened->members.size()>1;
             if(!detail)s_ml_open_family.clear();
             const int top=detail?UiSy(38):0;
-            const int h=std::max(1,(lv_obj_get_content_height(list)-top-2*gap)/3);
+            const int h=std::max<int>(1,(lv_obj_get_content_height(list)-top-2*gap)/3);
             if(detail){
                 auto* back=SheetButton(list,"<  Font families",lv_obj_get_content_width(list),UiSy(32),MlFontOpenFamily,-1);
                 lv_obj_set_pos(back,0,0);
@@ -1645,7 +1645,7 @@ static void BuildSheetFonts(lv_obj_t* body) {
                 const auto parts=MlFontName(entry.file);
                 auto* label=lv_obj_get_child(card,0);
                 lv_label_set_text(label,(detail?parts.second:family.name).c_str());
-                const int tw=std::max(1,card_w-UiSx(12));
+                const int tw=std::max<int>(1,card_w-UiSx(12));
                 const int th=std::max(1,std::min<int>(text_height,(h-UiSy(12))/2));
                 ScreenFitLabel(label,tw,th,Book_ItemFont());
                 lv_obj_set_width(label,tw);
