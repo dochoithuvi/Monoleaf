@@ -2,7 +2,7 @@
 // Uses only control interface 0 and CDC data interface 1, never JTAG interface 2.
 export class EspUsbCdcPort {
   constructor(device,log=()=>{}){
-    if(device.vendorId!==0x303a||device.productId!==0x1001)throw Error("Chỉ hỗ trợ Espressif USB JTAG/Serial 303a:1001.");
+    if(device.vendorId!==0x303a||device.productId!==0x1001)throw Error("Only Espressif USB JTAG/Serial 303a:1001 is supported.");
     this.device=device;this.log=log;this.readable=null;this.writable=null;
     this.generation=0;this.dtr=false;this.rts=false;this.claimed=[];
   }
@@ -33,10 +33,10 @@ export class EspUsbCdcPort {
       const conf=this.device.configuration;
       const ctrl=conf.interfaces.find(i=>i.interfaceNumber===0);
       const data=conf.interfaces.find(i=>i.interfaceNumber===1);
-      if(ctrl?.alternate?.interfaceClass!==2||ctrl.alternate.interfaceSubclass!==2||data?.alternate?.interfaceClass!==10)throw Error("Không tìm thấy CDC-ACM interface 0/1.");
+      if(ctrl?.alternate?.interfaceClass!==2||ctrl.alternate.interfaceSubclass!==2||data?.alternate?.interfaceClass!==10)throw Error("CDC-ACM interface 0/1 not found.");
       const input=data.alternate.endpoints.find(e=>e.type==="bulk"&&e.direction==="in");
       const output=data.alternate.endpoints.find(e=>e.type==="bulk"&&e.direction==="out");
-      if(!input||!output||!input.packetSize)throw Error("Thiếu CDC bulk endpoint.");
+      if(!input||!output||!input.packetSize)throw Error("Missing CDC bulk endpoint.");
       for(const i of [0,1]){await this.device.claimInterface(i);this.claimed.push(i);this.log("Claim interface "+i+" PASS");}
       this.log("CDC bulk IN="+input.endpointNumber+" OUT="+output.endpointNumber+" packet="+input.packetSize);
       await this.setBaudRate(options.baudRate||115200);
@@ -61,13 +61,13 @@ export class EspUsbCdcPort {
       },{highWaterMark:0});
       this.writable=new WritableStream({
         write:async chunk=>{
-          if(g!==this.generation||!device.opened)throw Error("USB đã ngắt.");
+          if(g!==this.generation||!device.opened)throw Error("USB disconnected.");
           const bytes=chunk instanceof Uint8Array?chunk:new Uint8Array(chunk);
           // Limit each USB transaction; a SLIP frame can span many transfers.
           for(let offset=0;offset<bytes.length;offset+=4096){
             const part=bytes.subarray(offset,offset+4096);
             const r=await device.transferOut(output.endpointNumber,part);
-            if(r.status!=="ok"||r.bytesWritten!==part.length)throw Error("USB OUT lỗi hoặc ghi thiếu: "+r.status);
+            if(r.status!=="ok"||r.bytesWritten!==part.length)throw Error("USB OUT failed or short write: "+r.status);
           }
         }
       });

@@ -31,5 +31,5 @@ await p.close();assert.equal(d.opened,false);assert.equal(p.readable,null);
 const bad=device();bad.claimInterface=async n=>{if(n===1)throw Error("claim refused");};
 await assert.rejects(new EspUsbCdcPort(bad).open(),/claim refused/);assert.equal(bad.opened,false);
 const short=device();short.transferOut=async()=>({status:"ok",bytesWritten:0});const q=new EspUsbCdcPort(short);await q.open();
-const w=q.writable.getWriter();await assert.rejects(w.write(Uint8Array.of(1)),/ghi thiếu/);w.releaseLock();await q.close();
+const w=q.writable.getWriter();await assert.rejects(w.write(Uint8Array.of(1)),/short write/);w.releaseLock();await q.close();
 console.log("PASS: WebUSB CDC VID/PID, interfaces 0/1, bulk endpoints, DTR/RTS, line coding, I/O and failure cleanup.");

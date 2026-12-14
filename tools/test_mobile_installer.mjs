@@ -9,16 +9,16 @@ for(const r of FALLBACK){
   assert.equal(fw.release.tag,r.tag);
   assert.equal(makePlan(fw,"full")[0].data,full);
   assert.equal((await verifyFull(full)).keep,false);
-  await assert.rejects(verifyFull(full.subarray(0,0xae4000+32)),/Fontpack|fontpack|tài nguyên/);
+  await assert.rejects(verifyFull(full.subarray(0,0xae4000+32)),/fontpack|resources/i);
   const bad=full.slice();bad[100]^=1;await assert.rejects(verifyFull(bad,r),/SHA-256/);
-  await assert.rejects(verifyFull(full.subarray(0,100)),/dung lượng/);
+  await assert.rejects(verifyFull(full.subarray(0,100)),/Invalid file size/);
   const mock={chip:{CHIP_NAME:"ESP32-S31"},detectFlashSize:async()=>"16MB",flashMd5sum:async(a,n)=>md5(full.subarray(a,a+n))};
   await checkDevice(mock,fw,"full");
-  await assert.rejects(checkDevice({...mock,chip:{CHIP_NAME:"ESP32-S3"}},fw,"full"),/Sai chip/);
+  await assert.rejects(checkDevice({...mock,chip:{CHIP_NAME:"ESP32-S3"}},fw,"full"),/Wrong chip/);
   if(fw.keep){
     const parts=makePlan(fw,"keep");assert.deepEqual(parts.map(p=>[p.address,p.data.length]),[[0x80000,0x500000],[0xa80000,0x64000],[0xae4000,0x500000],[0xd000,8192]]);
     await checkDevice(mock,fw,"keep");
-    await assert.rejects(checkDevice({...mock,flashMd5sum:async()=>"wrong"},fw,"keep"),/phân vùng/);
+    await assert.rejects(checkDevice({...mock,flashMd5sum:async()=>"wrong"},fw,"keep"),/Partition table/);
     mock.writeFlash=async o=>{assert.equal(o.eraseAll,false);assert.equal(o.fileArray.length,4);};
     mock.flashMd5sum=async(a,n)=>md5(parts.find(p=>p.address===a).data);
     await writeVerified(mock,parts,()=>{},()=>{});
@@ -34,7 +34,7 @@ for(const r of FALLBACK){
     assert.deepEqual(calls,["erase","blank","write","verify"]);
     calls.length=0;
     await assert.rejects(writeVerified({...cleanMock,eraseFlash:async()=>{throw Error("erase failed");}},plan,()=>{},()=>{},{clean:true}),/erase failed/);assert.deepEqual(calls,[]);
-    await assert.rejects(writeVerified({...cleanMock,flashMd5sum:async()=>"wrong"},plan,()=>{},()=>{},{clean:true}),/chưa sạch/);assert.deepEqual(calls,["erase"]);
+    await assert.rejects(writeVerified({...cleanMock,flashMd5sum:async()=>"wrong"},plan,()=>{},()=>{},{clean:true}),/not blank/);assert.deepEqual(calls,["erase"]);
     calls.length=0;
     await assert.rejects(writeVerified({...cleanMock,IS_STUB:false},plan,()=>{},()=>{},{clean:true}),/stub/);
     await assert.rejects(writeVerified(cleanMock,[{address:0x80000,data:full}],()=>{},()=>{},{clean:true}),/Full BIN/);assert.deepEqual(calls,[]);

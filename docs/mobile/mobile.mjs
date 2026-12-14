@@ -1,7 +1,7 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
-import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs?v=2.1";
+import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs?v=2.3";
 import { FALLBACK } from "./catalog.mjs?v=2.1";
-import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=1.2";
+import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 const $=s=>document.querySelector(s);
 let firmware=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
@@ -24,23 +24,23 @@ function refresh(){
   $("#serialScan").disabled=busy||!native;
   $("#usbScan").disabled=busy||!webusb;
   $("#cleanWarning").hidden=mode()!=="clean";
-  $("#install").textContent=mode()==="clean"?"Xóa toàn bộ flash và cài monoleaf.":"Cài monoleaf.";
+  $("#install").textContent=mode()==="clean"?"Erase all flash & install monoleaf.":"Install monoleaf.";
   $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked);
 }
 function compat(){
-  $("#compat").textContent=!native&&!webusb?"Trình duyệt chưa hỗ trợ kết nối USB. Dùng Chrome / Edge trên máy tính hoặc Chrome Android có OTG.": "Kết nối: "+(channel()==="webusb"?"WebUSB CDC":"Web Serial")+". Có thể đổi trong mục nâng cao.";
+  $("#compat").textContent=!native&&!webusb?"USB connection is not supported in this browser. Use desktop Chrome / Edge or Android Chrome with OTG.": "Connection: "+(channel()==="webusb"?"WebUSB CDC":"Web Serial")+". Change this under advanced connection.";
 }
 const selected=()=>catalog[Number($("#releases").value)]||catalog[0];
 function invalidate(){
   firmware=null;$("#confirm").checked=false;$("#unofficial").checked=false;$("#cleanConfirm").checked=false;
   document.querySelector('input[name=mode][value=full]').checked=true;
-  $("#unknown").hidden=true;$("#fileStatus").textContent="Chưa có firmware.";refresh();
+  $("#unknown").hidden=true;$("#fileStatus").textContent="No firmware selected.";refresh();
 }
 function renderCatalog(){
   const sel=$("#releases");sel.replaceChildren();
   catalog.forEach((r,i)=>{
     const opt=document.createElement("option");opt.value=String(i);
-    opt.textContent=r.tag+(i===0?" · Mới nhất":"")+(r.prerelease?" · Thử nghiệm":"");
+    opt.textContent=r.tag+(i===0?" · Latest":"")+(r.prerelease?" · Test release":"");
     sel.append(opt);
   });
   $("#download").href=selected()?.url||"https://github.com/dochoithuvi/Monoleaf/releases";
@@ -61,19 +61,19 @@ async function updateCatalog(){
     const list=[];
     for(let page=1;page<=10;page++){
       const r=JSON.parse(new TextDecoder().decode(await timedFetch("https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=100&page="+page,15000)));
-      if(!Array.isArray(r))throw Error("Danh sách release lỗi");
+      if(!Array.isArray(r))throw Error("Invalid release catalog");
       list.push(...r);if(r.length<100)break;
     }
     const found=releaseCatalog(list);
-    if(!found.length)throw Error("Không có Full BIN kèm SHA-256.");
-    if(busy||firmware){$("#catalogStatus").textContent="Giữ phiên bản đang chọn. Làm mới để lấy danh sách mới.";return;} // never switch selected firmware during a user operation
+    if(!found.length)throw Error("No Full BIN with SHA-256 found.");
+    if(busy||firmware){$("#catalogStatus").textContent="Keeping the selected version. Refresh to load the latest catalog.";return;} // never switch selected firmware during a user operation
     catalog=found;renderCatalog();
-    $("#catalogStatus").textContent="GitHub · "+catalog.length+" phiên bản";
-  }catch(e){$("#catalogStatus").textContent="Đang dùng danh sách dự phòng; có thể chưa phải bản mới nhất.";}
+    $("#catalogStatus").textContent="GitHub · "+catalog.length+" releases";
+  }catch(e){$("#catalogStatus").textContent="Using the fallback catalog; it may not include the newest release.";}
   finally{catalogLoading=false;refresh();}
 }
 async function accept(data,expected=null){
-  $("#fileStatus").textContent="Đang xác minh firmware…";
+  $("#fileStatus").textContent="Verifying firmware…";
   if(!expected){
     const hash=await sha256(data);
     expected=catalog.find(r=>r.sha256===hash&&r.size===data.length)||null;
@@ -81,7 +81,7 @@ async function accept(data,expected=null){
   firmware=await verifyFull(data,expected);
   $("#unknown").hidden=!!firmware.release;
   document.querySelector('input[name=mode][value='+(firmware.keep?"keep":"full")+']').checked=true;
-  $("#fileStatus").textContent=(firmware.release?firmware.release.tag+" · SHA-256 release PASS":"File ngoài release · kiểm tra cấu trúc PASS, chưa xác minh nguồn")+" · Firmware "+firmware.version+(firmware.keep?" · Có thể giữ cài đặt":" · Chỉ cài đầy đủ");
+  $("#fileStatus").textContent=(firmware.release?firmware.release.tag+" · SHA-256 release PASS":"Unlisted file · structure verified, source unverified")+" · Firmware "+firmware.version+(firmware.keep?" · Keep settings available":" · Full install only");
   log("SHA-256: "+firmware.hash);
 }
 async function load(fn,expected=null){
@@ -95,21 +95,21 @@ $("#reload").onclick=()=>{invalidate();updateCatalog();};
 $("#auto").onclick=()=>{
   const r=selected();if(!r)return;
   load(async()=>{
-    $("#fileStatus").textContent="Đang tải "+r.tag+"…";
+    $("#fileStatus").textContent="Downloading "+r.tag+"…";
     const mirror="https://raw.githubusercontent.com/dochoithuvi/Monoleaf/mobile-firmware-cache/"+r.sha256+".bin";
     for(const url of [mirror,r.url]){
       try{
         const data=new Uint8Array(await timedFetch(url));
-        if(data.length!==r.size||await sha256(data)!==r.sha256)throw Error("Checksum tải về không khớp");
+        if(data.length!==r.size||await sha256(data)!==r.sha256)throw Error("Download checksum mismatch");
         return data;
-      }catch(e){log("Tải "+url+": "+e.message);}
+      }catch(e){log("Download "+url+": "+e.message);}
     }
-    throw Error("Không tải tự động được. Mở Chọn Full BIN thủ công, tải file rồi chọn lại.");
+    throw Error("Automatic download failed. Open Choose a Full BIN manually, download the file and select it.");
   },r);
 };
 $("#pick").onclick=()=>$("#file").click();
 $("#file").onchange=e=>{const f=e.target.files[0];if(f)load(async()=>{
-  if(f.size<0x80000||f.size>0x1000000)throw Error("Chọn Full BIN, không chọn ZIP hoặc app riêng.");
+  if(f.size<0x80000||f.size>0x1000000)throw Error("Select a Full BIN, not a ZIP or standalone app.");
   return new Uint8Array(await f.arrayBuffer());
 });e.target.value="";};
 $("#unofficial").onchange=refresh;
@@ -117,32 +117,32 @@ renderCatalog();updateCatalog();
 $("#confirm").onchange=refresh;
 $("#cleanConfirm").onchange=refresh;
 document.querySelectorAll("input[name=mode]").forEach(el=>el.onchange=()=>{$("#confirm").checked=false;$("#cleanConfirm").checked=false;refresh();});
-function hex(v){return Number.isInteger(v)?"0x"+v.toString(16).padStart(4,"0"):"không có";}
+function hex(v){return Number.isInteger(v)?"0x"+v.toString(16).padStart(4,"0"):"unavailable";}
 async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("monoleaf. Installer 2.2 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.3 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
-      status("Chọn cổng Serial bất kỳ…");
+      status("Select a serial port…");
       const port=await navigator.serial.requestPort();
       const info=port.getInfo();
       log("Serial VID="+hex(info.usbVendorId)+" PID="+hex(info.usbProductId));
-      status("Đã thấy cổng Serial; chưa mở cổng, chưa ghi flash.");
+      status("Serial port detected; not opened, no flash written.");
     }else{
-      status("Chọn thiết bị USB bất kỳ…");
+      status("Select a USB device…");
       const dev=await navigator.usb.requestDevice({filters:[]});
       log("WebUSB VID="+hex(dev.vendorId)+" PID="+hex(dev.productId));
-      log("Tên: "+(dev.productName||"(không có)")+"; hãng: "+(dev.manufacturerName||"(không có)"));
+      log("Name: "+(dev.productName||"(unavailable)")+"; manufacturer: "+(dev.manufacturerName||"(unavailable)"));
       for(const conf of dev.configurations||[])for(const iface of conf.interfaces||[])for(const alt of iface.alternates||[]){
         log("Interface "+iface.interfaceNumber+" class="+hex(alt.interfaceClass)+" subclass="+hex(alt.interfaceSubclass)+" protocol="+hex(alt.interfaceProtocol));
-        if(alt.interfaceClass===8)log("Mass storage: chế độ chép dữ liệu, không phải cổng nạp.");
+        if(alt.interfaceClass===8)log("Mass storage: file transfer mode, not flashing mode.");
         if(alt.interfaceClass===2||alt.interfaceClass===10)log("CDC communication/data interface.");
       }
-      status("Đã thấy thiết bị WebUSB. Chưa mở/claim interface, chưa ghi flash.");
+      status("WebUSB device detected. No interface opened or claimed; no flash written.");
     }
-  }catch(e){log((e.name||"Error")+": "+(e.message||e));status("Không chọn được thiết bị "+kind+". Kiểm tra OTG, BOOT và danh sách thiết bị; có thể Chrome không hỗ trợ.");}
+  }catch(e){log((e.name||"Error")+": "+(e.message||e));status("Could not select device "+kind+". Check OTG, BOOT and the device list; Chrome may not support this connection.");}
   finally{busy=false;refresh();}
 }
 $("#serialScan").onclick=()=>scan("serial");
@@ -154,10 +154,10 @@ async function run(probe){
   let transport=null,loader=null,wake=null,usbPort=null,verified=false,wrote=false;
   const selectedMode=mode();
   try{
-    status("Chọn cổng USB…");
+    status("Select a USB port…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("monoleaf. Installer 2.2 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.3 | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){
@@ -165,45 +165,45 @@ async function run(probe){
       usbPort=new EspUsbCdcPort(device,log);port=usbPort;
     }else port=await navigator.serial.requestPort();
     const info=port.getInfo();log("VID="+hex(info.usbVendorId)+" PID="+hex(info.usbProductId));
-    if(navigator.wakeLock)try{wake=await navigator.wakeLock.request("screen");}catch(e){log("Không giữ sáng tự động; giữ màn hình bật.");}
+    if(navigator.wakeLock)try{wake=await navigator.wakeLock.request("screen");}catch(e){log("Could not acquire wake lock; keep the screen awake.");}
     const terminal={clean(){},writeLine:log,write:s=>log(s)};
     transport=new Transport(port,false);
     loader=new ESPLoader({transport,baudrate:115200,romBaudrate:115200,terminal});
-    status("Đang nhận diện chip…");
+    status("Identifying chip…");
     const desc=await loader.main($("#manualBoot").checked?"no_reset":"default_reset");log("Chip: "+desc);
-    if(loader.chip?.CHIP_NAME!=="ESP32-S31")throw Error("Sai chip. Chưa ghi flash.");
+    if(loader.chip?.CHIP_NAME!=="ESP32-S31")throw Error("Wrong chip. No flash written.");
     if(probe){
       const flash=await loader.detectFlashSize();
       log("Flash: "+flash);
-      if(String(flash).replace(/\s/g,"").toUpperCase()!=="16MB")throw Error("Flash không phải 16 MB.");
-      status("Kết nối PASS. Chưa ghi flash. Đang thoát chế độ nạp…");
+      if(String(flash).replace(/\s/g,"").toUpperCase()!=="16MB")throw Error("Flash is not 16 MB.");
+      status("Connection PASS. No flash written. Leaving bootloader…");
       await loader.after("hard_reset");
-      status("Kết nối PASS — chip ESP32-S31 / 16 MB. Chưa ghi flash.");
+      status("Connection PASS — ESP32-S31 / 16 MB. No flash written.");
     }else{
-      status("Kiểm tra flash và bảng phân vùng…");
+      status("Checking flash and partition table…");
       await checkDevice(loader,firmware,selectedMode);
-      log("Preflight PASS; bắt đầu ghi "+selectedMode);
+      log("Preflight PASS; writing "+selectedMode);
       const plan=makePlan(firmware,selectedMode);
       if(selectedMode!=="clean")wrote=true;
-      await writeVerified(loader,plan,(p,name)=>{$("#progress").value=p;status("Đang ghi "+name+" · "+p+"%");},()=>status("Đang kiểm tra MD5…"),{clean:selectedMode==="clean",onErase:phase=>{
-        if(phase==="erase"){wrote=true;status("Đang xóa toàn bộ flash 16 MiB… Không rút cáp!");log("ERASE ALL: 16 MiB");}
-        else if(phase==="verify"){status("Đang xác minh flash đã sạch…");log("Blank check: toàn bộ flash");}
-        else {log("PASS: toàn bộ flash đã sạch");status("Đã xóa sạch. Bắt đầu ghi Full BIN…");}
+      await writeVerified(loader,plan,(p,name)=>{$("#progress").value=p;status("Writing "+name+" · "+p+"%");},()=>status("Verifying MD5…"),{clean:selectedMode==="clean",onErase:phase=>{
+        if(phase==="erase"){wrote=true;status("Erasing all 16 MiB of flash… Do not disconnect!");log("ERASE ALL: 16 MiB");}
+        else if(phase==="verify"){status("Verifying flash erase…");log("Blank check: entire flash");}
+        else {log("PASS: all flash is blank");status("Erase verified. Writing Full BIN…");}
       }});
       verified=true;$("#progress").value=100;
-      log("PASS: toàn bộ các phần đã xác minh MD5.");
-      status("Đã ghi và xác minh. Đang khởi động lại…");
+      log("PASS: MD5 verified for all written sections.");
+      status("Written and verified. Restarting…");
       await loader.after("hard_reset");
-      status("Cài thành công. Kiểm tra máy đọc sách đã khởi động.");
+      status("Installation complete. Check that your reader has restarted.");
     }
   }catch(e){
     log(e.stack||e);
     $("#technical").open=true;
-    status(verified?"Đã ghi và xác minh đầy đủ; khởi động lại tự động thất bại. Thử khởi động máy bằng nút nguồn.":wrote?"Xóa/ghi chưa hoàn tất hoặc xác minh lỗi. Không coi là cài thành công; giữ kết nối, vào BOOT và nạp lại Full BIN (nếu cần dùng máy tính).":"Không ghi flash: "+(e.message||e));
+    status(verified?"Flash verified successfully, but automatic restart failed. Try restarting with the power button.":wrote?"Erase/write incomplete or verification failed. Installation is not successful. Keep connected, enter BOOT mode and reinstall a Full BIN using a computer if needed.":"No flash written: "+(e.message||e));
   }finally{
     // Transport.disconnect waits indefinitely for locked writers on failed writes.
     // For WebUSB close the device directly to cancel outstanding transfers.
-    try{if(usbPort)await usbPort.close();else if(transport)await transport.disconnect();}catch(e){log("Ngắt kết nối: "+e.message);}
+    try{if(usbPort)await usbPort.close();else if(transport)await transport.disconnect();}catch(e){log("Disconnect: "+e.message);}
     try{if(wake)await wake.release();}catch(_){}
     if(!probe){$("#confirm").checked=false;$("#cleanConfirm").checked=false;}
     busy=false;refresh();
@@ -211,7 +211,7 @@ async function run(probe){
 }
 $("#probe").onclick=()=>run(true);
 $("#install").onclick=()=>run(false);
-$("#copy").onclick=async()=>{try{await navigator.clipboard.writeText($("#log").textContent);$("#copy").textContent="Đã sao chép";}catch(e){$("#copy").textContent="Hãy chọn và sao chép log thủ công";}};
+$("#copy").onclick=async()=>{try{await navigator.clipboard.writeText($("#log").textContent);$("#copy").textContent="Copied";}catch(e){$("#copy").textContent="Select and copy the log manually";}};
 window.addEventListener("beforeunload",e=>{if(busy){e.preventDefault();e.returnValue="";}});
 if(!available()){if(native)document.querySelector('input[name=transport][value=serial]').checked=true;else if(webusb)document.querySelector('input[name=transport][value=webusb]').checked=true;}
 compat();refresh();

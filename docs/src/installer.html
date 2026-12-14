@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f6f2"><title>monoleaf. · @TITLE@</title>
@@ -36,29 +36,29 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 </head>
 <body data-platform="@PLATFORM@"><main>
 <header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">@TITLE@ · Metalio E-Ink 4 Plus</p></div><a class="badge" href="@OTHER_URL@">@OTHER_LABEL@ ↗</a></header>
-<p class="notice"><strong>Chỉ dành cho Metalio 4 Plus (470-global).</strong> Sao lưu trước khi cài. Không rút cáp hoặc tắt màn hình khi đang ghi.</p>
-<p id="compat" class="muted" role="status">Đang kiểm tra trình duyệt…</p>
+<p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> Back up before installing. Keep the cable connected and screen awake while flashing.</p>
+<p id="compat" class="muted" role="status">Checking browser compatibility…</p>
 <section><h2><span>1</span> Firmware</h2>
-<label for="releases" class="muted">Phiên bản</label><select id="releases"></select>
-<div class="row"><small id="catalogStatus" role="status">Đang lấy phiên bản mới nhất…</small><button id="reload" class="textbtn" type="button">Làm mới</button></div>
-<button id="auto" class="soft" type="button">Tải & xác minh firmware</button>
-<details><summary>Chọn Full BIN thủ công</summary><p>Chỉ chọn Full BIN đúng model, không chọn OTA BIN, font BIN hoặc ZIP.</p><div class="row"><button id="pick" type="button">Chọn file .bin</button><a id="download" href="https://github.com/dochoithuvi/Monoleaf/releases">Tải Full BIN</a></div><input id="file" type="file" accept=".bin,application/octet-stream" hidden></details>
-<div id="unknown" hidden><label class="choice"><input id="unofficial" type="checkbox"><span>File ngoài release đã xác minh. Tôi xác nhận nguồn file và đúng model 470-global; chỉ cài đầy đủ.</span></label></div>
-<p id="fileStatus" class="muted" aria-live="polite">Chưa có firmware.</p></section>
-<section><h2><span>2</span> Cách cài</h2>
-<label class="choice"><input type="radio" name="mode" value="keep" disabled><span><strong>Giữ cài đặt</strong><small>Chỉ khi release và bảng phân vùng tương thích.</small></span></label>
-<label class="choice"><input type="radio" name="mode" value="full" checked><span><strong>Cài đầy đủ</strong><small>Có thể mất Wi-Fi và cài đặt trong máy.</small></span></label>
-<details><summary>Cài sạch hoàn toàn (nâng cao)</summary><label class="choice"><input type="radio" name="mode" value="clean"><span><strong>Clean Install</strong><small>Xóa toàn bộ flash 16 MiB, xác minh đã sạch rồi ghi Full BIN.</small></span></label></details>
-<div id="cleanWarning" hidden><p class="warn"><strong>Cảnh báo: mất dữ liệu trong flash.</strong> Firmware cũ, Wi-Fi, cấu hình, tiến độ đọc và dữ liệu lưu trong flash sẽ bị xóa. Không chủ động xóa microSD; vẫn cần sao lưu. Mất kết nối sau khi xóa có thể phải vào BOOT để nạp lại.</p><label class="choice"><input id="cleanConfirm" type="checkbox"><span>Tôi hiểu và đồng ý xóa toàn bộ flash trước khi cài.</span></label></div>
-<label class="choice"><input id="confirm" type="checkbox"><span>Tôi xác nhận đúng model, đã sao lưu và đồng ý với cách cài đã chọn.</span></label></section>
-<section><h2><span>3</span> Kết nối & cài đặt</h2><p>Thoát USB Transfer trên máy đọc sách, cắm cáp USB-C truyền dữ liệu và chọn thiết bị Espressif khi được hỏi.</p>
-<button id="install" class="primary" disabled>Cài monoleaf.</button><progress id="progress" max="100" value="0" aria-label="Tiến độ cài đặt"></progress><p id="status" role="status">Chưa kết nối.</p>
-<details id="advanced"><summary>Kết nối nâng cao & xử lý lỗi</summary><p>Nếu không nhận máy, thử cáp khác hoặc giữ nút BOOT cam khi cắm lại. Android cần hỗ trợ OTG.</p>
-<label class="choice"><input type="radio" name="transport" value="webusb" @USB_CHECKED@><span><strong>WebUSB CDC</strong><small>Ưu tiên Android · Espressif 303a:1001.</small></span></label>
-<label class="choice"><input type="radio" name="transport" value="serial" @SERIAL_CHECKED@><span><strong>Web Serial</strong><small>Ưu tiên Chrome / Edge trên máy tính.</small></span></label>
-<label class="choice"><input id="manualBoot" type="checkbox"><span>Máy đã vào BOOT thủ công; không tự reset khi kết nối.</span></label>
-<div class="row"><button id="probe" disabled>Kiểm tra kết nối</button><button id="serialScan" disabled>Dò Serial</button><button id="usbScan" disabled>Dò WebUSB</button></div><p class="muted">Các phép kiểm tra trên không ghi flash.</p>
-</details><details id="technical"><summary>Nhật ký kỹ thuật</summary><pre id="log"></pre><button id="copy" type="button">Sao chép log</button></details></section>
-<section class="feedback"><div><h2>Góp ý firmware</h2><p>Báo lỗi, đề xuất tính năng hoặc chia sẻ trải nghiệm. Gửi kèm phiên bản firmware và cách tái hiện lỗi nếu có.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
-<footer><p>Firmware thử nghiệm; CI không thay thế kiểm thử trên máy thật. Không bỏ qua xác minh nếu có lỗi. File được xử lý trong trình duyệt, không tải lên máy chủ.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="@OTHER_URL@">@OTHER_LABEL@</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.2</p></footer>
-<noscript>JavaScript bắt buộc để cài firmware.</noscript></main><script type="module" src="@SCRIPT@"></script></body></html>
+<label for="releases" class="muted">Version</label><select id="releases"></select>
+<div class="row"><small id="catalogStatus" role="status">Checking for releases…</small><button id="reload" class="textbtn" type="button">Refresh</button></div>
+<button id="auto" class="soft" type="button">Download &amp; verify firmware</button>
+<details><summary>Choose a Full BIN manually</summary><p>Use a Full BIN for this model, not an OTA BIN, font BIN or ZIP.</p><div class="row"><button id="pick" type="button">Choose .bin file</button><a id="download" href="https://github.com/dochoithuvi/Monoleaf/releases">Download Full BIN</a></div><input id="file" type="file" accept=".bin,application/octet-stream" hidden></details>
+<div id="unknown" hidden><label class="choice"><input id="unofficial" type="checkbox"><span>File is not from a verified release. I confirm its source and the 470-global model; full installation only.</span></label></div>
+<p id="fileStatus" class="muted" aria-live="polite">No firmware selected.</p></section>
+<section><h2><span>2</span> Installation mode</h2>
+<label class="choice"><input type="radio" name="mode" value="keep" disabled><span><strong>Keep settings</strong><small>Requires a verified release and compatible partition table.</small></span></label>
+<label class="choice"><input type="radio" name="mode" value="full" checked><span><strong>Full install</strong><small>May erase Wi-Fi credentials and device settings.</small></span></label>
+<details><summary>Clean install (advanced)</summary><label class="choice"><input type="radio" name="mode" value="clean"><span><strong>Clean Install</strong><small>Erase all 16 MiB of flash, verify the erase, then write the Full BIN.</small></span></label></details>
+<div id="cleanWarning" hidden><p class="warn"><strong>Warning: all flash data will be erased.</strong> Existing firmware, Wi-Fi credentials, settings, reading progress and other data stored in flash will be erased. The microSD card is not intentionally erased, but should still be backed up. If disconnected after erasing, you may need BOOT mode to recover.</p><label class="choice"><input id="cleanConfirm" type="checkbox"><span>I understand and agree to erase all flash before installation.</span></label></div>
+<label class="choice"><input id="confirm" type="checkbox"><span>I confirm the device model, have backed up my data and accept the selected installation mode.</span></label></section>
+<section><h2><span>3</span> Connect &amp; install</h2><p>Exit USB Transfer on the reader, connect a USB-C data cable and select the Espressif device when prompted.</p>
+<button id="install" class="primary" disabled>Install monoleaf.</button><progress id="progress" max="100" value="0" aria-label="Installation progress"></progress><p id="status" role="status">Not connected.</p>
+<details id="advanced"><summary>Advanced connection &amp; troubleshooting</summary><p>If the device is not detected, try another cable or hold the orange BOOT button while reconnecting. Android requires OTG support.</p>
+<label class="choice"><input type="radio" name="transport" value="webusb" @USB_CHECKED@><span><strong>WebUSB CDC</strong><small>Recommended for Android · Espressif 303a:1001.</small></span></label>
+<label class="choice"><input type="radio" name="transport" value="serial" @SERIAL_CHECKED@><span><strong>Web Serial</strong><small>Recommended for Chrome / Edge on desktop.</small></span></label>
+<label class="choice"><input id="manualBoot" type="checkbox"><span>Device is already in BOOT mode; skip automatic reset when connecting.</span></label>
+<div class="row"><button id="probe" disabled>Test connection</button><button id="serialScan" disabled>Scan Serial</button><button id="usbScan" disabled>Scan WebUSB</button></div><p class="muted">These tests do not write to flash.</p>
+</details><details id="technical"><summary>Technical log</summary><pre id="log"></pre><button id="copy" type="button">Copy log</button></details></section>
+<section class="feedback"><div><h2>Firmware feedback</h2><p>Report a bug, suggest a feature or share your experience. Include your firmware version and steps to reproduce any issue.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
+<footer><p>Experimental firmware. CI does not replace hardware testing. Do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="@OTHER_URL@">@OTHER_LABEL@</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.3</p></footer>
+<noscript>JavaScript is required to install firmware.</noscript></main><script type="module" src="@SCRIPT@"></script></body></html>
