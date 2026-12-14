@@ -136,9 +136,9 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     lv_obj_set_size(rule, MlD(22), MlD(2));
     lv_obj_set_style_margin_top(rule, MlD(20), 0);
     auto* hero = MlBox(col, false);
-    lv_obj_set_size(hero, LV_PCT(100), MlD(225));
+    lv_obj_set_size(hero, LV_PCT(100), MlD(244));
     lv_obj_set_style_bg_opa(hero, LV_OPA_TRANSP, 0);
-    MlAtelierArt(hero, true, MlD(55));
+    MlAtelierArt(hero, true, MlD(65));
 
     time_t now = time(nullptr);
     struct tm tm_info = {};
@@ -146,14 +146,19 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     static const char* kWd[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
     if (valid) {
         auto* weekday = MlLabel(hero, kWd[tm_info.tm_wday % 7], MlText::HeroLight);
-        lv_obj_set_pos(weekday, 0, MlD(16));
+        const int weekday_y = MlD(14);
+        lv_obj_set_pos(weekday, 0, weekday_y);
         char day[8], month[32];
         std::snprintf(day, sizeof(day), "%d", tm_info.tm_mday);
         std::strftime(month, sizeof(month), "%B %Y", &tm_info);
         auto* numeral = MlLabel(hero, day, MlText::Huge);
-        lv_obj_set_pos(numeral, 0, MlD(42));
         auto* date = MlLabel(hero, month, MlText::HeroLight);
-        lv_obj_set_pos(date, 0, MlD(164));
+        const int month_y = MlD(208);
+        const int weekday_end = weekday_y + MlFont(MlText::HeroLight)->line_height;
+        const int numeral_h = MlFont(MlText::Huge)->line_height;
+        const int numeral_y = weekday_end + std::max(0, (month_y - weekday_end - numeral_h) / 2);
+        lv_obj_set_pos(numeral, 0, numeral_y);
+        lv_obj_set_pos(date, 0, std::max(month_y, numeral_y + numeral_h + static_cast<int>(MlD(8))));
     } else {
         auto* unset = MlLabel(hero, "Date not set", MlText::HeroLight);
         lv_obj_set_pos(unset, 0, MlD(28));
