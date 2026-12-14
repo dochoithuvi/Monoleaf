@@ -274,7 +274,10 @@ static void ShowTab(int index) {
         return;
     }
 
+    // The landing/category pages are not active tabs: always clear their children too.
     TearDownActiveTab();
+    lv_obj_clean(s_ui.content_page);
+    SettingsSetPagedRange(s_ui.content_page, 0, 1);
     s_ui.active_tab = index;
     lv_obj_set_style_pad_row(s_ui.content_page, kSettingsSectionGap, 0);
 
@@ -288,6 +291,8 @@ static void ShowTab(int index) {
 
     const SettingsTab id = kTabs[index].id;
     BuildTab(id);
+    lv_obj_update_layout(s_ui.content_page);
+    lv_obj_scroll_to_y(s_ui.content_page, 0, LV_ANIM_OFF);
     if (id == SettingsTab::kConversation) {
         SettingsConversationTab_OnActivated();
     }
@@ -362,8 +367,11 @@ static void DrawGestureIcon(lv_event_t* event) {
 static void OnHomeRowClicked(lv_event_t* event) {
     s_ui.home_offset = lv_obj_get_scroll_y(s_ui.content_page);
     const int index = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
-    lv_obj_clean(s_ui.content_page);
-    ShowTab(index);
+    // Defer navigation so the clicked row survives its event dispatch.
+    lv_async_call([](void* arg) {
+        if (!s_ui.content_page) return;
+        ShowTab(static_cast<int>(reinterpret_cast<intptr_t>(arg)));
+    }, reinterpret_cast<void*>(static_cast<intptr_t>(index)));
 }
 
 static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
@@ -551,6 +559,7 @@ static void BuildAtelierDisplay(lv_obj_t* page){
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=6)return;
     TearDownActiveTab();lv_obj_clean(s_ui.content_page);
+    SettingsSetPagedRange(s_ui.content_page,0,1);
     s_ui.active_tab=-1;s_ui.atelier_category=cat;
     AtelierTitle(kAtelierCategories[cat]);
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
@@ -594,7 +603,7 @@ static void ShowHome(){
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
     const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
                          FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI};
-    constexpr int order[]={0,1,2,3,4,5};
+    constexpr int order[]={5,0,1,2,3,4};
     for(int i:order){
         auto* row=SettingsCreateListRow(group,kAtelierCategories[i],"",OnAtelierCategory,i);
         lv_obj_set_style_min_height(row,MlD(48),0);
