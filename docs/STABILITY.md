@@ -1,16 +1,19 @@
 # Stability First — release qualification
 
-Target: Metalio E-Ink 4 Plus, international `470-global` profile. Freeze new features while qualifying a candidate. Record firmware tag, commit, device revision, SD card, font, settings and battery level. Compare against 1.0.12 on the same device.
+Target: Metalio E-Ink 4 Plus, international `470-global` profile. Freeze new features while qualifying a candidate. Record firmware tag, commit, device revision, SD card, font, settings and battery level. Compare 1.0.19 against 1.0.18 on the same device, with identical settings and book files.
 
 ## Automated checks (required)
 
 - CI build and image validation pass, release assets and SHA256SUMS match.
 - The OTA image fits both 5 MiB app slots with at least 64 KiB spare.
 - Host release validator tests pass, including corrupted/truncated images, wrong chip/project/version and full/app mismatch.
+- Host tests compile actual reader prefetch-failure bookkeeping and glyph clipping helpers; all 64 failure masks, 12,000 clipping cases and reading-streak calendar cases must pass.
 - Inspect the generated rollback configuration and bootloader; do not claim rollback from app-side APIs alone.
 - No unreviewed changes to the flash partition layout, waveform or font/resource format.
 
-## Hardware qualification (not yet executed)
+## Hardware qualification
+
+User photographs and feedback document real-device use of earlier Atelier builds; they are not controlled performance tests. No completed measurement record for 1.0.18/1.0.19 has been supplied. Keep quantitative results here rather than repeating caveats in the product README.
 
 | Area | Required test | Proposed acceptance criteria |
 | --- | --- | --- |
@@ -19,11 +22,25 @@ Target: Metalio E-Ink 4 Plus, international `470-global` profile. Freeze new fea
 | Software update | Check with Wi-Fi off/on, no saved network, rate limit, network loss, navigate away during check | Stays in page or cancels safely; no spontaneous Home navigation, no stuck disabled button |
 | OTA | Compatible previous image to candidate, mismatched assets, interrupted download, corrupt image, recovery by USB | Failed downloads do not select new boot slot; successful update retains settings; verify rollback separately if supported |
 | Reading | 500 page turns across EPUB/TXT and multiple chapters, reverse turns, font changes, bookmarks and resume | No crashes, missing pages or wrong progress; record median and p95 button-to-visible-page time |
+| Library | Open a library with 4, 64 and >64 books; wait for visible progress to resolve, switch pages/search/sort and reopen after reading | No repeated subtitle invalidation or progress polling once visible rows are resolved; counts update on new known progress. |
 | RAM | Record internal/DMA/PSRAM free, largest blocks and low-water marks after boot and repeated reading, Wi-Fi and OTA | No allocation failures or sustained downward trend after warm-up; prefetch yields under memory pressure |
 | Battery | 8 h sleep and 2 h scripted reading at fixed light level and network mode; repeat at least twice | No unexplained wakes or regression versus baseline beyond measurement uncertainty |
 | Display | Inspect light/dark text, Vietnamese, gray artwork, page refresh and ghosting | Readable text; no new persistent ghosting or hard seam |
 
 Collect serial logs for any unexpected reset, including reset reason and backtrace. Measure panel refresh separately from CPU navigation/raster work. Do not lower AA or lengthen full-refresh intervals merely to improve a benchmark.
+
+## Short field report (same book, font, brightness and Wi-Fi state)
+
+| Metric | 1.0.18 baseline | 1.0.19 candidate |
+| --- | --- | --- |
+| Cold open EPUB (seconds, 3 runs) | — | — |
+| 20 ordinary page turns (median / slowest, ms) | — | — |
+| Home return (seconds / visible flash) | — | — |
+| Library idle (visible redraws in 60 s) | — | — |
+| Overnight standby (8 h, battery % change) | — | — |
+| Ghosting after 10 turns | — | — |
+
+Record date, tag, SD card, book size, font/AA, refresh profile and light level. Use a short video to estimate latency; separate scheduled full refresh turns from ordinary turns. The short report does not replace the full release gate. Freeze new features and batch only measured regressions or critical fixes until reviewed.
 
 ## Release decision
 

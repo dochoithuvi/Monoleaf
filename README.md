@@ -6,13 +6,21 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Development source**](https://github.com/dochoithuvi/Monoleaf/tree/feat/atelier-1.0)
 
-> **Experimental firmware.** Atelier releases are test builds for the international Wi-Fi model (`470-global`). CI success does not establish hardware stability. Some versions have been tried on a real device, but comprehensive hardware validation is still pending. Back up your microSD card and settings before installing.
+> **Atelier release channel** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
+
+## On the device
+
+<p align="center">
+  <img src="docs/images/home-quick-settings.webp" alt="Metalio E-Ink 4 Plus running monoleaf. Atelier with Home, reading streak and Quick Settings visible" width="260">
+</p>
+
+<p align="center"><em>Owner photograph · Home and Quick Settings on an earlier Atelier build.</em></p>
 
 ## The Atelier experience
 
 | Screen | Experience |
 | --- | --- |
-| Home | Real book cover, author, title, reading progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
+| Home | Real book cover, adaptive title, author, reading streak, progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
 | Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, and adjustable reading information. |
 | Library | Browse your books with cover thumbnails and reading progress. |
 | Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
@@ -45,7 +53,7 @@ The Atelier OTA client introduced in 1.0.5 checks GitHub Releases over Wi-Fi. St
 - In 1.0.5–1.0.8, use **Settings → System → About → Check for updates**.
 - In 1.0.9, the dedicated page is **Settings → System → Software update**; from 1.0.10 it is **Settings → Software update**, with current version, release notes, an explicit install confirmation and guidance when USB is required.
 - If a release changes the font or resource partitions, use the Web Installer rather than forcing OTA.
-- First-time installation and recovery require a compatible USB firmware image. Automatic rollback and end-to-end OTA reliability have not been fully validated on hardware.
+- First-time installation and recovery require a compatible USB firmware image. See the Stability & validation notes for OTA recovery and qualification.
 
 ### Advanced: command-line recovery
 
@@ -83,17 +91,23 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
-| 1.0.13 | Stability candidate: bounded OTA metadata, download deadlines, Wi-Fi scan error handling, bounded reader cache, manual update checks and stricter CI release validation. Hardware validation pending. |
-| 1.0.12 | Wi-Fi reconnect without intentional reboot, explicit update checks over saved Wi-Fi, stronger landscape contrast. Hardware validation pending. |
-| 1.0.11 | Compact paragraph presets (12 px standard), clipped horizontal glyph blit and bounded near-page prefetch. Performance benchmarks pending. |
-| 1.0.10 | Top-level Software update, native Sleep-style power-off screen, font family cards with style selection on the current font directory page, and revised page prefetch priority. Hardware validation pending. |
+| 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |
+| 1.0.18 | Adaptive large Home title, visible-value-only Home progress refresh, skip unused glyph ink measurements. No font or waveform changes; hardware validation pending. |
+| 1.0.17 | Default full refresh every 10 turns, retain partial-update safety, two-line compact Home title, skip unnecessary glyph spacing observations. |
+| 1.0.16 | Drop transfer candidate: larger bounded WebSocket frames, browser backpressure and per-file receive/write timing. |
+| 1.0.15 | Compact Home book-title layout; bold reading-streak count with clear wording at the history limit. |
+| 1.0.14 | Reading refinement: exact white-background glyph blending, simplified Home snapshot access, understated local reading streak. |
+| 1.0.13 | Stability candidate: bounded OTA metadata, download deadlines, Wi-Fi scan error handling, bounded reader cache, manual update checks and stricter CI release validation. |
+| 1.0.12 | Wi-Fi reconnect without intentional reboot, explicit update checks over saved Wi-Fi, stronger landscape contrast. |
+| 1.0.11 | Compact paragraph presets (12 px standard), clipped horizontal glyph blit and bounded near-page prefetch. |
+| 1.0.10 | Top-level Software update, native Sleep-style power-off screen, font family cards with style selection on the current font directory page, and revised page prefetch priority. |
 | 1.0.9 | Softer landscape gradients, a dedicated Software update screen, release notes and USB-install guidance. See Releases for publication status. |
 | 1.0.8 | Balanced sleep date, revised reader information layout, progress line and monoleaf. Drop branding. |
 | 1.0.7 | Fixed Sync page stacking; Wi-Fi & USB moved to the top of Settings. |
 | 1.0.6 | Unified lowercase monoleaf. wordmark. |
 | 1.0.5 | Smart OTA compatibility checks, streaming SHA-256 and automatic release publishing. |
 
-For the latest **published** version and downloadable assets, check [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases). The development branch can contain newer, unverified changes.
+For the latest **published** version and downloadable assets, check [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases). The development branch can contain newer changes.
 
 ## Development
 
@@ -122,13 +136,9 @@ See the [Atelier design and validation notes](https://github.com/dochoithuvi/Mon
 
 ## Stability First
 
-Atelier remains a test channel until a named release candidate passes the [hardware release checklist](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md). CI validates image identity, matching full/app assets, checksums and a minimum 64 KiB OTA slot headroom. A successful build alone is not a stable release. No claim of automatic rollback is made until the bootloader and interruption behavior are verified on hardware.
+Reading clarity, responsive page turns and predictable battery life take priority over new features. See the [release qualification and test results](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for the current test channel and measurement protocol.
 
-## Testing and limitations
-
-Please report the firmware version, reproduction steps, and photos or logs when possible in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues).
-
-Priority checks include reader pagination and resume, sleep/wake, long Vietnamese titles, E-Ink ghosting, settings navigation, file transfer, Sync and OTA compatibility. No independently measured battery-life or page-turn speed improvement is claimed. Chapter-opening artwork and other remaining concept refinements are not yet complete.
+Share feedback with the firmware version, reproduction steps, and photos or logs in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues) or [Facebook](https://www.facebook.com/thanhcopp/).
 
 ## Credits and license
 
