@@ -59,14 +59,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def probe(origin):
     url = origin + "/summary?days=7"
     opener = urllib.request.build_opener(NoRedirect())
-    # Never follow a redirect with admin credentials. Print only status/diagnostic
-    # categories, not response bodies, request headers or token values.
+    # All probes use identical non-auth headers; Cloudflare may reject the
+    # Python default user agent before a request reaches the Worker.
+    headers = {"Origin": SITE, "User-Agent": "monoleaf-analytics-deploy/1.2",
+               "Accept": "application/json", "Cache-Control": "no-cache"}
+    # Never follow a redirect with admin credentials or log token values.
     for attempt in range(1, 13):
         try:
-            req = urllib.request.Request(url, headers={
-                "Origin": SITE, "Authorization": "Bearer " + ADMIN,
-                "User-Agent": "monoleaf-analytics-deploy/1.1",
-                "Accept": "application/json", "Cache-Control": "no-cache"})
+            req = urllib.request.Request(url, headers={**headers, "Authorization": "Bearer " + ADMIN})
             with opener.open(req, timeout=15) as res:
                 data = json.load(res)
                 cors_ok = res.headers.get("Access-Control-Allow-Origin") == SITE
@@ -83,20 +83,32 @@ def probe(origin):
         time.sleep(5)
     else:
         raise SystemExit("Private summary verification failed. Do not activate installer reporting.")
-    try:
-        opener.open(urllib.request.Request(url, headers={"Origin": SITE}), timeout=15).close()
-    except urllib.error.HTTPError as exc:
-        if exc.code != 401:
-            raise SystemExit(f"Unauthenticated request returned HTTP {exc.code}, expected 401.") from None
-    else:
-        raise SystemExit("Private summary was accessible without credentials.")
+
+    def expect_denied(label, request_headers):
+        try:
+            opener.open(urllib.request.Request(url, headers=request_headers), timeout=15).close()
+        except urllib.error.HTTPError as exc:
+            # Both 401 (Worker) and 403 (edge or Worker) deny access.
+            # Do not accept redirects, success, 404 or transient server errors.
+            if exc.code not in (401, 403):
+                raise SystemExit(f"{label}: HTTP {exc.code}; expected 401 or 403.") from None
+            print(f"{label}: access denied (HTTP {exc.code})", flush=True)
+        else:
+            raise SystemExit(f"{label}: unexpectedly accessible.")
+
+    expect_denied("No token", headers)
+    expect_denied("Incorrect token", {**headers, "Authorization": "Bearer invalid-probe-" + uuid.uuid4().hex})
     preflight = urllib.request.Request(url, method="OPTIONS", headers={
-        "Origin": SITE, "Access-Control-Request-Method": "GET",
+        **headers, "Access-Control-Request-Method": "GET",
         "Access-Control-Request-Headers": "authorization"})
-    with opener.open(preflight, timeout=15) as res:
-        if res.status != 204 or res.headers.get("Access-Control-Allow-Origin") != SITE or "authorization" not in res.headers.get("Access-Control-Allow-Headers", "").lower():
-            raise SystemExit("Browser CORS preflight failed.")
-    print("Verified private summary, unauthenticated rejection and browser CORS preflight.", flush=True)
+    try:
+        with opener.open(preflight, timeout=15) as res:
+            if res.status != 204 or res.headers.get("Access-Control-Allow-Origin") != SITE or "authorization" not in res.headers.get("Access-Control-Allow-Headers", "").lower():
+                raise SystemExit("Browser CORS preflight failed.")
+            print("Browser CORS preflight: HTTP 204", flush=True)
+    except urllib.error.HTTPError as exc:
+        raise SystemExit(f"Browser CORS preflight returned HTTP {exc.code}.") from None
+    print("Verified private summary, unauthenticated rejection, incorrect-token rejection and browser CORS preflight.", flush=True)
 
 def deploy():
     check()

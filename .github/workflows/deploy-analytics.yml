@@ -1,6 +1,9 @@
 name: Deploy monoleaf Analytics
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['analytics/deploy.py']
 permissions:
   contents: read
 concurrency:
