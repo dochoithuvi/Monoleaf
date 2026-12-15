@@ -1,4 +1,4 @@
-import { ANALYTICS_ORIGIN } from "./config.mjs?v=1";
+import { ANALYTICS_ORIGIN } from "./config.mjs?v=2";
 const $=s=>document.querySelector(s), fmt=n=>new Intl.NumberFormat("en").format(n);
 function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;}
 function metrics(el,items){el.replaceChildren(...items.map(([label,value])=>{const x=node("div","","metric");x.append(node("small",label),node("b",typeof value==="number"?fmt(value):value));return x;}));}

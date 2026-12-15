@@ -1,4 +1,4 @@
-import { ANALYTICS_ORIGIN } from "../analytics/config.mjs?v=1";
+import { ANALYTICS_ORIGIN } from "../analytics/config.mjs?v=2";
 export function validOrigin(value) {
   try { const u=new URL(value); return u.protocol==="https:" && u.origin===value ? value : ""; } catch { return ""; }
 }

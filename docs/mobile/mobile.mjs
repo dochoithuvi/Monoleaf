@@ -2,7 +2,7 @@ import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
 import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs?v=2.3";
 import { FALLBACK } from "./catalog.mjs?v=2.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
-import { report } from "./analytics.mjs?v=1";
+import { report } from "./analytics.mjs?v=2";
 const $=s=>document.querySelector(s);
 let firmware=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
@@ -123,7 +123,7 @@ async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("monoleaf. Installer 2.4 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.4.1 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Select a serial port…");
@@ -160,7 +160,7 @@ async function run(probe){
     status("Select a USB port…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("monoleaf. Installer 2.4 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.4.1 | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){
