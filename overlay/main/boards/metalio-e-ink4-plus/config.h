@@ -133,7 +133,7 @@
 #define BOARD_REFRESH_PROFILE_MASK 7                       // 刷新档位位图：bit0清晰、bit1均衡、bit2快速
 #define BOARD_REFRESH_PROFILE_DEFAULT 1                    // 默认均衡档，保持持久化枚举值
 #define BOARD_DISPLAY_FULL_REFRESH_OPTIONS {10, 15, 20}     // 可选周期全刷局刷次数
-#define BOARD_DISPLAY_PARTIALS_PER_FULL 15                 // 连续局刷达到此次数后允许周期全刷
+#define BOARD_DISPLAY_PARTIALS_PER_FULL 10                 // 连续局刷达到此次数后允许周期全刷
 #define BOARD_HAS_VCOM 1                                   // 支持读取和校准面板VCOM
 #define BOARD_UI_FONT_SIZE 30                              // 本机系统界面字号
 #define BOARD_UI_LARGE_FONT_SIZE 30                        // 大号内容及数值字号

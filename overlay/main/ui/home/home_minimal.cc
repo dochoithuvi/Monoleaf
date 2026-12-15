@@ -494,11 +494,11 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     auto* book_info=MlColumn(root,4);
     lv_obj_set_width(book_info,X(608));
     pos(book_info,38,763);
-    s.title=MlLabel(book_info,s.path.empty()?"Your first book":title.c_str(),MlText::Page,X(608),LV_LABEL_LONG_DOT);
-    const auto title_line=static_cast<lv_coord_t>(MlFont(MlText::Page)->line_height);
+    s.title=MlLabel(book_info,s.path.empty()?"Your first book":title.c_str(),MlText::Hero,X(608),LV_LABEL_LONG_DOT);
+    const auto title_line=static_cast<lv_coord_t>(MlFont(MlText::Hero)->line_height);
     const auto title_gap=lv_obj_get_style_text_line_space(s.title,LV_PART_MAIN);
     const auto two_lines=2*title_line+std::max<lv_coord_t>(0,title_gap);
-    lv_obj_set_style_max_height(s.title,two_lines<=Y(140)?two_lines:title_line,0);
+    lv_obj_set_style_max_height(s.title,std::min<lv_coord_t>(two_lines,Y(140)),0);
     lv_obj_set_height(s.title,LV_SIZE_CONTENT);
     auto* divider=MlBox(book_info,true);
     lv_obj_set_size(divider,X(30),2);

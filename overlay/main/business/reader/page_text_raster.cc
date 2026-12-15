@@ -170,6 +170,8 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
 
     int glyph_index = 0;
     TextSpacingState spacing_state;
+    // Unjustified lines without shrink do not need per-glyph spacing observations.
+    const bool track_spacing = !vertical && (spacing.shrink != 0 || spacing.extra != 0);
     while (left > 0) {
         if (RasterCancelled(cancelled)) {
             return false;
@@ -192,7 +194,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         const uint32_t glyph_cp = vertical ? VerticalGlyph(cp) : cp;
         lv_font_glyph_dsc_t gdsc{};
         if (!lv_font_get_glyph_dsc(font, &gdsc, glyph_cp, 0)) {
-            if (!vertical) {
+            if (track_spacing) {
                 ObserveTextGlyph(spacing_state, font, cp, gdsc, false, letter_gap);
             }
             pen_x += TextAdvanceWithGap(vertical ? VerticalAdvance(cp, font->line_height, 1)
@@ -200,7 +202,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
                                         letter_gap);
             continue;
         }
-        if (!vertical) {
+        if (track_spacing) {
             ObserveTextGlyph(spacing_state, font, cp, gdsc, true, letter_gap);
         }
         const int shift =
