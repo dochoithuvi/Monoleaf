@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -51,29 +52,51 @@ def wrangler(*args, secret=None):
     subprocess.run([str(ROOT / "node_modules/.bin/wrangler"), *args],
         cwd=ROOT, env=env, input=secret, text=True, check=True)
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
 def probe(origin):
     url = origin + "/summary?days=7"
-    # Retry briefly after deployment; do not create fake analytics events.
-    for _ in range(8):
+    opener = urllib.request.build_opener(NoRedirect())
+    # Never follow a redirect with admin credentials. Print only status/diagnostic
+    # categories, not response bodies, request headers or token values.
+    for attempt in range(1, 13):
         try:
-            req = urllib.request.Request(url, headers={"Origin": SITE, "Authorization": "Bearer " + ADMIN})
-            with urllib.request.urlopen(req, timeout=15) as res:
+            req = urllib.request.Request(url, headers={
+                "Origin": SITE, "Authorization": "Bearer " + ADMIN,
+                "User-Agent": "monoleaf-analytics-deploy/1.1",
+                "Accept": "application/json", "Cache-Control": "no-cache"})
+            with opener.open(req, timeout=15) as res:
                 data = json.load(res)
-                if res.status == 200 and res.headers.get("Access-Control-Allow-Origin") == SITE and isinstance(data.get("rows"), list):
+                cors_ok = res.headers.get("Access-Control-Allow-Origin") == SITE
+                shape_ok = isinstance(data, dict) and isinstance(data.get("rows"), list)
+                print(f"Summary probe {attempt}: HTTP {res.status}, CORS={cors_ok}, JSON={shape_ok}", flush=True)
+                if res.status == 200 and cors_ok and shape_ok:
                     break
-        except (urllib.error.URLError, ValueError):
-            pass
+        except urllib.error.HTTPError as exc:
+            print(f"Summary probe {attempt}: HTTP {exc.code}", flush=True)
+        except urllib.error.URLError as exc:
+            print(f"Summary probe {attempt}: network error ({type(exc.reason).__name__})", flush=True)
+        except (ValueError, TimeoutError) as exc:
+            print(f"Summary probe {attempt}: {type(exc).__name__}", flush=True)
         time.sleep(5)
     else:
         raise SystemExit("Private summary verification failed. Do not activate installer reporting.")
     try:
-        urllib.request.urlopen(urllib.request.Request(url, headers={"Origin": SITE}), timeout=15).close()
+        opener.open(urllib.request.Request(url, headers={"Origin": SITE}), timeout=15).close()
     except urllib.error.HTTPError as exc:
         if exc.code != 401:
-            raise SystemExit("Unauthenticated request did not return 401.") from None
+            raise SystemExit(f"Unauthenticated request returned HTTP {exc.code}, expected 401.") from None
     else:
         raise SystemExit("Private summary was accessible without credentials.")
-    print("Verified private summary and unauthenticated rejection.")
+    preflight = urllib.request.Request(url, method="OPTIONS", headers={
+        "Origin": SITE, "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "authorization"})
+    with opener.open(preflight, timeout=15) as res:
+        if res.status != 204 or res.headers.get("Access-Control-Allow-Origin") != SITE or "authorization" not in res.headers.get("Access-Control-Allow-Headers", "").lower():
+            raise SystemExit("Browser CORS preflight failed.")
+    print("Verified private summary, unauthenticated rejection and browser CORS preflight.", flush=True)
 
 def deploy():
     check()
@@ -92,8 +115,14 @@ def deploy():
     config.write_text(template.replace("REPLACE_WITH_D1_DATABASE_ID", dbid))
     try:
         wrangler("d1", "execute", NAME, "--remote", "--file=schema.sql", "--yes")
-        wrangler("deploy")
-        wrangler("secret", "put", "ADMIN_TOKEN", secret=ADMIN)
+        # Deploy code and secret in the same Worker version. Avoid stdin ambiguity
+        # and a transient deployment without the expected ADMIN_TOKEN binding.
+        with tempfile.TemporaryDirectory(prefix="monoleaf-secrets-") as tmp:
+            secret_path = Path(tmp) / "secrets.json"
+            fd = os.open(secret_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as file:
+                json.dump({"ADMIN_TOKEN": ADMIN}, file)
+            wrangler("deploy", "--secrets-file", str(secret_path))
         probe(origin)
     finally:
         config.unlink(missing_ok=True)
