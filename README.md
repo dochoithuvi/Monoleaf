@@ -92,7 +92,7 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 | Version | Highlights |
 | --- | --- |
 | 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |
-| 1.0.18 | Adaptive large Home title, visible-value-only Home progress refresh, skip unused glyph ink measurements. No font or waveform changes; hardware validation pending. |
+| 1.0.18 | Adaptive large Home title, visible-value-only Home progress refresh, skip unused glyph ink measurements. No font or waveform changes. |
 | 1.0.17 | Default full refresh every 10 turns, retain partial-update safety, two-line compact Home title, skip unnecessary glyph spacing observations. |
 | 1.0.16 | Drop transfer candidate: larger bounded WebSocket frames, browser backpressure and per-file receive/write timing. |
 | 1.0.15 | Compact Home book-title layout; bold reading-streak count with clear wording at the history limit. |
