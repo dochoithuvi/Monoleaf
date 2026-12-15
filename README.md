@@ -8,11 +8,19 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 > **Atelier release channel** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
+## On the device
+
+<p align="center">
+  <img src="docs/images/home-quick-settings.webp" alt="Metalio E-Ink 4 Plus running monoleaf. Atelier with Home, reading streak and Quick Settings visible" width="260">
+</p>
+
+<p align="center"><em>Owner photograph · Home and Quick Settings on an earlier Atelier build.</em></p>
+
 ## The Atelier experience
 
 | Screen | Experience |
 | --- | --- |
-| Home | Real book cover, author, title, reading progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
+| Home | Real book cover, adaptive title, author, reading streak, progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
 | Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, and adjustable reading information. |
 | Library | Browse your books with cover thumbnails and reading progress. |
 | Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
