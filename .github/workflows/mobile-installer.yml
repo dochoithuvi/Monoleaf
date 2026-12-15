@@ -2,7 +2,7 @@ name: Mobile installer checks
 on:
   push:
     branches: [feat/mobile-installer, main]
-    paths: ['docs/index.html','docs/src/installer.html','docs/mobile/**','tools/build_installer.py','tools/test_mobile_installer.mjs','tools/test_installer_pages.py','.github/workflows/mobile-installer.yml']
+    paths: ['docs/index.html','docs/src/installer.html','docs/mobile/**','docs/analytics/**','analytics/**','tools/test_analytics.mjs','tools/build_installer.py','tools/test_mobile_installer.mjs','tools/test_installer_pages.py','.github/workflows/mobile-installer.yml']
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,10 @@ jobs:
           python3 tools/build_installer.py
           git diff --exit-code -- docs/index.html docs/mobile/index.html
           python3 tools/test_installer_pages.py
+          node --check docs/mobile/analytics.mjs
+          node --check docs/analytics/dashboard.mjs
+          node --check analytics/worker.mjs
+          node tools/test_analytics.mjs
           node --check docs/mobile/core.mjs
           node --check docs/mobile/mobile.mjs
           node --check docs/mobile/webusb-cdc.mjs

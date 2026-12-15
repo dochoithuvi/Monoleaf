@@ -1,0 +1,12 @@
+name = "monoleaf-analytics"
+main = "worker.mjs"
+compatibility_date = "2026-12-15"
+workers_dev = true
+[observability]
+enabled = false
+[[d1_databases]]
+binding = "DB"
+database_name = "monoleaf-analytics"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+[triggers]
+crons = ["30 2 * * *"]

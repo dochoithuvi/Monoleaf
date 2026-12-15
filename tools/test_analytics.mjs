@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import worker,{validEvent} from "../analytics/worker.mjs";
+const origin="https://dochoithuvi.github.io";
+const base={id:"12345678-1234-4123-8123-123456789abc",event:"verified",platform:"desktop",version:"v1.0.15-atelier-test",mode:"keep"};
+assert(validEvent(base));
+assert(!validEvent({...base,ip:"127.0.0.1"}));assert(!validEvent({...base,version:"private file"}));assert(!validEvent({...base,event:"page_view"}));
+assert(validEvent({...base,event:"page_view",version:"none",mode:"none"}));
+assert(validEvent({...base,event:"download",mode:"none"}));
+let writes=0;
+const DB={prepare(sql){return {bind(...args){return {run:async()=>{writes++;return {meta:{changes:1}};},all:async()=>({results:[]})};}};}};
+const env={DB,ADMIN_TOKEN:"a".repeat(48)};
+function req(path,options={}){return new Request("https://example.workers.dev"+path,{...options,headers:{Origin:origin,...options.headers}});}
+assert.equal((await worker.fetch(req("/event",{method:"POST",body:JSON.stringify(base)}),env)).status,200);
+assert.equal(writes,1);
+assert.equal((await worker.fetch(req("/event",{method:"POST",body:"x".repeat(1025)}),env)).status,400);
+assert.equal((await worker.fetch(req("/event",{method:"POST",body:JSON.stringify({...base,serial:"secret"})}),env)).status,400);
+assert.equal(writes,1);
+assert.equal((await worker.fetch(req("/event",{method:"POST",body:JSON.stringify(base),headers:{Origin:"https://other.example"}}),env)).status,403);
+assert.equal((await worker.fetch(req("/summary?days=30"),env)).status,401);
+assert.equal((await worker.fetch(req("/summary?days=30",{headers:{Authorization:"Bearer "+"b".repeat(48)}}),env)).status,401);
+assert.equal((await worker.fetch(req("/summary?days=30",{headers:{Authorization:"Bearer "+env.ADMIN_TOKEN}}),env)).status,200);
+assert.equal((await worker.fetch(req("/summary?days=999",{headers:{Authorization:"Bearer "+env.ADMIN_TOKEN}}),env)).status,400);
+console.log("PASS: strict event fields, bounded body, origin, authorization and period");

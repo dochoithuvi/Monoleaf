@@ -2,6 +2,7 @@ import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
 import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs?v=2.3";
 import { FALLBACK } from "./catalog.mjs?v=2.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
+import { report } from "./analytics.mjs?v=1";
 const $=s=>document.querySelector(s);
 let firmware=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
@@ -86,7 +87,7 @@ async function accept(data,expected=null){
 }
 async function load(fn,expected=null){
   if(busy)return;invalidate();busy=true;refresh();
-  try{await accept(await fn(),expected);}
+  try{await accept(await fn(),expected);if(expected)report("download",expected.tag);}
   catch(e){firmware=null;$("#fileStatus").textContent=String(e.message||e);log(e.message||e);}
   finally{busy=false;refresh();}
 }
@@ -122,7 +123,7 @@ async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("monoleaf. Installer 2.3 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.4 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Select a serial port…");
@@ -153,11 +154,13 @@ async function run(probe){
   busy=true;refresh();$("#progress").value=0;$("#log").textContent="";
   let transport=null,loader=null,wake=null,usbPort=null,verified=false,wrote=false;
   const selectedMode=mode();
+  const releaseTag=firmware?.release?.tag||"unlisted";
+  let attempted=false;
   try{
     status("Select a USB port…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("monoleaf. Installer 2.3 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.4 | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){
@@ -184,6 +187,7 @@ async function run(probe){
       await checkDevice(loader,firmware,selectedMode);
       log("Preflight PASS; writing "+selectedMode);
       const plan=makePlan(firmware,selectedMode);
+      attempted=true;report("attempt",releaseTag,selectedMode);
       if(selectedMode!=="clean")wrote=true;
       await writeVerified(loader,plan,(p,name)=>{$("#progress").value=p;status("Writing "+name+" · "+p+"%");},()=>status("Verifying MD5…"),{clean:selectedMode==="clean",onErase:phase=>{
         if(phase==="erase"){wrote=true;status("Erasing all 16 MiB of flash… Do not disconnect!");log("ERASE ALL: 16 MiB");}
@@ -191,12 +195,14 @@ async function run(probe){
         else {log("PASS: all flash is blank");status("Erase verified. Writing Full BIN…");}
       }});
       verified=true;$("#progress").value=100;
+      report("verified",releaseTag,selectedMode);
       log("PASS: MD5 verified for all written sections.");
       status("Written and verified. Restarting…");
       await loader.after("hard_reset");
       status("Installation complete. Check that your reader has restarted.");
     }
   }catch(e){
+    if(attempted&&!verified)report("failed",releaseTag,selectedMode);
     log(e.stack||e);
     $("#technical").open=true;
     status(verified?"Flash verified successfully, but automatic restart failed. Try restarting with the power button.":wrote?"Erase/write incomplete or verification failed. Installation is not successful. Keep connected, enter BOOT mode and reinstall a Full BIN using a computer if needed.":"No flash written: "+(e.message||e));
