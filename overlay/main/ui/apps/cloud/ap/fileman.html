@@ -854,7 +854,7 @@ function websocketUpload(job) {
         while (!settled && !job.cancelling) {
           if (filled === chunk || eof) {
             if (filled) {
-              while (ws.bufferedAmount > chunk * 2 && !settled && !job.cancelling && ws.readyState === WebSocket.OPEN) {
+              while (ws.bufferedAmount + filled > Math.min(65536, chunk * 4) && !settled && !job.cancelling && ws.readyState === WebSocket.OPEN) {
                 await new Promise(r => setTimeout(r, 5));
               }
               if (settled || job.cancelling) break;
@@ -910,7 +910,7 @@ function websocketUpload(job) {
             typeof p.active !== "boolean") throw Error("@@WEB_FILEMAN_INVALID_DEVICE_UPLOAD_PROGRESS@@");
         if (p.event === "ready") {
           if (p.encoding !== encoding || ready || p.state !== "receiving" || !p.active || p.received !== 0 ||
-              !Number.isSafeInteger(p.chunk) || p.chunk < 1 || p.chunk > 4096) throw Error("@@WEB_FILEMAN_INVALID_DEVICE_UPLOAD_CHUNK@@");
+              !Number.isSafeInteger(p.chunk) || p.chunk < 1 || p.chunk > 16384) throw Error("@@WEB_FILEMAN_INVALID_DEVICE_UPLOAD_CHUNK@@");
           chunk = p.chunk; ready = true;
           packet = new Uint8Array(chunk);
           heartbeat = setInterval(function () {
@@ -925,7 +925,7 @@ function websocketUpload(job) {
           const source = new ReadableStream({
             async pull(controller) {
               if (sourceOffset === job.total) { controller.close(); return; }
-              const end = Math.min(sourceOffset + chunk, job.total);
+              const end = Math.min(sourceOffset + Math.min(65536, chunk * 4), job.total);
               const data = await job.file.slice(sourceOffset, end).arrayBuffer();
               if (settled || job.cancelling) return;
               sourceOffset = end;

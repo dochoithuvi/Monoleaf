@@ -83,6 +83,7 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
+| 1.0.16 | Drop transfer candidate: larger bounded WebSocket frames, browser backpressure and per-file receive/write timing. Hardware throughput validation pending. |
 | 1.0.15 | Compact Home book-title layout; bold reading-streak count with clear wording at the history limit. Hardware layout validation pending. |
 | 1.0.14 | Reading refinement: exact white-background glyph blending, simplified Home snapshot access, understated local reading streak. Device performance and layout validation pending. |
 | 1.0.13 | Stability candidate: bounded OTA metadata, download deadlines, Wi-Fi scan error handling, bounded reader cache, manual update checks and stricter CI release validation. Hardware validation pending. |
