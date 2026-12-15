@@ -1,0 +1,37 @@
+name: Deploy monoleaf Analytics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: monoleaf-analytics-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: analytics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate analytics
+        run: node ../tools/test_analytics.mjs
+      - name: Check deployment settings
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.MONOLEAF_ANALYTICS_ADMIN_TOKEN }}
+        run: python3 deploy.py --check
+      - name: Install Wrangler
+        run: npm install --no-save --no-package-lock wrangler@4
+      - name: Provision D1, deploy Worker and verify private API
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.MONOLEAF_ANALYTICS_ADMIN_TOKEN }}
+        run: python3 deploy.py

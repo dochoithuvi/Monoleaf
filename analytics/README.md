@@ -2,7 +2,15 @@
 
 The dashboard is hosted at https://dochoithuvi.github.io/Monoleaf/analytics/. Its public section reads GitHub's release asset download counters. Actual installation events are private and disabled until a Worker is configured.
 
-## Activate (one-time setup)
+## Activate using GitHub Actions (recommended)
+
+1. In Cloudflare Workers & Pages, enable your account's workers.dev subdomain if prompted. Obtain the account ID. Create an API token scoped to that account with Workers Scripts Edit (Write) and D1 Edit (Write). No Global API Key or DNS permission is needed.
+2. In the Monoleaf repository Settings → Secrets and variables → Actions, add repository secrets `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `MONOLEAF_ANALYTICS_ADMIN_TOKEN`. The last value is a strong random URL-safe token, 32–128 characters (for example 64 hex characters); keep it in your password manager. Never paste secrets into chat or commit them.
+3. Open Actions → Deploy monoleaf Analytics → Run workflow on main. It creates/reuses the named D1 database, applies the idempotent schema, deploys the Worker, sets the admin secret and checks the private API and unauthorized rejection. It does not insert synthetic events.
+4. Copy only the public Worker origin from the successful run summary. Set it in `docs/analytics/config.mjs` on main and let Pages deploy. The opt-in checkbox becomes available only then. Enter the admin token at the Analytics dashboard to view reports.
+5. The workflow is manual and does not modify GitHub Pages itself. Re-run it for Worker changes or admin token rotation; the D1 table is preserved. Do not run against an unrelated account or an existing Worker of the same name. Revoke the deploy token after setup if no further deployment is needed.
+
+## Activate manually (alternative)
 1. Sign in to Cloudflare and create a D1 database named `monoleaf-analytics`. Copy its database ID.
 2. Clone this repo, enter `analytics/`, copy `wrangler.toml.example` to `wrangler.toml`, and replace the database ID. Keep the template origin restriction unless the public installer domain changes.
 3. Run `npx wrangler login`, then `npx wrangler d1 execute monoleaf-analytics --remote --file=schema.sql`, then `npx wrangler deploy`.
