@@ -221,7 +221,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         draw_buf.header.cf = LV_COLOR_FORMAT_A8;
         const void* bm = lv_font_get_glyph_bitmap(&gdsc, &draw_buf);
         if (bm != nullptr && gdsc.box_w > 0 && gdsc.box_h > 0) {
-            if (!vertical) {
+            if (!vertical && out_ink_bottom) {
                 ink_bottom = std::max(ink_bottom, ReaderGlyphInkBottom(font, gdsc));
             }
             const auto* db = static_cast<const lv_draw_buf_t*>(bm);
@@ -419,13 +419,14 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
 
         int end_x = text_x;
         int ink_bottom = -1;
+        const bool underline = !item.chapter_title && underline_mode > 0;
         const int line_y = y + layout.TextOffset(row);
-        if (!DrawUtf8Line(out, font, text_x, line_y, txt, item.chapter_title, &end_x, false, antialias, &ink_bottom,
-                          spacing, style.letter_gap, cancelled)) {
+        if (!DrawUtf8Line(out, font, text_x, line_y, txt, item.chapter_title, underline ? &end_x : nullptr,
+                          false, antialias, underline ? &ink_bottom : nullptr, spacing, style.letter_gap, cancelled)) {
             out.Reset();
             return false;
         }
-        if (!item.chapter_title && underline_mode > 0 && ink_bottom >= 0) {
+        if (underline && ink_bottom >= 0) {
             const int ul_y = line_y + ReaderUnderlineTop(ink_bottom) + style.underline_offset;
             DrawUnderline(out, text_x, end_x - 1, ul_y, underline_mode);
         }

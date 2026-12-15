@@ -62,6 +62,7 @@ struct HomeUi {
     int shown_streak = -2;
     int64_t streak_refresh_us = 0;    // "Đã đọc 3 giờ 12 phút"
     lv_obj_t* title = nullptr;
+    lv_coord_t title_width = 0, title_height_limit = 0;
     lv_obj_t* author = nullptr;
     lv_obj_t* keys[3] = {};
     lv_obj_t* key_labels[3] = {};
@@ -71,7 +72,7 @@ struct HomeUi {
     int64_t cover_retry_us = 0;
     lv_coord_t track_height = 0;
     int shown_x10 = -2;
-    uint32_t shown_seconds = UINT32_MAX;
+    uint32_t shown_minutes = UINT32_MAX;
     lv_timer_t* timer = nullptr;
 };
 
@@ -167,9 +168,31 @@ bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int 
     lv_obj_center(obj);
     return true;
 }
+// Prefer the existing large, high-quality title font. Only fall back for long
+// titles that would overflow two lines or the available Home geometry.
+static void SetHomeTitle(const std::string& title) {
+    if (!s.title || s.title_width <= 0 || s.title_height_limit <= 0) return;
+    const auto letter=lv_obj_get_style_text_letter_space(s.title,LV_PART_MAIN);
+    const auto gap=lv_obj_get_style_text_line_space(s.title,LV_PART_MAIN);
+    const lv_font_t* font=MlFont(MlText::Page);
+    lv_point_t measured{};
+    const auto measure=[&] {
+        lv_text_get_size(&measured,title.c_str(),font,letter,gap,s.title_width,LV_TEXT_FLAG_NONE);
+        return std::min<lv_coord_t>(s.title_height_limit,
+            2*static_cast<lv_coord_t>(font->line_height)+std::max<lv_coord_t>(0,gap));
+    };
+    auto limit=measure();
+    if(measured.y>limit) {
+        font=MlFont(MlText::Hero);
+        limit=measure();
+    }
+    lv_obj_set_style_text_font(s.title,font,0);
+    lv_obj_set_height(s.title,std::clamp<lv_coord_t>(measured.y,1,limit));
+    lv_label_set_text(s.title,title.c_str());
+}
 static bool ShowCachedHero() {
     if(!HeroMatches(s.path)||!s.cover||s.cover_ready)return s.cover_ready;
-    if(s.title&&!s_hero.title.empty())lv_label_set_text(s.title,s_hero.title.c_str());
+    if(s.title&&!s_hero.title.empty())SetHomeTitle(s_hero.title);
     if(s.author)lv_label_set_text(s.author,s_hero.author.c_str());
     if(!HomeMinimal_AttachCachedCover(s.cover,s.path,s.cover_w,s.cover_h))return false;
     if(s.fallback)lv_obj_add_flag(s.fallback,LV_OBJ_FLAG_HIDDEN);
@@ -184,7 +207,7 @@ static void ApplyCover(void* user_data) {
     const bool current=s.root&&result->path==s.path;
     if(current){
         s.cover_retry_us=esp_timer_get_time()+10*1000000LL;
-        if(s.title&&!result->title.empty())lv_label_set_text(s.title,result->title.c_str());
+        if(s.title&&!result->title.empty())SetHomeTitle(result->title);
         if(s.author&&!result->author.empty())lv_label_set_text(s.author,result->author.c_str());
     }
     if(result->image.empty())return;
@@ -297,24 +320,31 @@ static void SetProgress(int progress_x10, uint32_t seconds) {
         return;
     }
     if (progress_x10 != s.shown_x10) {
-        s.shown_x10 = progress_x10;
-        char text[12];
-        if (progress_x10 < 0) {
-            std::snprintf(text, sizeof(text), "--");
-        } else {
-            std::snprintf(text, sizeof(text), "%d%%", std::clamp(progress_x10 / 10, 0, 100));
+        const auto percent=[](int n){return n<0?-1:std::clamp(n/10,0,100);};
+        const auto fill_height=[&](int n){
+            return static_cast<lv_coord_t>(static_cast<int64_t>(s.track_height)*std::clamp(n,0,1000)/1000);
+        };
+        const int previous=s.shown_x10;
+        s.shown_x10=progress_x10;
+        // Invalidate only when the visible percentage or fill geometry changes.
+        if(percent(previous)!=percent(progress_x10)) {
+            char text[12];
+            if(progress_x10<0)std::snprintf(text,sizeof(text),"--");
+            else std::snprintf(text,sizeof(text),"%d%%",percent(progress_x10));
+            lv_label_set_text(s.percent,text);
         }
-        lv_label_set_text(s.percent, text);
-        if (s.fill) {
-            const auto filled = static_cast<lv_coord_t>(static_cast<int64_t>(s.track_height) * std::clamp(progress_x10, 0, 1000) / 1000);
-            lv_obj_set_height(s.fill, std::max<lv_coord_t>(1, filled));
-            lv_obj_set_pos(s.fill, 0, s.track_height - filled);
-            if (filled) lv_obj_clear_flag(s.fill, LV_OBJ_FLAG_HIDDEN);
-            else lv_obj_add_flag(s.fill, LV_OBJ_FLAG_HIDDEN);
+        const auto filled=fill_height(progress_x10);
+        if(s.fill && filled!=fill_height(previous)) {
+            lv_obj_set_height(s.fill,std::max<lv_coord_t>(1,filled));
+            lv_obj_set_pos(s.fill,0,s.track_height-filled);
+            if(filled)lv_obj_clear_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
         }
     }
-    if (seconds != s.shown_seconds && s.read_time != nullptr) {
-        s.shown_seconds = seconds;
+    // The displayed duration has minute precision; seconds alone cannot change it.
+    const uint32_t minutes=seconds/60;
+    if (minutes != s.shown_minutes && s.read_time != nullptr) {
+        s.shown_minutes = minutes;
         char duration[32];
         char text[48];
         MlFormatDuration(seconds, duration, sizeof(duration));
@@ -494,12 +524,10 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     auto* book_info=MlColumn(root,4);
     lv_obj_set_width(book_info,X(608));
     pos(book_info,38,763);
-    s.title=MlLabel(book_info,s.path.empty()?"Your first book":title.c_str(),MlText::Hero,X(608),LV_LABEL_LONG_DOT);
-    const auto title_line=static_cast<lv_coord_t>(MlFont(MlText::Hero)->line_height);
-    const auto title_gap=lv_obj_get_style_text_line_space(s.title,LV_PART_MAIN);
-    const auto two_lines=2*title_line+std::max<lv_coord_t>(0,title_gap);
-    lv_obj_set_style_max_height(s.title,std::min<lv_coord_t>(two_lines,Y(140)),0);
-    lv_obj_set_height(s.title,LV_SIZE_CONTENT);
+    s.title_width=X(608);
+    s.title_height_limit=Y(150);
+    s.title=MlLabel(book_info,"",MlText::Page,s.title_width,LV_LABEL_LONG_DOT);
+    SetHomeTitle(s.path.empty()?"Your first book":title);
     auto* divider=MlBox(book_info,true);
     lv_obj_set_size(divider,X(30),2);
     MlLabel(book_info,s.path.empty()?"Add a book to get started.":"Tap the cover to continue.",MlText::Meta,X(608),LV_LABEL_LONG_WRAP);
