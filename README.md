@@ -8,6 +8,14 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 > **Atelier release channel** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
+## Atelier design concept
+
+<p align="center">
+  <img src="docs/images/atelier-concept-en.webp" alt="Early Atelier design concept showing Home, Settings, Library, reading preferences and Reader in English" width="900">
+</p>
+
+<p align="center"><em>Atelier 0.5 design exploration · English-localized concept mockups, not screenshots of the current firmware.</em></p>
+
 ## On the device
 
 <p align="center">
