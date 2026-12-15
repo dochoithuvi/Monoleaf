@@ -16,14 +16,6 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 <p align="center"><em>Atelier 0.5 design exploration · English-localized concept mockups, not screenshots of the current firmware.</em></p>
 
-## On the device
-
-<p align="center">
-  <img src="docs/images/home-quick-settings.webp" alt="Metalio E-Ink 4 Plus running monoleaf. Atelier with Home, reading streak and Quick Settings visible" width="260">
-</p>
-
-<p align="center"><em>Owner photograph · Home and Quick Settings on an earlier Atelier build.</em></p>
-
 ## The Atelier experience
 
 | Screen | Experience |
