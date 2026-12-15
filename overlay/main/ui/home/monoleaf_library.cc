@@ -58,6 +58,8 @@ struct Book {
     std::string title;
     std::string author;
     bool indexed = false;
+    // Screen-local progress survives eviction from the shared 64-book cache.
+    int progress_x10 = -2;
 };
 
 struct RowUi {
@@ -91,6 +93,8 @@ struct LibraryUi {
     std::string latest;   // most recently read book
     int page = 0;
     bool loaded = false;
+    int reading_count = 0;
+    int shown_books = -1, shown_reading = -1;
     lv_timer_t* timer = nullptr;
 };
 
@@ -240,34 +244,57 @@ static void SetRowProgress(RowUi& row, int x10, bool known) {
     }
 }
 
+static bool IsReading(int x10) {
+    return x10 > 0 && x10 < 995;
+}
+
+// Only the UI task changes these counters; no per-tick full-library scan.
+static void RefreshSubtitle() {
+    if (!s.subtitle || !s.loaded) return;
+    const int books = static_cast<int>(s.books.size());
+    if (books == s.shown_books && s.reading_count == s.shown_reading) return;
+    s.shown_books = books;
+    s.shown_reading = s.reading_count;
+    char text[64];
+    std::snprintf(text, sizeof(text), "%d books · %d reading", books, s.reading_count);
+    lv_label_set_text(s.subtitle, text);
+}
+
 static void RefreshProgress() {
     std::vector<std::string> missing;
     for (int i = 0; i < kPerPage; ++i) {
         const int index = s.page * kPerPage + i;
-        if (index >= static_cast<int>(s.books.size()) || s.rows[i].row == nullptr) {
-            continue;
-        }
+        if (index >= static_cast<int>(s.books.size()) || !s.rows[i].row) continue;
+        auto& book = s.books[index];
         BookSession::ProgressPeek peek;
-        if (BookProgressCacheTryGet(s.books[index].path.c_str(), peek)) {
-            SetRowProgress(s.rows[i], peek.progress_x10, true);
-        } else {
-            SetRowProgress(s.rows[i], -1, false);
-            missing.push_back(s.books[index].path);
-        }
-    }
-    LoadMissingProgress(missing);
-    if (s.subtitle != nullptr && s.loaded) {
-        int reading = 0;
-        for (const auto& book : s.books) {
-            BookSession::ProgressPeek peek;
-            if (BookProgressCacheTryGet(book.path.c_str(), peek) && peek.progress_x10 > 0 && peek.progress_x10 < 995) {
-                ++reading;
+        if (BookProgressCacheTryGet(book.path.c_str(), peek)) {
+            if (book.progress_x10 != peek.progress_x10) {
+                s.reading_count += int(IsReading(peek.progress_x10)) - int(IsReading(book.progress_x10));
+                book.progress_x10 = peek.progress_x10;
+                // Preserve the known progress when search/sort rebuilds the list.
+                for (auto& entry : s.all) {
+                    if (entry.path == book.path) {
+                        entry.progress_x10 = book.progress_x10;
+                        break;
+                    }
+                }
             }
         }
-        char text[64];
-        std::snprintf(text, sizeof(text), "%u books · %d reading", static_cast<unsigned>(s.books.size()), reading);
-        lv_label_set_text(s.subtitle, text);
+        if (book.progress_x10 == -2) {
+            SetRowProgress(s.rows[i], -1, false);
+            missing.push_back(book.path);
+        } else {
+            SetRowProgress(s.rows[i], book.progress_x10, true);
+        }
     }
+    RefreshSubtitle();
+    // Poll only while visible rows are waiting for Storage. When all are
+    // resolved, the library has no progress polling timer wakeups.
+    if (s.timer) {
+        if (missing.empty()) lv_timer_pause(s.timer);
+        else lv_timer_resume(s.timer);
+    }
+    LoadMissingProgress(missing);
 }
 
 /* ---------- Rows and pages ---------- */
@@ -435,11 +462,17 @@ static std::string Folder(const Book& b){
 static void ApplyFilter(){
     if(!s.screen)return;
     s.books.clear();
+    s.reading_count=0;
     const std::string query=SearchKey(s.query);
-    for(const auto& b:s.all)
-        if(query.empty()||SearchKey(b.title).find(query)!=std::string::npos||
-           SearchKey(b.author).find(query)!=std::string::npos||SearchKey(b.path).find(query)!=std::string::npos)
-            s.books.push_back(b);
+    for(auto& b:s.all) {
+        if(!query.empty()&&SearchKey(b.title).find(query)==std::string::npos&&
+           SearchKey(b.author).find(query)==std::string::npos&&SearchKey(b.path).find(query)==std::string::npos)
+            continue;
+        BookSession::ProgressPeek peek;
+        if(BookProgressCacheTryGet(b.path.c_str(),peek)) b.progress_x10=peek.progress_x10;
+        if(IsReading(b.progress_x10)) ++s.reading_count;
+        s.books.push_back(b);
+    }
     if(s.filter!=0)std::stable_sort(s.books.begin(),s.books.end(),[](const Book& a,const Book& b){
         const auto ka=SearchKey(s.filter==1?a.author:Folder(a)),kb=SearchKey(s.filter==1?b.author:Folder(b));
         if(ka.empty()!=kb.empty())return !ka.empty();
@@ -460,7 +493,11 @@ static void ApplyIndex(void* arg){
     if(!batch->ok){s.indexing=false;ScreenShowToast("SD card not ready.");return;}
     for(size_t i=0;i<batch->books.size();++i){
         const size_t idx=batch->start+i;
-        if(idx<s.all.size()&&s.all[idx].path==batch->books[i].path)s.all[idx]=std::move(batch->books[i]);
+        if(idx<s.all.size()&&s.all[idx].path==batch->books[i].path) {
+            // The asynchronous metadata batch may predate a progress result.
+            batch->books[i].progress_x10=s.all[idx].progress_x10;
+            s.all[idx]=std::move(batch->books[i]);
+        }
     }
     s.index_pos=batch->start+batch->books.size();
     IndexNext();
@@ -756,8 +793,8 @@ lv_obj_t* MonoleafLibrary_Create() {
     desc.on_page_key = OnPageKey;
     VkKey_AttachScreen(scr, kScreenName, desc);
 
+    s.timer = lv_timer_create(OnTimer, 1000, nullptr);
     ApplyFilter();
     StartScan();
-    s.timer = lv_timer_create(OnTimer, 1000, nullptr);
     return scr;
 }
