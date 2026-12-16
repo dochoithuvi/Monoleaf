@@ -3,11 +3,11 @@ import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BAC
 import { FALLBACK } from "./catalog.mjs?v=2.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 import { report } from "./analytics.mjs?v=2";
-// Public Atelier numbering restarted at build 1.0.20. Keep actual tags, URLs,
+// Public Atelier numbering restarted at build 1.0.21. Keep actual tags, URLs,
 // hashes and firmware verification untouched; distinguish legacy releases.
 const displayTag=tag=>{
   const m=/^v1\.0\.(\d+)-atelier-test$/.exec(tag);
-  return m&&Number(m[1])>=20?"v1.0."+(Number(m[1])-18)+" Atelier (build 1.0."+m[1]+")":tag;
+  return m&&Number(m[1])>=21?"v1.0."+(Number(m[1])-19)+" Atelier (build 1.0."+m[1]+")":tag;
 };
 const $=s=>document.querySelector(s);
 let firmware=null,snapshot=null,backupUrl=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
