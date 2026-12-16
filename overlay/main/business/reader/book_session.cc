@@ -1412,6 +1412,9 @@ uint32_t BookSession::FontFingerprint() const {
         }
     }
     h = h * 131u + 0x42524B33u;
+    // Legacy horizontal caches are valid only with the old (enabled) behavior.
+    // Keep vertical layout and enabled-mode fingerprints unchanged.
+    h = ReaderHyphenationFingerprint(h, vertical_writing_, text_style_.hyphenation);
     h = h * 131u + static_cast<uint32_t>(viewport_w_);
     h = h * 131u + static_cast<uint32_t>(viewport_h_);
     if (vertical_writing_) {
@@ -3095,7 +3098,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     const auto plan = ReaderPlanEnglishBreak(
                         std::string_view(block.text).substr(i, english_end - i), viewport_w_ - used,
                         kMaxLineSourceBytes - line.size(), line.empty(),
-                        [&](uint32_t letter) { return LayoutGlyphWidth(letter); });
+                        [&](uint32_t letter) { return LayoutGlyphWidth(letter); }, text_style_.hyphenation);
                     if (plan.move_word) {
                         if (!flush_line(block.chapter_title, true)) {
                             return false;
@@ -3985,7 +3988,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                                  ? indent_w : line_w;
             const auto plan = ReaderPlanEnglishBreak(
                 english_word, viewport_w_ - used, kMaxLineSourceBytes - line.size(), line.empty(),
-                [&](uint32_t letter) { return LayoutGlyphWidth(letter); });
+                [&](uint32_t letter) { return LayoutGlyphWidth(letter); }, text_style_.hyphenation);
             if (plan.move_word) {
                 const int fr = flush_line(true);
                 if (fr == 0) {

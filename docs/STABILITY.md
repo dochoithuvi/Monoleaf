@@ -46,6 +46,13 @@ Record date, tag, SD card, book size, font/AA, refresh profile and light level. 
 
 Field photos on 1.0.19 showed uneven/stippled horizontal rules and duplicate, clipped sun artwork across the Settings title and firmware banner. Compare public 1.0.2 (build 1.0.21) with legacy 1.0.19 using the same book and font. Verify underline Off/Solid/Dashed, a range of position offsets, descenders and punctuation in Vietnamese, compact line spacing, justified and non-justified paragraphs, chapter titles, and the fallback label path where possible. Underline must not touch text or the next row. Settings must show one contained right-aligned landscape only in the firmware banner, with no seam or obstruction of version text; test dark mode, back navigation and portrait/landscape. The host tests do not replace physical verification.
 
+## 1.0.5 (build 1.0.24) and subsequent version checks
+
+- Compare each candidate with the preceding published Atelier version, using the identical device, books, font, SD card, settings and refresh configuration. Retain the earlier field reports as historical records.
+- The pre-build host gate benchmarks the actual UTF-8 word-wrap planner against the previous release tag, alternating measurements on the same host over nine rounds. Record median ns/word and paired ratios for default and enabled modes. A median ratio above 1.25x blocks the firmware build; investigate regressions rather than bypassing the gate. Upload the report to CI and include it in release notes. This threshold allows for host timing noise; it is not an acceptance limit for physical page turns.
+- Check Hyphenation Off (default), On, persistence after restart/reset, original hyphens, long UTF-8 words, both EPUB and TXT, vertical writing, and position preservation when switching modes. Check first opening after updating (cold layout) separately from repeat opening (warm layout). Keep the full hardware qualification above, including 500 page turns, RAM and power measurements.
+- Record page-turn median and p95 (forward and backward), cold and warm book opening, boot/resume, library latency, memory and battery in each candidate field report. Do not claim a device speedup from the host microbenchmark. The Stable decision continues to require recorded hardware evidence and recovery verification.
+
 ## Release decision
 
 The release candidate remains an Atelier prerelease until all required hardware results are recorded and reviewed. Stable promotion must be deliberate, not automatic after a successful build. Current automatic publishing creates only the test-channel tag. A stable tag/channel and installer/OTA discovery must be verified together before promotion. Keep the last known-good full image and USB recovery procedure available.

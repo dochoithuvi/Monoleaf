@@ -113,13 +113,19 @@ struct ReaderEnglishBreak {
 
 static constexpr size_t kReaderEnglishSuffixLimit = 2; // kept for the TXT probe buffer size
 
+// Keep the previous fingerprint for enabled and vertical modes, and distinguish the
+// horizontal disabled mode from the same legacy layout for every input fingerprint.
+static inline uint32_t ReaderHyphenationFingerprint(uint32_t fingerprint, bool vertical, bool enabled) {
+    return (!vertical && !enabled) ? fingerprint ^ 0x48595030u : fingerprint;
+}
+
 // Monoleaf: a word that fits stays on the line; otherwise it moves whole to the next line. Only a word wider than a
-// whole line is split (with a hyphen), at the last letter that still fits. `word` is UTF-8; prefix is in bytes.
-template <typename GlyphWidth>
-static ReaderEnglishBreak ReaderPlanEnglishBreak(std::string_view word, int available,
-                                                size_t source_capacity, bool empty_line,
-                                                const GlyphWidth& glyph_width) {
-    const int hyphen_width = glyph_width('-');
+// whole line is split, optionally with a display-only hyphen. `word` is UTF-8; prefix is in bytes.
+template <bool Hyphenation, typename GlyphWidth>
+static ReaderEnglishBreak ReaderPlanEnglishBreakImpl(std::string_view word, int available,
+                                                    size_t source_capacity, bool empty_line,
+                                                    const GlyphWidth& glyph_width) {
+    const int hyphen_width = Hyphenation ? glyph_width('-') : 0;
     size_t prefix = 0, plain_prefix = 0;
     int width = 0;
     bool fits = true;
@@ -137,14 +143,16 @@ static ReaderEnglishBreak ReaderPlanEnglishBreak(std::string_view word, int avai
             break;
         }
         plain_prefix = end;
-        uint32_t next = 0;
-        const bool more = ReaderUtf8Decode(word, end, &next) != 0;
-        // Hyphen only between two letters, and never right after the first letter.
-        if (more && ReaderEnglishLetter(cp) && ReaderEnglishLetter(next) && prev != 0 &&
-            width + hyphen_width <= available && end + 1 <= source_capacity) {
-            prefix = end;
+        if constexpr (Hyphenation) {
+            uint32_t next = 0;
+            const bool more = ReaderUtf8Decode(word, end, &next) != 0;
+            // Preserve the legacy split when enabled, without lookahead in the default mode.
+            if (more && ReaderEnglishLetter(cp) && ReaderEnglishLetter(next) && prev != 0 &&
+                width + hyphen_width <= available && end + 1 <= source_capacity) {
+                prefix = end;
+            }
+            prev = cp;
         }
-        prev = cp;
         i = end;
     }
     if (fits) {
@@ -161,6 +169,17 @@ static ReaderEnglishBreak ReaderPlanEnglishBreak(std::string_view word, int avai
         plain_prefix = std::max<size_t>(1, ReaderUtf8Decode(word, 0, &cp));
     }
     return {plain_prefix, false, false};
+}
+
+template <typename GlyphWidth>
+static ReaderEnglishBreak ReaderPlanEnglishBreak(std::string_view word, int available,
+                                                size_t source_capacity, bool empty_line,
+                                                const GlyphWidth& glyph_width, bool hyphenation = false) {
+    // Select the mode once per word, avoiding an extra branch for every glyph.
+    if (hyphenation) {
+        return ReaderPlanEnglishBreakImpl<true>(word, available, source_capacity, empty_line, glyph_width);
+    }
+    return ReaderPlanEnglishBreakImpl<false>(word, available, source_capacity, empty_line, glyph_width);
 }
 
 /** @brief 计算竖排字符步进，小标点采用半格，空白优先使用实际字体步进 */

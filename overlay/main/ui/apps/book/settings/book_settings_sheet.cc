@@ -845,6 +845,16 @@ static void SheetInlineImagesToggle(lv_event_t* e) {
     ScheduleLayoutApply(false);
 }
 
+static void SheetHyphenationToggle(lv_event_t* e) {
+    lv_event_stop_bubbling(e);
+    BookReaderPrefsSetHyphenation(!BookReaderPrefsHyphenation());
+    RequestSettingsSheetPaint();
+    if (BookReaderPrefsWritingMode() == kBookReaderWritingVertical || DeferComicTextSetting()) {
+        return;
+    }
+    ScheduleLayoutApply(false);
+}
+
 static void SheetAntialias(lv_event_t* e) {
     lv_event_stop_bubbling(e);
     const int enabled = !BookReaderPrefsAntialias();
@@ -878,6 +888,9 @@ static void PlaceSwitchCaption(lv_obj_t* caption, int button_w) {
 }
 
 static bool SettingsSwitchOn(lv_event_cb_t event) {
+    if (event == SheetHyphenationToggle) {
+        return BookReaderPrefsHyphenation() != 0;
+    }
     if (event == SheetInlineImagesToggle) {
         return BookReaderPrefsInlineImages() != 0;
     }
@@ -1306,7 +1319,8 @@ static void BuildSheetSettings(lv_obj_t* body) {
                     BookReaderPrefsFooterLayout(), false, 2, column, 0, 2);
     } else if (page == kSettingsWriting) {
         const int column = SettingsColumn(body, {LangString_BOOK_TEXT_ALIGN, LangString_BOOK_WRITING_TITLE,
-                                                 LangString_BOOK_TEXT_DIRECTION, LangString_BOOK_INLINE_IMAGES});
+                                                 LangString_BOOK_TEXT_DIRECTION, LangString_BOOK_INLINE_IMAGES,
+                                                 "Hyphenation"});
         const char* align_labels[] = {LangString_BOOK_TEXT_ALIGN_LEFT, LangString_BOOK_TEXT_ALIGN_JUSTIFY};
         const int align_values[] = {kBookReaderTextAlignLeft, kBookReaderTextAlignJustify};
         SettingsRow(body, LangString_BOOK_TEXT_ALIGN, 2, align_labels, SheetTextAlign, align_values,
@@ -1319,6 +1333,9 @@ static void BuildSheetSettings(lv_obj_t* body) {
             const char* directions[] = {LangString_BOOK_TEXT_LEFT_TO_RIGHT, LangString_BOOK_TEXT_RIGHT_TO_LEFT};
             SettingsRow(body, LangString_BOOK_TEXT_DIRECTION, 2, directions, SheetTextDirection, values,
                         BookReaderPrefsTextDirection(), false, 0, column);
+        }
+        if (!BookReaderPrefsWritingMode()) {
+            AddSwitchRow(body, "Hyphenation", SheetHyphenationToggle, column);
         }
         AddSwitchRow(body, LangString_BOOK_INLINE_IMAGES, SheetInlineImagesToggle, column);
     } else if (page == kSettingsAntialias) {

@@ -325,6 +325,10 @@ int BookReaderPrefsInlineImages();
 /** @brief 设置并保存页内插图开关。 */
 void BookReaderPrefsSetInlineImages(int value);
 
+// Automatically insert a display-only hyphen when an overlong word is split (default off).
+int BookReaderPrefsHyphenation();
+void BookReaderPrefsSetHyphenation(int value);
+
 /** @brief 读取晃动翻页开关，默认关闭 */
 int BookReaderPrefsShakeTurn();
 

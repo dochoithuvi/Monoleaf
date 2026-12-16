@@ -25,6 +25,35 @@ jobs:
       - uses: actions/checkout@v4
       - name: Host library regression tests
         run: python3 tools/test_library_groups.py
+      - name: Host reader regression and release validation tests
+        run: |
+          python3 tools/test_reader_regressions.py
+          python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
+      - name: Compare reader performance with previous published Atelier release
+        if: github.ref == 'refs/heads/feat/atelier-1.0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          public_ver="$(cat VERSION)"
+          build_ver="$(python tools/atelier_build_version.py "$public_ver")"
+          patch="${build_ver##*.}"
+          baseline_tag="v1.0.$((patch - 1))-atelier-test"
+          git fetch -q --no-tags --depth 1 origin "refs/tags/$baseline_tag"
+          git show FETCH_HEAD:overlay/main/business/reader/vertical_text.h > "$RUNNER_TEMP/previous-vertical-text.h"
+          python3 tools/test_reader_performance.py --baseline-header "$RUNNER_TEMP/previous-vertical-text.h" --baseline-label "$baseline_tag" | tee reader-performance.txt
+          {
+            echo '### Reader word-wrap performance (host only)'
+            echo '```text'
+            cat reader-performance.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload host performance report
+        if: always() && github.ref == 'refs/heads/feat/atelier-1.0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reader-performance
+          path: reader-performance.txt
+          if-no-files-found: warn
   build:
     needs: preflight
     runs-on: ubuntu-24.04
@@ -113,6 +142,10 @@ jobs:
         with:
           name: monoleaf
           path: artifact
+      - uses: actions/download-artifact@v4
+        with:
+          name: reader-performance
+          path: performance
       - name: Validate and publish versioned prerelease
         shell: bash
         run: |
@@ -150,6 +183,12 @@ jobs:
             : > "$notes_file"
           fi
           printf '%s\n\n' "Public version: $public_ver. Internal OTA build: $ver (monotonic; do not confuse with legacy releases)." >> "$notes_file"
+          {
+            printf '\n## Host performance benchmark (not hardware timings)\n\n'
+            printf '%s\n' '```text'
+            cat performance/reader-performance.txt
+            printf '%s\n\n' '```'
+          } >> "$notes_file"
           printf '%s\n' "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA" >> "$notes_file"
           if [[ -z "$existing" ]]; then
             gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $public_ver Atelier (build $ver)" --notes-file "$notes_file"
