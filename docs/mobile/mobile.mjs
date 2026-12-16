@@ -3,6 +3,12 @@ import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BAC
 import { FALLBACK } from "./catalog.mjs?v=2.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 import { report } from "./analytics.mjs?v=2";
+// Public Atelier numbering restarted at build 1.0.20. Keep actual tags, URLs,
+// hashes and firmware verification untouched; distinguish legacy releases.
+const displayTag=tag=>{
+  const m=/^v1\.0\.(\d+)-atelier-test$/.exec(tag);
+  return m&&Number(m[1])>=20?"v1.0."+(Number(m[1])-18)+" Atelier (build 1.0."+m[1]+")":tag;
+};
 const $=s=>document.querySelector(s);
 let firmware=null,snapshot=null,backupUrl=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
@@ -47,7 +53,7 @@ function renderCatalog(){
   const sel=$("#releases");sel.replaceChildren();
   catalog.forEach((r,i)=>{
     const opt=document.createElement("option");opt.value=String(i);
-    opt.textContent=r.tag+(i===0?" · Latest":"")+(r.prerelease?" · Test release":"");
+    opt.textContent=displayTag(r.tag)+(i===0?" · Latest":"")+(r.prerelease?" · Test release":"");
     sel.append(opt);
   });
   $("#download").href=selected()?.url||"https://github.com/dochoithuvi/Monoleaf/releases";
@@ -88,7 +94,7 @@ async function accept(data,expected=null){
   firmware=await verifyFull(data,expected);
   $("#unknown").hidden=!!firmware.release;
   document.querySelector('input[name=mode][value='+(firmware.keep?"keep":"full")+']').checked=true;
-  $("#fileStatus").textContent=(firmware.release?firmware.release.tag+" · SHA-256 release PASS":"Unlisted file · structure verified, source unverified")+" · Firmware "+firmware.version+(firmware.keep?" · Keep settings available":" · Full install only");
+  $("#fileStatus").textContent=(firmware.release?displayTag(firmware.release.tag)+" · SHA-256 release PASS":"Unlisted file · structure verified, source unverified")+" · Internal firmware build "+firmware.version+(firmware.keep?" · Keep settings available":" · Full install only");
   log("SHA-256: "+firmware.hash);
 }
 async function load(fn,expected=null){
@@ -102,7 +108,7 @@ $("#reload").onclick=()=>{invalidate();updateCatalog();};
 $("#auto").onclick=()=>{
   const r=selected();if(!r)return;
   load(async()=>{
-    $("#fileStatus").textContent="Downloading "+r.tag+"…";
+    $("#fileStatus").textContent="Downloading "+displayTag(r.tag)+"…";
     const mirror="https://raw.githubusercontent.com/dochoithuvi/Monoleaf/mobile-firmware-cache/"+r.sha256+".bin";
     for(const url of [mirror,r.url]){
       try{
