@@ -321,6 +321,7 @@ static int PageCount() {
 struct LibraryCoverResult {
     uint32_t epoch = 0;
     int row = 0;
+    bool author_group = false;
     RasterImage image;
     std::string title, author;
 };
@@ -329,16 +330,21 @@ static void FreeLibraryCover(lv_event_t* e) {
 }
 static void ApplyLibraryCover(void* data) {
     std::unique_ptr<LibraryCoverResult> r(static_cast<LibraryCoverResult*>(data));
-    if(!s.screen || GroupList() || r->epoch!=s_cover_epoch.load() || r->row<0 || r->row>=kPerPage) return;
+    if(!s.screen || r->epoch!=s_cover_epoch.load() || r->row<0 || r->row>=kPerPage) return;
     auto& row=s.rows[r->row];
     const size_t idx=static_cast<size_t>(s.page*kPerPage+r->row);
-    if(idx>=s.books.size())return;
-    if(!r->title.empty()){lv_label_set_text(row.title,r->title.c_str());s.books[idx].title=r->title;}
-    if(!r->author.empty()){lv_label_set_text(row.author,r->author.c_str());s.books[idx].author=r->author;}
-    for(auto& book:s.all)if(book.path==s.books[idx].path){
-        if(!r->title.empty())book.title=r->title;
-        if(!r->author.empty())book.author=r->author;
-        break;
+    if(r->author_group) {
+        if(!GroupList() || s.filter!=1 || idx>=s.groups.size())return;
+        // Only replace the thumbnail, never the author name or book count.
+    } else {
+        if(GroupList() || idx>=s.books.size())return;
+        if(!r->title.empty()){lv_label_set_text(row.title,r->title.c_str());s.books[idx].title=r->title;}
+        if(!r->author.empty()){lv_label_set_text(row.author,r->author.c_str());s.books[idx].author=r->author;}
+        for(auto& book:s.all)if(book.path==s.books[idx].path){
+            if(!r->title.empty())book.title=r->title;
+            if(!r->author.empty())book.author=r->author;
+            break;
+        }
     }
     if(r->image.empty() || !row.cover) return;
     auto* img=new(std::nothrow) RasterImage(std::move(r->image));
@@ -353,22 +359,29 @@ static void ApplyLibraryCover(void* data) {
     lv_obj_center(obj);
 }
 static void LoadVisibleCovers() {
-    if(GroupList())return;
+    const bool author_groups=GroupList() && s.filter==1;
+    if(GroupList() && !author_groups)return;
     const uint32_t epoch=s_cover_epoch.load();
     const int w=MlD(73)-4, h=MlD(86)-4;
     std::vector<std::string> paths;
     for(int i=0;i<kPerPage;++i) {
-        const int idx=s.page*kPerPage+i;
-        if(idx>=static_cast<int>(s.books.size())) break;
-        paths.push_back(s.books[idx].path);
+        const size_t idx=static_cast<size_t>(s.page*kPerPage+i);
+        if(author_groups) {
+            if(idx>=s.groups.size())break;
+            paths.push_back(s.groups[idx].cover_path);
+        } else {
+            if(idx>=s.books.size())break;
+            paths.push_back(s.books[idx].path);
+        }
     }
-    if(paths.empty()) return;
-    TaskExecutor::Schedule([paths,epoch,w,h] {
+    if(std::none_of(paths.begin(),paths.end(),[](const std::string& path){return !path.empty();})) return;
+    TaskExecutor::Schedule([paths,epoch,w,h,author_groups] {
         for(int i=0;i<static_cast<int>(paths.size());++i) {
             if(epoch!=s_cover_epoch.load()) return;
+            if(paths[i].empty())continue; // Retain the placeholder and row index.
             auto result=std::unique_ptr<LibraryCoverResult>(new(std::nothrow) LibraryCoverResult);
             if(!result) return;
-            result->epoch=epoch; result->row=i;
+            result->epoch=epoch; result->row=i;result->author_group=author_groups;
             {
                 SdAccessTransaction transaction;
                 if(!transaction || SdAccessIsQuiescing()) return;
@@ -378,10 +391,12 @@ static void LoadVisibleCovers() {
                 info.path=paths[i];info.title=TitleFromPath(info.path.c_str());
                 info.format=DetectFormatByPath(info.path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
-                result->title=info.title;
-                EpubDocument epub;
-                if(epub.Open(info.path.c_str(),false)){
-                    result->title=epub.Title();result->author=epub.Author();epub.Close();
+                if(!author_groups){
+                    result->title=info.title;
+                    EpubDocument epub;
+                    if(epub.Open(info.path.c_str(),false)){
+                        result->title=epub.Title();result->author=epub.Author();epub.Close();
+                    }
                 }
                 if(epoch!=s_cover_epoch.load()) return;
                 if(!GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image)) {
@@ -421,6 +436,7 @@ static void ShowPage() {
         char text[32];std::snprintf(text,sizeof(text),"Page %d / %d",s.page+1,PageCount());
         lv_label_set_text(s.page_label,s.loaded?text:"Reading SD card...");
         if(s.timer)lv_timer_pause(s.timer);
+        if(s.filter==1)LoadVisibleCovers();
         return;
     }
     for (int i = 0; i < kPerPage; ++i) {
@@ -504,7 +520,13 @@ static void ApplyFilter(){
         if(s.filter!=0){
             if(pending)continue; // Never classify unindexed EPUBs as unknown.
             auto group=GroupFor(b);
-            if(group_list){ml_library::AddGroup(s.groups,std::move(group));continue;}
+            if(group_list){
+                if(s.filter==1 && DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){
+                    group.cover_path=b.path;
+                    group.cover_sort_key=SearchKey(b.title);
+                }
+                ml_library::AddGroup(s.groups,std::move(group));continue;
+            }
             if(group.key!=s.group_key)continue;
         }
         BookSession::ProgressPeek peek;

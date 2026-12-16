@@ -50,6 +50,28 @@ int main(int argc,char** argv){
     assert(authors.size()==4);
     assert(authors.front().key=="A:jane austen"&&authors.front().count==2);
     assert(authors.back().label=="Unknown authors"&&authors.back().count==3);
+    // Cover selection must match title order, not scan order, and be isolated per author.
+    std::vector<Group> covers;
+    auto add_cover=[&](const char* author,const char* path,const char* title){
+        auto group=AuthorGroup(author);
+        group.cover_path=path;
+        group.cover_sort_key=title;
+        AddGroup(covers,std::move(group));
+    };
+    add_cover("Jane Austen","","");
+    add_cover("Jane Austen","/books/Z.epub","z");
+    add_cover(" jane AUSTEN ","/books/A.epub","a");
+    add_cover("Jane Austen","/other/A.epub","a");
+    add_cover("Jane Austen","","");
+    add_cover("Other","/books/B.epub","b");
+    add_cover("","/books/U.epub","u");
+    add_cover("Unknown Author","/books/C.epub","c");
+    add_cover("No EPUB","","");
+    assert(covers.size()==4);
+    assert(covers[0].count==5&&covers[0].cover_path=="/books/A.epub");
+    assert(covers[1].cover_path=="/books/B.epub");
+    assert(covers[2].key=="U"&&covers[2].count==2&&covers[2].cover_path=="/books/C.epub");
+    assert(covers[3].cover_path.empty());
     std::vector<Group> folders;
     for(auto path:{"/sd/books/a.epub","/sd/books/Fiction/a.epub","/sd/books/Fiction/b.epub","/sd/books/Fiction/Mystery/c.epub","/sd/books/Other/Mystery/d.epub"})
         AddGroup(folders,CollectionGroup(path,"/sd/books"));
@@ -67,4 +89,4 @@ with tempfile.TemporaryDirectory() as d:
     cpp.write_text(source)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(root/"overlay/main/business/reader"),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe),d],check=True)
-print("PASS: source integrity, real directory scan, authors, unknown grouping, nested collections and import paths")
+print("PASS: source integrity, real directory scan, authors, unknown grouping, nested collections, representative EPUB covers and import paths")

@@ -8,6 +8,7 @@ namespace ml_library {
 struct Group {
     std::string key, label;
     int count = 0;
+    std::string cover_path{}, cover_sort_key{};
 };
 
 // Preserve accents and names as stored; normalize ASCII case and whitespace only.
@@ -45,7 +46,15 @@ inline Group CollectionGroup(const std::string& path,const std::string& root) {
 inline void AddGroup(std::vector<Group>& groups,Group group) {
     auto it=std::find_if(groups.begin(),groups.end(),[&](const Group& g){return g.key==group.key;});
     if(it==groups.end()){group.count=1;groups.push_back(std::move(group));}
-    else ++it->count;
+    else {
+        ++it->count;
+        // The first EPUB in title order represents the author. Preserve the
+        // original order for equal titles, just like the stable book sort.
+        if(!group.cover_path.empty() && (it->cover_path.empty() || group.cover_sort_key<it->cover_sort_key)) {
+            it->cover_path=std::move(group.cover_path);
+            it->cover_sort_key=std::move(group.cover_sort_key);
+        }
+    }
 }
 inline void SortGroups(std::vector<Group>& groups) {
     std::sort(groups.begin(),groups.end(),[](const Group& a,const Group& b){
