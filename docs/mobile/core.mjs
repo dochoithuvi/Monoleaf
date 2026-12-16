@@ -169,3 +169,78 @@ export async function writeVerified(loader,parts,onProgress,onVerify,{clean=fals
     if(String(actual).toLowerCase()!==md5(part.data))throw Error("Readback MD5 mismatch: "+part.name);
   }
 }
+
+/** Raw flash snapshot, independent of the release installer and its font/layout rules. */
+export const BACKUP_BYTES = FLASH;
+
+export async function checkSnapshotDevice(loader) {
+  await checkDevice(loader, null, "full");
+  if (loader.IS_STUB !== true || loader.secureDownloadMode) {
+    throw Error("A supported flash stub and normal download mode are required.");
+  }
+  // Security info is cached from ROM chip identification by this pinned loader.
+  // Refuse protected devices rather than attempting a raw restore to encrypted flash.
+  const info = await loader.getSecurityInfo();
+  if (!Number.isInteger(info?.flags) || !Number.isInteger(info?.flashCryptCnt))
+    throw Error("Could not determine flash protection status.");
+  let count = info.flashCryptCnt, ones = 0;
+  while (count > 0) { ones += count & 1; count >>>= 1; }
+  if ((info.flags & 5) || ones % 2) throw Error("Secure boot, secure download or flash encryption is enabled. Raw backup/restore is not supported.");
+}
+
+export async function validateSnapshot(data) {
+  if (!(data instanceof Uint8Array) || data.length !== BACKUP_BYTES)
+    throw Error("Choose a complete 16 MiB (16,777,216 bytes) .bin backup.");
+  const table = partitions(data);
+  await validateImage(data, 0x2000, 0x8000);
+  // Unlike release images, snapshots can have an active OTA slot other than ota_0.
+  const apps = [];
+  for (const p of table.filter(p => p.name === "ota_0" || p.name === "ota_1")) {
+    try { apps.push(await validateImage(data, p.offset, p.offset + p.size, true)); }
+    catch (_) { /* An unused or stale OTA slot need not contain a valid image. */ }
+  }
+  if (!apps.length) throw Error("No valid Metalio 4 Plus application found in either OTA slot.");
+  return { data, hash: await sha256(data), apps };
+}
+
+// esptool-js 0.7.1 readFlash() repeatedly reallocates the entire result and
+// leaves the trailing digest unread. Use its pinned SLIP transport and stub
+// command directly, with a bounded window and a single preallocated buffer.
+// https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/serial-protocol.html#reading-flash
+export async function readSnapshot(loader, onProgress = () => {}) {
+  const chunk = 4096, window = 4, data = new Uint8Array(BACKUP_BYTES);
+  const words = (...values) => {
+    const bytes = new Uint8Array(values.length * 4), view = new DataView(bytes.buffer);
+    values.forEach((v, i) => view.setUint32(i * 4, v, true));
+    return bytes;
+  };
+  if (loader.IS_STUB !== true || loader.ESP_READ_FLASH !== 0xd2)
+    throw Error("Flash read stub unavailable.");
+  const result = await loader.checkCommand("read full flash", loader.ESP_READ_FLASH, words(0, BACKUP_BYTES, chunk, window));
+  if (result !== 0) throw Error("Flash read command failed.");
+  let received = 0;
+  while (received < BACKUP_BYTES) {
+    const packet = await loader.transport.read(30000);
+    if (!(packet instanceof Uint8Array) || packet.length !== Math.min(chunk, BACKUP_BYTES - received))
+      throw Error("Unexpected flash read packet length.");
+    data.set(packet, received);
+    received += packet.length;
+    await loader.transport.write(words(received));
+    onProgress(received, BACKUP_BYTES);
+  }
+  const digest = await loader.transport.read(30000);
+  if (!(digest instanceof Uint8Array) || digest.length !== 16)
+    throw Error("Missing flash read digest.");
+  const actual = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+  if (actual !== md5(data)) throw Error("Backup MD5 mismatch. No file downloaded.");
+  return data;
+}
+
+export async function restoreSnapshot(loader, data, onProgress, onVerify, onWrite = () => {}) {
+  // Repeat all validation at the write boundary. Never turn a rejected
+  // restore into an ordinary firmware install or a separate chip erase.
+  await validateSnapshot(data);
+  await checkSnapshotDevice(loader);
+  onWrite();
+  await writeVerified(loader, [{ name: "16 MiB backup", address: 0, data }], onProgress, onVerify);
+}

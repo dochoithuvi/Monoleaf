@@ -36,8 +36,24 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 </head>
 <body data-platform="@PLATFORM@"><main>
 <header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">@TITLE@ · Metalio E-Ink 4 Plus</p></div><a class="badge" href="@OTHER_URL@">@OTHER_LABEL@ ↗</a></header>
-<p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> Back up before installing. Keep the cable connected and screen awake while flashing.</p>
+<p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> Use Backup &amp; restore before installing. Keep the cable connected and screen awake while flashing.</p>
 <p id="compat" class="muted" role="status">Checking browser compatibility…</p>
+<section id="backupRestore"><h2>Backup &amp; restore</h2>
+<p>Save or restore the entire 16 MiB internal flash (16,777,216 bytes), including both firmware slots and flash-stored settings.</p>
+<p class="muted">Use the same physical Metalio 4 Plus (470-global). Files stay on your device; a backup may contain Wi-Fi credentials and other private data. The microSD card and eFuses are not included.</p>
+<button id="backup" class="soft" type="button" disabled>Back up full flash (.bin)</button>
+<a id="backupDownload" class="btn" hidden download>Save verified backup</a>
+<p id="backupHash" class="muted" style="overflow-wrap:anywhere" hidden></p>
+<details><summary>Restore from a 16 MiB backup</summary>
+<p class="warn"><strong>Restore overwrites all internal flash.</strong> Only use a backup from this exact reader. Do not disconnect during restoring. Incorrect or corrupt snapshots may prevent booting.</p>
+<div class="row"><button id="restorePick" type="button">Choose backup .bin</button></div><input id="restoreFile" type="file" accept=".bin,application/octet-stream" hidden>
+<p id="restoreFileStatus" class="muted" aria-live="polite" style="overflow-wrap:anywhere">No backup selected.</p>
+<label class="choice"><input id="restoreConfirm" type="checkbox"><span>I confirm this is a backup from this same reader and accept overwriting all 16 MiB of flash.</span></label>
+<button id="restore" type="button" class="primary" disabled>Restore full flash</button>
+</details>
+<progress id="snapshotProgress" max="100" value="0" aria-label="Backup and restore progress"></progress>
+<p id="snapshotStatus" role="status" style="font-weight:650;overflow-wrap:anywhere">Not connected.</p>
+<small>Use the USB transport and BOOT options under <a href="#advanced">advanced connection</a>. A full backup can take several minutes. Keep the screen awake and cable connected.</small></section>
 <section><h2><span>1</span> Firmware</h2>
 <label for="releases" class="muted">Version</label><select id="releases"></select>
 <div class="row"><small id="catalogStatus" role="status">Checking for releases…</small><button id="reload" class="textbtn" type="button">Refresh</button></div>
@@ -61,5 +77,5 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 </details><details id="technical"><summary>Technical log</summary><pre id="log"></pre><button id="copy" type="button">Copy log</button></details></section>
 <details id="analyticsConsent" hidden><summary>Privacy &amp; optional statistics</summary><label class="choice"><input id="shareStats" type="checkbox"><span><strong>Share anonymous installation statistics</strong><small>Optional. Sends event type, public firmware release, installation mode and installer platform to the project's Cloudflare service. No device ID, serial number, book data or credentials. Cloudflare processes network metadata; the project does not store IP addresses. This choice applies to this page only.</small></span></label></details>
 <section class="feedback"><div><h2>Firmware feedback</h2><p>Report a bug, suggest a feature or share your experience. Include your firmware version and steps to reproduce any issue.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
-<footer><p>Experimental firmware. CI does not replace hardware testing. Do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="@OTHER_URL@">@OTHER_LABEL@</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.4.1</p></footer>
-<noscript>JavaScript is required to install firmware.</noscript></main><script type="module" src="@SCRIPT@"></script></body></html>
+<footer><p>Experimental firmware. CI does not replace hardware testing. Do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="@OTHER_URL@">@OTHER_LABEL@</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.5.0</p></footer>
+<noscript>JavaScript is required to install, back up or restore firmware.</noscript></main><script type="module" src="@SCRIPT@"></script></body></html>

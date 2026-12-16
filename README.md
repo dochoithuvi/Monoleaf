@@ -46,6 +46,12 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 Use only images intended for the Metalio E-Ink 4 Plus international model. Do not upload an OTA app BIN as a complete image. Browser USB/serial support varies by platform; a desktop browser is the fallback.
 
+### Full flash backup and restore
+
+The [Web Installer](https://dochoithuvi.github.io/Monoleaf/) and [Mobile Installer](https://dochoithuvi.github.io/Monoleaf/mobile/) include **Backup & restore**. Connect the reader and select “Back up full flash (.bin)”, then save the verified 16 MiB file (16,777,216 bytes) to a safe location. It includes firmware and internal flash data, not microSD files or eFuses. Backups may contain private credentials; never share them.
+
+To restore, select the full backup from the same physical reader, confirm that all flash will be overwritten, and select “Restore full flash”. The installer validates the snapshot structure, checks the chip and flash size, and verifies the written data. Encrypted or secure-boot devices are unsupported. Keep the cable connected and screen awake; hardware qualification is pending.
+
 ### Smart OTA
 
 The Atelier OTA client introduced in 1.0.5 checks GitHub Releases over Wi-Fi. Starting with the 1.0.13 stability candidate, checks are initiated explicitly from Software update; there is no boot-time update prompt or periodic OTA polling. It only offers an application update when the installed font and resource partitions match the package's compatibility hashes. The download is verified with SHA-256 before selecting the new boot partition.

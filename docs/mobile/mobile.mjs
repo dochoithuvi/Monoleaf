@@ -1,10 +1,10 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
-import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified } from "./core.mjs?v=2.3";
+import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BACKUP_BYTES,checkSnapshotDevice,validateSnapshot,readSnapshot,restoreSnapshot } from "./core.mjs?v=2.5.0";
 import { FALLBACK } from "./catalog.mjs?v=2.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 import { report } from "./analytics.mjs?v=2";
 const $=s=>document.querySelector(s);
-let firmware=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
+let firmware=null,snapshot=null,backupUrl=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
 const webusb=window.isSecureContext && typeof navigator.usb?.requestDevice==="function";
 const log=s=>{const el=$("#log");el.textContent+=String(s)+"\n";el.scrollTop=el.scrollHeight;};
@@ -27,6 +27,12 @@ function refresh(){
   $("#cleanWarning").hidden=mode()!=="clean";
   $("#install").textContent=mode()==="clean"?"Erase all flash & install monoleaf.":"Install monoleaf.";
   $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked);
+  $("#backup").disabled=busy||!available();
+  $("#restorePick").disabled=busy;
+  $("#restoreFile").disabled=busy;
+  $("#restoreConfirm").disabled=busy||!snapshot;
+  $("#restore").disabled=busy||!available()||!snapshot||!$("#restoreConfirm").checked;
+  $("#backupDownload").hidden=!backupUrl;
 }
 function compat(){
   $("#compat").textContent=!native&&!webusb?"USB connection is not supported in this browser. Use desktop Chrome / Edge or Android Chrome with OTG.": "Connection: "+(channel()==="webusb"?"WebUSB CDC":"Web Serial")+". Change this under advanced connection.";
@@ -123,7 +129,7 @@ async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("monoleaf. Installer 2.4.1 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.5.0 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Select a serial port…");
@@ -149,18 +155,28 @@ async function scan(kind){
 $("#serialScan").onclick=()=>scan("serial");
 $("#usbScan").onclick=()=>scan("usb");
 document.querySelectorAll("input[name=transport]").forEach(el=>el.onchange=()=>{compat();refresh();});
-async function run(probe){
-  if(busy||!available()||(!probe&&(!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked))))return;
-  busy=true;refresh();$("#progress").value=0;$("#log").textContent="";
+async function run(action){
+  const probe=action==="probe", backup=action==="backup", restore=action==="restore";
+  const snapshotMode=backup||restore;
+  if(busy||!available()||
+    (action==="install"&&(!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked)))||
+    (restore&&(!snapshot||!$("#restoreConfirm").checked)))return;
+  const opStatus=s=>snapshotMode?$("#snapshotStatus").textContent=s:status(s);
+  const progress=$(snapshotMode?"#snapshotProgress":"#progress");
+  busy=true;refresh();progress.value=0;$("#log").textContent="";
+  if(snapshotMode){
+    $("#confirm").checked=false;$("#cleanConfirm").checked=false;
+    if(backup){$("#restoreConfirm").checked=false;}
+  }
   let transport=null,loader=null,wake=null,usbPort=null,verified=false,wrote=false;
   const selectedMode=mode();
   const releaseTag=firmware?.release?.tag||"unlisted";
   let attempted=false;
   try{
-    status("Select a USB port…");
+    opStatus("Select a USB port…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("monoleaf. Installer 2.4.1 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.5.0 | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){
@@ -172,51 +188,108 @@ async function run(probe){
     const terminal={clean(){},writeLine:log,write:s=>log(s)};
     transport=new Transport(port,false);
     loader=new ESPLoader({transport,baudrate:115200,romBaudrate:115200,terminal});
-    status("Identifying chip…");
+    opStatus("Identifying chip…");
     const desc=await loader.main($("#manualBoot").checked?"no_reset":"default_reset");log("Chip: "+desc);
     if(loader.chip?.CHIP_NAME!=="ESP32-S31")throw Error("Wrong chip. No flash written.");
     if(probe){
       const flash=await loader.detectFlashSize();
       log("Flash: "+flash);
       if(String(flash).replace(/\s/g,"").toUpperCase()!=="16MB")throw Error("Flash is not 16 MB.");
-      status("Connection PASS. No flash written. Leaving bootloader…");
+      opStatus("Connection PASS. No flash written. Leaving bootloader…");
       await loader.after("hard_reset");
-      status("Connection PASS — ESP32-S31 / 16 MB. No flash written.");
+      opStatus("Connection PASS — ESP32-S31 / 16 MB. No flash written.");
+    }else if(backup){
+      opStatus("Checking flash and security settings…");
+      await checkSnapshotDevice(loader);
+      opStatus("Reading full flash… Keep connected.");
+      let last=-1;
+      const data=await readSnapshot(loader,(done,total)=>{
+        const percent=Math.min(99,Math.floor(done/total*100));
+        if(percent!==last){last=percent;progress.value=percent;opStatus("Reading flash · "+percent+"%");}
+      });
+      opStatus("Calculating SHA-256…");
+      const hash=await sha256(data);
+      const date=new Date().toISOString().replace(/[:.]/g,"-");
+      const name="monoleaf-backup-"+date+"-"+hash+".bin";
+      const url=URL.createObjectURL(new Blob([data],{type:"application/octet-stream"}));
+      if(backupUrl)URL.revokeObjectURL(backupUrl);
+      backupUrl=url;
+      $("#backupDownload").href=url;$("#backupDownload").download=name;$("#backupDownload").hidden=false;
+      $("#backupDownload").textContent="Save verified 16 MiB backup (.bin)";
+      $("#backupHash").textContent="SHA-256: "+hash;$("#backupHash").hidden=false;
+      verified=true;progress.value=100;
+      log("PASS: Full flash read MD5 verified; 16,777,216 bytes.");
+      opStatus("Backup verified. Restarting reader…");
+      await loader.after("hard_reset");
+      opStatus("Backup complete. Tap Save verified backup to keep the file.");
+    }else if(restore){
+      opStatus("Checking backup, flash and security settings…");
+      await restoreSnapshot(loader,snapshot.data,(p,name)=>{progress.value=p;opStatus("Restoring "+name+" · "+p+"%");},()=>{
+        opStatus("Verifying full flash MD5…");
+      },()=>{wrote=true;opStatus("Restoring 16 MiB… Do not disconnect!");log("RESTORE: 16 MiB at address 0");});
+      verified=true;progress.value=100;
+      log("PASS: MD5 verified for the entire 16 MiB.");
+      opStatus("Restore verified. Restarting reader…");
+      await loader.after("hard_reset");
+      opStatus("Restore complete. Check that your reader has restarted.");
     }else{
-      status("Checking flash and partition table…");
+      opStatus("Checking flash and partition table…");
       await checkDevice(loader,firmware,selectedMode);
       log("Preflight PASS; writing "+selectedMode);
       const plan=makePlan(firmware,selectedMode);
       attempted=true;report("attempt",releaseTag,selectedMode);
       if(selectedMode!=="clean")wrote=true;
-      await writeVerified(loader,plan,(p,name)=>{$("#progress").value=p;status("Writing "+name+" · "+p+"%");},()=>status("Verifying MD5…"),{clean:selectedMode==="clean",onErase:phase=>{
-        if(phase==="erase"){wrote=true;status("Erasing all 16 MiB of flash… Do not disconnect!");log("ERASE ALL: 16 MiB");}
-        else if(phase==="verify"){status("Verifying flash erase…");log("Blank check: entire flash");}
-        else {log("PASS: all flash is blank");status("Erase verified. Writing Full BIN…");}
+      await writeVerified(loader,plan,(p,name)=>{progress.value=p;opStatus("Writing "+name+" · "+p+"%");},()=>opStatus("Verifying MD5…"),{clean:selectedMode==="clean",onErase:phase=>{
+        if(phase==="erase"){wrote=true;opStatus("Erasing all 16 MiB of flash… Do not disconnect!");log("ERASE ALL: 16 MiB");}
+        else if(phase==="verify"){opStatus("Verifying flash erase…");log("Blank check: entire flash");}
+        else {log("PASS: all flash is blank");opStatus("Erase verified. Writing Full BIN…");}
       }});
-      verified=true;$("#progress").value=100;
+      verified=true;progress.value=100;
       report("verified",releaseTag,selectedMode);
       log("PASS: MD5 verified for all written sections.");
-      status("Written and verified. Restarting…");
+      opStatus("Written and verified. Restarting…");
       await loader.after("hard_reset");
-      status("Installation complete. Check that your reader has restarted.");
+      opStatus("Installation complete. Check that your reader has restarted.");
     }
   }catch(e){
     if(attempted&&!verified)report("failed",releaseTag,selectedMode);
     log(e.stack||e);
     $("#technical").open=true;
-    status(verified?"Flash verified successfully, but automatic restart failed. Try restarting with the power button.":wrote?"Erase/write incomplete or verification failed. Installation is not successful. Keep connected, enter BOOT mode and reinstall a Full BIN using a computer if needed.":"No flash written: "+(e.message||e));
+    if(backup)opStatus(verified?"Backup verified and ready to save, but restart failed. Restart the reader manually.":"Backup failed; no new verified backup created. No flash written: "+(e.message||e));
+    else if(restore)opStatus(verified?"Restore verified, but restart failed. Restart the reader manually.":wrote?"Restore incomplete or verification failed. Enter BOOT mode and retry using the original backup.":"Restore stopped. No flash written: "+(e.message||e));
+    else opStatus(verified?"Flash verified successfully, but automatic restart failed. Try restarting with the power button.":wrote?"Erase/write incomplete or verification failed. Installation is not successful. Keep connected, enter BOOT mode and reinstall a Full BIN using a computer if needed.":"No flash written: "+(e.message||e));
   }finally{
     // Transport.disconnect waits indefinitely for locked writers on failed writes.
     // For WebUSB close the device directly to cancel outstanding transfers.
     try{if(usbPort)await usbPort.close();else if(transport)await transport.disconnect();}catch(e){log("Disconnect: "+e.message);}
     try{if(wake)await wake.release();}catch(_){}
     if(!probe){$("#confirm").checked=false;$("#cleanConfirm").checked=false;}
+    if(restore)$("#restoreConfirm").checked=false;
     busy=false;refresh();
   }
 }
-$("#probe").onclick=()=>run(true);
-$("#install").onclick=()=>run(false);
+$("#probe").onclick=()=>run("probe");
+$("#install").onclick=()=>run("install");
+$("#backup").onclick=()=>run("backup");
+$("#restore").onclick=()=>run("restore");
+$("#restoreConfirm").onchange=refresh;
+$("#restorePick").onclick=()=>$("#restoreFile").click();
+$("#restoreFile").onchange=async e=>{
+  const file=e.target.files[0];e.target.value="";
+  if(!file||busy)return;
+  snapshot=null;$("#restoreConfirm").checked=false;busy=true;refresh();
+  const out=$("#restoreFileStatus");
+  try{
+    out.textContent="Validating 16 MiB backup…";
+    if(!/\.bin$/i.test(file.name)||file.size!==BACKUP_BYTES)throw Error("Select a .bin file of exactly 16,777,216 bytes.");
+    const candidate=await validateSnapshot(new Uint8Array(await file.arrayBuffer()));
+    const expected=file.name.match(/-([a-f0-9]{64})\.bin$/i);
+    if(expected&&candidate.hash!==expected[1].toLowerCase())throw Error("Backup SHA-256 does not match its filename.");
+    snapshot=candidate;
+    out.textContent=file.name+" · 16 MiB · Structure PASS"+(expected?" · SHA-256 filename PASS":" · Source unverified")+" · SHA-256: "+snapshot.hash;
+  }catch(err){out.textContent=err.message||String(err);}
+  finally{busy=false;refresh();}
+};
 $("#copy").onclick=async()=>{try{await navigator.clipboard.writeText($("#log").textContent);$("#copy").textContent="Copied";}catch(e){$("#copy").textContent="Select and copy the log manually";}};
 window.addEventListener("beforeunload",e=>{if(busy){e.preventDefault();e.returnValue="";}});
 if(!available()){if(native)document.querySelector('input[name=transport][value=serial]').checked=true;else if(webusb)document.querySelector('input[name=transport][value=webusb]').checked=true;}
