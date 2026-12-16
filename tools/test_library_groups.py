@@ -4,10 +4,44 @@ import subprocess
 import tempfile
 
 root=Path(__file__).resolve().parents[1]
+library = (root / "overlay/main/ui/home/monoleaf_library.cc").read_text()
+# Catch accidental whole-file duplication before the expensive firmware build.
+for signature in ("static void Walk(", "static void ShowPage() {",
+                  "static void ApplyFilter(){", "lv_obj_t* MonoleafLibrary_Create() {"):
+    assert library.count(signature) == 1, f"unexpected definition count: {signature}"
+assert library.rstrip().endswith("return scr;\n}"), "unexpected library source tail"
+walk = library[library.index("static void Walk("):library.index("struct ScanResult")]
 source=r'''
 #include "monoleaf_library_groups.h"
 #include <cassert>
-int main(){
+#include <dirent.h>
+#include <sys/stat.h>
+#include <fstream>
+#include <filesystem>
+static constexpr int kMaxBooks=2000;
+struct Book { std::string path, title; };
+enum class BookFormat { kUnknown, kEpub };
+static bool quiescing=false;
+static bool SdAccessIsQuiescing(){return quiescing;}
+static BookFormat DetectFormatByPath(const char* p){
+    return std::filesystem::path(p).extension()==".epub"?BookFormat::kEpub:BookFormat::kUnknown;
+}
+static std::string TitleFromPath(const char* p){return std::filesystem::path(p).stem().string();}
+''' + walk + r'''
+int main(int argc,char** argv){
+    assert(argc==2);
+    const auto dir=std::filesystem::path(argv[1])/"books";
+    std::filesystem::create_directories(dir/"Fiction"/"Mystery");
+    std::filesystem::create_directories(dir/"$hidden");
+    std::filesystem::create_directories(dir/".hidden");
+    for(const auto& f:{dir/"root.epub",dir/"Fiction"/"Mystery"/"nested.epub",dir/"$hidden"/"ignored.epub",dir/".hidden"/"ignored.epub",dir/"notes.txt"})std::ofstream(f).put('x');
+    std::vector<Book> scanned;
+    Walk(dir.string(),0,scanned);
+    assert(scanned.size()==2);
+    assert(std::any_of(scanned.begin(),scanned.end(),[](const Book& b){return b.title=="nested";}));
+    quiescing=true;
+    Walk(dir.string(),0,scanned);
+    assert(scanned.size()==2);
     using namespace ml_library;
     std::vector<Group> authors;
     for(auto name:{"Jane Austen"," jane  AUSTEN ","","  ","Unknown Author","Nguyễn Nhật Ánh","Nguyen Nhat Anh"})
@@ -32,5 +66,5 @@ with tempfile.TemporaryDirectory() as d:
     cpp=Path(d)/"test.cc"; exe=Path(d)/"test"
     cpp.write_text(source)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(root/"overlay/main/business/reader"),str(cpp),"-o",str(exe)],check=True)
-    subprocess.run([str(exe)],check=True)
-print("PASS: authors, unknown grouping, nested collections and import paths")
+    subprocess.run([str(exe),d],check=True)
+print("PASS: source integrity, real directory scan, authors, unknown grouping, nested collections and import paths")

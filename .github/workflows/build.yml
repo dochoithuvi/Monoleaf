@@ -19,7 +19,14 @@ env:
   PROFILE: 470-global                                         # Metalio E-Ink 4 Plus, bản quốc tế (Wi-Fi)
 
 jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host library regression tests
+        run: python3 tools/test_library_groups.py
   build:
+    needs: preflight
     runs-on: ubuntu-24.04
     container: espressif/idf:v6.1   # IDF 6.1.0 như Cloud Zao dùng; 6.1.1 đổi tên API GDMA
     steps:
