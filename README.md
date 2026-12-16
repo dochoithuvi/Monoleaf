@@ -22,7 +22,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 | --- | --- |
 | Home | Real book cover, adaptive title, author, reading streak, progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
 | Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, and adjustable reading information. |
-| Library | Browse your books with cover thumbnails and reading progress. |
+| Library | Recent books, author groups (including Unknown authors), and personal Collections indexed from SD folders; covers and reading progress within groups. |
 | Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
 | Settings | Wi-Fi & USB, Display, Buttons, Sync, Import, System and Software update as separate categories (1.0.10). |
 | Import | USB transfer, local Wi-Fi file management and SD-card scanning. |
@@ -79,7 +79,7 @@ The embedded file manager uses the monoleaf. identity from 1.0.8, with a neutral
 | Device fonts | `metalio/e-ink/fonts/` |
 | Fonts to convert | `metalio/e-ink/fonts_ttf/` |
 
-SD scanning also imports supported EPUB and TTF/OTF files from eligible folders. Keep a backup: import can move files into the canonical library paths.
+SD scanning also imports supported EPUB and TTF/OTF files from eligible folders. Keep a backup: import moves files into the canonical library paths while preserving source folder hierarchy for EPUBs (from public 1.0.3). Create folders under `metalio/e-ink/books/` over USB or Drop to organize personal collections; root books are Uncollected.
 
 ## Reading progress sync
 
@@ -91,6 +91,7 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
+| 1.0.3 (build 1.0.22) | Author groups, Unknown authors, personal folder collections and folder-preserving SD import. |
 | 1.0.2 (build 1.0.21, new numbering) | Straight, aligned reader underlines with safe offset bounds; a single compact landscape in the Settings firmware banner. |
 | 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |
 | 1.0.18 | Adaptive large Home title, visible-value-only Home progress refresh, skip unused glyph ink measurements. No font or waveform changes. |
