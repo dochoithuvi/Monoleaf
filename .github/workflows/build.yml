@@ -152,7 +152,7 @@ jobs:
           printf '%s\n\n' "Public version: $public_ver. Internal OTA build: $ver (monotonic; do not confuse with legacy releases)." >> "$notes_file"
           printf '%s\n' "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA" >> "$notes_file"
           if [[ -z "$existing" ]]; then
-            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $public_ver Atelier Test (build $ver)" --notes-file "$notes_file"
+            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $public_ver Atelier (build $ver)" --notes-file "$notes_file"
           fi
           gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"
