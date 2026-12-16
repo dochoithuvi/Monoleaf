@@ -11,6 +11,11 @@ for signature in ("static void Walk(", "static void ShowPage() {",
     assert library.count(signature) == 1, f"unexpected definition count: {signature}"
 assert library.rstrip().endswith("return scr;\n}"), "unexpected library source tail"
 walk = library[library.index("static void Walk("):library.index("struct ScanResult")]
+# Verify both group tabs use the shared asynchronous cover path.
+assert "const bool group_covers=GroupList();" in library
+assert "if(!GroupList() || idx>=s.groups.size())return;" in library
+assert "if(DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){" in library
+assert "if(s.filter==1)LoadVisibleCovers();" not in library
 source=r'''
 #include "monoleaf_library_groups.h"
 #include <cassert>
@@ -82,6 +87,29 @@ int main(int argc,char** argv){
     assert(CollectionGroup("/sd/books2/a.epub","/sd/books").key=="U");
     assert(ImportFolder("/sd/Fiction/Mystery/a.epub","/sd")=="Fiction/Mystery");
     assert(ImportFolder("/sd/a.epub","/sd").empty());
+    // Collections use the same representative selection as Authors, with
+    // distinct folder identities and no candidate from non-EPUB books.
+    std::vector<Group> collection_covers;
+    auto add_collection=[&](const char* path,const char* key,bool epub){
+        auto group=CollectionGroup(path,"/sd/books");
+        if(epub){group.cover_path=path;group.cover_sort_key=key;}
+        AddGroup(collection_covers,std::move(group));
+    };
+    add_collection("/sd/books/Fiction/0.txt","0",false);
+    add_collection("/sd/books/Fiction/z.epub","z",true);
+    add_collection("/sd/books/Fiction/a.epub","a",true);
+    add_collection("/sd/books/Fiction/tie.epub","a",true);
+    add_collection("/sd/books/Fiction/Mystery/b.epub","b",true);
+    add_collection("/sd/books/Other/Mystery/c.epub","c",true);
+    add_collection("/sd/books/root.epub","root",true);
+    add_collection("/sd/books/root2.epub","aaa",true);
+    add_collection("/sd/books/Notes/n.txt","n",false);
+    assert(collection_covers.size()==5);
+    assert(collection_covers[0].count==4&&collection_covers[0].cover_path=="/sd/books/Fiction/a.epub");
+    assert(collection_covers[1].cover_path=="/sd/books/Fiction/Mystery/b.epub");
+    assert(collection_covers[2].cover_path=="/sd/books/Other/Mystery/c.epub");
+    assert(collection_covers[3].key=="U"&&collection_covers[3].cover_path=="/sd/books/root2.epub");
+    assert(collection_covers[4].cover_path.empty());
 }
 '''
 with tempfile.TemporaryDirectory() as d:

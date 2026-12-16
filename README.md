@@ -22,7 +22,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 | --- | --- |
 | Home | Real book cover, adaptive title, author, reading streak, progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
 | Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, and adjustable reading information. |
-| Library | Recent books, author groups (including Unknown authors), and personal Collections indexed from SD folders; first EPUB cover for each author, plus covers and reading progress within groups. |
+| Library | Recent books, author groups (including Unknown authors), and personal Collections indexed from SD folders; first EPUB cover for each author and collection, plus covers and reading progress within groups. |
 | Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
 | Settings | Wi-Fi & USB, Display, Buttons, Sync, Import, System and Software update as separate categories (1.0.10). |
 | Import | USB transfer, local Wi-Fi file management and SD-card scanning. |
@@ -91,7 +91,7 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
-| 1.0.4 (build 1.0.23) | Author groups display the first EPUB cover in title order; visible thumbnails use the existing cache. |
+| 1.0.4 (build 1.0.23) | Author and collection groups display the first EPUB cover in title order; visible thumbnails use the existing cache. |
 | 1.0.3 (build 1.0.22) | Author groups, Unknown authors, personal folder collections and folder-preserving SD import. |
 | 1.0.2 (build 1.0.21, new numbering) | Straight, aligned reader underlines with safe offset bounds; a single compact landscape in the Settings firmware banner. |
 | 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |

@@ -48,7 +48,7 @@ inline void AddGroup(std::vector<Group>& groups,Group group) {
     if(it==groups.end()){group.count=1;groups.push_back(std::move(group));}
     else {
         ++it->count;
-        // The first EPUB in title order represents the author. Preserve the
+        // The first EPUB in title order represents the group. Preserve the
         // original order for equal titles, just like the stable book sort.
         if(!group.cover_path.empty() && (it->cover_path.empty() || group.cover_sort_key<it->cover_sort_key)) {
             it->cover_path=std::move(group.cover_path);

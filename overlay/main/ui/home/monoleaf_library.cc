@@ -153,7 +153,7 @@ static void ApplyScan(void* user_data);
 static void ApplyFilter();
 static void EnsureIndex();
 static bool GroupList(){return s.filter!=0 && s.group_key.empty();}
-static bool AuthorsPending(){return s.filter==1 && std::any_of(s.all.begin(),s.all.end(),[](const Book& b){return !b.indexed;});}
+static bool GroupsPending(){return s.filter!=0 && std::any_of(s.all.begin(),s.all.end(),[](const Book& b){return !b.indexed;});}
 static ml_library::Group GroupFor(const Book& b){return s.filter==1?ml_library::AuthorGroup(b.author):ml_library::CollectionGroup(b.path,SD_PATH_BOOKS);}
 static void LeaveGroup();
 
@@ -321,7 +321,7 @@ static int PageCount() {
 struct LibraryCoverResult {
     uint32_t epoch = 0;
     int row = 0;
-    bool author_group = false;
+    bool group_cover = false;
     RasterImage image;
     std::string title, author;
 };
@@ -333,9 +333,9 @@ static void ApplyLibraryCover(void* data) {
     if(!s.screen || r->epoch!=s_cover_epoch.load() || r->row<0 || r->row>=kPerPage) return;
     auto& row=s.rows[r->row];
     const size_t idx=static_cast<size_t>(s.page*kPerPage+r->row);
-    if(r->author_group) {
-        if(!GroupList() || s.filter!=1 || idx>=s.groups.size())return;
-        // Only replace the thumbnail, never the author name or book count.
+    if(r->group_cover) {
+        if(!GroupList() || idx>=s.groups.size())return;
+        // Only replace the thumbnail, never the group name or book count.
     } else {
         if(GroupList() || idx>=s.books.size())return;
         if(!r->title.empty()){lv_label_set_text(row.title,r->title.c_str());s.books[idx].title=r->title;}
@@ -359,14 +359,13 @@ static void ApplyLibraryCover(void* data) {
     lv_obj_center(obj);
 }
 static void LoadVisibleCovers() {
-    const bool author_groups=GroupList() && s.filter==1;
-    if(GroupList() && !author_groups)return;
+    const bool group_covers=GroupList();
     const uint32_t epoch=s_cover_epoch.load();
     const int w=MlD(73)-4, h=MlD(86)-4;
     std::vector<std::string> paths;
     for(int i=0;i<kPerPage;++i) {
         const size_t idx=static_cast<size_t>(s.page*kPerPage+i);
-        if(author_groups) {
+        if(group_covers) {
             if(idx>=s.groups.size())break;
             paths.push_back(s.groups[idx].cover_path);
         } else {
@@ -375,13 +374,13 @@ static void LoadVisibleCovers() {
         }
     }
     if(std::none_of(paths.begin(),paths.end(),[](const std::string& path){return !path.empty();})) return;
-    TaskExecutor::Schedule([paths,epoch,w,h,author_groups] {
+    TaskExecutor::Schedule([paths,epoch,w,h,group_covers] {
         for(int i=0;i<static_cast<int>(paths.size());++i) {
             if(epoch!=s_cover_epoch.load()) return;
             if(paths[i].empty())continue; // Retain the placeholder and row index.
             auto result=std::unique_ptr<LibraryCoverResult>(new(std::nothrow) LibraryCoverResult);
             if(!result) return;
-            result->epoch=epoch; result->row=i;result->author_group=author_groups;
+            result->epoch=epoch; result->row=i;result->group_cover=group_covers;
             {
                 SdAccessTransaction transaction;
                 if(!transaction || SdAccessIsQuiescing()) return;
@@ -391,7 +390,7 @@ static void LoadVisibleCovers() {
                 info.path=paths[i];info.title=TitleFromPath(info.path.c_str());
                 info.format=DetectFormatByPath(info.path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
-                if(!author_groups){
+                if(!group_covers){
                     result->title=info.title;
                     EpubDocument epub;
                     if(epub.Open(info.path.c_str(),false)){
@@ -432,11 +431,11 @@ static void ShowPage() {
             row.shown=-3;
         }
         if(s.empty)lv_obj_set_flag(s.empty,LV_OBJ_FLAG_HIDDEN,!s.loaded||!s.groups.empty());
-        if(s.subtitle){auto label=AuthorsPending()?std::string("Indexing authors…"):std::to_string(s.groups.size())+(s.filter==1?" authors":" collections");lv_label_set_text(s.subtitle,label.c_str());}
+        if(s.subtitle){auto label=GroupsPending()?std::string(s.filter==1?"Indexing authors…":"Indexing books…"):std::to_string(s.groups.size())+(s.filter==1?" authors":" collections");lv_label_set_text(s.subtitle,label.c_str());}
         char text[32];std::snprintf(text,sizeof(text),"Page %d / %d",s.page+1,PageCount());
         lv_label_set_text(s.page_label,s.loaded?text:"Reading SD card...");
         if(s.timer)lv_timer_pause(s.timer);
-        if(s.filter==1)LoadVisibleCovers();
+        LoadVisibleCovers();
         return;
     }
     for (int i = 0; i < kPerPage; ++i) {
@@ -478,7 +477,7 @@ static void ApplyScan(void* user_data) {
     s.all = std::move(result->books);
     s.loaded = true;
     ApplyFilter();
-    if(s.filter==1||!s.query.empty())EnsureIndex();
+    if(s.filter!=0||!s.query.empty())EnsureIndex();
     ESP_LOGI(kTag, "books=%u", static_cast<unsigned>(s.books.size()));
 }
 
@@ -511,7 +510,7 @@ static void ApplyFilter(){
     s.books.clear();s.groups.clear();s.reading_count=0;
     s.shown_books=-1;s.shown_reading=-1;
     const bool group_list=GroupList();
-    const bool pending=AuthorsPending();
+    const bool pending=GroupsPending();
     const std::string query=SearchKey(s.query);
     for(auto& b:s.all) {
         if(!query.empty()&&SearchKey(b.title).find(query)==std::string::npos&&
@@ -521,7 +520,7 @@ static void ApplyFilter(){
             if(pending)continue; // Never classify unindexed EPUBs as unknown.
             auto group=GroupFor(b);
             if(group_list){
-                if(s.filter==1 && DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){
+                if(DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){
                     group.cover_path=b.path;
                     group.cover_sort_key=SearchKey(b.title);
                 }
@@ -559,7 +558,7 @@ static void IndexNext();
 static void ApplyIndex(void* arg){
     std::unique_ptr<IndexBatch> batch(static_cast<IndexBatch*>(arg));
     if(!s.screen||batch->generation!=s_generation.load())return;
-    if(!batch->ok){s.indexing=false;ScreenShowToast("SD card not ready. Tap Authors to retry.");return;}
+    if(!batch->ok){s.indexing=false;ScreenShowToast("SD card not ready. Tap the group tab to retry.");return;}
     for(size_t i=0;i<batch->books.size();++i){
         const size_t idx=batch->start+i;
         if(idx<s.all.size()&&s.all[idx].path==batch->books[i].path) {
@@ -574,7 +573,7 @@ static void ApplyIndex(void* arg){
 static void IndexNext(){
     if(!s.screen||!s.indexing)return;
     while(s.index_pos<s.all.size()&&s.all[s.index_pos].indexed)++s.index_pos;
-    if(s.index_pos>=s.all.size()){s.indexing=false;if(s.filter==1||!s.query.empty())ApplyFilter();return;}
+    if(s.index_pos>=s.all.size()){s.indexing=false;if(s.filter!=0||!s.query.empty())ApplyFilter();return;}
     const size_t start=s.index_pos,end=std::min(start+size_t(12),s.all.size());
     std::vector<Book> books(s.all.begin()+start,s.all.begin()+end);
     const auto generation=s_generation.load();
@@ -610,7 +609,7 @@ static void OnFilter(lv_event_t* e){
     s.filter=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     s.group_key.clear();s.group_label.clear();s.group_page=0;
     ApplyFilter();
-    if(s.filter==1)EnsureIndex();
+    if(s.filter!=0)EnsureIndex();
 }
 static void CloseSearch(){
     if(s.search_keyboard&&lv_obj_is_valid(s.search_keyboard))lv_obj_delete(s.search_keyboard);
