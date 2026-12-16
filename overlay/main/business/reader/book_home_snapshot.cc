@@ -495,6 +495,34 @@ void BookHomeSnapshotRemoveBook(const char* book_abs_path) {
     }
 }
 
+void BookHomeSnapshotRelocateBook(const char* old_abs_path, const char* new_abs_path) {
+    const char* old_rel = AbsToRel(old_abs_path);
+    const char* new_rel = AbsToRel(new_abs_path);
+    if (!old_rel || !new_rel || std::strcmp(old_rel, new_rel) == 0) return;
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mu);
+        for (auto& rel : s_recent_rel) {
+            if (rel == old_rel) {
+                rel = new_rel;
+                changed = true;
+            }
+        }
+        if (changed) {
+            bool seen = false;
+            for (auto& rel : s_recent_rel) {
+                if (rel == new_rel) {
+                    if (seen) rel.clear();
+                    seen = true;
+                }
+            }
+            CompactRecentLocked();
+            s_recent_dirty = true;
+        }
+    }
+    if (changed) SchedulePersist(true, false);
+}
+
 size_t BookHomeSnapshotLoadRecentAbsPaths(std::vector<std::string>& out) {
     out.clear();
     std::lock_guard<std::mutex> lock(s_mu);

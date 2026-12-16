@@ -168,8 +168,10 @@ int main() {
 print(f"Reader word-wrap host benchmark vs {args.baseline_label}", flush=True)
 with tempfile.TemporaryDirectory() as temp:
     temp = Path(temp)
-    (temp / "current.h").write_text(header.read_text())
-    (temp / "baseline.h").write_text(baseline)
+    # GCC may treat byte-identical pragma-once headers as a single file even
+    # when included from two paths. Both copies must compile in their namespaces.
+    (temp / "current.h").write_text(header.read_text().replace("#pragma once", "", 1))
+    (temp / "baseline.h").write_text(baseline.replace("#pragma once", "", 1))
     (temp / "test.cc").write_text(source)
     option = int("bool hyphenation" in baseline)
     subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra",

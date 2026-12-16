@@ -148,15 +148,20 @@ struct HeroCache {
     std::shared_ptr<RasterImage> image;
 };
 static HeroCache s_hero;
+struct CoverPin {
+    std::string path;
+    std::shared_ptr<RasterImage> image;
+};
+static CoverPin s_standby_pin, s_poweroff_pin;
 static bool HeroMatches(const std::string& path) {
     return s_hero.image && s_hero.path==path && s_hero.mount==SdAccessMountGeneration();
 }
 static void FreeCoverImage(lv_event_t* e) {
     delete static_cast<std::shared_ptr<RasterImage>*>(lv_event_get_user_data(e));
 }
-bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h) {
-    if(!parent||!HeroMatches(path)||max_w<=0||max_h<=0)return false;
-    auto* hold=new(std::nothrow) std::shared_ptr<RasterImage>(s_hero.image);
+static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>& cached,int max_w,int max_h) {
+    if(!parent||!cached||max_w<=0||max_h<=0||cached->width<=0||cached->height<=0)return false;
+    auto* hold=new(std::nothrow) std::shared_ptr<RasterImage>(cached);
     if(!hold)return false;
     const auto& image=**hold;
     auto* obj=lv_image_create(parent);
@@ -167,6 +172,32 @@ bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int 
     lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(obj);
     return true;
+}
+bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h) {
+    return HeroMatches(path) && AttachHeroImage(parent,s_hero.image,max_w,max_h);
+}
+void HomeMinimal_ClearStandbyCover(){s_standby_pin={};}
+void HomeMinimal_ClearPowerOffCover(){s_poweroff_pin={};}
+bool HomeMinimal_AttachStandbyCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h) {
+    HomeMinimal_ClearStandbyCover();
+    if(!HomeMinimal_AttachCachedCover(parent,path,max_w,max_h))return false;
+    try{s_standby_pin={path,s_hero.image};}catch(const std::bad_alloc&){}
+    return true;
+}
+void HomeMinimal_PinPowerOffCover(bool from_standby){
+    HomeMinimal_ClearPowerOffCover();
+    try{
+        const auto path=BookHomeSnapshotLoadLatestAbsPath();
+        if(from_standby && s_standby_pin.image && s_standby_pin.path==path)
+            s_poweroff_pin=s_standby_pin;
+        else if(HeroMatches(path))s_poweroff_pin={path,s_hero.image};
+    }catch(const std::bad_alloc&){HomeMinimal_ClearPowerOffCover();}
+}
+bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h){
+    auto pin=std::move(s_poweroff_pin);
+    HomeMinimal_ClearPowerOffCover();
+    if(pin.image&&pin.path==path&&AttachHeroImage(parent,pin.image,max_w,max_h))return true;
+    return HomeMinimal_AttachCachedCover(parent,path,max_w,max_h);
 }
 // Prefer the existing large, high-quality title font. Only fall back for long
 // titles that would overflow two lines or the available Home geometry.

@@ -190,7 +190,9 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
         lv_obj_set_width(book, LV_PCT(100));
         auto* cover = MlBox(book, false);
         lv_obj_set_size(cover, MlD(84), MlD(116));
-        if (!HomeMinimal_AttachCachedCover(cover, path, MlD(84), MlD(116))) {
+        const bool attached = powered_off ? HomeMinimal_AttachPoweredOffCover(cover, path, MlD(84), MlD(116))
+                                          : HomeMinimal_AttachStandbyCover(cover, path, MlD(84), MlD(116));
+        if (!attached) {
             auto* placeholder = MlLabel(cover, "EPUB", MlText::Meta);
             lv_obj_center(placeholder);
         }
@@ -217,6 +219,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
 
 void MonoleafPoweredOff_BuildUi(lv_obj_t* root) {
     StandbyMinimal_BuildUi(root, true);
+    HomeMinimal_ClearPowerOffCover();
 }
 #endif
 
@@ -434,6 +437,9 @@ void StandbyClassic_Build(lv_obj_t* root, bool as_overlay) {
     if (root == nullptr) {
         return;
     }
+#if METALIO_MINIMAL_UI
+    HomeMinimal_ClearStandbyCover();
+#endif
     StandbyClassic_as_overlay = as_overlay;
     StandbyClassic_alive = true;
     StandbyClassic_State() = StandbyClassicUiState{};
@@ -452,6 +458,9 @@ void StandbyClassic_StopRuntime() {
 }
 
 void StandbyClassic_Teardown() {
+#if METALIO_MINIMAL_UI
+    HomeMinimal_ClearStandbyCover();
+#endif
     StandbyClassic_StopRuntime();
     StandbyClassic_alive = false;
     StandbyClassic_as_overlay = false;

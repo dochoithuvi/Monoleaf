@@ -1321,12 +1321,30 @@ bool BookSession::SaveProgress() {
     return ok;
 }
 
+static void NoteRecoveredBookPath(const std::string& former, const char* book_path) {
+    if (former.empty()) return;
+    BookProgressCacheErase(former.c_str());
+    // MRU is cosmetic; never prevent reading if its update runs out of memory.
+    try {
+        BookHomeSnapshotRelocateBook(former.c_str(), book_path);
+    } catch (const std::bad_alloc&) {
+        ESP_LOGW(TAG, "operation=recover_external_move stage=recent result=no_memory");
+    }
+}
+
 BookSession::ProgressPeek BookSession::PeekProgress(const char* book_path) {
     if (book_path == nullptr || book_path[0] == '\0') {
         return {};
     }
     ReadingSyncPeek out;
-    PeekProgressRecord(ProgressPath(book_path).c_str(), out, 0);
+    const auto status = PeekProgressRecord(ProgressPath(book_path).c_str(), out, 0);
+    if (status == SdBookRecordStatus::Missing) {
+        std::string former;
+        if (SdDataRecoverMovedBookRecord(book_path, former)) {
+            NoteRecoveredBookPath(former, book_path);
+            PeekProgressRecord(ProgressPath(book_path).c_str(), out, 0);
+        }
+    }
     return out;
 }
 
@@ -1818,6 +1836,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
     bool matched_fingerprint = false;
     PosFileData position;
     auto status = SdBookRecordStatus::Missing;
+    std::string moved_from;
     {
         std::unique_lock<std::mutex> lock(book_file_mu, std::defer_lock);
         if (!LockBookForOpen(this, info.path, lock)) {
@@ -1832,6 +1851,10 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         have_source_stat = true;
         const auto previous_path = ProgressPath(info.path.c_str());
         status = LoadPosFile(previous_path.c_str(), position);
+        if (status == SdBookRecordStatus::Missing &&
+            SdDataRecoverMovedBookRecord(info.path.c_str(), moved_from)) {
+            status = LoadPosFile(ProgressPath(info.path.c_str()).c_str(), position);
+        }
         const bool legacy_matches = status != SdBookRecordStatus::Ok || !position.has_source_anchor ||
                                     (position.file_size == static_cast<uint64_t>(source_stat.st_size) &&
                                      position.mtime == source_stat.st_mtime && position.format == static_cast<uint32_t>(info.format));
@@ -1842,6 +1865,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
             return false;
         }
     }
+    NoteRecoveredBookPath(moved_from, info.path.c_str());
     if (have_source_stat) {
         info_.file_size = source_stat.st_size;
         info_.mtime = source_stat.st_mtime;

@@ -63,6 +63,9 @@ void BookHomeSnapshotNoteOpenedBook(const char* book_abs_path);
 /** @brief 删书后调用：从 MRU 去掉该路径。落盘异步。 */
 void BookHomeSnapshotRemoveBook(const char* book_abs_path);
 
+// A verified external move: update MRU path in place, without marking a book as newly read.
+void BookHomeSnapshotRelocateBook(const char* old_abs_path, const char* new_abs_path);
+
 /**
  * @brief 读出最近阅读绝对路径（仅内存；未 Hydrate 则空）。
  * 不访问 SD，文件存在性在打开时由后台检查。
