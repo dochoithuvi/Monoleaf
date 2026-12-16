@@ -44,7 +44,7 @@ jobs:
           python -m pip install -q freetype-py fonttools
           python minimal/tools/build_atelier_fonts.py --base fw/main/assets/fonts/font.fontpack --fonts minimal/fonts/atelier --output fw/main/assets/fonts/font.fontpack
           # Số phiên bản Monoleaf (dạng số, để máy so sánh khi kiểm tra cập nhật trên GitHub Releases)
-          ver="$(cat minimal/VERSION)"
+          ver="$(python minimal/tools/atelier_build_version.py "$(cat minimal/VERSION)")"
           ver="${ver#v}"; ver="${ver#V}"
           echo "$ver" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "Bad version: $ver (dùng dạng v0.2.0)"; exit 1; }
           sed -i "s/set(PROJECT_VER \"[^\"]*\")/set(PROJECT_VER \"$ver\")/" fw/CMakeLists.txt
@@ -110,14 +110,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ver="$(cat VERSION)"
+          public_ver="$(cat VERSION)"
+          ver="$(python tools/atelier_build_version.py "$public_ver")"
           [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           # Older development builds must not be published under existing tags.
           if [[ "$(git ls-remote origin refs/heads/feat/atelier-1.0 | cut -f1)" != "$GITHUB_SHA" ]]; then
             echo "Superseded build; refusing to publish."
             exit 0
           fi
-          if [[ "$ver" == 1.0.4 ]]; then exit 0; fi
           tag="v$ver-atelier-test"
           existing="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish 2>/dev/null || true)"
           if [[ -n "$existing" ]]; then
@@ -135,15 +135,16 @@ jobs:
           python tools/validate_release.py "$ver" "$tag" artifact/out release
           (cd release && sha256sum *.bin > SHA256SUMS && sha256sum --check SHA256SUMS)
           notes_file="release-notes.md"
-          if [[ -f "docs/releases/$ver.md" ]]; then
-            cat "docs/releases/$ver.md" > "$notes_file"
+          if [[ -f "docs/releases/atelier-renumbered/$public_ver.md" ]]; then
+            cat "docs/releases/atelier-renumbered/$public_ver.md" > "$notes_file"
             printf '\n\n' >> "$notes_file"
           else
             : > "$notes_file"
           fi
+          printf '%s\n\n' "Public version: $public_ver. Internal OTA build: $ver (monotonic; do not confuse with legacy releases)." >> "$notes_file"
           printf '%s\n' "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA" >> "$notes_file"
           if [[ -z "$existing" ]]; then
-            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $ver Atelier Test" --notes-file "$notes_file"
+            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $public_ver Atelier Test (build $ver)" --notes-file "$notes_file"
           fi
           gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"

@@ -1,6 +1,7 @@
 #include "ui/home/home_minimal.h"
 #include "ui/home/monoleaf_fonts.h"
 #include "ui/home/monoleaf_ui.h"
+#include "infra/monoleaf_version.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
 #include "business/reader/book_reader_prefs.h"
@@ -607,7 +608,7 @@ static void ShowHome(){
     auto* brand=MlLabel(banner,kMlWordmark,MlText::Hero);
     lv_obj_set_pos(brand,MlD(12),MlD(10));
     char edition[64];
-    std::snprintf(edition,sizeof(edition),"Atelier %s",esp_app_get_description()->version);
+    std::snprintf(edition,sizeof(edition),"Atelier %s",MonoleafDisplayVersion(esp_app_get_description()->version).c_str());
     auto* version=MlLabel(banner,edition,MlText::Meta);
     lv_obj_set_pos(version,MlD(12),MlD(43));
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);

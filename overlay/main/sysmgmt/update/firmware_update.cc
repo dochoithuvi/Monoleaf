@@ -1,3 +1,4 @@
+#include "infra/monoleaf_version.h"
 #include <algorithm>
 #include <memory>
 #include "infra/diagnostics/firmware_memory.h"
@@ -635,7 +636,7 @@ bool FirmwareUpdate::UpgradeFromUrl(const std::string& url, const std::string& c
 
     InputSamplingPause touch_pause;
     // 全屏升级页：锁键 + 版本/进度；须在非 LVGL 线程调用
-    if (!OtaUpgradeScreen::Show(cur.c_str(), next.c_str())) {
+    if (!OtaUpgradeScreen::Show(MonoleafDisplayVersion(cur.c_str()).c_str(), MonoleafDisplayVersion(next.c_str()).c_str())) {
         ESP_LOGW(TAG, "OTA upgrade UI show incomplete; continuing with keys locked");
     }
     OtaUpgradeScreen::SetProgress(0);

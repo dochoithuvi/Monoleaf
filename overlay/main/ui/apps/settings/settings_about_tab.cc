@@ -26,6 +26,7 @@
 #include "sysmgmt/update/update_presentation.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "infra/monoleaf_config.h"
+#include "infra/monoleaf_version.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/home/monoleaf_ui.h"
 
@@ -107,7 +108,7 @@ static void CollectInfoItems(SettingsAboutTabSettingsAboutInfoItem* items, int* 
 
     items[idx].label = LangString_SETTINGS_ABOUT_FW;
     items[idx].firmware_row = true;
-    std::snprintf(items[idx].value, sizeof(items[idx].value), LangString_SETTINGS_ABOUT_FW_VER_FMT, app_desc->version);
+    std::snprintf(items[idx].value, sizeof(items[idx].value), LangString_SETTINGS_ABOUT_FW_VER_FMT, MonoleafDisplayVersion(app_desc->version).c_str());
     ++idx;
 
     items[idx].label = LangString_SETTINGS_ABOUT_BUILD;
@@ -179,7 +180,7 @@ static void AsyncApplyCheckResult(void* p) try {
         const bool available=s_update_offer.status==FirmwareCheckStatus::Available && !s_update_offer.url.empty();
         const bool installer=s_update_offer.status==FirmwareCheckStatus::Current && !s_update_offer.version.empty();
         if(available || installer){
-            const std::string version=std::string("monoleaf. ")+s_update_offer.version;
+            const std::string version=std::string("monoleaf. ")+MonoleafDisplayVersion(s_update_offer.version.c_str());
             lv_label_set_text(s_update_version,version.c_str());
             UpdatePageStatus(available?"Update available":"New version · USB installer required");
             lv_label_set_text(s_update_notes,s_update_offer.notes.empty()?"Release notes unavailable.":s_update_offer.notes.c_str());
@@ -307,7 +308,8 @@ static void InstallCheckedUpdate(lv_event_t*) {
        s_update_offer.url.empty() || FirmwareUpdate::GetInstance().IsBusy() || s_check_busy.exchange(true,std::memory_order_acq_rel)) return;
     const auto gen=s_check_gen.load(std::memory_order_acquire);
     UpdatePageBusy(true);
-    const bool shown=OtaConfirmDialog::ShowAsync(s_update_offer.current.c_str(),s_update_offer.version.c_str(),
+    const bool shown=OtaConfirmDialog::ShowAsync(MonoleafDisplayVersion(s_update_offer.current.c_str()).c_str(),
+        MonoleafDisplayVersion(s_update_offer.version.c_str()).c_str(),
         OtaConfirmDialog::Mode::About,[gen](OtaConfirmDialog::Choice choice){
             if(gen!=s_check_gen.load(std::memory_order_acquire)) return;
             s_about_prompt=false;
@@ -342,7 +344,7 @@ void SettingsSoftwareUpdate_Build(lv_obj_t* page){
     auto* edition=MlLabel(hero,"Atelier · Test channel",MlText::Meta);
     lv_obj_set_pos(edition,MlD(12),MlD(45));
     auto* info=SettingsCreateListGroup(page);
-    SettingsCreateListRow(info,"Current version",esp_app_get_description()->version,nullptr);
+    SettingsCreateListRow(info,"Current version",MonoleafDisplayVersion(esp_app_get_description()->version).c_str(),nullptr);
     auto* card=MlCard(page,12);
     s_update_status=MlLabel(card,"Check for a new release over Wi-Fi.",MlText::Key,LV_PCT(100),LV_LABEL_LONG_WRAP);
     s_update_version=MlLabel(card,"No update selected",MlText::Title,LV_PCT(100),LV_LABEL_LONG_WRAP);

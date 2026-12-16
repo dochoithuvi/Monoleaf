@@ -91,7 +91,7 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
-| 1.0.20 | Straight, aligned reader underlines with safe offset bounds; a single compact landscape in the Settings firmware banner. |
+| 1.0.2 (build 1.0.20, new numbering) | Straight, aligned reader underlines with safe offset bounds; a single compact landscape in the Settings firmware banner. |
 | 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |
 | 1.0.18 | Adaptive large Home title, visible-value-only Home progress refresh, skip unused glyph ink measurements. No font or waveform changes. |
 | 1.0.17 | Default full refresh every 10 turns, retain partial-update safety, two-line compact Home title, skip unnecessary glyph spacing observations. |
@@ -122,7 +122,7 @@ This repository contains an overlay rather than a complete copy of upstream firm
 4. Creates and validates the complete image and app image.
 5. On the active Atelier branch, publishes a versioned test release with the Full BIN, compatibility-specific OTA BIN and `SHA256SUMS`, only after successful build and upload.
 
-The numeric firmware version comes from `VERSION`. Use a new version for new published firmware; existing releases are not silently replaced. Version-specific release notes belong in `docs/releases/<version>.md`. The installer retrieves published release information rather than requiring a manual firmware version update.
+From the renumbered Atelier series, `VERSION` is the public version (1.0.2, 1.0.3, 1.0.4, …). The numeric image version and release tag remain monotonic for OTA compatibility: 1.0.20, 1.0.21, 1.0.22, … . Legacy releases are retained and never silently replaced. New release notes belong in `docs/releases/atelier-renumbered/<public-version>.md`. The installer retrieves published release information rather than requiring a manual firmware version update.
 
 | Area | Source location (within the Atelier overlay) |
 | --- | --- |
