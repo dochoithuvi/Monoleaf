@@ -80,6 +80,51 @@ void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
     lv_obj_set_pos(image,0,y);
     lv_obj_move_background(image);
 }
+// Firmware introduction: one right-aligned, compact illustration, fully contained
+// within the 86 du banner. The header itself is intentionally undecorated.
+void MlAtelierFirmwareArt(lv_obj_t* parent) {
+    if (LV_HOR_RES >= LV_VER_RES || UiThemeIsDark()) return;
+    static RasterImage art;
+    constexpr int w = 300, h = 163; // Native 684px panel; 86 du = 163 px.
+    if (art.empty()) {
+        try { art.pixels.resize(w*h); } catch (const std::bad_alloc&) { return; }
+        art.width=w; art.height=h;
+        const auto smooth=[](float t){
+            t=std::clamp(t,0.0f,1.0f);
+            return t*t*(3.0f-2.0f*t);
+        };
+        static constexpr uint8_t bayer[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
+        for(int x=0;x<w;++x){
+            const float u=x/static_cast<float>(w-1);
+            const float r1=112-28*u+12*std::sin(6*u+0.5f);
+            const float r2=144-37*u+8*std::sin(8*u+1.3f);
+            const float sides=smooth(x/64.0f)*smooth((w-1-x)/14.0f);
+            for(int y=0;y<h;++y){
+                const float dx=x-204,dy=y-65;
+                const float edge=std::clamp(48.0f-std::sqrt(dx*dx+dy*dy)+0.5f,0.0f,1.0f);
+                const float tone=136+68*std::clamp((y-17)/96.0f,0.0f,1.0f);
+                float v=255-(255-tone)*edge;
+                const float d1=y-r1,d2=y-r2;
+                const float mist1=78*smooth((d1+4)/8)*(1-smooth(d1/80));
+                const float mist2=105*smooth((d2+4)/8)*(1-smooth(d2/62));
+                v=std::min(v,255-std::max(mist1,mist2));
+                const float fade=sides*smooth(y/12.0f)*smooth((h-1-y)/30.0f);
+                v=255-(255-v)*fade;
+                const int q=std::clamp(int(v/17.0f+(bayer[y&3][x&3]+0.5f)/16.0f),0,15);
+                art.pixels[y*w+x]=static_cast<uint8_t>(q*17);
+            }
+        }
+        art.BindDsc();
+    }
+    auto* image=lv_image_create(parent);
+    lv_image_set_src(image,&art.dsc);
+    EpdSetContentRole(image,EpdContentRole::ApplicationImage);
+    lv_obj_add_flag(image,LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_clear_flag(image,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(image,LV_ALIGN_RIGHT_MID,0,0);
+    lv_obj_move_background(image);
+}
+
 // Explicit L8 sun rather than LVGL background gradient: monochrome UI blend
 // otherwise thresholds it to white. Source is prequantized to panel grays.
 void MlAtelierSun(lv_obj_t* parent,int x,int y) {

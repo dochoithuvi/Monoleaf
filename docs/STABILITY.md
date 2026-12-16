@@ -42,6 +42,10 @@ Collect serial logs for any unexpected reset, including reset reason and backtra
 
 Record date, tag, SD card, book size, font/AA, refresh profile and light level. Use a short video to estimate latency; separate scheduled full refresh turns from ordinary turns. The short report does not replace the full release gate. Freeze new features and batch only measured regressions or critical fixes until reviewed.
 
+## 1.0.20 targeted regression candidate
+
+Field photos on 1.0.19 showed uneven/stippled horizontal rules and duplicate, clipped sun artwork across the Settings title and firmware banner. Compare 1.0.20 with 1.0.19 using the same book and font. Verify underline Off/Solid/Dashed, a range of position offsets, descenders and punctuation in Vietnamese, compact line spacing, justified and non-justified paragraphs, chapter titles, and the fallback label path where possible. Underline must not touch text or the next row. Settings must show one contained right-aligned landscape only in the firmware banner, with no seam or obstruction of version text; test dark mode, back navigation and portrait/landscape. The host tests do not replace physical verification.
+
 ## Release decision
 
 The release candidate remains an Atelier prerelease until all required hardware results are recorded and reviewed. Stable promotion must be deliberate, not automatic after a successful build. Current automatic publishing creates only the test-channel tag. A stable tag/channel and installer/OTA discovery must be verified together before promotion. Keep the last known-good full image and USB recovery procedure available.

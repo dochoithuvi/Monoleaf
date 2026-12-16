@@ -134,16 +134,21 @@ static bool FinishTextRaster(RasterImage& image, bool antialias, int strength,
 }
 
 static void DrawUnderline(RasterImage& img, int x0, int x1, int y, int mode) {
-    if (mode <= 0 || x1 < x0) {
-        return;
-    }
+    if ((mode != 1 && mode != 2) || x1 < x0 || y < 0 ||
+        y + kReaderUnderlineThickness > static_cast<int>(img.height)) return;
+    const int left = std::max(0, x0);
+    const int right = std::min(x1, static_cast<int>(img.width) - 1);
+    if (right < left) return;
+    // A rectangular 2-pixel stroke survives partial E-Ink refresh more cleanly
+    // than the old alternating stippled pixels. Keep the dash phase at x0.
     for (int dy = 0; dy < kReaderUnderlineThickness; ++dy) {
-        const int py = y + dy;
-        for (int x = x0; x <= x1; ++x) {
-            if (mode == 2 && !ReaderDashedUnderlineInk(x - x0, dy)) {
-                continue;
+        auto* row = img.pixels.data() + static_cast<size_t>(y + dy) * img.width;
+        if (mode == 1) {
+            std::fill(row + left, row + right + 1, uint8_t{0});
+        } else {
+            for (int x = left; x <= right; ++x) {
+                if (ReaderDashedUnderlineInk(x - x0, dy)) row[x] = 0;
             }
-            PlotInk(img, x, py);
         }
     }
 }
@@ -419,16 +424,20 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
 
         int end_x = text_x;
         int ink_bottom = -1;
-        const bool underline = !item.chapter_title && underline_mode > 0;
+        const bool underline = !item.chapter_title && (underline_mode == 1 || underline_mode == 2);
         const int line_y = y + layout.TextOffset(row);
         if (!DrawUtf8Line(out, font, text_x, line_y, txt, item.chapter_title, underline ? &end_x : nullptr,
                           false, antialias, underline ? &ink_bottom : nullptr, spacing, style.letter_gap, cancelled)) {
             out.Reset();
             return false;
         }
-        if (underline && ink_bottom >= 0) {
-            const int ul_y = line_y + ReaderUnderlineTop(ink_bottom) + style.underline_offset;
-            DrawUnderline(out, text_x, end_x - 1, ul_y, underline_mode);
+        if (underline) {
+            const int row_remaining = y + layout.CellHeight(row) - line_y;
+            const int ul_top = ReaderAlignedUnderlineTop(font->line_height, ink_bottom,
+                                                        style.underline_offset, row_remaining);
+            if (ul_top >= 0) {
+                DrawUnderline(out, text_x, end_x - 1, line_y + ul_top, underline_mode);
+            }
         }
         y += layout.CellHeight(row++);
         any = true;

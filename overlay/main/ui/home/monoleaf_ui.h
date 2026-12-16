@@ -57,3 +57,6 @@ void MlFormatDuration(uint32_t seconds, char* out, size_t size);
 void MlAtelierArt(lv_obj_t* parent, bool header, int y);
 
 void MlAtelierSun(lv_obj_t* parent,int x,int y);
+
+/** @brief Compact portrait firmware banner art; right aligned, no title artwork. */
+void MlAtelierFirmwareArt(lv_obj_t* parent);

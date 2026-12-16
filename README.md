@@ -91,6 +91,7 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 | Version | Highlights |
 | --- | --- |
+| 1.0.20 | Straight, aligned reader underlines with safe offset bounds; a single compact landscape in the Settings firmware banner. |
 | 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |
 | 1.0.18 | Adaptive large Home title, visible-value-only Home progress refresh, skip unused glyph ink measurements. No font or waveform changes. |
 | 1.0.17 | Default full refresh every 10 turns, retain partial-update safety, two-line compact Home title, skip unnecessary glyph spacing observations. |

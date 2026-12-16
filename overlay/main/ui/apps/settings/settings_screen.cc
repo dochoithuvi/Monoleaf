@@ -603,7 +603,7 @@ static void ShowHome(){
     AtelierTitle("Settings");
     auto* banner=MlBox(s_ui.content_page,false);
     lv_obj_set_size(banner,LV_PCT(100),MlD(86));
-    MlAtelierArt(banner,true,0);
+    MlAtelierFirmwareArt(banner);
     auto* brand=MlLabel(banner,kMlWordmark,MlText::Hero);
     lv_obj_set_pos(brand,MlD(12),MlD(10));
     char edition[64];
@@ -801,9 +801,6 @@ static lv_obj_t* CreateInternal() {
     auto* header = lv_obj_create(scr);
     lv_obj_remove_style_all(header);
     lv_obj_set_size(header, LV_HOR_RES, UiSy(52));
-#if METALIO_MINIMAL_UI
-    MlAtelierArt(header,true,0);
-#endif
     lv_obj_set_pos(header, 0, status.height);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
     s_ui.title = lv_label_create(header);
