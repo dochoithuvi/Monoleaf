@@ -1,5 +1,6 @@
 /** Monoleaf Atelier: native portrait Home; asynchronous cover and metadata. */
 #include "ui/home/home_minimal.h"
+#include "atelier_binding.h"
 
 #include <algorithm>
 #include <atomic>
@@ -164,10 +165,23 @@ static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>&
     auto* hold=new(std::nothrow) std::shared_ptr<RasterImage>(cached);
     if(!hold)return false;
     const auto& image=**hold;
+    const int scale=std::max(1,std::min({256,max_w*256/image.width,max_h*256/image.height}));
+    if (parent==s.cover && image.width>=96 && image.height>=96) {
+        const int w=image.width*scale/256, h=image.height*scale/256;
+        // Flat bands below the book instead of a blurred full-area shadow.
+        for (int layer=3; layer>=1; --layer) {
+            auto* shadow=MlBox(parent,true);
+            lv_obj_set_size(shadow,w-4+2*layer,3*layer);
+            lv_obj_set_style_bg_opa(shadow,static_cast<lv_opa_t>(66-14*layer),0);
+            lv_obj_set_style_radius(shadow,layer,0);
+            lv_obj_align(shadow,LV_ALIGN_CENTER,2,h/2+3*layer/2-1);
+            EpdSetContentRole(shadow,EpdContentRole::ApplicationImage);
+        }
+    }
     auto* obj=lv_image_create(parent);
     lv_image_set_src(obj,&image.dsc);
     lv_obj_add_event_cb(obj,FreeCoverImage,LV_EVENT_DELETE,hold);
-    lv_image_set_scale(obj,std::max(1,std::min({256,max_w*256/image.width,max_h*256/image.height})));
+    lv_image_set_scale(obj,scale);
     EpdSetContentRole(obj,EpdContentRole::Cover);
     lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(obj);
@@ -296,6 +310,8 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             }
         }
         if(gen!=s_cover_gen.load())return;
+        auto& cover=result->image;
+        AtelierBindCover(cover.pixels.data(),cover.pixels.size(),cover.width,cover.height);
         auto* raw=result.release();if(!ScreenLvAsync(ApplyCover,raw))delete raw;
     },TaskDomain::Storage);
     if(!scheduled){s_pending_hero.clear();s_pending_until=0;}
@@ -528,6 +544,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     cover_w=X(420); cover_h=Y(596);
     s.cover=MlBox(root,false);
     lv_obj_set_size(s.cover,cover_w,cover_h); pos(s.cover,38,91);
+    lv_obj_add_flag(s.cover,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_set_style_bg_opa(s.cover, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s.cover,0,0);
     auto title=s.path.empty()?std::string(kMlWordmark):TitleFromPath(s.path.c_str());

@@ -16,6 +16,7 @@
 #include "ui/common/drawing/ui_layout.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/home/home_minimal.h"
+#include "sysmgmt/power/standby_presentation.h"
 #include "ui/home/monoleaf_ui.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
@@ -215,6 +216,14 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
     auto* hint = MlLabel(col, powered_off ? "Powered off" : "Press power to wake", MlText::Meta, LV_PCT(100));
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_margin_top(hint, MlD(72), 0);
+}
+
+void UiPinPowerOffCover() {
+    HomeMinimal_PinPowerOffCover(StandbyPresentation::IsActive());
+}
+
+void UiClearPowerOffCover() {
+    HomeMinimal_ClearPowerOffCover();
 }
 
 void MonoleafPoweredOff_BuildUi(lv_obj_t* root) {

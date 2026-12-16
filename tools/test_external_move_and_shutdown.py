@@ -14,7 +14,9 @@ home = (root / "overlay/main/ui/home/home_minimal.cc").read_text()
 power = (root / "overlay/main/sysmgmt/power/power_lifecycle.cc").read_text()
 standby = (root / "overlay/main/ui/apps/standby/standby_classic.cc").read_text()
 assert reader.count("SdDataRecoverMovedBookRecord(") == 2
-assert power.index("HomeMinimal_PinPowerOffCover(") < power.index(": power_hw_prepare_power_off();")
+assert 'ui/home/' not in power
+assert "HomeMinimal_PinPowerOffCover(StandbyPresentation::IsActive())" in standby
+assert power.index("UiPinPowerOffCover(") < power.index(": power_hw_prepare_power_off();")
 assert "HomeMinimal_AttachPoweredOffCover(cover, path" in standby
 assert "HomeMinimal_ClearStandbyCover();" in standby
 

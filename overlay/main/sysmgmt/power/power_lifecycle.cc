@@ -33,9 +33,6 @@
 #include "ui/common/drawing/font/ttf_convert.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "infra/monoleaf_config.h"
-#if METALIO_MINIMAL_UI
-#include "ui/home/home_minimal.h"
-#endif
 
 static constexpr const char* TAG = "PowerLifecycle";
 // 关机包含 LVGL 重绘、存储访问和显示收尾，按完整同步调用链预留栈。
@@ -90,7 +87,7 @@ static void PowerOffTask(void*) {
     // generation. Never wait on storage or decode a book during shutdown.
     {
         DisplayLockGuard guard(LVAdapterDisplay::Instance());
-        if (guard) HomeMinimal_PinPowerOffCover(StandbyPresentation::IsActive());
+        if (guard) UiPinPowerOffCover();
     }
 #endif
     esp_err_t result = (TtfConvertBusy() || AppCameraPreviewBusy() || AppNetworkBusy() || AppFilesBusy()) ? ESP_ERR_TIMEOUT : power_hw_prepare_power_off();
@@ -126,7 +123,7 @@ static void PowerOffTask(void*) {
         PowerPolicy::GetInstance().OnPowerOffFailed();
         while (!ScreenLvAsyncUrgent([](void*) {
 #if METALIO_MINIMAL_UI
-            HomeMinimal_ClearPowerOffCover();
+            UiClearPowerOffCover();
 #endif
             UiRollbackPowerOff();
             s_power_off_started.store(false);

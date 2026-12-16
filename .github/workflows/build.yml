@@ -29,6 +29,7 @@ jobs:
         run: |
           python3 tools/test_reader_regressions.py
           python3 tools/test_external_move_and_shutdown.py
+          python3 tools/test_atelier_binding.py
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
       - name: Compare reader performance with previous published Atelier release
         if: github.ref == 'refs/heads/feat/atelier-1.0'
@@ -39,6 +40,8 @@ jobs:
           build_ver="$(python tools/atelier_build_version.py "$public_ver")"
           patch="${build_ver##*.}"
           baseline_tag="v1.0.$((patch - 1))-atelier-test"
+          # Build 25 failed before publication. Compare 26 to the previous published build.
+          if [[ "$build_ver" == "1.0.26" ]]; then baseline_tag="v1.0.24-atelier-test"; fi
           git fetch -q --no-tags --depth 1 origin "refs/tags/$baseline_tag"
           git show FETCH_HEAD:overlay/main/business/reader/vertical_text.h > "$RUNNER_TEMP/previous-vertical-text.h"
           python3 tools/test_reader_performance.py --baseline-header "$RUNNER_TEMP/previous-vertical-text.h" --baseline-label "$baseline_tag" | tee reader-performance.txt
