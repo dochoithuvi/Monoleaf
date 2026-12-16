@@ -11,7 +11,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 ## Atelier design concept
 
 <p align="center">
-  <img src="docs/images/atelier-concept-en.webp" alt="Early Atelier design concept showing Home, Settings, Library, reading preferences and Reader in English" width="900">
+  <img src="docs/images/atelier-concept.webp" alt="Early Atelier design concept showing Home, Settings, Library, reading preferences and Reader in English" width="900">
 </p>
 
 <p align="center"><em>Atelier 0.5 design exploration · English-localized concept mockups, not screenshots of the current firmware.</em></p>
