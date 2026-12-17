@@ -26,6 +26,7 @@
 #include "ui/common/drawing/ui_scale.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
+#include "ui/common/runtime/input/touch_lock.h"
 
 LV_FONT_DECLARE(font_awesome_30_1);
 
@@ -483,8 +484,8 @@ void ScreenFrontlightShow() {
         display->UpdateStatusBar(true);
     }
 
-    // Row 1: four square-cornered tiles, icon above a caption.
-    const int w=std::max(1,(width-2*margin-3*gap)/4);
+    // Row 1: five square-cornered tiles, icon above a caption.
+    const int w=std::max(1,(width-2*margin-4*gap)/5);
     auto x=[&](int i){return margin+i*(w+gap);};
     const auto* caption=UiFont(UiFontRole::CaptionEmphasis);
     const int caption_lane=caption->line_height+UiSy(8);
@@ -509,6 +510,12 @@ void ScreenFrontlightShow() {
     auto* interval=Tile(panel,x(3),top,w,tile_h,CycleInterval);
     QuickGlyph(interval,FONT_AWESOME_ARROWS_ROTATE,0,UiSy(4),w,icon_lane);
     s_ui.refresh_interval=TileCaption(interval,"",w,caption_lane);
+    // 1.0.16 touch lock: closes the panel; hold the Home key to unlock.
+    auto* lock=Tile(panel,x(4),top,w,tile_h,[](lv_event_t*){
+        lv_async_call([](void*){ScreenFrontlightHide();TouchLockSet(true);},nullptr);
+    });
+    QuickGlyph(lock,FONT_AWESOME_LOCK,0,UiSy(4),w,icon_lane);
+    TileCaption(lock,"Lock touch",w,caption_lane);
 
     // Rows 2-3: brightness and warmth, icon | slider | value on one baseline.
     int y=top+tile_h+gap;

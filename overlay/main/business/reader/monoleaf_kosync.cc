@@ -142,6 +142,7 @@ KosyncConfig KosyncLoadConfig() {
     config.server = settings.GetString("server", config.server);
     config.username = settings.GetString("user", "");
     config.userkey = settings.GetString("key", "");
+    config.match_filename = settings.GetBool("match_fn", false);
     return config;
 }
 
@@ -151,6 +152,7 @@ bool KosyncSaveConfig(const KosyncConfig& config) {
     ok = settings.SetString("server", config.server) && ok;
     ok = settings.SetString("user", config.username) && ok;
     ok = settings.SetString("key", config.userkey) && ok;
+    ok = settings.SetBool("match_fn", config.match_filename) && ok;
     return settings.Commit() && ok;
 }
 
@@ -206,6 +208,17 @@ static std::string PartialMd5(const std::string& path) {
     }
     s_hash_cache[path] = hash;
     return hash;
+}
+
+// KOReader kosync "Filename" method: md5 of the base name (with extension), not of the path,
+// so the same book in different folders or on another device still matches.
+std::string KosyncDocumentId(const KosyncConfig& config, const std::string& book_path) {
+    if (!config.match_filename) {
+        return PartialMd5(book_path);
+    }
+    const size_t slash = book_path.find_last_of('/');
+    const std::string name = slash == std::string::npos ? book_path : book_path.substr(slash + 1);
+    return name.empty() ? std::string() : KosyncMd5Hex(name);
 }
 
 /* ---------- HTTP ---------- */
@@ -275,7 +288,7 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
     }
     return TaskExecutor::Schedule(
         [config, book_path, done = std::move(done)]() {
-            const std::string hash = PartialMd5(book_path);
+            const std::string hash = KosyncDocumentId(config, book_path);
             if (hash.empty()) {
                 if (done) {
                     done(false, KosyncRemote{});
@@ -329,7 +342,7 @@ bool KosyncRequestPush(const std::string& book_path,int permille,int chapter_ind
     if(!KosyncReady(config)||book_path.empty())return false;
     permille=std::clamp(permille,0,1000);
     return TaskExecutor::Schedule([config,book_path,permille,chapter_index,done]{
-        const std::string hash=PartialMd5(book_path);
+        const std::string hash=KosyncDocumentId(config,book_path);
         if(hash.empty()){if(done)done(false);return;}
         const bool queued=TaskExecutor::Schedule([config,hash,book_path,permille,chapter_index,done]{
             cJSON* root=cJSON_CreateObject();

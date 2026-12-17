@@ -44,6 +44,7 @@ struct KosyncTabUi {
     lv_obj_t* edit_label = nullptr;
     KosyncField field = KosyncField::kServer;
     std::string text;              // text being edited
+    lv_obj_t* match_row = nullptr;
 };
 
 KosyncTabUi s_ui;
@@ -82,6 +83,21 @@ void Refresh() {
     SetRowValue(s_ui.server_row, config.server.empty() ? "Not set" : config.server.c_str());
     SetRowValue(s_ui.user_row, config.username.empty() ? "Not set" : config.username.c_str());
     SetRowValue(s_ui.password_row, config.userkey.empty() ? "Not set" : "Saved");
+    SetRowValue(s_ui.match_row, config.match_filename ? "File name" : "File content");
+}
+
+// Same two choices as KOReader: Progress sync -> Document matching method.
+void OnMatchClicked(lv_event_t*) {
+    KosyncConfig config = KosyncLoadConfig();
+    config.match_filename = !config.match_filename;
+    if (!KosyncSaveConfig(config)) {
+        SetStatus("Could not save the setting.");
+        return;
+    }
+    SetStatus(config.match_filename
+                  ? "Books now match by file name. Set KOReader to Filename too."
+                  : "Books now match by file content (KOReader default: Binary).");
+    Refresh();
 }
 
 /* ---------- Text editor with the on-screen keyboard ---------- */
@@ -405,12 +421,14 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
         SettingsCreateListRow(group, "Username", "...", OnFieldClicked, static_cast<intptr_t>(KosyncField::kUser));
     s_ui.password_row = SettingsCreateListRow(group, "Password", "...", OnFieldClicked,
                                               static_cast<intptr_t>(KosyncField::kPassword));
+    s_ui.match_row = SettingsCreateListRow(group, "Match books by", "...", OnMatchClicked, 0);
     SettingsCreateListRow(group, "Test connection", "", OnTestClicked, 0);
 
     SettingsCreateSectionHint(account,
                                             "Create a free KOReader account (Tools → Progress sync → "
                                             "Register), then enter the same credentials here. Position matches by percentage, "
-                                            "so KOReader may differ by a few lines.");
+                                            "so KOReader may differ by a few lines. Match books by must be the same on every device: "
+                                            "File content = KOReader Binary, File name = KOReader Filename.");
     Refresh();
 }
 

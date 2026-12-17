@@ -23,6 +23,9 @@
 #include "sysmgmt/update/update_presentation.h"
 #include "sysmgmt/power/standby_presentation.h"
 #include "ui/common/drawing/ui_scale.h"
+#include "ui/common/runtime/input/touch_lock.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/widgets/screen_common.h"
 
 #define TAG "epdiy_touch"
 
@@ -50,6 +53,37 @@ enum class EpdTouchRegion {
     kIgnored, // 已取消，等待物理抬起
 };
 static EpdTouchRegion s_touch_region = EpdTouchRegion::kNone;
+
+/* ---------- Monoleaf touch lock ---------- */
+static std::atomic<bool> s_touch_locked{false};
+static std::atomic<int64_t> s_lock_notice_us{0};
+
+static void ShowLockNotice(void* text) {
+    ScreenShowToast(static_cast<const char*>(text));
+}
+
+void TouchLockSet(bool locked) {
+    s_touch_locked.store(locked, std::memory_order_release);
+    s_lock_notice_us.store(esp_timer_get_time(), std::memory_order_relaxed);
+    ScreenLvAsync(ShowLockNotice, const_cast<char*>(locked ? "Touch locked. Hold Home to unlock."
+                                                         : "Touch unlocked"));
+    ESP_LOGI(TAG, "touch lock %s", locked ? "on" : "off");
+}
+
+bool TouchLockIsOn() {
+    return s_touch_locked.load(std::memory_order_acquire);
+}
+
+// A touch on the locked screen explains how to unlock, at most every 4 s.
+static void RemindLocked() {
+    const int64_t now = esp_timer_get_time();
+    const int64_t last = s_lock_notice_us.load(std::memory_order_relaxed);
+    if (now - last < 4000000) {
+        return;
+    }
+    s_lock_notice_us.store(now, std::memory_order_relaxed);
+    ScreenLvAsync(ShowLockNotice, const_cast<char*>("Touch locked. Hold Home to unlock."));
+}
 
 static const char* s_vk_hold_name = nullptr;
 static int64_t s_vk_hold_down_us = 0;
@@ -129,6 +163,10 @@ static uint32_t OnTouchSample(touch_input_sample_state_t state, int raw_x, int r
         s_touch_region = vk ? EpdTouchRegion::kCover : EpdTouchRegion::kUi;
         if (vk) {
             BeginCoverHold(vk, raw_x, raw_y);
+        } else if (TouchLockIsOn()) {
+            // Locked: the whole gesture is ignored until the finger lifts.
+            s_touch_region = EpdTouchRegion::kIgnored;
+            RemindLocked();
         }
     }
     if (s_touch_region == EpdTouchRegion::kCover) {
@@ -139,6 +177,14 @@ static uint32_t OnTouchSample(touch_input_sample_state_t state, int raw_x, int r
         } else if (!s_vk_hold_long) {
             const int64_t elapsed_ms = (esp_timer_get_time() - s_vk_hold_down_us) / 1000;
             if (elapsed_ms >= kBootLongPressMs) {
+                if (TouchLockIsOn() && std::strcmp(s_vk_hold_name, "vk_home") == 0) {
+                    // Holding Home unlocks instead of going Home.
+                    EndCoverHold(false);
+                    s_touch_region = EpdTouchRegion::kIgnored;
+                    HapticPulseIfEnabled();
+                    TouchLockSet(false);
+                    return 0;
+                }
                 s_vk_hold_long = true;
                 VkKey_PostTouch(VkTouchPhase::kLong, s_vk_hold_name);
             }

@@ -6,7 +6,8 @@
  *
  * Positions are exchanged as a percentage. Towards KOReader the "progress" field carries the start of the current
  * chapter as an XPointer (/body/DocFragment[n]/body), so KOReader lands on the right chapter; Monoleaf devices use
- * the exact percentage. Books are identified like KOReader's default ("binary" partial MD5 of the file).
+ * the exact percentage. Books are identified like KOReader's default ("binary" partial MD5 of the file), or,
+ * optionally, like KOReader's "Filename" method (MD5 of the file name), for copies whose bytes differ.
  *
  * All network work runs on TaskDomain::Network, file hashing on TaskDomain::Storage. Callbacks run on those worker
  * threads; UI code must hop back to the LVGL thread itself.
@@ -20,6 +21,7 @@ struct KosyncConfig {
     std::string server = "https://sync.koreader.rocks";  // public KOReader sync server
     std::string username;
     std::string userkey;  // md5(password), lower-case hex; the password itself is never stored
+    bool match_filename = false;  // KOReader "Filename" document matching instead of "Binary"
 };
 
 /** @brief Load the saved configuration from NVS. */
@@ -28,6 +30,8 @@ KosyncConfig KosyncLoadConfig();
 bool KosyncSaveConfig(const KosyncConfig& config);
 /** @brief md5(text) as lower-case hex, used to turn a password into the kosync user key. */
 std::string KosyncMd5Hex(const std::string& text);
+/** @brief Document id sent to the server: partial MD5 of the file, or md5(file name) when match_filename. */
+std::string KosyncDocumentId(const KosyncConfig& config, const std::string& book_path);
 /** @brief true when sync is on and an account is filled in. */
 bool KosyncReady(const KosyncConfig& config);
 

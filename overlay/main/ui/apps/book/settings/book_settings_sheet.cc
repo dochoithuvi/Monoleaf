@@ -1298,8 +1298,28 @@ static void AtelierQuickSettings(lv_obj_t* body){
     AtelierSlider(body,"",static_cast<int>(BookTextOption::LineGap),TextValue(BookTextOption::LineGap),BOARD_READER_LINE_GAP_MIN,BOARD_READER_LINE_GAP_MAX);
     AtelierSlider(body,"",kAtelierMarginSlider,BookReaderPrefsMarginPreset(),0,kBookReaderMarginPresetCount-1);
     AtelierSlider(body,"B",static_cast<int>(BookTextOption::AaStrength),TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0);
+    // 1.0.16 "Info bar": one-tap reading information without opening More settings.
+    // Off = Immersive, Minimal = pages + %, Full = chapter title + page in chapter + overall %.
+    const int row_h=std::max<int>(UiSy(34),UiFont(UiFontRole::CaptionEmphasis)->line_height+UiSy(12));
+    {
+        auto* info=SheetBox(body,width,row_h);
+        auto* title=SheetLabel(info,"Info bar",UiFont(UiFontRole::CaptionEmphasis));
+        lv_obj_align(title,LV_ALIGN_LEFT_MID,0,0);
+        const int label_w=UiSx(84),gap=UiSx(6),chip_h=row_h-UiSy(8);
+        const int chip_w=std::max<int>(1,(width-label_w-2*gap)/3);
+        const char* names[]={"Off","Minimal","Full"};
+        const int values[]={1,0,3};
+        const int current=ReadingPreset();
+        for(int i=0;i<3;++i){
+            auto* chip=SheetButton(info,names[i],chip_w,chip_h,OnReadingPreset,values[i],current==values[i],chip_h/2);
+            lv_obj_set_style_border_width(chip,current==values[i]?0:1,0);
+            lv_obj_set_style_border_color(chip,AtelierEdge(),0);
+            lv_obj_align(chip,LV_ALIGN_LEFT_MID,label_w+i*(chip_w+gap),0);
+            s_sheet_bindings.push_back({chip,OnReadingPreset,values[i],false});
+        }
+    }
     // "More settings" row with a separator above and a chevron on the right.
-    auto* more=SheetButton(body,"More settings",width,AtelierSliderHeight(),SettingsNavigate,kAtelierAdvanced,false,0,true);
+    auto* more=SheetButton(body,"More settings",width,row_h,SettingsNavigate,kAtelierAdvanced,false,0,true);
     lv_obj_set_style_border_side(more,LV_BORDER_SIDE_TOP,0);
     lv_obj_set_style_border_width(more,1,0);
     lv_obj_set_style_border_color(more,AtelierEdge(),0);
@@ -2930,6 +2950,7 @@ static int ReadingPreset(){
     if(layout==kBookReaderFooterBottom){
         if(mask==(kBookReaderFooterPages|kBookReaderFooterPercent))return 0;
         if(mask==0)return 1;
+        if(mask==(kBookReaderFooterTitle|kBookReaderFooterPages|kBookReaderFooterPercent))return 3;
     }
     if(layout==kBookReaderFooterSplit&&mask==kBookReaderFooterAll)return 2;
     return -1;
@@ -2937,9 +2958,10 @@ static int ReadingPreset(){
 static void OnReadingPreset(lv_event_t* event){
     lv_event_stop_bubbling(event);
     const int preset=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
-    if(preset<0||preset>2||preset==ReadingPreset())return;
+    if(preset<0||preset>3||preset==ReadingPreset())return;
     const auto area=ReadContentArea();
-    const int masks[]={kBookReaderFooterPages|kBookReaderFooterPercent,0,kBookReaderFooterAll};
+    const int masks[]={kBookReaderFooterPages|kBookReaderFooterPercent,0,kBookReaderFooterAll,
+                       kBookReaderFooterTitle|kBookReaderFooterPages|kBookReaderFooterPercent};
     BookReaderPrefsSetFooterMask(masks[preset]);
     BookReaderPrefsSetFooterLayout(preset==2?kBookReaderFooterSplit:kBookReaderFooterBottom);
     ApplyInformationGeometry(area);
