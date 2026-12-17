@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import worker,{validEvent} from "../analytics/worker.mjs";
+import worker,{validEvent,validEventV2,localDay} from "../analytics/worker.mjs";
 const origin="https://dochoithuvi.github.io";
 const base={id:"12345678-1234-4123-8123-123456789abc",event:"verified",platform:"desktop",version:"v1.0.15-atelier-test",mode:"keep"};
 assert(validEvent(base));
@@ -21,3 +21,23 @@ assert.equal((await worker.fetch(req("/summary?days=30",{headers:{Authorization:
 assert.equal((await worker.fetch(req("/summary?days=30",{headers:{Authorization:"Bearer "+env.ADMIN_TOKEN}}),env)).status,200);
 assert.equal((await worker.fetch(req("/summary?days=999",{headers:{Authorization:"Bearer "+env.ADMIN_TOKEN}}),env)).status,400);
 console.log("PASS: strict event fields, bounded body, origin, authorization and period");
+
+const v2={...base,operation_id:"abcdef12-1234-4123-8123-123456789abc",source:"none"};
+assert(validEventV2(v2));
+assert(!validEventV2({...v2,operation_id:null}));
+assert(!validEventV2({...v2,source:"cache"}));
+assert(validEventV2({...v2,event:"download",mode:"none",operation_id:null,source:"cache"}));
+assert(validEventV2({...v2,event:"download",mode:"none",operation_id:null,source:"release"}));
+assert(!validEventV2({...v2,event:"download",mode:"none",operation_id:null,source:"none"}));
+assert.equal(localDay(Date.parse("2026-12-17T17:00:00Z")),"2026-12-18");
+assert.equal(localDay(Date.parse("2026-12-17T16:59:59Z")),"2026-12-17");
+assert.equal((await worker.fetch(req("/event-v2",{method:"POST",body:JSON.stringify(v2)}),env)).status,200);
+assert.equal((await worker.fetch(req("/summary-v2?days=1"),env)).status,401);
+const summary=await worker.fetch(req("/summary-v2?days=1",{headers:{Authorization:"Bearer "+env.ADMIN_TOKEN}}),env);
+assert.equal(summary.status,200);assert.equal((await summary.json()).version,2);
+const {createReporter}=await import("../docs/mobile/analytics.mjs");
+let sent=[];let consent=true;
+const reporter=createReporter({origin:"https://example.workers.dev",platform:"desktop",consented:()=>consent,uuid:()=>base.id,delay:async()=>{},send:async(url,opts)=>{sent.push([url,JSON.parse(opts.body)]);return {status:sent.length===1?503:200,ok:sent.length!==1};}});
+await reporter("attempt",base.version,base.mode,v2.operation_id);assert.equal(sent.length,2);assert.deepEqual(sent[0],sent[1]);
+consent=false;await reporter("verified",base.version,base.mode,v2.operation_id);assert.equal(sent.length,2);
+console.log("PASS: V2 event validation, timezone, private summary and stable retry IDs");

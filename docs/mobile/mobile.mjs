@@ -2,7 +2,7 @@ import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
 import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BACKUP_BYTES,checkSnapshotDevice,validateSnapshot,readSnapshot,restoreSnapshot } from "./core.mjs?v=2.5.0";
 import { FALLBACK } from "./catalog.mjs?v=2.5.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
-import { report } from "./analytics.mjs?v=2";
+import { report } from "./analytics.mjs?v=3";
 // Public Atelier numbering restarted at build 1.0.21. Keep actual tags, URLs,
 // hashes and firmware verification untouched; distinguish legacy releases.
 const displayTag=tag=>{
@@ -20,7 +20,7 @@ const channel=()=>document.querySelector("input[name=transport]:checked").value;
 const available=()=>channel()==="webusb"?webusb:native;
 const cleanApproved=()=>mode()!=="clean"||$("#cleanConfirm").checked;
 function refresh(){
-  for(const id of ["auto","pick","confirm","file","reload","unofficial","cleanConfirm"])$("#"+id).disabled=busy;
+  for(const id of ["auto","pick","confirm","file","reload","unofficial","cleanConfirm","shareStats"])$("#"+id).disabled=busy;
   document.querySelectorAll("input[name=mode],input[name=transport],#manualBoot").forEach(el=>el.disabled=busy);
   const keep=document.querySelector('input[name=mode][value=keep]');
   keep.disabled=busy||!firmware?.keep;
@@ -97,7 +97,7 @@ async function accept(data,expected=null){
 }
 async function load(fn,expected=null){
   if(busy)return;invalidate();busy=true;refresh();
-  try{await accept(await fn(),expected);if(expected)report("download",expected.tag);}
+  try{const result=await fn();await accept(expected?result.data:result,expected);if(expected)report("download",expected.tag,"none",null,result.source);}
   catch(e){firmware=null;$("#fileStatus").textContent=String(e.message||e);log(e.message||e);}
   finally{busy=false;refresh();}
 }
@@ -111,7 +111,7 @@ $("#auto").onclick=()=>{
       try{
         const data=new Uint8Array(await timedFetch(url));
         if(data.length!==r.size||await sha256(data)!==r.sha256)throw Error("Download checksum mismatch");
-        return data;
+        return {data,source:url===mirror?"cache":"release"};
       }catch(e){log("Download "+url+": "+e.message);}
     }
     throw Error("Automatic download failed. Open Choose a Full BIN manually, download the file and select it.");
@@ -174,6 +174,7 @@ async function run(action){
   let transport=null,loader=null,wake=null,usbPort=null,verified=false,wrote=false;
   const selectedMode=mode();
   const releaseTag=firmware?.release?.tag||"unlisted";
+  let operationId=null;
   let attempted=false;
   try{
     opStatus("Select a USB port…");
@@ -240,7 +241,7 @@ async function run(action){
       await checkDevice(loader,firmware,selectedMode);
       log("Preflight PASS; writing "+selectedMode);
       const plan=makePlan(firmware,selectedMode);
-      attempted=true;report("attempt",releaseTag,selectedMode);
+      attempted=true;try{operationId=crypto.randomUUID();}catch{}if(operationId)report("attempt",releaseTag,selectedMode,operationId);
       if(selectedMode!=="clean")wrote=true;
       await writeVerified(loader,plan,(p,name)=>{progress.value=p;opStatus("Writing "+name+" · "+p+"%");},()=>opStatus("Verifying MD5…"),{clean:selectedMode==="clean",onErase:phase=>{
         if(phase==="erase"){wrote=true;opStatus("Erasing all 16 MiB of flash… Do not disconnect!");log("ERASE ALL: 16 MiB");}
@@ -248,14 +249,14 @@ async function run(action){
         else {log("PASS: all flash is blank");opStatus("Erase verified. Writing Full BIN…");}
       }});
       verified=true;progress.value=100;
-      report("verified",releaseTag,selectedMode);
+      if(operationId)report("verified",releaseTag,selectedMode,operationId);
       log("PASS: MD5 verified for all written sections.");
       opStatus("Written and verified. Restarting…");
       await loader.after("hard_reset");
       opStatus("Installation complete. Check that your reader has restarted.");
     }
   }catch(e){
-    if(attempted&&!verified)report("failed",releaseTag,selectedMode);
+    if(attempted&&!verified&&operationId)report("failed",releaseTag,selectedMode,operationId);
     log(e.stack||e);
     $("#technical").open=true;
     if(backup)opStatus(verified?"Backup verified and ready to save, but restart failed. Restart the reader manually.":"Backup failed; no new verified backup created. No flash written: "+(e.message||e));

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['analytics/deploy.py']
+    paths: ['analytics/deploy.py','analytics/worker.mjs','analytics/schema.sql','analytics/wrangler.toml.example','.github/workflows/deploy-analytics.yml']
 permissions:
   contents: read
 concurrency:
