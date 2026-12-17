@@ -522,7 +522,7 @@ void ScreenFrontlightShow() {
                 QuickGlyph(row,FONT_AWESOME_MOON,0,0,icon_w,row_h);
             }else{
                 auto* sun=SunIcon(row,std::min<int>(row_h*3/5,UiSx(22)));
-                lv_obj_align(sun,LV_ALIGN_LEFT_MID,(icon_w-lv_obj_get_style_width(sun,0))/2,0);
+                lv_obj_align(sun,LV_ALIGN_LEFT_MID,(icon_w-lv_obj_get_style_width(sun,LV_PART_MAIN))/2,0);
             }
             auto* slider=Slider(row,slider_x,(row_h-track_h)/2,slider_w,track_h,
                                 i?light.warmth():light.target_brightness(),i!=0);
