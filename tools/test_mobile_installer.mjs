@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import {readFile,readdir} from "node:fs/promises";
 import {FALLBACK} from "../docs/mobile/catalog.mjs";
-import {verifyFull,makePlan,checkDevice,writeVerified,md5} from "../docs/mobile/core.mjs";
+import {releaseCatalog,verifyFull,makePlan,checkDevice,writeVerified,md5} from "../docs/mobile/core.mjs";
+assert.equal(FALLBACK.length,1);
+const newest=FALLBACK[0];
+const record=(r,tag,published,draft=false)=>({tag_name:tag,published_at:published,draft,prerelease:true,assets:[{name:r.name,size:r.size,digest:"sha256:"+r.sha256,state:"uploaded",browser_download_url:"https://github.com/dochoithuvi/Monoleaf/releases/download/"+tag+"/"+r.name}]});
+const live=releaseCatalog([record(newest,"old","2026-01-01"),record(newest,newest.tag,newest.published),record(newest,"draft","2099-01-01",true),{...record(newest,"invalid","2099-01-01"),assets:[]}]);
+assert.equal(live.length,2);
+assert.equal(live[0].tag,newest.tag);
+assert.equal(live[1].tag,"old"); // retain verified history for manual recovery
 assert.equal(md5(new TextEncoder().encode("abc")),"900150983cd24fb0d6963f7d28e17f72");
 for(const r of FALLBACK){
   const full=new Uint8Array(await readFile(process.argv[2]+"/"+r.name));

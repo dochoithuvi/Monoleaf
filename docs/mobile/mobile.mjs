@@ -1,13 +1,13 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
 import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BACKUP_BYTES,checkSnapshotDevice,validateSnapshot,readSnapshot,restoreSnapshot } from "./core.mjs?v=2.5.0";
-import { FALLBACK } from "./catalog.mjs?v=2.1";
+import { FALLBACK } from "./catalog.mjs?v=2.5.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 import { report } from "./analytics.mjs?v=2";
 // Public Atelier numbering restarted at build 1.0.21. Keep actual tags, URLs,
 // hashes and firmware verification untouched; distinguish legacy releases.
 const displayTag=tag=>{
   const m=/^v1\.0\.(\d+)-atelier-test$/.exec(tag);
-  return m&&Number(m[1])>=21?"v1.0."+(Number(m[1])-19)+" Atelier (build 1.0."+m[1]+")":tag;
+  return m&&Number(m[1])>=21?"v1.0."+(Number(m[1])-19)+" Atelier":tag;
 };
 const $=s=>document.querySelector(s);
 let firmware=null,snapshot=null,backupUrl=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
@@ -20,11 +20,11 @@ const channel=()=>document.querySelector("input[name=transport]:checked").value;
 const available=()=>channel()==="webusb"?webusb:native;
 const cleanApproved=()=>mode()!=="clean"||$("#cleanConfirm").checked;
 function refresh(){
-  for(const id of ["auto","pick","confirm","file","releases","reload","unofficial","cleanConfirm"])$("#"+id).disabled=busy;
+  for(const id of ["auto","pick","confirm","file","reload","unofficial","cleanConfirm"])$("#"+id).disabled=busy;
   document.querySelectorAll("input[name=mode],input[name=transport],#manualBoot").forEach(el=>el.disabled=busy);
   const keep=document.querySelector('input[name=mode][value=keep]');
   keep.disabled=busy||!firmware?.keep;
-  $("#auto").disabled=busy||!catalog.length;
+  $("#auto").disabled=busy||catalogLoading||!catalog.length;
   $("#catalogStatus").setAttribute("aria-busy",String(catalogLoading));
   $("#reload").disabled=busy||catalogLoading;
   $("#probe").disabled=busy||!available();
@@ -43,19 +43,17 @@ function refresh(){
 function compat(){
   $("#compat").textContent=!native&&!webusb?"USB connection is not supported in this browser. Use desktop Chrome / Edge or Android Chrome with OTG.": "Connection: "+(channel()==="webusb"?"WebUSB CDC":"Web Serial")+". Change this under advanced connection.";
 }
-const selected=()=>catalog[Number($("#releases").value)]||catalog[0];
+// Show only the newest published verified Full BIN. Keep the fetched history
+// in memory solely to verify a manually selected older image.
+const selected=()=>catalog[0];
 function invalidate(){
   firmware=null;$("#confirm").checked=false;$("#unofficial").checked=false;$("#cleanConfirm").checked=false;
   document.querySelector('input[name=mode][value=full]').checked=true;
   $("#unknown").hidden=true;$("#fileStatus").textContent="No firmware selected.";refresh();
 }
 function renderCatalog(){
-  const sel=$("#releases");sel.replaceChildren();
-  catalog.forEach((r,i)=>{
-    const opt=document.createElement("option");opt.value=String(i);
-    opt.textContent=displayTag(r.tag)+(i===0?" · Latest":"")+(r.prerelease?" · Test release":"");
-    sel.append(opt);
-  });
+  const r=selected();
+  $("#releases").textContent=r?displayTag(r.tag)+(r.prerelease?" · Test release":""):"No verified release available";
   $("#download").href=selected()?.url||"https://github.com/dochoithuvi/Monoleaf/releases";
   refresh();
 }
@@ -81,8 +79,8 @@ async function updateCatalog(){
     if(!found.length)throw Error("No Full BIN with SHA-256 found.");
     if(busy||firmware){$("#catalogStatus").textContent="Keeping the selected version. Refresh to load the latest catalog.";return;} // never switch selected firmware during a user operation
     catalog=found;renderCatalog();
-    $("#catalogStatus").textContent="GitHub · "+catalog.length+" releases";
-  }catch(e){$("#catalogStatus").textContent="Using the fallback catalog; it may not include the newest release.";}
+    $("#catalogStatus").textContent="Latest verified release from GitHub";
+  }catch(e){$("#catalogStatus").textContent="GitHub unavailable. Showing the last known verified release; refresh before installing if possible.";}
   finally{catalogLoading=false;refresh();}
 }
 async function accept(data,expected=null){
@@ -94,7 +92,7 @@ async function accept(data,expected=null){
   firmware=await verifyFull(data,expected);
   $("#unknown").hidden=!!firmware.release;
   document.querySelector('input[name=mode][value='+(firmware.keep?"keep":"full")+']').checked=true;
-  $("#fileStatus").textContent=(firmware.release?displayTag(firmware.release.tag)+" · SHA-256 release PASS":"Unlisted file · structure verified, source unverified")+" · Internal firmware build "+firmware.version+(firmware.keep?" · Keep settings available":" · Full install only");
+  $("#fileStatus").textContent=(firmware.release?displayTag(firmware.release.tag)+" · SHA-256 release PASS":"Unlisted file · structure verified, source unverified")+(firmware.keep?" · Keep settings available":" · Full install only");
   log("SHA-256: "+firmware.hash);
 }
 async function load(fn,expected=null){
@@ -103,7 +101,6 @@ async function load(fn,expected=null){
   catch(e){firmware=null;$("#fileStatus").textContent=String(e.message||e);log(e.message||e);}
   finally{busy=false;refresh();}
 }
-$("#releases").onchange=()=>{invalidate();$("#download").href=selected().url;};
 $("#reload").onclick=()=>{invalidate();updateCatalog();};
 $("#auto").onclick=()=>{
   const r=selected();if(!r)return;
@@ -135,7 +132,7 @@ async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("monoleaf. Installer 2.5.0 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.5.1 | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Select a serial port…");
@@ -182,7 +179,7 @@ async function run(action){
     opStatus("Select a USB port…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("monoleaf. Installer 2.5.0 | "+navigator.userAgent);
+    log("monoleaf. Installer 2.5.1 | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){

@@ -25,3 +25,16 @@ for name,transport in [("docs/index.html","serial"),("docs/mobile/index.html","w
     assert [v for v,c in p.radios["transport"] if c]==[transport]
     assert p.facebook
     print("PASS",name)
+
+# One read-only version, not a menu of legacy releases.
+assert 'const selected=()=>catalog[0];' in js
+assert 'catalog.forEach((r,i)' not in js
+assert 'catalogLoading||!catalog.length' in js
+assert 'expected=catalog.find(' in js # retain manual-image verification against published history
+assert 'Internal firmware build' not in js
+for name in ('docs/index.html','docs/mobile/index.html'):
+    page=(ROOT/name).read_text()
+    assert '<div id="releases" class="latest-release"' in page
+    assert '<select id="releases"' not in page
+    assert 'mobile.mjs?v=2.5.1' in page
+print('PASS latest-only display on desktop and mobile')
