@@ -670,34 +670,40 @@ void CloseKeyboard() {
 
 void SelectField(int field);
 
+/** Apply one keyboard event to @p text (UTF-8 aware backspace). @return true for Confirm. */
+bool EditText(std::string& text, ScreenKeyboardEvent event, const char* input, size_t max) {
+    switch (event) {
+        case ScreenKeyboardEvent::kInsert:
+            if (input != nullptr && text.size() + std::strlen(input) <= max) {
+                text += input;
+            }
+            break;
+        case ScreenKeyboardEvent::kBackspace:
+            if (!text.empty()) {
+                size_t n = text.size() - 1;
+                while (n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) {
+                    --n;
+                }
+                text.resize(n);
+            }
+            break;
+        case ScreenKeyboardEvent::kClear:
+            text.clear();
+            break;
+        case ScreenKeyboardEvent::kConfirm:
+            return true;
+    }
+    return false;
+}
+
 void EditorKeyboard(ScreenKeyboardEvent event, const char* text, void*) {
     if (s.editor == nullptr || s.field < 0) {
         return;
     }
-    switch (event) {
-        case ScreenKeyboardEvent::kInsert:
-            if (text != nullptr && s.text.size() + std::strlen(text) <= kMaxField) {
-                s.text += text;
-            }
-            break;
-        case ScreenKeyboardEvent::kBackspace:
-            if (!s.text.empty()) {
-                size_t n = s.text.size() - 1;
-                while (n > 0 && (static_cast<unsigned char>(s.text[n]) & 0xC0) == 0x80) {
-                    --n;
-                }
-                s.text.resize(n);
-            }
-            break;
-        case ScreenKeyboardEvent::kClear:
-            s.text.clear();
-            break;
-        case ScreenKeyboardEvent::kConfirm: {
-            const int next = s.field + 1;
-            lv_async_call([](void* arg) { SelectField(static_cast<int>(reinterpret_cast<intptr_t>(arg))); },
-                          reinterpret_cast<void*>(static_cast<intptr_t>(next)));
-            return;
-        }
+    if (EditText(s.text, event, text, kMaxField)) {
+        lv_async_call([](void* arg) { SelectField(static_cast<int>(reinterpret_cast<intptr_t>(arg))); },
+                      reinterpret_cast<void*>(static_cast<intptr_t>(s.field + 1)));
+        return;
     }
     RenderField(s.field);
 }
@@ -871,27 +877,9 @@ void SearchKeyboard(ScreenKeyboardEvent event, const char* text, void*) {
     if (s.search_text == nullptr) {
         return;
     }
-    switch (event) {
-        case ScreenKeyboardEvent::kConfirm:
-            lv_async_call(SubmitSearch, nullptr);
-            return;
-        case ScreenKeyboardEvent::kClear:
-            s.query.clear();
-            break;
-        case ScreenKeyboardEvent::kInsert:
-            if (text != nullptr && s.query.size() + std::strlen(text) <= 120) {
-                s.query += text;
-            }
-            break;
-        case ScreenKeyboardEvent::kBackspace:
-            if (!s.query.empty()) {
-                size_t n = s.query.size() - 1;
-                while (n > 0 && (static_cast<unsigned char>(s.query[n]) & 0xC0) == 0x80) {
-                    --n;
-                }
-                s.query.resize(n);
-            }
-            break;
+    if (EditText(s.query, event, text, 120)) {
+        lv_async_call(SubmitSearch, nullptr);
+        return;
     }
     lv_label_set_text(s.search_text, s.query.c_str());
 }

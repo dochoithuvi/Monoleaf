@@ -995,7 +995,7 @@ std::string DigestAuthorization(const std::string& challenge, const std::string&
     const std::string opaque = ChallengeParam(params, "opaque");
     const std::string algorithm = ChallengeParam(params, "algorithm");
     const std::string qop_options = ChallengeParam(params, "qop");
-    if (nonce.empty() || (!algorithm.empty() && !IEquals(algorithm, "MD5") && !IEquals(algorithm, "MD5-sess"))) {
+    if (nonce.empty() || (!algorithm.empty() && !IEquals(algorithm, "MD5"))) {
         return {};
     }
     bool qop_auth = false;
@@ -1023,10 +1023,7 @@ std::string DigestAuthorization(const std::string& challenge, const std::string&
     if (u.has_query) {
         uri += "?" + u.query;
     }
-    std::string ha1 = Md5Hex(Cat({username, ":", realm, ":", password}));
-    if (IEquals(algorithm, "MD5-sess")) {
-        ha1 = Md5Hex(Cat({ha1, ":", nonce, ":", cnonce}));
-    }
+    const std::string ha1 = Md5Hex(Cat({username, ":", realm, ":", password}));
     const std::string ha2 = Md5Hex(Cat({method, ":", uri}));
     const std::string response = Md5Hex(qop_auth ? Cat({ha1, ":", nonce, ":00000001:", cnonce, ":auth:", ha2})
                                                   : Cat({ha1, ":", nonce, ":", ha2}));
@@ -1074,28 +1071,29 @@ std::string DecodeEntities(std::string_view text) {
             out.push_back('&');
             continue;
         }
-        struct Named {
-            const char* name;
-            uint32_t cp;
-        };
-        static constexpr Named kNamed[] = {
-            {"amp", '&'},       {"lt", '<'},         {"gt", '>'},         {"quot", '"'},       {"apos", '\''},
-            {"nbsp", 0xA0},     {"ndash", 0x2013},   {"mdash", 0x2014},   {"lsquo", 0x2018},   {"rsquo", 0x2019},
-            {"sbquo", 0x201A},  {"ldquo", 0x201C},   {"rdquo", 0x201D},   {"bdquo", 0x201E},   {"hellip", 0x2026},
-            {"laquo", 0xAB},    {"raquo", 0xBB},     {"copy", 0xA9},      {"reg", 0xAE},       {"trade", 0x2122},
-            {"bull", 0x2022},   {"middot", 0xB7},    {"deg", 0xB0},       {"eacute", 0xE9},    {"egrave", 0xE8},
-            {"ecirc", 0xEA},    {"aacute", 0xE1},    {"agrave", 0xE0},    {"acirc", 0xE2},     {"ccedil", 0xE7},
-            {"iacute", 0xED},   {"oacute", 0xF3},    {"ocirc", 0xF4},     {"uacute", 0xFA},    {"ntilde", 0xF1},
-            {"auml", 0xE4},     {"ouml", 0xF6},      {"uuml", 0xFC},      {"Auml", 0xC4},      {"Ouml", 0xD6},
-            {"Uuml", 0xDC},     {"szlig", 0xDF},     {"Eacute", 0xC9},    {"aring", 0xE5},     {"oslash", 0xF8},
-        };
+        // Named references as one compact "name=HEX;" string: no pointer table in flash.
+        static constexpr char kNamed[] =
+            "amp=0026;lt=003C;gt=003E;quot=0022;apos=0027;nbsp=00A0;ndash=2013;mdash=2014;lsquo=2018;rsquo=20"
+            "19;sbquo=201A;ldquo=201C;rdquo=201D;bdquo=201E;hellip=2026;laquo=00AB;raquo=00BB;copy=00A9;reg=0"
+            "0AE;trade=2122;bull=2022;middot=00B7;deg=00B0;eacute=00E9;egrave=00E8;ecirc=00EA;aacute=00E1;agr"
+            "ave=00E0;acirc=00E2;ccedil=00E7;iacute=00ED;oacute=00F3;ocirc=00F4;uacute=00FA;ntilde=00F1;auml="
+            "00E4;ouml=00F6;uuml=00FC;Auml=00C4;Ouml=00D6;Uuml=00DC;szlig=00DF;Eacute=00C9;aring=00E5;oslash="
+            "00F8;";
         bool found = false;
-        for (const auto& n : kNamed) {
-            if (ref == n.name) {
-                AppendUtf8(out, n.cp);
+        const std::string_view table(kNamed, sizeof(kNamed) - 1);
+        for (size_t pos = 0; pos < table.size();) {
+            const size_t eq = table.find('=', pos);
+            const size_t end = table.find(';', eq);
+            if (table.substr(pos, eq - pos) == ref) {
+                uint32_t cp = 0;
+                for (size_t k = eq + 1; k < end; ++k) {
+                    cp = cp * 16 + static_cast<uint32_t>(HexValue(table[k]));
+                }
+                AppendUtf8(out, cp);
                 found = true;
                 break;
             }
+            pos = end + 1;
         }
         if (found) {
             i = semi;
