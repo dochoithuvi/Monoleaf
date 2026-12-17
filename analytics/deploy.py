@@ -57,7 +57,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 def probe(origin):
-    url = origin + "/summary?days=7"
+    url = origin + "/summary-v2?days=7"
     opener = urllib.request.build_opener(NoRedirect())
     # All probes use identical non-auth headers; Cloudflare may reject the
     # Python default user agent before a request reaches the Worker.
@@ -70,7 +70,10 @@ def probe(origin):
             with opener.open(req, timeout=15) as res:
                 data = json.load(res)
                 cors_ok = res.headers.get("Access-Control-Allow-Origin") == SITE
-                shape_ok = isinstance(data, dict) and isinstance(data.get("rows"), list)
+                shape_ok = (isinstance(data, dict) and data.get("version") == 2
+                            and isinstance(data.get("rows"), list)
+                            and isinstance(data.get("cohorts"), list)
+                            and isinstance(data.get("legacy", {}).get("rows"), list))
                 print(f"Summary probe {attempt}: HTTP {res.status}, CORS={cors_ok}, JSON={shape_ok}", flush=True)
                 if res.status == 200 and cors_ok and shape_ok:
                     break

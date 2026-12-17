@@ -24,6 +24,7 @@ for name,transport in [("docs/index.html","serial"),("docs/mobile/index.html","w
     assert {v for v,_ in p.radios["transport"]}=={"webusb","serial"}
     assert [v for v,c in p.radios["transport"] if c]==[transport]
     assert p.facebook
+    assert p.ids.index('shareStats') < p.ids.index('auto')
     print("PASS",name)
 
 # One read-only version, not a menu of legacy releases.
@@ -36,5 +37,5 @@ for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<div id="releases" class="latest-release"' in page
     assert '<select id="releases"' not in page
-    assert 'mobile.mjs?v=2.5.1' in page
+    assert 'mobile.mjs?v=2.5.2' in page
 print('PASS latest-only display on desktop and mobile')

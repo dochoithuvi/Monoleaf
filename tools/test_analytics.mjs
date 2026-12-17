@@ -41,3 +41,29 @@ const reporter=createReporter({origin:"https://example.workers.dev",platform:"de
 await reporter("attempt",base.version,base.mode,v2.operation_id);assert.equal(sent.length,2);assert.deepEqual(sent[0],sent[1]);
 consent=false;await reporter("verified",base.version,base.mode,v2.operation_id);assert.equal(sent.length,2);
 console.log("PASS: V2 event validation, timezone, private summary and stable retry IDs");
+
+const {DatabaseSync}=await import("node:sqlite");
+const {readFileSync}=await import("node:fs");
+const db=new DatabaseSync(":memory:");
+const schema=readFileSync(new URL("../analytics/schema.sql",import.meta.url),"utf8");
+db.exec(schema);db.exec(schema); // idempotent migration
+const live={ADMIN_TOKEN:env.ADMIN_TOKEN,DB:{prepare(sql){const statement=db.prepare(sql);return {bind(...args){return {run:async()=>({meta:{changes:statement.run(...args).changes}}),all:async()=>({results:statement.all(...args)})};}};}}};
+const op="11111111-1111-4111-8111-111111111111", op2="22222222-2222-4222-8222-222222222222";
+const id=n=>String(n).padStart(8,"0")+"-1234-4123-8123-123456789abc";
+const sendEvent=async p=>(await worker.fetch(req("/event-v2",{method:"POST",body:JSON.stringify(p)}),live)).json();
+const attempt={...v2,id:id(1),event:"attempt",operation_id:op};
+assert.equal((await sendEvent(attempt)).accepted,true);
+assert.equal((await sendEvent(attempt)).accepted,false);
+assert.equal((await sendEvent({...attempt,id:id(2)})).accepted,false);
+assert.equal((await sendEvent({...attempt,id:id(3),event:"verified"})).accepted,true);
+assert.equal((await sendEvent({...attempt,id:id(4),event:"failed"})).accepted,false);
+assert.equal((await sendEvent({...attempt,id:id(5),operation_id:op2})).accepted,true);
+db.prepare("UPDATE events_v2 SET day=? WHERE event='attempt' AND operation_id=?").run(localDay(Date.now(),1),op);
+const liveRes=await worker.fetch(req("/summary-v2?days=7",{headers:{Authorization:"Bearer "+live.ADMIN_TOKEN}}),live);
+assert.equal(liveRes.status,200);const liveData=await liveRes.json();
+assert.equal(liveData.cohorts.reduce((s,r)=>s+r.attempts,0),2);
+assert.equal(liveData.cohorts.reduce((s,r)=>s+r.verified,0),1);
+assert.equal(liveData.cohorts.reduce((s,r)=>s+r.failed,0),0);
+assert.equal(liveData.cohorts.find(r=>r.verified===1).day,localDay(Date.now(),1));
+db.close();
+console.log("PASS: actual SQLite migration, deduplication, cross-day cohort and missing outcome");
