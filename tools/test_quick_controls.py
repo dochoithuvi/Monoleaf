@@ -27,11 +27,22 @@ assert "if(standard) desired=LV_VER_RES*" in sheet
 
 # Physical 1.0.11 photographs exposed reversed upstream asset names, a
 # duplicate size row and overlaid arrows. Guard the corrected layout wiring.
-assert "FONT_AWESOME_BLUETOOTH" in panel and "FONT_AWESOME_SUN" in panel and "FONT_AWESOME_MOON" in panel
+assert "FONT_AWESOME_BLUETOOTH" in panel and "FONT_AWESOME_MOON" in panel
+# 1.0.14: the FA sun looked like a gear on the panel; the sun is vector-drawn.
+assert "SunIcon(" in panel and "SetSunColor(s_ui.light_icon" in panel
 assert "QuickGlyph(row" in panel and "LV_ALIGN_RIGHT_MID,0,0" in panel
-assert "lv_obj_add_flag(label,LV_OBJ_FLAG_HIDDEN)" in panel
-assert "const int icon_lane=tile_h;" in panel
-assert "QuickMuted()" in panel
+# 1.0.13 device photos: light-grey fills vanished. The panel must be tagged
+# grey-capable and every grey control must carry a dark edge as a fallback.
+assert "EpdSetContentRole(panel,EpdContentRole::ApplicationImage)" in panel
+assert "QuickMuted" not in panel
+assert "lv_obj_set_style_border_color(obj,QuickEdge(),0)" in panel
+assert "lv_obj_set_style_border_color(slider,QuickEdge(),LV_PART_MAIN)" in panel
+assert "lv_obj_set_style_border_width(slider,3,LV_PART_KNOB)" in panel
+assert "LV_OPA_TRANSP,LV_PART_KNOB" not in panel
+# Card closes with a rule; captions sit in their own lane below the icon.
+assert "lv_obj_set_style_border_side(panel,LV_BORDER_SIDE_BOTTOM,0)" in panel
+assert "const int icon_lane=std::max(1,tile_h-caption_lane);" in panel
+assert "TileCaption(" in panel
 assert "y+(row_h-32)/2" not in panel
 fonts = sheet.split("static void BuildSheetFonts",1)[1].split("static bool RefreshSheetFontControls",1)[0]
 assert "auto* footer=SheetBox(body,width,pager_height)" in fonts
@@ -56,6 +67,14 @@ assert "if(!st.settings.font_multi){BuildAtelierFontFamilies(body);return;}" in 
 assert "BookReaderPrefsSetMarginPreset(value)" in sheet
 assert "kBookmarkRemoveOne" in sheet
 assert "lv_obj_set_style_bg_color(row,current?AtelierMuted()" in sheet
+# 1.0.14 reader sheet: grey-capable, clean tab switch, vector icons, compact pagers.
+assert "EpdSetContentRole(sheet, EpdContentRole::ApplicationImage)" in sheet
+assert "display->RequestFullOnNextCommit();" in sheet.split("void SelectReadingSheetTab",1)[1].split("bool CancelBookmarkMultiSelection",1)[0]
+assert "AtelierSettingIcon(row,option,icon_w)" in sheet
+assert "More settings" in sheet and '"..."' not in sheet
+assert '"Aa B"' not in sheet and "FontStyleLabel(name)" in sheet
+assert "s_toc_page_label" in sheet and "AtelierChevron(footer" in sheet
+assert "lv_obj_check_type(lv_obj_get_child(row,i),&lv_slider_class)" in sheet
 
 # Match the physical drawable area (684x1216 less 2 px inset on every edge).
 # The compact font body reserves separate family, pager, style and size lanes.

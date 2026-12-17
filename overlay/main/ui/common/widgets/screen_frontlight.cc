@@ -22,6 +22,7 @@
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/drawing/rendering/quick_control_icons.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_scale.h"
 #include "ui/common/drawing/ui_theme.h"
 
@@ -88,7 +89,56 @@ static void SaveLight() {
     }
 }
 
-static lv_color_t QuickMuted() { return lv_color_mix(UiColorForeground(),UiColorBackground(),30); }
+// E-Ink palette for Quick Control. The panel subtree is tagged as an
+// application image so these greys survive; QuickEdge stays dark enough to
+// read as a line if a refresh mode ever quantizes the panel to 1 bit.
+static lv_color_t QuickTile() { return lv_color_hex(0xe2e2e2); }
+static lv_color_t QuickTrack() { return lv_color_hex(0xc4c4c4); }
+static lv_color_t QuickEdge() { return lv_color_hex(0x6a6a6a); }
+
+// Vector sun (disc + 8 rays). The Font Awesome sun renders like a gear at
+// this size on the panel, so draw it from primitives instead.
+static void SetSunColor(lv_obj_t* sun, lv_color_t color) {
+    if(!sun) return;
+    for(uint32_t i=0;i<lv_obj_get_child_count(sun);++i){
+        auto* child=lv_obj_get_child(sun,i);
+        if(lv_obj_check_type(child,&lv_line_class)) lv_obj_set_style_line_color(child,color,0);
+        else lv_obj_set_style_border_color(child,color,0);
+    }
+}
+static lv_obj_t* SunIcon(lv_obj_t* parent, int size) {
+    size=std::max(16,size);
+    auto* sun=lv_obj_create(parent);
+    lv_obj_remove_style_all(sun);
+    lv_obj_set_size(sun,size,size);
+    lv_obj_clear_flag(sun,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(sun,LV_OBJ_FLAG_SCROLLABLE);
+    const int stroke=std::max(2,size/11), disc=size*9/20;
+    auto* core=lv_obj_create(sun);
+    lv_obj_remove_style_all(core);
+    lv_obj_set_size(core,disc,disc);
+    lv_obj_set_style_radius(core,LV_RADIUS_CIRCLE,0);
+    lv_obj_set_style_border_width(core,stroke,0);
+    lv_obj_clear_flag(core,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(core);
+    // 8 rays: inner radius just outside the disc, outer radius at the edge.
+    const float c=size/2.0f, r0=disc/2.0f+stroke+1, r1=size/2.0f-stroke/2.0f;
+    static const float dx[8]={1,0.7071f,0,-0.7071f,-1,-0.7071f,0,0.7071f};
+    static const float dy[8]={0,0.7071f,1,0.7071f,0,-0.7071f,-1,-0.7071f};
+    for(int i=0;i<8;++i){
+        auto* line=lv_line_create(sun);
+        auto* pts=static_cast<lv_point_precise_t*>(lv_malloc(sizeof(lv_point_precise_t)*2));
+        auto v=[](float f){return static_cast<lv_value_precise_t>(f);};
+        pts[0].x=v(c+dx[i]*r0);pts[0].y=v(c+dy[i]*r0);pts[1].x=v(c+dx[i]*r1);pts[1].y=v(c+dy[i]*r1);
+        lv_line_set_points(line,pts,2);
+        lv_obj_add_event_cb(line,[](lv_event_t* e){lv_free(lv_event_get_user_data(e));},LV_EVENT_DELETE,pts);
+        lv_obj_set_style_line_width(line,stroke,0);
+        lv_obj_set_style_line_rounded(line,true,0);
+        lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
+    }
+    SetSunColor(sun,UiColorForeground());
+    return sun;
+}
 
 static bool LightIsOn() {
     auto& light = Frontlight::GetInstance();
@@ -108,12 +158,12 @@ static void RefreshLightSwitch() {
         return;
     }
     s_ui.light_state = static_cast<int>(on);
-    lv_obj_set_style_bg_color(s_ui.light_switch, on ? UiColorForeground() : QuickMuted(), 0);
+    lv_obj_set_style_bg_color(s_ui.light_switch, on ? UiColorForeground() : QuickTile(), 0);
     for (auto* label : {s_ui.light_title, s_ui.light_status}) {
         lv_obj_set_style_text_color(label, on ? UiColorBackground() : UiColorForeground(), 0);
     }
     lv_label_set_text(s_ui.light_status, on ? "On" : "Off");
-    lv_obj_set_style_text_color(s_ui.light_icon,on?UiColorBackground():UiColorForeground(),0);
+    SetSunColor(s_ui.light_icon,on?UiColorBackground():UiColorForeground());
 }
 
 static void LightChanged(lv_event_t* event) {
@@ -160,10 +210,9 @@ static void RefreshPager() {
     const bool enabled=BlePageTurnerGetSnapshot().enabled;
     if(s_ui.pager_enabled==static_cast<int>(enabled)) return;
     s_ui.pager_enabled=enabled;
-    lv_obj_set_style_bg_color(s_ui.pager,enabled?UiColorForeground():QuickMuted(),0);
+    lv_obj_set_style_bg_color(s_ui.pager,enabled?UiColorForeground():QuickTile(),0);
     lv_obj_set_style_text_color(s_ui.pager_label,enabled?UiColorBackground():UiColorForeground(),0);
     lv_obj_set_style_text_color(s_ui.pager_icon,enabled?UiColorBackground():UiColorForeground(),0);
-    lv_label_set_text(s_ui.pager_label,enabled?"On":"Off");
 }
 static void TogglePager(lv_event_t*) {
     if(!BlePageTurnerSetEnabled(!BlePageTurnerGetSnapshot().enabled)) ScreenShowToast("Pager unavailable");
@@ -217,7 +266,7 @@ static void RefreshWifi(lv_timer_t*) {
     lv_label_set_text(s_ui.wifi_status, status[static_cast<int>(state)]);
     // Fixed status lane: text changes must never move or overlap the icon.
     const auto foreground = enabled ? UiColorBackground() : UiColorForeground();
-    lv_obj_set_style_bg_color(s_ui.wifi, enabled ? UiColorForeground() : QuickMuted(), 0);
+    lv_obj_set_style_bg_color(s_ui.wifi, enabled ? UiColorForeground() : QuickTile(), 0);
     for (auto* label : {s_ui.wifi_icon, s_ui.wifi_title, s_ui.wifi_status}) {
         lv_obj_set_style_text_color(label, foreground, 0);
     }
@@ -263,11 +312,12 @@ static void RefreshScreenControls() {
         for(int i=0;i<3;++i){
             auto* button=s_ui.profiles[i];
             const bool active=i==current;
-            lv_obj_set_style_bg_color(button,active?UiColorForeground():QuickMuted(),0);
+            lv_obj_set_style_bg_color(button,UiColorForeground(),0);
+            lv_obj_set_style_bg_opa(button,active?LV_OPA_COVER:LV_OPA_TRANSP,0);
             lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
         }
     }
-    lv_label_set_text_fmt(s_ui.refresh_interval,"%d pages",EpdGetFullRefreshCount());
+    lv_label_set_text_fmt(s_ui.refresh_interval,"Every %d",EpdGetFullRefreshCount());
 }
 static void SelectProfile(lv_event_t* e) {
     if(!EpdSetRefreshProfile(static_cast<EpdRefreshProfile>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)))))
@@ -287,23 +337,17 @@ static void CycleInterval(lv_event_t*) {
 }
 static lv_obj_t* Tile(lv_obj_t* parent,int x,int y,int w,int h,lv_event_cb_t cb,intptr_t value=0){
     auto* obj=Box(parent,x,y,w,h);
-    lv_obj_set_style_bg_color(obj,QuickMuted(),0);
+    lv_obj_set_style_bg_color(obj,QuickTile(),0);
     lv_obj_set_style_bg_opa(obj,LV_OPA_COVER,0);
-    lv_obj_set_style_border_width(obj,0,0);
-    lv_obj_set_style_border_color(obj,UiColorForeground(),0);
-    lv_obj_set_style_radius(obj,UiSx(17),0);
+    lv_obj_set_style_border_width(obj,1,0);
+    lv_obj_set_style_border_color(obj,QuickEdge(),0);
+    lv_obj_set_style_radius(obj,UiSx(14),0);
+    lv_obj_add_flag(obj,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(obj,LV_OBJ_FLAG_EVENT_BUBBLE);
     HapticAttachClick(obj);
     lv_obj_add_event_cb(obj,cb,LV_EVENT_CLICKED,reinterpret_cast<void*>(value));
     return obj;
 }
-static lv_obj_t* TileLabel(lv_obj_t* parent,const char* text,int w,int h){
-    auto* label=Label(parent,text);
-    ScreenFitLabel(label,std::max(1,w-8),std::max(1,h-4),UiFont());
-    lv_obj_center(label);
-    return label;
-}
-
 // All four glyphs exist in the bundled Font Awesome font. Use the same
 // measured font and a dedicated icon/status lane, not differently sized masks.
 static lv_obj_t* QuickGlyph(lv_obj_t* parent,const char* glyph,int x,int y,int w,int h){
@@ -319,17 +363,16 @@ static lv_obj_t* QuickGlyph(lv_obj_t* parent,const char* glyph,int x,int y,int w
     lv_obj_center(icon);
     return icon;
 }
-static lv_obj_t* QuickStatus(lv_obj_t* parent,const char* text,int w,int h,int lane){
+// Caption lane at the bottom of a tile; the icon lane keeps a fixed height so
+// a caption can never push or overlap the icon.
+static lv_obj_t* TileCaption(lv_obj_t* parent,const char* text,int w,int lane){
     auto* label=Label(parent,text);
-    const auto* font=UiFont(UiFontRole::Caption);
+    const auto* font=UiFont(UiFontRole::CaptionEmphasis);
     lv_obj_set_style_text_font(label,font,0);
     lv_obj_set_width(label,std::max(1,w-8));
     lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
-    lv_obj_align(label,LV_ALIGN_BOTTOM_MID,0,-std::max<int>(2,(lane-font->line_height)/2));
-    // Retain live state for the controller, but use icon-only tiles.
-    lv_obj_add_flag(label,LV_OBJ_FLAG_HIDDEN);
-    (void)h;
+    lv_obj_align(label,LV_ALIGN_BOTTOM_MID,0,-std::max<int>(4,(lane-font->line_height)/2));
     return label;
 }
 
@@ -339,15 +382,24 @@ static lv_obj_t* Slider(lv_obj_t* parent,int x,int y,int width,int height,int va
     lv_obj_set_pos(slider,x,y);lv_obj_set_size(slider,width,height);
     lv_slider_set_orientation(slider,LV_SLIDER_ORIENTATION_HORIZONTAL);
     lv_slider_set_range(slider,0,100);lv_slider_set_value(slider,value,LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(slider,QuickMuted(),LV_PART_MAIN);
+    // Visible track, solid black fill, white knob with a black ring.
+    lv_obj_set_style_bg_color(slider,QuickTrack(),LV_PART_MAIN);
     lv_obj_set_style_bg_opa(slider,LV_OPA_COVER,LV_PART_MAIN);
-    lv_obj_set_style_border_width(slider,0,LV_PART_MAIN);
-    lv_obj_set_style_border_color(slider,UiColorForeground(),LV_PART_MAIN);
+    lv_obj_set_style_border_width(slider,1,LV_PART_MAIN);
+    lv_obj_set_style_border_color(slider,QuickEdge(),LV_PART_MAIN);
     lv_obj_set_style_radius(slider,height/2,LV_PART_MAIN);
-    lv_obj_set_style_bg_color(slider,lv_color_mix(UiColorForeground(),UiColorBackground(),warmth?150:215),LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(slider,UiColorForeground(),LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(slider,LV_OPA_COVER,LV_PART_INDICATOR);
     lv_obj_set_style_radius(slider,height/2,LV_PART_INDICATOR);
-    lv_obj_set_style_opa(slider,LV_OPA_TRANSP,LV_PART_KNOB);
+    lv_obj_set_style_bg_color(slider,UiColorBackground(),LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(slider,LV_OPA_COVER,LV_PART_KNOB);
+    lv_obj_set_style_border_color(slider,UiColorForeground(),LV_PART_KNOB);
+    lv_obj_set_style_border_width(slider,3,LV_PART_KNOB);
+    lv_obj_set_style_radius(slider,LV_RADIUS_CIRCLE,LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider,std::max(6,height*3/4),LV_PART_KNOB);
+    // A taller hit area than the drawn track.
+    lv_obj_set_ext_click_area(slider,std::max<int>(12,UiSy(14)));
+    lv_obj_add_flag(slider,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_clear_flag(slider,LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_clear_flag(slider,LV_OBJ_FLAG_SCROLLABLE);
     for(auto code:{LV_EVENT_VALUE_CHANGED,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})
@@ -388,86 +440,131 @@ void ScreenFrontlightShow() {
     if (auto* display = LVAdapterDisplay::Instance()) {
         s_ui.previous_status = display->GetBoundStatusBar();
     }
+    // 1.0.14 card layout (concept): one white card from the top edge, closed by a
+    // solid 2 px rule and rounded bottom corners, so the page below never reads as
+    // part of the panel. Grey tiles keep a dark hairline; if a panel ever drops
+    // to pure black/white the controls stay outlined instead of disappearing.
+    const int width=LV_HOR_RES,status_h=ScreenStatusBarHeight();
+    const int gap=std::max<int>(8,UiSx(10)), margin=std::max<int>(16,UiSx(18));
+    const int rows=BOARD_HAS_FRONTLIGHT?2:0;
+    const int tile_h=std::max<int>(64,std::min<int>(UiSy(74),LV_VER_RES/9));
+    const int row_h=std::max<int>(44,UiSy(42));
+    const int seg_h=std::max<int>(44,UiSy(40));
+    const int handle_h=std::max<int>(18,UiSy(18));
+    const int top=status_h+gap;
+    const int height=top+tile_h+gap+rows*(row_h+gap)+gap+seg_h+handle_h+gap;
+    auto* panel=Box(root,0,0,width,height);
+    lv_obj_set_style_bg_color(panel,UiColorBackground(),0);
+    lv_obj_set_style_bg_opa(panel,LV_OPA_COVER,0);
+    lv_obj_set_style_radius(panel,UiSx(20),0);
+    lv_obj_set_style_border_width(panel,2,0);
+    lv_obj_set_style_border_side(panel,LV_BORDER_SIDE_BOTTOM,0);
+    lv_obj_set_style_border_color(panel,UiColorForeground(),0);
+    lv_obj_clear_flag(panel,LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_add_flag(panel,LV_OBJ_FLAG_CLICKABLE);  // taps on card gaps must not close it
+    EpdSetContentRole(panel,EpdContentRole::ApplicationImage);
+    // The status bar is created after the card so it draws on top of it.
     const auto status = ScreenCreateStatusBar(root);
     s_ui.panel_status_label = status.status_label;
-    lv_obj_set_style_bg_color(status.bar, UiColorBackground(), 0);
-    lv_obj_set_style_bg_opa(status.bar, LV_OPA_COVER, 0);
-    // Keep native time/battery binding but position the time on the left.
+    lv_obj_set_style_bg_opa(status.bar, LV_OPA_TRANSP, 0);
     lv_obj_add_flag(lv_obj_get_parent(status.network_label),LV_OBJ_FLAG_HIDDEN);
     auto* battery_group=lv_obj_get_parent(status.battery_label);
     lv_obj_add_flag(battery_group,LV_OBJ_FLAG_FLOATING);
-    lv_obj_align(battery_group,LV_ALIGN_RIGHT_MID,-UiSx(8),0);
+    lv_obj_align(battery_group,LV_ALIGN_RIGHT_MID,-margin,0);
+    lv_obj_set_style_text_font(status.status_label,UiFont(UiFontRole::TitleEmphasis),0);
     lv_obj_set_style_text_align(status.status_label,LV_TEXT_ALIGN_LEFT,0);
-    lv_obj_align(status.status_label,LV_ALIGN_LEFT_MID,UiSx(20),0);
+    lv_obj_align(status.status_label,LV_ALIGN_LEFT_MID,margin,0);
     if (auto* display = LVAdapterDisplay::Instance()) {
         display->UpdateStatusBar(true);
     }
-    const int width=LV_HOR_RES,panel_y=ScreenStatusBarHeight();
-    const int gap=std::max<int>(6,UiSx(11)), margin=gap*2;
-    const int available=std::max<int>(1,LV_VER_RES-panel_y);
-    const int rows=BOARD_HAS_FRONTLIGHT?4:2;
-    const int row_h=std::max<int>(1,std::min<int>(UiSy(62),(available-(rows+1)*gap)/rows));
-    const int tile_h=row_h, slider_h=std::max<int>(1,row_h*3/5);
-    const int height=rows*row_h+(rows+1)*gap;
-    auto* panel=Box(root,0,panel_y,width,height);
-    lv_obj_set_style_bg_color(panel,UiColorBackground(),0);
-    lv_obj_set_style_bg_opa(panel,LV_OPA_COVER,0);
-    lv_obj_set_style_radius(panel,UiSx(15),0);
-    lv_obj_set_style_border_width(panel,0,0);
-    lv_obj_set_style_border_color(panel,UiColorForeground(),0);
-    lv_obj_clear_flag(panel,LV_OBJ_FLAG_EVENT_BUBBLE);
+
+    // Row 1: four square-cornered tiles, icon above a caption.
     const int w=std::max(1,(width-2*margin-3*gap)/4);
     auto x=[&](int i){return margin+i*(w+gap);};
-    const int status_lane=std::min<int>(tile_h/2,UiFont(UiFontRole::Caption)->line_height+UiSy(6));
-    const int icon_lane=tile_h;
-    s_ui.wifi=Tile(panel,x(0),gap,w,tile_h,ToggleWifi);
-    s_ui.wifi_icon=QuickGlyph(s_ui.wifi,WifiNetworkSelected()?FONT_AWESOME_WIFI:FONT_AWESOME_SIGNAL,0,0,w,icon_lane);
-    s_ui.wifi_title=Label(s_ui.wifi,"Wi-Fi");
-    lv_obj_add_flag(s_ui.wifi_title,LV_OBJ_FLAG_HIDDEN);
-    s_ui.wifi_status=QuickStatus(s_ui.wifi,"",w,tile_h,status_lane);
-    s_ui.pager=Tile(panel,x(1),gap,w,tile_h,TogglePager);
-    s_ui.pager_icon=QuickGlyph(s_ui.pager,FONT_AWESOME_BLUETOOTH,0,0,w,icon_lane);
-    s_ui.pager_label=QuickStatus(s_ui.pager,"Off",w,tile_h,status_lane);
+    const auto* caption=UiFont(UiFontRole::CaptionEmphasis);
+    const int caption_lane=caption->line_height+UiSy(8);
+    const int icon_lane=std::max(1,tile_h-caption_lane);
+    const int icon_px=std::min<int>(icon_lane*3/5,UiSx(26));
+    s_ui.wifi=Tile(panel,x(0),top,w,tile_h,ToggleWifi);
+    s_ui.wifi_icon=QuickGlyph(s_ui.wifi,WifiNetworkSelected()?FONT_AWESOME_WIFI:FONT_AWESOME_SIGNAL,0,UiSy(4),w,icon_lane);
+    s_ui.wifi_title=TileCaption(s_ui.wifi,WifiNetworkSelected()?"Wi-Fi":"Mobile",w,caption_lane);
+    s_ui.wifi_status=Label(s_ui.wifi,"");
+    lv_obj_add_flag(s_ui.wifi_status,LV_OBJ_FLAG_HIDDEN);  // state is shown by the fill
+    s_ui.pager=Tile(panel,x(1),top,w,tile_h,TogglePager);
+    s_ui.pager_icon=QuickGlyph(s_ui.pager,FONT_AWESOME_BLUETOOTH,0,UiSy(4),w,icon_lane);
+    s_ui.pager_label=TileCaption(s_ui.pager,"Remote",w,caption_lane);
     if(BOARD_HAS_FRONTLIGHT){
-        s_ui.light_switch=Tile(panel,x(2),gap,w,tile_h,ToggleLight);
-        s_ui.light_icon=QuickGlyph(s_ui.light_switch,FONT_AWESOME_SUN,0,0,w,icon_lane);
-        s_ui.light_title=Label(s_ui.light_switch,"Light");
-        lv_obj_add_flag(s_ui.light_title,LV_OBJ_FLAG_HIDDEN);
-        s_ui.light_status=QuickStatus(s_ui.light_switch,"Off",w,tile_h,status_lane);
+        s_ui.light_switch=Tile(panel,x(2),top,w,tile_h,ToggleLight);
+        s_ui.light_icon=SunIcon(s_ui.light_switch,icon_px);
+        lv_obj_align(s_ui.light_icon,LV_ALIGN_TOP_MID,0,UiSy(4)+(icon_lane-icon_px)/2);
+        s_ui.light_title=TileCaption(s_ui.light_switch,"Light",w,caption_lane);
+        s_ui.light_status=Label(s_ui.light_switch,"");
+        lv_obj_add_flag(s_ui.light_status,LV_OBJ_FLAG_HIDDEN);
     }
-    auto* interval=Tile(panel,x(3),gap,w,tile_h,CycleInterval);
-    QuickGlyph(interval,FONT_AWESOME_ARROWS_ROTATE,0,0,w,icon_lane);
-    s_ui.refresh_interval=QuickStatus(interval,"",w,tile_h,status_lane);
+    auto* interval=Tile(panel,x(3),top,w,tile_h,CycleInterval);
+    QuickGlyph(interval,FONT_AWESOME_ARROWS_ROTATE,0,UiSy(4),w,icon_lane);
+    s_ui.refresh_interval=TileCaption(interval,"",w,caption_lane);
+
+    // Rows 2-3: brightness and warmth, icon | slider | value on one baseline.
+    int y=top+tile_h+gap;
     if(BOARD_HAS_FRONTLIGHT){
         auto& light=Frontlight::GetInstance();
         const int content_w=width-2*margin;
-        const int icon_w=std::max<int>(40,UiSx(42));
-        const int value_w=std::max<int>(64,UiSx(65));
+        const int icon_w=std::max<int>(40,UiSx(34));
+        const int value_w=std::max<int>(64,UiSx(52));
         const int slider_x=icon_w+gap;
         const int slider_w=std::max(1,content_w-slider_x-value_w-gap);
-        for(int i=0;i<2;++i){
-            const int y=gap+tile_h+gap+i*(row_h+gap);
+        const int track_h=std::max<int>(10,UiSy(9));
+        for(int i=0;i<2;++i,y+=row_h+gap){
             auto* row=Box(panel,margin,y,content_w,row_h);
             lv_obj_clear_flag(row,LV_OBJ_FLAG_CLICKABLE);
-            QuickGlyph(row,i?FONT_AWESOME_MOON:FONT_AWESOME_SUN,0,0,icon_w,row_h);
-            auto* slider=Slider(row,slider_x,(row_h-slider_h)/2,slider_w,slider_h,
+            if(i){
+                QuickGlyph(row,FONT_AWESOME_MOON,0,0,icon_w,row_h);
+            }else{
+                auto* sun=SunIcon(row,std::min<int>(row_h*3/5,UiSx(22)));
+                lv_obj_align(sun,LV_ALIGN_LEFT_MID,(icon_w-lv_obj_get_style_width(sun,0))/2,0);
+            }
+            auto* slider=Slider(row,slider_x,(row_h-track_h)/2,slider_w,track_h,
                                 i?light.warmth():light.target_brightness(),i!=0);
             if(i)s_ui.warmth=slider;else s_ui.brightness=slider;
             s_ui.light_values[i]=Label(row,"0%");
-            lv_obj_set_style_text_font(s_ui.light_values[i],UiFont(),0);
+            lv_obj_set_style_text_font(s_ui.light_values[i],UiFont(UiFontRole::Emphasis),0);
             lv_obj_set_width(s_ui.light_values[i],value_w);
             lv_obj_set_style_text_align(s_ui.light_values[i],LV_TEXT_ALIGN_RIGHT,0);
             lv_obj_align(s_ui.light_values[i],LV_ALIGN_RIGHT_MID,0,0);
         }
         RefreshLightSwitch();
     }
-    const int py=gap+tile_h+gap+(BOARD_HAS_FRONTLIGHT?2*(row_h+gap):0);
-    const int pw=std::max(1,(width-2*margin-2*gap)/3);
+
+    // Row 4: one segmented control for the refresh profile.
+    y+=gap;
+    auto* segments=Box(panel,margin,y,width-2*margin,seg_h);
+    lv_obj_set_style_bg_color(segments,QuickTile(),0);
+    lv_obj_set_style_bg_opa(segments,LV_OPA_COVER,0);
+    lv_obj_set_style_radius(segments,seg_h/2,0);
+    lv_obj_set_style_border_width(segments,1,0);
+    lv_obj_set_style_border_color(segments,QuickEdge(),0);
+    lv_obj_clear_flag(segments,LV_OBJ_FLAG_CLICKABLE);
+    const int inset=3, pw=std::max(1,(width-2*margin-2*inset)/3);
     const char* names[]={"Clear","Balanced","Fast"};
     for(int i=0;i<3;++i){
-        s_ui.profiles[i]=Tile(panel,margin+i*(pw+gap),py,pw,row_h,SelectProfile,i);
-        TileLabel(s_ui.profiles[i],names[i],pw,row_h);
+        auto* seg=Tile(segments,inset+i*pw,inset,pw,seg_h-2*inset,SelectProfile,i);
+        lv_obj_set_style_radius(seg,(seg_h-2*inset)/2,0);
+        lv_obj_set_style_border_width(seg,0,0);
+        lv_obj_set_style_bg_opa(seg,LV_OPA_TRANSP,0);
+        auto* label=Label(seg,names[i]);
+        lv_obj_set_style_text_font(label,UiFont(UiFontRole::CaptionEmphasis),0);
+        lv_obj_center(label);
+        s_ui.profiles[i]=seg;
     }
+    y+=seg_h;
+    // Grab handle: the panel closes with a tap below it or a swipe up.
+    auto* handle=Box(panel,(width-UiSx(36))/2,y+(handle_h+gap-5)/2,UiSx(36),5);
+    lv_obj_set_style_bg_color(handle,UiColorForeground(),0);
+    lv_obj_set_style_bg_opa(handle,LV_OPA_COVER,0);
+    lv_obj_set_style_radius(handle,LV_RADIUS_CIRCLE,0);
+    lv_obj_clear_flag(handle,LV_OBJ_FLAG_CLICKABLE);
+
     RefreshScreenControls();
     RefreshWifi(nullptr);
     s_ui.timer = lv_timer_create(RefreshWifi, 1000, nullptr);
@@ -501,6 +598,9 @@ bool ScreenFrontlightOwnsDrag(int x, int y) {
         }
         lv_area_t area;
         lv_obj_get_coords(slider, &area);
+        const int slack = std::max<int>(12, UiSy(14));  // matches the slider's ext click area
+        area.y1 -= slack;
+        area.y2 += slack;
         if (x >= area.x1 && x <= area.x2 && y >= area.y1 && y <= area.y2) {
             return true;
         }
