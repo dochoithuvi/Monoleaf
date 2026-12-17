@@ -2,7 +2,7 @@ name: Monoleaf (Metalio E-Ink 4 Plus)
 
 on:
   push:
-    branches: [main, 'feat/atelier-0.5.0', 'feat/atelier-1.0', 'release/atelier-1.0.8-rc']
+    branches: [main, 'feat/atelier-0.5.0', 'feat/atelier-1.0', 'release/atelier-1.0.8-rc', 'feat/core-*']
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ concurrency:
 env:
   # Firmware gốc của Cloud Zao (MIT): https://github.com/CloudZao/Metalio-E-INK4-Plus
   UPSTREAM_REPO: https://github.com/CloudZao/Metalio-E-INK4-Plus
-  UPSTREAM_COMMIT: 6ef40d7c06bffb79fd2571eb8b856accc6781ba4   # v2.0.90
+  UPSTREAM_COMMIT: 72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d   # v2.0.93
   PROFILE: 470-global                                         # Metalio E-Ink 4 Plus, bản quốc tế (Wi-Fi)
 
 jobs:
@@ -106,6 +106,28 @@ jobs:
           cd fw
           python tools/firmware/build_board.py "$PROFILE" 2>&1 | tee ../build.log
           test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Size report (largest objects)
+        if: always()
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          cd "fw/build/$PROFILE" 2>/dev/null || exit 0
+          ls -l *.bin || true
+          map=$(ls *.map 2>/dev/null | head -1); [ -n "$map" ] || exit 0
+          python -m esp_idf_size --format csv --files "$map" > "$GITHUB_WORKSPACE/size-files.csv" || true
+          python -m esp_idf_size --archives "$map" | head -40 || true
+          python3 - "$GITHUB_WORKSPACE/size-files.csv" <<'PY' || true
+          import csv, sys
+          rows = list(csv.reader(open(sys.argv[1])))
+          head, body = rows[0], rows[1:]
+          print(head)
+          j = next((k for k, h in enumerate(head) if "total" in h.lower() or "flash" == h.lower().strip()), len(head) - 1)
+          num = lambda v: int(v) if v.strip().lstrip("-").isdigit() else 0
+          body.sort(key=lambda r: -num(r[j]))
+          for r in body[:150]:
+              print(f"{num(r[j]):>9}  {r[0]}")
+          PY
 
       - name: Gộp file .bin đầy đủ
         shell: bash

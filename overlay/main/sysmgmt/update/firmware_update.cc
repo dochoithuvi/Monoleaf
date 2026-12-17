@@ -181,7 +181,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         while (!WifiSetupIsClosed() && !cancelled() && esp_timer_get_time()<close_deadline)
             vTaskDelay(pdMS_TO_TICKS(50));
         wifi_mode_t mode=WIFI_MODE_NULL;
-        if (!WifiSetupIsClosed() || NetworkWifiGetSwitchState()==NetworkWifiSwitchState::kSwitching ||
+        if (!WifiSetupIsClosed() || NetworkSwitchBusy(NetworkWifiGetSwitchState()) ||
             (esp_wifi_get_mode(&mode)==ESP_OK && (mode & WIFI_MODE_AP)!=0)) {
             result.notes="Wi-Fi is busy. Close file transfer or network setup and retry."; return result;
         }

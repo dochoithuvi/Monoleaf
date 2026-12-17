@@ -3315,3 +3315,17 @@ void BuildReadingSheetHeader(lv_obj_t* header, const char* header_title, lv_even
     lv_obj_clear_flag(down, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(down);
 }
+
+// Monoleaf keeps the four-tab reader panel (no online audiobook tab), so the
+// audiobook sub-pages declared by the stock header never open.
+bool BookAudiobookVoicePickerOpen() {
+    return false;
+}
+
+void BookAudiobookCloseVoicePicker() {}
+
+bool BookAudiobookCustomTimerPickerOpen() {
+    return false;
+}
+
+void BookAudiobookCloseCustomTimerPicker() {}

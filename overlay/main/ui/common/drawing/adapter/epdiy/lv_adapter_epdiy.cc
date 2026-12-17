@@ -45,7 +45,6 @@ void MonoleafPoweredOff_BuildUi(lv_obj_t* root);
 #include "boards/common/input/touch/ft6336u/touch_input.h"
 #include "boards/common/storage/sd_access.h"
 #include "infra/storage/sd_paths.h"
-#include "infra/image/image_tone.h"
 #include "config.h"
 #include "lv_adapter_epdiy_touch.h"
 #include "epd_panel.h"
@@ -128,7 +127,7 @@ static bool StartDisplayTickTaskOnce() {
 // LANDSCAPE 下直接写 4bpp FB（等同 epd_draw_pixel，避免每像素函数调用）
 static inline void FbPutNative(uint8_t* fb, int px, int py, uint8_t color, int fb_w) {
     uint8_t* buf_ptr = &fb[py * (fb_w / 2) + (px / 2)];
-    const unsigned gray = (unsigned(color) * 15 + 127) / 255;
+    const unsigned gray = EpdL8Gray(color);
     if (px & 1) {
         *buf_ptr = static_cast<uint8_t>((*buf_ptr & 0x0F) | (gray << 4));
     } else {
@@ -434,7 +433,7 @@ static bool BlitL8ToEpdFullScreen(const RasterImage& img) {
             if (py < 0 || py >= fb_h) {
                 continue;
             }
-            FbPutNative(fb, px, py, DarkenImagePixel(row[lx * img.width / draw_w]), fb_w);
+            FbPutNative(fb, px, py, row[lx * img.width / draw_w], fb_w);
         }
         if ((ly & 63) == 0) {
             taskYIELD();

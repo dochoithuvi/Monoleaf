@@ -15,8 +15,9 @@
 #include <string>
 #include <esp_log.h>
 #include <esp_app_desc.h>
-#include "business/telephony/ringtone_preferences.h"
 #include "wifi_station.h"
+#include "ui/common/drawing/ui_scale.h"
+#include "business/telephony/ringtone_preferences.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
@@ -26,12 +27,10 @@
 #include "boards/common/storage/sd_log_writer.h"
 #include "business/bluetooth/bluetooth_control.h"
 #include "business/network/network_settings.h"
-#include "ui/home/home_screen.h"
 #include "infra/storage/sd_paths.h"
 #include "assets/lang_screen.h"
 #include "assets/lang_bluetooth.h"
 #include "assets/lang_cellular.h"
-#include "assets/lang_pixel.h"
 #include "ui/apps/settings/settings_font_tab.h"
 #include "ui/apps/settings/settings_datetime_tab.h"
 #include "ui/apps/settings/settings_incoming_tab.h"
@@ -51,6 +50,7 @@
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/apps/settings/bluetooth/bluetooth_screen.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/screen_layout.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -71,7 +71,7 @@ enum class SettingsTab : int {
     kTheme = 1,
     kLanguage = 2,
     kHaptic = 3,
-    kIncomingCall = 17,  // 来电铃声与震动
+    kIncomingCall = 17,  // 来电与短信通知
     kPower = 4,
     kFrontlight = 5,
     kConversation = 6,
@@ -424,13 +424,9 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
                 ? BlePageTurnerModelName(pager.target_model) : LangString_SETTINGS_NOT_CONNECTED);
             break;
         }
-        case SettingsTab::kTheme: {
-            const char* names[] = {LangString_SETTINGS_THEME_WHITE, LangString_SETTINGS_THEME_GRAY,
-                LangString_SETTINGS_THEME_BORDER, LangString_SETTINGS_THEME_SLASH, LangString_SETTINGS_THEME_PIXEL};
-            const int style = HomeScreen::LoadCardStyle();
-            std::snprintf(summary, sizeof(summary), "%s", names[std::clamp(style, 0, 4)]);
+        case SettingsTab::kTheme:
+            std::snprintf(summary, sizeof(summary), "%s", SettingsThemeTab_CurrentName());
             break;
-        }
         case SettingsTab::kFont:
             std::snprintf(summary, sizeof(summary), "%s", UiFontFile()[0] ? UiFontFile() : LangString_SETTINGS_FONT_DEFAULT_FONT);
             break;
@@ -758,6 +754,7 @@ static void OnScreenDeleted(lv_event_t* e) {
 }
 
 static bool HandleSettingsBack() {
+    ScreenCommon_CancelPendingNavigation();
     if (BluetoothScreen::DismissOverlay()) {
         return true;
     }
@@ -798,12 +795,11 @@ static bool OnSettingsKey(const char* key) {
         SettingsFontTab_Scroll(std::strcmp(key, "vk_next") == 0 ? 1 : -1)) {
         return true;
     }
-    if (std::strcmp(key, "vk_prev") == 0) {
-        return SettingsScrollPage(s_ui.content_page, -1) || HandleSettingsBack();
-    }
-    if (std::strcmp(key, "vk_next") == 0) {
-        SettingsScrollPage(s_ui.content_page, 1);
+    if (SettingsHandleScrollKey(s_ui.content_page, key)) {
         return true;
+    }
+    if (std::strcmp(key, "vk_prev") == 0) {
+        return HandleSettingsBack();
     }
     return false;
 }
@@ -820,7 +816,7 @@ static bool OnSettingsPageKey(const char* key, bool long_press) {
         const int direction = std::strcmp(key, "vk_next") == 0 ? 1 : -1;
         if (s_ui.active_tab < 0 || kTabs[s_ui.active_tab].id != SettingsTab::kFont ||
             !SettingsFontTab_Scroll(direction)) {
-            SettingsScrollPage(s_ui.content_page, direction);
+            SettingsHandleScrollKey(s_ui.content_page, key, true);
         }
     }
     return true;
@@ -940,12 +936,16 @@ lv_obj_t* SettingsScreen::CreateKeys() {
     return CreateInternal();
 }
 
-void SettingsScreen::ReloadAppearance() {
-    ScreenNavigateReplace([] {
-        s_pending_tab = s_ui.active_tab < 0 ? SettingsTab::kHome : kTabs[s_ui.active_tab].id;
-        TearDownActiveTab();
-        return CreateInternal();
-    });
+lv_obj_t* SettingsScreen::CreateCurrent() {
+    const auto home_offset = s_ui.home_offset;
+    const auto offset = lv_obj_get_scroll_y(s_ui.content_page);
+    s_pending_tab = s_ui.active_tab < 0 ? SettingsTab::kHome : kTabs[s_ui.active_tab].id;
+    TearDownActiveTab();
+    auto* screen = CreateInternal();
+    s_ui.home_offset = home_offset;
+    lv_obj_update_layout(s_ui.content_page);
+    lv_obj_scroll_to_y(s_ui.content_page, offset, LV_ANIM_OFF);
+    return screen;
 }
 
 void SettingsScreen::SetTitle(const char* title) {

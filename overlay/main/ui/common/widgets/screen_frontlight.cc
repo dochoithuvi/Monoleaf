@@ -232,9 +232,9 @@ static void RefreshWifi(lv_timer_t*) {
     const bool enabled = cellular ? NetworkCellularIsEnabled() : wifi->IsUserEnabled();
     const auto switch_state = cellular ? NetworkCellularGetSwitchState() : NetworkWifiGetSwitchState();
     ScreenFrontlightWifiState state = ScreenFrontlightWifiState::Off;
-    if (switch_state == NetworkWifiSwitchState::kSwitching) {
+    if (NetworkSwitchBusy(switch_state)) {
         state = ScreenFrontlightWifiState::Switching;
-    } else if (switch_state == NetworkWifiSwitchState::kFailed) {
+    } else if (switch_state == NetworkSwitchState::kFailed) {
         state = ScreenFrontlightWifiState::Failed;
     } else if (enabled) {
         if (cellular) {
@@ -248,10 +248,9 @@ static void RefreshWifi(lv_timer_t*) {
             }
         } else {
             wifi_mode_t mode = WIFI_MODE_NULL;
-            wifi_ap_record_t ap_info{};
             if (esp_wifi_get_mode(&mode) == ESP_OK && (mode & WIFI_MODE_AP) != 0) {
                 state = ScreenFrontlightWifiState::AccessPoint;
-            } else if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
+            } else if (wifi->IsConnected()) {
                 state = ScreenFrontlightWifiState::Connected;
             } else {
                 state = wifi->IsLinkInProgress() ? ScreenFrontlightWifiState::Connecting
@@ -275,17 +274,13 @@ static void RefreshWifi(lv_timer_t*) {
         lv_obj_set_style_text_color(label, foreground, 0);
     }
 
-    if (switch_state == NetworkWifiSwitchState::kSwitching) {
-        lv_obj_add_state(s_ui.wifi, LV_STATE_DISABLED);
-    } else {
-        lv_obj_remove_state(s_ui.wifi, LV_STATE_DISABLED);
-    }
+    lv_obj_set_state(s_ui.wifi, LV_STATE_DISABLED, !cellular && NetworkSwitchBusy(switch_state));
 }
 
 static void ToggleWifi(lv_event_t*) {
     if (WifiNetworkSelected()) {
         NetworkWifiToggle();
-    } else {
+    } else if (!ScreenShowCellularBusy()) {
         NetworkCellularToggle();
     }
     RefreshWifi(nullptr);
