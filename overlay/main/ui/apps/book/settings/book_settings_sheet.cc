@@ -129,6 +129,7 @@ static void AtelierChevronEnable(lv_obj_t* btn,bool enabled){
     SetSheetBtnEnabled(btn,enabled);
     if(auto* line=lv_obj_get_child(btn,0))lv_obj_set_style_line_color(line,enabled?UiColorForeground():AtelierTrack(),0);
 }
+
 static lv_coord_t SheetNavHeight() { return std::min<int>(UiSy(48),LV_VER_RES/7); }
 
 static int ReadingSheetTabHeaderHeight() {
@@ -219,6 +220,81 @@ static lv_obj_t* SheetButton(lv_obj_t* parent, const char* text, int w, int h, l
         lv_obj_center(label);
     }
     return btn;
+}
+
+// 1.2.1 vector icon set for the reader sheet: one stroke weight, crisp at any size,
+// recoloured for the active (black) tab. Replaces the mixed bitmap icons.
+enum class SheetGlyph { Contents, Fonts, Bookmark, Settings };
+static void SheetFreePoints(lv_event_t* e){lv_free(lv_event_get_user_data(e));}
+static lv_obj_t* SheetPolyline(lv_obj_t* parent,const float (*pts)[2],int count,int size,int stroke){
+    auto* points=static_cast<lv_point_precise_t*>(lv_malloc(sizeof(lv_point_precise_t)*count));
+    if(!points)return nullptr;
+    for(int i=0;i<count;++i){
+        points[i].x=static_cast<lv_value_precise_t>(pts[i][0]*size);
+        points[i].y=static_cast<lv_value_precise_t>(pts[i][1]*size);
+    }
+    auto* line=lv_line_create(parent);
+    lv_line_set_points(line,points,count);
+    lv_obj_add_event_cb(line,SheetFreePoints,LV_EVENT_DELETE,points);
+    lv_obj_set_style_line_width(line,stroke,0);
+    lv_obj_set_style_line_rounded(line,true,0);
+    lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
+    return line;
+}
+static lv_obj_t* SheetDot(lv_obj_t* parent,int x,int y,int d,bool filled,int stroke){
+    auto* dot=SheetBox(parent,d,d);
+    lv_obj_set_pos(dot,x-d/2,y-d/2);
+    lv_obj_set_style_radius(dot,LV_RADIUS_CIRCLE,0);
+    lv_obj_set_style_border_width(dot,filled?0:stroke,0);
+    lv_obj_set_style_bg_opa(dot,LV_OPA_COVER,0);
+    lv_obj_set_user_data(dot,reinterpret_cast<void*>(static_cast<intptr_t>(filled?1:2)));
+    return dot;
+}
+static void SheetIconColor(lv_obj_t* icon,lv_color_t fg,lv_color_t bg){
+    if(!icon)return;
+    for(uint32_t i=0;i<lv_obj_get_child_count(icon);++i){
+        auto* child=lv_obj_get_child(icon,i);
+        if(lv_obj_check_type(child,&lv_line_class)){lv_obj_set_style_line_color(child,fg,0);continue;}
+        if(lv_obj_check_type(child,&lv_label_class)){lv_obj_set_style_text_color(child,fg,0);continue;}
+        const auto kind=reinterpret_cast<intptr_t>(lv_obj_get_user_data(child));
+        lv_obj_set_style_bg_color(child,kind==1?fg:bg,0);   // filled dot / hollow knob
+        lv_obj_set_style_border_color(child,fg,0);
+    }
+}
+static lv_obj_t* SheetVectorIcon(lv_obj_t* parent,SheetGlyph glyph,int size,lv_color_t fg,lv_color_t bg){
+    size=std::max(14,size);
+    auto* icon=SheetBox(parent,size,size);
+    lv_obj_set_style_bg_opa(icon,LV_OPA_TRANSP,0);
+    lv_obj_add_flag(icon,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    const int stroke=std::max(2,size/11);
+    switch(glyph){
+        case SheetGlyph::Contents:
+            for(float y:{0.22f,0.5f,0.78f}){
+                const float line[2][2]={{0.36f,y},{0.94f,y}};
+                SheetPolyline(icon,line,2,size,stroke);
+                SheetDot(icon,static_cast<int>(0.12f*size),static_cast<int>(y*size),stroke*2+1,true,stroke);
+            }
+            break;
+        case SheetGlyph::Fonts:{
+            auto* aa=SheetLabel(icon,"Aa",UiFont(UiFontRole::TitleEmphasis));
+            lv_obj_center(aa);
+            break;}
+        case SheetGlyph::Bookmark:{
+            const float ribbon[6][2]={{0.24f,0.08f},{0.76f,0.08f},{0.76f,0.92f},{0.5f,0.7f},{0.24f,0.92f},{0.24f,0.08f}};
+            SheetPolyline(icon,ribbon,6,size,stroke);
+            break;}
+        case SheetGlyph::Settings:{
+            const float knobs[3]={0.3f,0.7f,0.46f};
+            int k=0;
+            for(float y:{0.2f,0.5f,0.8f}){
+                const float line[2][2]={{0.04f,y},{0.96f,y}};
+                SheetPolyline(icon,line,2,size,stroke);
+                SheetDot(icon,static_cast<int>(knobs[k++]*size),static_cast<int>(y*size),stroke*3+2,false,stroke);
+            }
+            break;}
+    }
+    SheetIconColor(icon,fg,bg);
+    return icon;
 }
 
 static void SheetTabEvent(lv_event_t* e) {
@@ -2393,18 +2469,18 @@ static void BuildSheetBookmarks(lv_obj_t* body) {
     const int width=lv_obj_get_content_width(body),height=lv_obj_get_content_height(body);
     const int action_h=std::max<int>(UiSy(42),Book_ItemFont()->line_height+8);
     const bool marked=session.CurrentPageBookmarkId()!=0;
-    auto* add=SheetButton(body,marked?"Remove this page":"Bookmark this page",width,action_h,BookmarkActionEvent,kBookmarkAdd,false,action_h/2);
-    lv_obj_set_style_border_width(add,2,0);
-    lv_obj_set_style_text_font(lv_obj_get_child(add,0),UiFont(UiFontRole::CaptionEmphasis),0);
+    // Primary action: black pill to add, outlined pill to remove; ribbon icon before the words.
+    auto* add=SheetButton(body,marked?"Remove bookmark":"Bookmark this page",width,action_h,BookmarkActionEvent,kBookmarkAdd,!marked,action_h/2);
+    lv_obj_set_style_border_width(add,marked?1:0,0);
+    lv_obj_set_style_border_color(add,AtelierEdge(),0);
     {
-        // Vector +/- in front of the caption.
-        static const lv_point_precise_t h[]={{0,7},{14,7}},v[]={{7,0},{7,14}};
-        auto* sign=SheetBox(add,14,14);
-        auto* bar=lv_line_create(sign);lv_line_set_points(bar,h,2);
-        lv_obj_set_style_line_width(bar,3,0);lv_obj_set_style_line_color(bar,UiColorForeground(),0);
-        if(!marked){auto* up=lv_line_create(sign);lv_line_set_points(up,v,2);
-            lv_obj_set_style_line_width(up,3,0);lv_obj_set_style_line_color(up,UiColorForeground(),0);}
-        lv_obj_align_to(sign,lv_obj_get_child(add,0),LV_ALIGN_OUT_LEFT_MID,-UiSx(10),0);
+        auto* text=lv_obj_get_child(add,0);
+        lv_obj_set_style_text_font(text,UiFont(UiFontRole::CaptionEmphasis),0);
+        lv_obj_update_layout(add);
+        const lv_color_t fg=marked?UiColorForeground():UiColorBackground();
+        const lv_color_t bg=marked?UiColorBackground():UiColorForeground();
+        auto* ribbon=SheetVectorIcon(add,SheetGlyph::Bookmark,UiSx(16),fg,bg);
+        lv_obj_align_to(ribbon,text,LV_ALIGN_OUT_LEFT_MID,-UiSx(8),0);
     }
     SetSheetBtnEnabled(add,SheetNavigationReady()&&session.BookmarkStore().Error().empty());
     const int groups=std::max<int>(1,(entries.size()+5)/6);
@@ -2424,9 +2500,8 @@ static void BuildSheetBookmarks(lv_obj_t* body) {
         auto* content=SheetBox(row,rw-remove_w,row_h);
         BindBookmarkContent(content,entry.id);
         lv_obj_set_style_bg_color(content,selected?AtelierMuted():UiColorBackground(),0);lv_obj_set_style_bg_opa(content,LV_OPA_COVER,0);
-        auto* mark=lv_image_create(content);lv_image_set_src(mark,SheetBookmarkNavIcon());
-        lv_obj_set_style_image_recolor(mark,UiColorForeground(),0);lv_obj_set_style_image_recolor_opa(mark,LV_OPA_COVER,0);
-        lv_image_set_scale(mark,192);lv_obj_clear_flag(mark,LV_OBJ_FLAG_CLICKABLE);lv_obj_align(mark,LV_ALIGN_LEFT_MID,0,0);
+        auto* mark=SheetVectorIcon(content,SheetGlyph::Bookmark,UiSx(16),UiColorForeground(),UiColorBackground());
+        lv_obj_align(mark,LV_ALIGN_LEFT_MID,0,0);
         char title[48];
         if(entry.page>0)std::snprintf(title,sizeof(title),"Chapter %u, page %u",unsigned(entry.start.chapter+1),unsigned(entry.page+1));
         else std::snprintf(title,sizeof(title),"Chapter %u",unsigned(entry.start.chapter+1));
@@ -2740,22 +2815,38 @@ static void BuildReadingBottomSheet() {
                 }
             },
             LV_EVENT_DELETE, nullptr);
-        const lv_image_dsc_t* icons[] = {SheetFontIcon(),SheetTocIcon(),SheetBookmarkNavIcon(),SheetSettingsIcon()};
-        const int edge=std::max(1,std::min<int>(UiSx(24),nav_h-UiSy(12)));
+        // Labelled tabs (icon + word) when they fit; icon only on narrow sheets.
+        const SheetGlyph glyphs[]={SheetGlyph::Contents,SheetGlyph::Fonts,SheetGlyph::Bookmark,SheetGlyph::Settings};
+        const char* names[]={"Contents","Fonts","Marks","Settings"};
+        const auto* caption=UiFont(UiFontRole::CaptionEmphasis);
+        const int chip_h=std::max<int>(1,nav_h-UiSy(14));
+        const int chip_w=std::max<int>(1,sheet_width/4-UiSx(10));
+        const int edge=std::max<int>(16,std::min<int>(UiSx(20),chip_h-UiSy(14)));
         for(int i=0;i<4;++i){
             auto* btn=SheetBox(nav,sheet_width/4,nav_h-4);lv_obj_set_pos(btn,i*sheet_width/4,2);
             lv_obj_add_flag(btn,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(btn);
             lv_obj_add_event_cb(btn,SheetTabEvent,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-            auto* chip=SheetBox(btn,std::max<int>(1,std::min<int>(UiSx(48),sheet_width/4-UiSx(12))),std::max<int>(1,nav_h-UiSy(12)));
+            auto* chip=SheetBox(btn,chip_w,chip_h);
             lv_obj_center(chip);
-            lv_obj_set_style_radius(chip,UiSx(8),0);lv_obj_set_style_bg_color(chip,UiColorForeground(),0);
-            const bool active=st.settings.reader_tab==i;lv_obj_set_style_bg_opa(chip,active?LV_OPA_COVER:LV_OPA_TRANSP,0);
-            auto* icon=lv_image_create(chip);lv_image_set_src(icon,icons[i]);
-            lv_obj_set_style_image_recolor(icon,active?UiColorBackground():UiColorForeground(),0);
-            lv_obj_set_style_image_recolor_opa(icon,LV_OPA_COVER,0);
-            const int dimension=std::max<int>(icons[i]->header.w,icons[i]->header.h);
-            lv_image_set_scale(icon,std::max(1,edge*256/dimension));
-            lv_obj_clear_flag(icon,LV_OBJ_FLAG_CLICKABLE);lv_obj_center(icon);
+            lv_obj_set_style_radius(chip,chip_h/2,0);
+            lv_obj_set_style_bg_color(chip,UiColorForeground(),0);
+            const bool active=st.settings.reader_tab==i;
+            lv_obj_set_style_bg_opa(chip,active?LV_OPA_COVER:LV_OPA_TRANSP,0);
+            const lv_color_t fg=active?UiColorBackground():UiColorForeground();
+            const lv_color_t bg=active?UiColorForeground():UiColorBackground();
+            auto* icon=SheetVectorIcon(chip,glyphs[i],edge,fg,bg);
+            lv_point_t text_size{};
+            lv_text_get_size(&text_size,names[i],caption,0,0,LV_COORD_MAX,LV_TEXT_FLAG_NONE);
+            const int gap=UiSx(6);
+            if(edge+gap+text_size.x<=chip_w-UiSx(10)){
+                auto* label=SheetLabel(chip,names[i],caption);
+                lv_obj_set_style_text_color(label,fg,0);
+                const int left=(chip_w-(edge+gap+text_size.x))/2;
+                lv_obj_align(icon,LV_ALIGN_LEFT_MID,left,0);
+                lv_obj_align(label,LV_ALIGN_LEFT_MID,left+edge+gap,0);
+            }else{
+                lv_obj_center(icon);
+            }
         }
     }
     lv_obj_update_layout(body);

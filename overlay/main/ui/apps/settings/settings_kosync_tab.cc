@@ -45,6 +45,7 @@ struct KosyncTabUi {
     KosyncField field = KosyncField::kServer;
     std::string text;              // text being edited
     lv_obj_t* match_row = nullptr;
+    bool show_password = false;    // Show/Hide while typing the password
 };
 
 KosyncTabUi s_ui;
@@ -106,13 +107,11 @@ void RefreshEditLabel() {
     if (s_ui.edit_label == nullptr) {
         return;
     }
-    if (s_ui.field == KosyncField::kPassword) {
-        std::string masked(s_ui.text.size(), '*');
-        masked.push_back('|');
+    if (s_ui.field == KosyncField::kPassword && !s_ui.show_password) {
+        const std::string masked(s_ui.text.size(), '*');
         lv_label_set_text(s_ui.edit_label, masked.c_str());
     } else {
-        std::string shown = s_ui.text + "|";
-        lv_label_set_text(s_ui.edit_label, shown.c_str());
+        lv_label_set_text(s_ui.edit_label, s_ui.text.c_str());
     }
 }
 
@@ -127,6 +126,7 @@ void CloseEditor() {
     s_ui.editor = nullptr;
     s_ui.edit_label = nullptr;
     s_ui.text.clear();
+    s_ui.show_password = false;
 }
 
 void SaveEditor() {
@@ -267,6 +267,15 @@ void OpenEditor(lv_obj_t* anchor, KosyncField field) {
     lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(buttons, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     MakeButton(buttons, "Cancel", [](lv_event_t*) { CloseEditor(); });
+    if (field == KosyncField::kPassword) {
+        lv_obj_t* reveal = MakeButton(buttons, "Show", [](lv_event_t* e) {
+            s_ui.show_password = !s_ui.show_password;
+            lv_obj_t* label = lv_obj_get_child(lv_event_get_current_target_obj(e), 0);
+            lv_label_set_text(label, s_ui.show_password ? "Hide" : "Show");
+            RefreshEditLabel();
+        });
+        (void)reveal;
+    }
     MakeButton(buttons, "Save", [](lv_event_t*) { SaveEditor(); });
 
     s_ui.keyboard = ScreenKeyboardCreate(screen, OnKeyboard);

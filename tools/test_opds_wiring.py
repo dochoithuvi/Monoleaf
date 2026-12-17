@@ -39,3 +39,13 @@ assert "RenderEntryRow(s.rows[i], entries[index]);" in ui.split("void ApplyProgr
 # Results from an older request are ignored.
 assert "result->generation != s_generation.load()" in ui
 print("PASS OPDS wiring")
+
+# 1.2.1: no "|" cursor characters, password Show/Hide, saved books open on tap.
+for name in ("ui/home/monoleaf_opds_ui.cc", "ui/home/monoleaf_library.cc", "ui/apps/settings/settings_kosync_tab.cc"):
+    text = (ROOT / name).read_text()
+    assert '+ "|"' not in text and '+"|"' not in text and "push_back('|')" not in text, name
+assert "s.show_password = !s.show_password;" in ui
+assert "show_password" in (ROOT / "ui/apps/settings/settings_kosync_tab.cc").read_text()
+assert "BookScreen::CreateForPath(path)" in ui and "OnRowLongPress" in ui
+assert 'TileCaption(lock,"Touch",w,caption_lane);' in (ROOT / "ui/common/widgets/screen_frontlight.cc").read_text()
+print("PASS 1.2.1 input and OPDS refinements")

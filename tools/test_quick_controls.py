@@ -18,7 +18,9 @@ for token in ("BookTextOption::LineGap", "BookReaderPrefsMarginPreset", "BookTex
 assert "AddSwitchRow" not in quick
 print("PASS quick-control state wiring and edge gesture/reader control source checks")
 
-assert "SheetFontIcon(),SheetTocIcon(),SheetBookmarkNavIcon(),SheetSettingsIcon()" in sheet
+# 1.2.1: one vector icon set for the tab bar (Contents, Fonts, Marks, Settings), labelled when it fits.
+assert "SheetGlyph::Contents,SheetGlyph::Fonts,SheetGlyph::Bookmark,SheetGlyph::Settings" in sheet
+assert 'const char* names[]={"Contents","Fonts","Marks","Settings"};' in sheet
 assert "AtelierSlider(body,\"Aa\",kAdjustFont" in sheet
 assert "BuildAtelierFontFamilies(body)" in sheet
 assert "kAtelierMarginSlider" in sheet

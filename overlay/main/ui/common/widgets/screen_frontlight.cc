@@ -515,7 +515,7 @@ void ScreenFrontlightShow() {
         lv_async_call([](void*){ScreenFrontlightHide();TouchLockSet(true);},nullptr);
     });
     QuickGlyph(lock,FONT_AWESOME_LOCK,0,UiSy(4),w,icon_lane);
-    TileCaption(lock,"Lock touch",w,caption_lane);
+    TileCaption(lock,"Touch",w,caption_lane);
 
     // Rows 2-3: brightness and warmth, icon | slider | value on one baseline.
     int y=top+tile_h+gap;

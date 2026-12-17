@@ -635,7 +635,7 @@ static void SearchKeyboard(ScreenKeyboardEvent event,const char* text,void*){
     if(event==ScreenKeyboardEvent::kBackspace&&!s.draft.empty()){
         size_t n=s.draft.size()-1;while(n>0&&(static_cast<unsigned char>(s.draft[n])&0xc0)==0x80)--n;s.draft.resize(n);
     }
-    lv_label_set_text(s.search_text,(s.draft+"|").c_str());
+    lv_label_set_text(s.search_text,s.draft.c_str());
 }
 static void OnSearch(lv_event_t*){
     if(!s.screen||s.search_panel)return;
@@ -645,7 +645,13 @@ static void OnSearch(lv_event_t*){
     auto* col=MlColumn(panel,16);lv_obj_set_pos(col,MlD(18),MlD(28));lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
     MlLabel(col,"Find books",MlText::Page);
     MlLabel(col,"Title or author",MlText::Meta);
-    s.search_text=MlLabel(col,(s.draft+"|").c_str(),MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
+    s.search_text=MlLabel(col,s.draft.c_str(),MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
+    // Underlined input line instead of a "|" cursor character.
+    lv_obj_set_style_border_side(s.search_text,LV_BORDER_SIDE_BOTTOM,0);
+    lv_obj_set_style_border_width(s.search_text,2,0);
+    lv_obj_set_style_border_color(s.search_text,UiColorForeground(),0);
+    lv_obj_set_style_pad_bottom(s.search_text,MlD(4),0);
+    lv_obj_set_style_min_height(s.search_text,lv_font_get_line_height(MlFont(MlText::Body))+MlD(4),0);
     auto* row=MlRow(col,10);
     MlPillButton(row,"Find",true,44,[](lv_event_t*){lv_async_call(ApplySearch,nullptr);});
     MlPillButton(row,"Cancel",false,44,[](lv_event_t*){lv_async_call([](void*){CloseSearch();},nullptr);});

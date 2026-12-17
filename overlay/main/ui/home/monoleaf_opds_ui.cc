@@ -23,6 +23,7 @@
 #include <esp_log.h>
 
 #include "business/reader/monoleaf_opds.h"
+#include "ui/apps/book/book_screen.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -93,6 +94,8 @@ struct Ui {
     int edit_index = -1;
     OpdsCatalog draft;
     std::string text;
+    bool show_password = false;
+    lv_obj_t* reveal = nullptr;  // "Show" / "Hide" next to the password label
     // Search.
     lv_obj_t* search_panel = nullptr;
     lv_obj_t* search_keyboard = nullptr;
@@ -107,7 +110,21 @@ std::atomic<uint32_t> s_generation{0};
 std::string s_download_href;
 int s_download_permille = -2;  // -2 idle, -1 unknown size
 uint64_t s_download_bytes = 0;
-std::vector<std::string> s_saved;  // books downloaded in this session
+// Books downloaded in this session: link -> saved path (tap opens, long press downloads again).
+std::vector<std::pair<std::string, std::string>> s_saved;
+std::string s_open_path;  // book to open next (screen factory has no arguments)
+
+const std::string* SavedPath(const std::string& href) {
+    for (const auto& item : s_saved) {
+        if (item.first == href) {
+            return &item.second;
+        }
+    }
+    return nullptr;
+}
+// Last failure stays on the book's row (a toast is easy to miss on E-Ink).
+std::string s_failed_href;
+std::string s_failed_reason;
 
 void Render();
 void RenderEntryRow(RowUi& row, const ml_opds::Entry& e);
@@ -298,9 +315,19 @@ void ApplyDownloadDone(void* data) {
         s_download_bytes = 0;
     }
     const auto& r = d->result;
+    if (!r.ok && !r.cancelled) {
+        s_failed_href = d->href;
+        s_failed_reason = r.error.empty() ? "Download failed" : r.error;
+    } else if (d->href == s_failed_href) {
+        s_failed_href.clear();
+        s_failed_reason.clear();
+    }
     if (r.ok) {
-        if (std::find(s_saved.begin(), s_saved.end(), d->href) == s_saved.end()) {
-            s_saved.push_back(d->href);
+        auto it = std::find_if(s_saved.begin(), s_saved.end(), [&](const auto& item) { return item.first == d->href; });
+        if (it == s_saved.end()) {
+            s_saved.emplace_back(d->href, r.path);
+        } else {
+            it->second = r.path;
         }
         ScreenShowToast(r.replaced ? "Updated in Library" : "Saved to Library");
     } else if (r.cancelled) {
@@ -419,7 +446,11 @@ void RenderEntryRow(RowUi& row, const ml_opds::Entry& e) {
                 std::snprintf(text, sizeof(text), "%u KB", static_cast<unsigned>(s_download_bytes / 1024));
             }
             SetAction(row, nullptr, text);
-        } else if (std::find(s_saved.begin(), s_saved.end(), e.acq_href) != s_saved.end()) {
+        } else if (e.acq_href == s_failed_href) {
+            meta = "Not saved: " + s_failed_reason;
+            SetAction(row, FONT_AWESOME_DOWNLOAD, nullptr);
+        } else if (SavedPath(e.acq_href) != nullptr) {
+            meta = "In Library \xC2\xB7 tap to read";
             SetAction(row, FONT_AWESOME_CHECK, nullptr);
         } else {
             SetAction(row, FONT_AWESOME_DOWNLOAD, nullptr);
@@ -614,12 +645,10 @@ void RenderField(int field) {
     }
     const bool active = field == s.field;
     std::string shown = active ? s.text : DraftField(field);
-    if (field == kPassword) {
+    if (field == kPassword && !s.show_password) {
         shown = std::string(shown.size(), '*');
     }
-    if (active) {
-        shown += "|";
-    } else if (shown.empty()) {
+    if (!active && shown.empty()) {
         shown = field == kAddress ? "http://" : "Optional";
     }
     lv_label_set_text(s.values[field], shown.c_str());
@@ -708,6 +737,8 @@ void CloseEditor() {
     std::fill(std::begin(s.values), std::end(s.values), nullptr);
     s.field = -1;
     s.text.clear();
+    s.show_password = false;
+    s.reveal = nullptr;
 }
 
 void SaveEditor() {
@@ -770,7 +801,22 @@ void OpenEditor(int index) {
     MlPillButton(actions, "Save", true, 36, [](lv_event_t*) { lv_async_call([](void*) { SaveEditor(); }, nullptr); });
     const char* labels[kFieldCount] = {"Name", "Address", "Username (optional)", "Password (optional)"};
     for (int i = 0; i < kFieldCount; ++i) {
-        MlLabel(col, labels[i], MlText::MetaBold);
+        if (i == kPassword) {
+            // Label row with a Show/Hide switch: check what was typed before saving.
+            auto* label_row = MlRow(col, 8);
+            lv_obj_set_width(label_row, width);
+            lv_obj_set_flex_align(label_row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+            MlLabel(label_row, labels[i], MlText::MetaBold);
+            s.reveal = MlPillButton(label_row, "Show", false, 28, [](lv_event_t*) {
+                s.show_password = !s.show_password;
+                if (s.reveal != nullptr) {
+                    lv_label_set_text(lv_obj_get_child(s.reveal, 0), s.show_password ? "Hide" : "Show");
+                }
+                RenderField(kPassword);
+            });
+        } else {
+            MlLabel(col, labels[i], MlText::MetaBold);
+        }
         auto* box = MlBox(col, false);
         s.boxes[i] = box;
         lv_obj_set_size(box, width, LV_SIZE_CONTENT);
@@ -847,7 +893,7 @@ void SearchKeyboard(ScreenKeyboardEvent event, const char* text, void*) {
             }
             break;
     }
-    lv_label_set_text(s.search_text, (s.query + "|").c_str());
+    lv_label_set_text(s.search_text, s.query.c_str());
 }
 
 void OnFind(lv_event_t*) {
@@ -866,7 +912,13 @@ void OnFind(lv_event_t*) {
     const OpdsCatalog* catalog = Catalog();
     MlLabel(col, catalog != nullptr ? ("Title or author in " + OpdsCatalogLabel(*catalog)).c_str() : "Title or author",
             MlText::Meta, width);
-    s.search_text = MlLabel(col, (s.query + "|").c_str(), MlText::Body, width, LV_LABEL_LONG_WRAP);
+    s.search_text = MlLabel(col, s.query.c_str(), MlText::Body, width, LV_LABEL_LONG_WRAP);
+    // Underlined input line (no "|" cursor character).
+    lv_obj_set_style_border_side(s.search_text, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(s.search_text, 2, 0);
+    lv_obj_set_style_border_color(s.search_text, UiColorForeground(), 0);
+    lv_obj_set_style_pad_bottom(s.search_text, MlD(4), 0);
+    lv_obj_set_style_min_height(s.search_text, lv_font_get_line_height(MlFont(MlText::Body)) + MlD(4), 0);
     auto* row = MlRow(col, 10);
     MlPillButton(row, "Search", true, 44, [](lv_event_t*) { lv_async_call(SubmitSearch, nullptr); });
     MlPillButton(row, "Cancel", false, 44, [](lv_event_t*) { lv_async_call([](void*) { CloseSearch(); }, nullptr); });
@@ -909,7 +961,32 @@ void OnRow(lv_event_t* e) {
         ScreenShowToast("Cancelling download…");
         return;
     }
+    if (const std::string* path = SavedPath(entry.acq_href)) {
+        // Already saved in this session: open it straight away.
+        s_open_path = *path;
+        lv_async_call([](void*) {
+            ScreenNavigateTo([]() -> lv_obj_t* {
+                std::string path;
+                path.swap(s_open_path);
+                return BookScreen::CreateForPath(path);
+            });
+        }, nullptr);
+        return;
+    }
     StartDownload(entry);
+}
+
+void OnRowLongPress(lv_event_t* e) {
+    // Long press on a book downloads it again (replacing the copy in the Library).
+    const int slot = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    const int index = CurrentPage() * static_cast<int>(s.rows.size()) + slot;
+    if (s.mode != Mode::Browse || s.loading || index >= ItemCount()) {
+        return;
+    }
+    const ml_opds::Entry entry = s.stack.back().feed.entries[index];
+    if (!entry.acq_href.empty() && entry.acq_href != s_download_href && !entry.unsupported_only) {
+        StartDownload(entry);
+    }
 }
 
 void OnRowAction(lv_event_t* e) {
@@ -1031,7 +1108,9 @@ lv_obj_t* MonoleafOpds_Create() {
         lv_obj_set_style_border_width(row.row, 1, 0);
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(row.row);
-        lv_obj_add_event_cb(row.row, OnRow, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_add_event_cb(row.row, OnRow, LV_EVENT_SHORT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_add_event_cb(row.row, OnRowLongPress, LV_EVENT_LONG_PRESSED,
+                            reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         auto* text = MlColumn(row.row, 2);
         lv_obj_set_width(text, text_w);
         row.title = MlLabel(text, "", MlText::Title, text_w, LV_LABEL_LONG_DOT);
@@ -1043,7 +1122,7 @@ lv_obj_t* MonoleafOpds_Create() {
         lv_obj_set_size(row.action, action_w, row_h - MlD(8));
         lv_obj_add_flag(row.action, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(row.action, LV_OBJ_FLAG_EVENT_BUBBLE);
-        lv_obj_add_event_cb(row.action, OnRowAction, LV_EVENT_CLICKED,
+        lv_obj_add_event_cb(row.action, OnRowAction, LV_EVENT_SHORT_CLICKED,
                             reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         row.icon = lv_label_create(row.action);
         lv_obj_set_style_text_font(row.icon, &font_awesome_30_1, 0);
@@ -1081,6 +1160,10 @@ lv_obj_t* MonoleafOpds_Create() {
     VkKey_AttachScreen(scr, kScreenName, desc);
 
     ESP_LOGI(kTag, "open catalogs=%u", static_cast<unsigned>(s.catalogs.size()));
-    Render();
+    if (s.catalogs.size() == 1) {
+        OpenCatalog(0);  // one server: skip the list (Back still shows it)
+    } else {
+        Render();
+    }
     return scr;
 }

@@ -201,6 +201,40 @@ static void TestGutenberg() {
              "https://m.gutenberg.org/ebooks/search.opds/?query=Tolsto%C3%AF%20%26%20co&start=");
 }
 
+// Custom servers (e.g. a site's own /api/opds): links without rel, vague types, extension only.
+static const char* kLooseLinks = R"(<feed xmlns="http://www.w3.org/2005/Atom">
+<title>Kho sách</title>
+<entry><title>Sách 1</title><author><name>Tác giả</name></author>
+  <link type="application/epub+zip" href="/api/books/1/download"/></entry>
+<entry><title>Sách 2</title>
+  <link rel="http://opds-spec.org/acquisition" type="application/octet-stream" href="/files/sach-2.epub?sig=a%2Fb"/></entry>
+<entry><title>Sách 3</title>
+  <link rel="enclosure" type="application/x-epub+zip" href="/files/3"/>
+  <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="/files/3.pdf"/></entry>
+<entry><title>Sách 4</title>
+  <link rel="http://opds-spec.org/acquisition" type="application/kepub+zip" href="/files/4.kepub.epub"/>
+  <link rel="http://opds-spec.org/acquisition" type="text/plain" href="/files/4.txt"/></entry>
+<entry><title>Cover only</title><link rel="http://opds-spec.org/image" type="image/jpeg" href="/c.jpg"/>
+  <link type="application/atom+xml;profile=opds-catalog" href="/api/opds/books/5"/></entry>
+</feed>)";
+
+static void TestLooseLinks() {
+    Feed f;
+    CHECK(ParseFeed(kLooseLinks, "https://khosach.example/api/opds", f));
+    CHECK(f.entries.size() == 5);
+    CHECK_EQ(f.entries[0].acq_href, "https://khosach.example/api/books/1/download");
+    CHECK(f.entries[0].format == Format::Epub);
+    CHECK_EQ(f.entries[0].author, "Tác giả");
+    CHECK_EQ(f.entries[1].acq_href, "https://khosach.example/files/sach-2.epub?sig=a%2Fb");
+    CHECK(f.entries[1].format == Format::Epub);
+    CHECK_EQ(f.entries[2].acq_href, "https://khosach.example/files/3");
+    CHECK_EQ(f.entries[2].formats, "EPUB \xC2\xB7 PDF");
+    CHECK(f.entries[3].format == Format::Epub);  // KEPUB beats TXT
+    CHECK_EQ(f.entries[3].acq_href, "https://khosach.example/files/4.kepub.epub");
+    CHECK_EQ(f.entries[4].nav_href, "https://khosach.example/api/opds/books/5");
+    CHECK(f.entries[4].acq_href.empty());
+}
+
 static void TestErrors() {
     Feed f;
     std::string err;
@@ -364,6 +398,7 @@ int main() {
     TestCalibreWeb();
     TestCalibreServer();
     TestGutenberg();
+    TestLooseLinks();
     TestErrors();
     TestUrls();
     TestFileNames();

@@ -428,6 +428,36 @@ struct LinkInfo {
     std::string rel, type, href, title;
 };
 
+/** 3 EPUB, 2 Kobo KEPUB (an EPUB), 1 plain text, 0 not openable — from the type, else the link's extension. */
+int LinkRank(const LinkInfo& link) {
+    const std::string_view mime = Trim(std::string_view(link.type).substr(0, link.type.find(';')));
+    if (IContains(mime, "kepub")) {
+        return 2;
+    }
+    if (IContains(mime, "epub")) {  // application/epub+zip, application/epub, application/x-epub+zip
+        return 3;
+    }
+    if (IEquals(mime, "text/plain")) {
+        return 1;
+    }
+    if (!mime.empty() && !IEquals(mime, "application/octet-stream") && !IEquals(mime, "binary/octet-stream") &&
+        !IEquals(mime, "application/zip") && !IEquals(mime, "application/x-zip-compressed")) {
+        return 0;
+    }
+    std::string_view path = link.href;
+    path = path.substr(0, path.find_first_of("?#"));
+    if (IEndsWith(path, ".kepub.epub")) {
+        return 2;
+    }
+    if (IEndsWith(path, ".epub")) {
+        return 3;
+    }
+    if (IEndsWith(path, ".txt")) {
+        return 1;
+    }
+    return 0;
+}
+
 LinkInfo ReadLink(const Token& t) {
     LinkInfo link;
     link.rel = std::string(Trim(Attr(t.attrs, "rel")));
@@ -448,19 +478,24 @@ void FinishEntry(Entry& e, const std::vector<LinkInfo>& links, const std::vector
         if (link.href.empty()) {
             continue;
         }
-        const bool acquisition =
-            IsAcquisitionRel(link.rel) || (IEquals(link.rel, "enclosure") && FormatForType(link.type) != Format::None);
+        // Real-world feeds: some omit rel, use "enclosure"/"alternate", or send a vague type
+        // (octet-stream, application/epub, kepub) with the extension only in the link.
+        const int rank = LinkRank(link);
+        const bool ebook_type = !FormatLabel(link.type).empty();
+        const bool loose_rel = link.rel.empty() || IEquals(link.rel, "enclosure") || IEquals(link.rel, "alternate");
+        const bool acquisition = IsAcquisitionRel(link.rel) || (loose_rel && (rank > 0 || ebook_type));
         if (acquisition) {
             any_acquisition = true;
             std::string_view label = FormatLabel(link.type);
+            if (label.empty() && rank > 0) {
+                label = rank == 1 ? "TXT" : rank == 2 ? "KEPUB" : "EPUB";
+            }
             if (!label.empty() && std::find(labels.begin(), labels.end(), label) == labels.end()) {
                 labels.emplace_back(label);
             }
-            const Format format = FormatForType(link.type);
-            const int rank = format == Format::Epub ? 2 : format == Format::Text ? 1 : 0;
             if (rank > best_rank) {
                 best_rank = rank;
-                e.format = format;
+                e.format = rank == 1 ? Format::Text : Format::Epub;
                 e.acq_type = std::string(Trim(link.type.substr(0, link.type.find(';'))));
                 e.acq_href = ResolveUrl(base, link.href);
             }
@@ -1073,7 +1108,7 @@ std::string DecodeEntities(std::string_view text) {
 
 Format FormatForType(std::string_view type) {
     const std::string_view mime = Trim(type.substr(0, type.find(';')));
-    if (IEquals(mime, "application/epub+zip")) {
+    if (IContains(mime, "epub")) {
         return Format::Epub;
     }
     if (IEquals(mime, "text/plain")) {

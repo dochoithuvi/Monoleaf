@@ -403,10 +403,17 @@ OpdsDownloadResult DownloadNow(const OpdsCatalog& catalog, const ml_opds::Entry&
     }
     Http& http = *r.http;
     const std::string type = http.GetResponseHeader("Content-Type");
+    ESP_LOGI(kTag, "operation=download status=%d type=%s length=%u", r.status, type.c_str(),
+             static_cast<unsigned>(http.GetBodyLength()));
+    if (type.find("atom+xml") != std::string::npos || type.find("opds") != std::string::npos) {
+        http.Close();
+        result.error = "This link opens a catalog page, not a book file.";
+        return result;
+    }
     if (entry.format == ml_opds::Format::Epub && (type.find("text/html") != std::string::npos ||
                                                   type.find("application/xhtml") != std::string::npos)) {
         http.Close();
-        result.error = "The server sent a web page instead of the book (sign-in may be required).";
+        result.error = "The server sent a web page instead of the book (sign-in or a confirmation page).";
         return result;
     }
     const uint64_t length = http.GetBodyLength();
