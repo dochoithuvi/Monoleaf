@@ -3,11 +3,15 @@ import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BAC
 import { FALLBACK } from "./catalog.mjs?v=2.5.1";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 import { report } from "./analytics.mjs?v=3";
-// Public Atelier numbering restarted at build 1.0.21. Keep actual tags, URLs,
-// hashes and firmware verification untouched; distinguish legacy releases.
+// One version number from Monoleaf 1.1.0: tag vX.Y.Z (1.1.0 alone is tagged
+// v1.1.0-atelier-test so 1.0.x devices can update). Legacy test builds
+// v1.0.21+-atelier-test were published as public 1.0.2+; tags, URLs, hashes
+// and verification stay untouched.
 const displayTag=tag=>{
-  const m=/^v1\.0\.(\d+)-atelier-test$/.exec(tag);
-  return m&&Number(m[1])>=21?"v1.0."+(Number(m[1])-19)+" Atelier":tag;
+  const legacy=/^v1\.0\.(\d+)-atelier-test$/.exec(tag);
+  if(legacy)return Number(legacy[1])>=21?"1.0."+(Number(legacy[1])-19)+" Atelier":tag;
+  const m=/^v(\d+\.\d+\.\d+)(?:-atelier-test)?$/.exec(tag);
+  return m?m[1]:tag;
 };
 const $=s=>document.querySelector(s);
 let firmware=null,snapshot=null,backupUrl=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;

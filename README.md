@@ -95,8 +95,11 @@ Progress can be uploaded when closing a book, and a newer remote position can be
 
 ## Release history
 
+From **1.1.0**, Monoleaf uses one version number everywhere: on the device, on GitHub Releases and in the Web Installer. Bug fixes raise the last number (1.1.1); larger features raise the middle one (1.2.0). Earlier Atelier test builds carried two numbers: public 1.0.2–1.0.16 were tagged `v1.0.21-atelier-test`–`v1.0.35-atelier-test`, and the older table rows below use the numbering of that time.
+
 | Version | Highlights |
 | --- | --- |
+| 1.1.0 | One version number. AI key hold toggles the frontlight, KoSync filename matching, Info bar shortcut in Customize, Quick Control touch lock. |
 | 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |
 | 1.0.18 | Adaptive large Home title, visible-value-only Home progress refresh, skip unused glyph ink measurements. No font or waveform changes. |
 | 1.0.17 | Default full refresh every 10 turns, retain partial-update safety, two-line compact Home title, skip unnecessary glyph spacing observations. |

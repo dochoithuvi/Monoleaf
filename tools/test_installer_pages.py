@@ -37,7 +37,7 @@ for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<div id="releases" class="latest-release"' in page
     assert '<select id="releases"' not in page
-    assert 'mobile.mjs?v=2.5.3' in page
+    assert 'mobile.mjs?v=2.5.4' in page
 print('PASS latest-only display on desktop and mobile')
 
 # Automatic download: CORS-capable mirrors only, with progress and a clear
