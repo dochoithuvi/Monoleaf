@@ -297,7 +297,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                 result->title=info.title;result->author=info.author;
                 GetListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
                 if(result->image.empty()&&BookCoverSidecarAdequate(path.c_str(),max_w,max_h))
-                    BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image);
+                    BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
                 if(info.format==BookFormat::kEpub&&(result->image.empty()||author.empty())){
                     EpubDocument epub;
                     if(epub.Open(path.c_str(),false)){
@@ -312,7 +312,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                     }
                 }
                 if(result->image.empty()&&info.format!=BookFormat::kEpub)
-                    BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image);
+                    BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
                 if(!result->image.empty()&&gen==s_cover_gen.load())
                     CacheListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
             }
@@ -575,7 +575,7 @@ static void LoadRecentCovers(int w,int h){
                 BookInfo info;info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
                 if(!GetListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image)){
-                    if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image)&&!result->image.empty()&&epoch==s_recent_epoch.load())
+                    if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty()&&epoch==s_recent_epoch.load())
                         CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
                 }
             }

@@ -278,7 +278,7 @@ void OpenEditor(lv_obj_t* anchor, KosyncField field) {
     }
     MakeButton(buttons, "Save", [](lv_event_t*) { SaveEditor(); });
 
-    s_ui.keyboard = ScreenKeyboardCreate(screen, OnKeyboard);
+    s_ui.keyboard = ScreenKeyboardCreate(screen, nullptr, OnKeyboard);
     if (s_ui.keyboard != nullptr) {
         ScreenKeyboardReset(s_ui.keyboard);
         lv_obj_move_foreground(s_ui.keyboard);

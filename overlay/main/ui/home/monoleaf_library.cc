@@ -405,7 +405,7 @@ static void LoadVisibleCovers() {
                 }
                 if(epoch!=s_cover_epoch.load()) return;
                 if(!GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image)) {
-                    if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image)&&!result->image.empty())
+                    if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty())
                         CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
                 }
             }
@@ -655,7 +655,7 @@ static void OnSearch(lv_event_t*){
     auto* row=MlRow(col,10);
     MlPillButton(row,"Find",true,44,[](lv_event_t*){lv_async_call(ApplySearch,nullptr);});
     MlPillButton(row,"Cancel",false,44,[](lv_event_t*){lv_async_call([](void*){CloseSearch();},nullptr);});
-    s.search_keyboard=ScreenKeyboardCreate(s.screen,SearchKeyboard);
+    s.search_keyboard=ScreenKeyboardCreate(s.screen,nullptr,SearchKeyboard);
     if(s.search_keyboard){ScreenKeyboardReset(s.search_keyboard);lv_obj_move_foreground(s.search_keyboard);}
 }
 static lv_obj_t* CreatePendingBook() {

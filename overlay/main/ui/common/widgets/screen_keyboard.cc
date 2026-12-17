@@ -83,7 +83,7 @@ static void KeyboardSetActive(ScreenKeyboardSession* session, bool active) {
     lv_obj_set_style_border_side(input, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR);
     lv_obj_set_style_pad_all(input, 0, LV_PART_CURSOR);
     lv_obj_set_style_pad_left(input, -UiSx(2), LV_PART_CURSOR);
-    lv_obj_set_style_opa(input, active ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_CURSOR);
+    lv_obj_set_style_opa(input, LV_OPA_TRANSP, LV_PART_CURSOR);  // Monoleaf: no "|" cursor while typing
     if (active) {
         lv_obj_send_event(input, LV_EVENT_FOCUSED, nullptr);
     }
@@ -658,7 +658,10 @@ lv_coord_t ScreenKeyboardCardPreferredHeight() {
     return ScreenKeyboardPreferredHeight() + UiSy(8) + UiSy(12);
 }
 
-lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent) {
+// Monoleaf: with_session=false keeps the classic keyboard card for screens that echo
+// keys into their own labels (no text area): no outside-tap dismissal, so the first
+// tap on a panel button still reaches that button.
+static lv_obj_t* KeyboardCardCreate(lv_obj_t* parent, bool with_session) {
     if (!parent) {
         return nullptr;
     }
@@ -667,6 +670,7 @@ lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent) {
         ESP_LOGE("Keyboard", "operation=create_card stage=allocate result=no_memory");
         return nullptr;
     }
+    if (with_session) {
     auto* session = new (std::nothrow) ScreenKeyboardSession;
     if (!session) {
         ESP_LOGE("Keyboard", "operation=create_card stage=session result=no_memory");
@@ -688,6 +692,7 @@ lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent) {
         if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER) {
             lv_indev_add_event_cb(indev, KeyboardPointerEvent, LV_EVENT_PRESSED, session);
         }
+    }
     }
     Strip(card);
     lv_obj_add_flag(card, LV_OBJ_FLAG_FLOATING);
@@ -713,9 +718,13 @@ lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent) {
     return card;
 }
 
+lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent) {
+    return KeyboardCardCreate(parent, true);
+}
+
 lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, lv_obj_t* input, ScreenKeyboardCallback callback,
                                void* context, bool embedded) {
-    if (!callback || (!embedded && (!input || !lv_obj_check_type(input, &lv_textarea_class)))) {
+    if (!callback || (!embedded && input && !lv_obj_check_type(input, &lv_textarea_class))) {
         ESP_LOGE("Keyboard", "operation=create_panel stage=bind result=invalid_input");
         return nullptr;
     }
@@ -724,7 +733,7 @@ lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, lv_obj_t* input, ScreenKeyboard
         ESP_LOGE("Keyboard", "operation=create_panel stage=allocate result=no_memory");
         return nullptr;
     }
-    auto* card = embedded ? parent : ScreenKeyboardCardCreate(parent);
+    auto* card = embedded ? parent : KeyboardCardCreate(parent, input != nullptr);
     if (!card) {
         delete kb;
         return nullptr;
@@ -758,7 +767,9 @@ lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, lv_obj_t* input, ScreenKeyboard
         LV_EVENT_ALL, kb);
     if (!embedded) {
         lv_obj_set_user_data(card, kb);
-        ScreenKeyboardBindInput(card, input);
+        if (input) {
+            ScreenKeyboardBindInput(card, input);
+        }
     }
     return embedded ? kb->root : card;
 }

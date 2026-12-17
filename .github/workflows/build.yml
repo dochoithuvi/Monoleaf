@@ -107,6 +107,14 @@ jobs:
           python tools/firmware/build_board.py "$PROFILE" 2>&1 | tee ../build.log
           test "${PIPESTATUS[0]}" -eq 0
 
+      - name: List every compile error
+        if: failure()
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          cd "fw/build/$PROFILE" 2>/dev/null || exit 0
+          ninja -k 0 2>&1 | grep -E "error:|undefined reference|multiple definition" | sort -u | head -150 || true
+
       - name: Size report (largest objects)
         if: always()
         shell: bash

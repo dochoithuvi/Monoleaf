@@ -724,7 +724,7 @@ void SelectField(int field) {
     }
     RenderField(s.field);
     if (s.keyboard == nullptr) {
-        s.keyboard = ScreenKeyboardCreate(s.screen, EditorKeyboard);
+        s.keyboard = ScreenKeyboardCreate(s.screen, nullptr, EditorKeyboard);
         if (s.keyboard != nullptr) {
             ScreenKeyboardReset(s.keyboard);
             lv_obj_move_foreground(s.keyboard);
@@ -908,7 +908,7 @@ void OnFind(lv_event_t*) {
     auto* row = MlRow(col, 10);
     MlPillButton(row, "Search", true, 44, [](lv_event_t*) { lv_async_call(SubmitSearch, nullptr); });
     MlPillButton(row, "Cancel", false, 44, [](lv_event_t*) { lv_async_call([](void*) { CloseSearch(); }, nullptr); });
-    s.search_keyboard = ScreenKeyboardCreate(s.screen, SearchKeyboard);
+    s.search_keyboard = ScreenKeyboardCreate(s.screen, nullptr, SearchKeyboard);
     if (s.search_keyboard != nullptr) {
         ScreenKeyboardReset(s.search_keyboard);
         lv_obj_move_foreground(s.search_keyboard);
