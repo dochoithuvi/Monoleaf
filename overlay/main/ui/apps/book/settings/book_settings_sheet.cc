@@ -1143,7 +1143,7 @@ static void AtelierSliderEvent(lv_event_t* event) {
     }
 }
 static int AtelierSliderHeight(){
-    return std::max<int>(UiSy(58),ScreenTextHeight(Book_ItemFont())+UiSy(30));
+    return std::max<int>(UiSy(58),ScreenTextHeight(Book_ItemFont())+UiSy(36));
 }
 static void AtelierFontStep(lv_event_t* event){
     lv_event_stop_bubbling(event);
@@ -1151,9 +1151,14 @@ static void AtelierFontStep(lv_event_t* event){
     auto* slider=lv_obj_get_child(lv_obj_get_parent(button),2);
     const int delta=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
     const int value=std::clamp<int>(lv_slider_get_value(slider)+delta,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX);
+    // Use the same preference/layout path as the slider, without synthetic
+    // input events (which can be interpreted by LVGL as a second touch).
+    if(value==BookReaderPrefsFontSize()||BookReaderPrefsFontSize()<=0)return;
+    if(!PrepareBookFont(BookReaderPrefsFontFile(),value))return;
     lv_slider_set_value(slider,value,LV_ANIM_OFF);
-    lv_obj_send_event(slider,LV_EVENT_VALUE_CHANGED,nullptr);
-    lv_obj_send_event(slider,LV_EVENT_RELEASED,nullptr);
+    char buf[20];AtelierFormatValue(buf,sizeof(buf),kAdjustFont,value);
+    lv_label_set_text(lv_obj_get_child(lv_obj_get_parent(slider),1),buf);
+    ScheduleLayoutApply(true);
 }
 static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,int minimum,int maximum,bool enabled=true){
     const int width=lv_obj_get_content_width(body),height=AtelierSliderHeight();
