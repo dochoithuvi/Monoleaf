@@ -20,12 +20,18 @@ print("PASS quick-control state wiring and edge gesture/reader control source ch
 
 assert "SheetFontIcon(),SheetTocIcon(),SheetBookmarkNavIcon(),SheetSettingsIcon()" in sheet
 assert "AtelierSlider(body,\"Aa\",kAdjustFont" in sheet
+assert "BuildAtelierFontFamilies(body)" in sheet
+assert "kAtelierMarginSlider" in sheet
+assert "BookmarkDeleteOne" in sheet
 assert "if(standard) desired=LV_VER_RES*" in sheet
 
 # Physical 1.0.11 photographs exposed reversed upstream asset names, a
 # duplicate size row and overlaid arrows. Guard the corrected layout wiring.
 assert "FONT_AWESOME_BLUETOOTH" in panel and "FONT_AWESOME_SUN" in panel and "FONT_AWESOME_MOON" in panel
 assert "QuickGlyph(row" in panel and "LV_ALIGN_RIGHT_MID,0,0" in panel
+assert "lv_obj_add_flag(label,LV_OBJ_FLAG_HIDDEN)" in panel
+assert "const int icon_lane=tile_h;" in panel
+assert "QuickMuted()" in panel
 assert "y+(row_h-32)/2" not in panel
 fonts = sheet.split("static void BuildSheetFonts",1)[1].split("static bool RefreshSheetFontControls",1)[0]
 assert "auto* footer=SheetBox(body,width,pager_height)" in fonts
@@ -36,7 +42,7 @@ assert "⌄" not in sheet and "↕" not in sheet and "↔" not in sheet
 # Independent arithmetic checks of the fixed lanes at 470 portrait/landscape.
 for width, height in ((684,1216),(1216,684)):
     gap, margin, status = 14, 28, 55
-    row = min(103,(height-status-5*gap)//4)
+    row = min(94,(height-status-5*gap)//4)
     assert 4*row+5*gap <= height-status
     tile = (width-2*margin-3*gap)//4
     assert margin+4*tile+3*gap <= width-margin
@@ -44,3 +50,9 @@ for width, height in ((684,1216),(1216,684)):
     track = width-2*margin-icon-value-2*gap
     assert track > 0
 print("PASS corrected physical-layout source checks and geometry arithmetic")
+
+assert "72:37" in sheet
+assert "if(!st.settings.font_multi){BuildAtelierFontFamilies(body);return;}" in sheet
+assert "BookReaderPrefsSetMarginPreset(value)" in sheet
+assert "kBookmarkRemoveOne" in sheet
+assert "lv_obj_set_style_bg_color(row,current?AtelierMuted()" in sheet

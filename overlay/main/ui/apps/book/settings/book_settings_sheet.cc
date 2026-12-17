@@ -13,6 +13,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lvgl.h>
+#include <font_awesome.h>
+LV_FONT_DECLARE(font_awesome_30_1);
 #include "ui/common/widgets/storage_error_text.h"
 #include "ui/common/widgets/fixed_footer.h"
 #include "assets/lang_screen.h"
@@ -92,7 +94,8 @@ static int s_live_tab = -1, s_live_width = 0, s_live_height = 0;
 static int s_live_settings_page = -1;
 static uint32_t s_live_font_revision = 0; // 现有字体控件对应的目录内容代次
 
-static lv_coord_t SheetNavHeight() { return std::min<int>(UiSy(60),LV_VER_RES/7); }
+static lv_color_t AtelierMuted(){return lv_color_mix(UiColorForeground(),UiColorBackground(),24);}
+static lv_coord_t SheetNavHeight() { return std::min<int>(UiSy(48),LV_VER_RES/7); }
 
 static int ReadingSheetTabHeaderHeight() {
     const int tab = Book_State().settings.reader_tab;
@@ -416,6 +419,7 @@ enum BookSettingsSheetSettingsPage {
 };
 
 static constexpr int kAdjustFont = 100;
+static constexpr int kAtelierMarginSlider = 199;
 static constexpr int kAdjustAutoTurn = 101;
 static constexpr int kAdjustShake = 102;
 static BookTextOption s_margin_option = BookTextOption::MarginTop;  // 当前选中的阅读边距
@@ -1120,9 +1124,9 @@ static void BuildFooterCustom(lv_obj_t* body, int width) {
 // Atelier quick controls: preview slider values during drag, commit only on release.
 // Do not repaginate or reload a font continuously as the user's finger moves.
 static void AtelierFormatValue(char* buf,size_t len,int option,int value){
-    if(option==static_cast<int>(BookTextOption::AaStrength)){
-        const char* names[]={"Strong","Medium","Light"};std::snprintf(buf,len,"%s",names[std::clamp(value,0,2)]);
-    }else std::snprintf(buf,len,"%d px",value);
+    if(option==kAtelierMarginSlider){int left=0;BookReaderPrefsMarginBox(value,&left,nullptr,nullptr,nullptr);std::snprintf(buf,len,"%d",left);}
+    else if(option==static_cast<int>(BookTextOption::AaStrength))std::snprintf(buf,len,"%d",std::clamp(value,0,2)+1);
+    else std::snprintf(buf,len,"%d",value);
 }
 static void AtelierSliderEvent(lv_event_t* event) {
     auto* slider=lv_event_get_current_target_obj(event);
@@ -1137,13 +1141,15 @@ static void AtelierSliderEvent(lv_event_t* event) {
     if(option==kAdjustFont) {
         if(BookReaderPrefsFontSize()>0&&value!=BookReaderPrefsFontSize()&&PrepareBookFont(BookReaderPrefsFontFile(),value))
             ScheduleLayoutApply(true);
+    }else if(option==kAtelierMarginSlider){
+        if(value!=BookReaderPrefsMarginPreset()){BookReaderPrefsSetMarginPreset(value);ScheduleLayoutApply(false);}
     }else if(value!=TextValue(static_cast<BookTextOption>(option))){
         BookReaderPrefsSetTextValue(static_cast<BookTextOption>(option),value);
         ScheduleLayoutApply(false);
     }
 }
 static int AtelierSliderHeight(){
-    return std::max<int>(UiSy(58),ScreenTextHeight(Book_ItemFont())+UiSy(36));
+    return std::max<int>(UiSy(43),UiFont(UiFontRole::Caption)->line_height+UiSy(12));
 }
 static void AtelierFontStep(lv_event_t* event){
     lv_event_stop_bubbling(event);
@@ -1163,26 +1169,33 @@ static void AtelierFontStep(lv_event_t* event){
 static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,int minimum,int maximum,bool enabled=true){
     const int width=lv_obj_get_content_width(body),height=AtelierSliderHeight();
     auto* row=SheetBox(body,width,height);
-    auto* caption=SheetLabel(row,title);
-    lv_obj_align(caption,LV_ALIGN_TOP_LEFT,0,0);
-    char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);
-    auto* label=SheetLabel(row,buf);
-    lv_obj_align(label,LV_ALIGN_TOP_RIGHT,0,0);
-    auto* slider=lv_slider_create(row);
     const bool font_size=option==kAdjustFont;
-    const int button_w=UiSx(44);
-    const int reserve=font_size?2*(button_w+UiSx(12)):UiSx(24);
-    lv_obj_set_size(slider,std::max(1,width-reserve),UiSy(8));
-    lv_obj_align(slider,LV_ALIGN_BOTTOM_MID,0,-UiSy(14));
+    const int icon_w=UiSx(38),value_w=UiSx(55),button_w=UiSx(36),gap=UiSx(8);
+    auto* caption=SheetLabel(row,font_size?"":title,UiFont(UiFontRole::CaptionEmphasis));
+    if(font_size)lv_obj_add_flag(caption,LV_OBJ_FLAG_HIDDEN);
+    else if(option!=static_cast<int>(BookTextOption::AaStrength)){
+        // Native vector arrows: no unsupported Unicode glyphs.
+        lv_obj_add_flag(caption,LV_OBJ_FLAG_HIDDEN);
+    }else lv_obj_align(caption,LV_ALIGN_LEFT_MID,UiSx(9),0);
+    char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);
+    auto* label=SheetLabel(row,buf,UiFont(UiFontRole::CaptionEmphasis));
+    lv_obj_set_width(label,value_w);
+    lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_RIGHT,0);
+    lv_obj_align(label,LV_ALIGN_RIGHT_MID,0,0);
+    auto* slider=lv_slider_create(row);
+    const int track_x=(font_size?button_w:icon_w)+gap;
+    const int track_w=std::max(1,width-track_x-value_w-gap-(font_size?button_w+gap:0));
+    lv_obj_set_size(slider,track_w,std::max<int>(3,UiSy(4)));
+    lv_obj_set_pos(slider,track_x,(height-std::max<int>(3,UiSy(4)))/2);
     lv_obj_clear_flag(slider,LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_style_bg_color(slider,lv_color_hex(0xbcbcbc),LV_PART_MAIN);
+    lv_obj_set_style_bg_color(slider,AtelierMuted(),LV_PART_MAIN);
     lv_obj_set_style_bg_opa(slider,LV_OPA_COVER,LV_PART_MAIN);
     lv_obj_set_style_bg_color(slider,UiColorForeground(),LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(slider,LV_OPA_COVER,LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(slider,UiColorBackground(),LV_PART_KNOB);
     lv_obj_set_style_border_color(slider,UiColorForeground(),LV_PART_KNOB);
     lv_obj_set_style_border_width(slider,2,LV_PART_KNOB);
-    lv_obj_set_style_pad_all(slider,UiSx(6),LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider,UiSx(5),LV_PART_KNOB);
     lv_obj_set_style_shadow_width(slider,0,LV_PART_KNOB);
     lv_slider_set_range(slider,minimum,maximum);
     lv_slider_set_value(slider,std::clamp(value,minimum,maximum),LV_ANIM_OFF);
@@ -1190,26 +1203,27 @@ static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,
     for(auto code:{LV_EVENT_VALUE_CHANGED,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})
         lv_obj_add_event_cb(slider,AtelierSliderEvent,code,reinterpret_cast<void*>(static_cast<intptr_t>(option)));
     if(font_size){
-        auto* minus=SheetButton(row,"-",button_w,UiSy(32),AtelierFontStep,-1,false,UiSx(6));
-        auto* plus=SheetButton(row,"+",button_w,UiSy(32),AtelierFontStep,1,false,UiSx(6));
-        lv_obj_align(minus,LV_ALIGN_BOTTOM_LEFT,0,0);lv_obj_align(plus,LV_ALIGN_BOTTOM_RIGHT,0,0);
+        auto* minus=SheetButton(row,"-",button_w,height,AtelierFontStep,-1,false,0);
+        auto* plus=SheetButton(row,"+",button_w,height,AtelierFontStep,1,false,0);
+        for(auto* b:{minus,plus})lv_obj_set_style_border_width(b,0,0);
+        lv_obj_set_pos(minus,0,0);lv_obj_set_pos(plus,width-value_w-button_w,0);
         SetSheetBtnEnabled(minus,enabled);SetSheetBtnEnabled(plus,enabled);
+    }else if(option!=static_cast<int>(BookTextOption::AaStrength)){
+        static const lv_point_precise_t vertical[]={{0,0},{24,0},{12,0},{12,24},{0,24},{24,24}};
+        static const lv_point_precise_t horizontal[]={{0,0},{0,24},{0,12},{24,12},{24,0},{24,24}};
+        auto* glyph=lv_line_create(row);
+        lv_line_set_points(glyph,option==kAtelierMarginSlider?horizontal:vertical,6);
+        lv_obj_set_style_line_color(glyph,UiColorForeground(),0);lv_obj_set_style_line_width(glyph,2,0);
+        lv_obj_clear_flag(glyph,LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_align(glyph,LV_ALIGN_LEFT_MID,UiSx(5),0);
     }
-}
-static void AtelierMargin(lv_event_t* e){
-    lv_event_stop_bubbling(e);
-    const int preset=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-    BookReaderPrefsSetMarginPreset(preset);
-    ScheduleLayoutApply(false);RequestSettingsSheetPaint();
 }
 static void AtelierQuickSettings(lv_obj_t* body){
     const int width=lv_obj_get_content_width(body);
-    AtelierSlider(body,"Line spacing",static_cast<int>(BookTextOption::LineGap),TextValue(BookTextOption::LineGap),BOARD_READER_LINE_GAP_MIN,BOARD_READER_LINE_GAP_MAX);
-    const char* margins[]={"1","2","3","4"};
-    const int presets[]={0,1,2,3};
-    SettingsRow(body,"Margins",4,margins,AtelierMargin,presets,BookReaderPrefsMarginPreset());
-    AtelierSlider(body,"Weight",static_cast<int>(BookTextOption::AaStrength),TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0);
-    auto* more=SheetButton(body,"Advanced  >",width,SettingsRowHeight(),SettingsNavigate,kAtelierAdvanced,false,0);
+    AtelierSlider(body,"",static_cast<int>(BookTextOption::LineGap),TextValue(BookTextOption::LineGap),BOARD_READER_LINE_GAP_MIN,BOARD_READER_LINE_GAP_MAX);
+    AtelierSlider(body,"",kAtelierMarginSlider,BookReaderPrefsMarginPreset(),0,kBookReaderMarginPresetCount-1);
+    AtelierSlider(body,"B",static_cast<int>(BookTextOption::AaStrength),TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0);
+    auto* more=SheetButton(body,"...",width,AtelierSliderHeight(),SettingsNavigate,kAtelierAdvanced,false,0);
     lv_obj_set_style_border_side(more,LV_BORDER_SIDE_TOP,0);
 }
 static void BuildSheetSettings(lv_obj_t* body) {
@@ -1550,14 +1564,15 @@ static lv_obj_t* SheetPagedList(lv_obj_t* parent, int width, int height) {
     const int nav = TocNavigationHeight();
     s_toc_frame.Create(parent, width, std::max(1, height - 6), nav, UiColorForeground());
     lv_obj_set_style_radius(s_toc_frame.Root(), UiSx(6), 0);
+    lv_obj_set_style_border_width(s_toc_frame.Root(),0,0);
     lv_obj_set_style_clip_corner(s_toc_frame.Root(), true, 0);
     auto* list = s_toc_frame.Content();
     auto* footer = s_toc_frame.Footer();
     ConfigureSheetScroll(list);
     const int button_width = std::min<int>(UiSx(88), lv_obj_get_content_width(footer) / 2);
     const int button_height = lv_obj_get_content_height(footer);
-    s_toc_previous = SheetButton(footer, "<<", button_width, button_height, SheetListPage, -1);
-    s_toc_next = SheetButton(footer, ">>", button_width, button_height, SheetListPage, 1);
+    s_toc_previous = SheetButton(footer, "<", button_width, button_height, SheetListPage, -1);
+    s_toc_next = SheetButton(footer, ">", button_width, button_height, SheetListPage, 1);
     for (auto* button : {s_toc_previous, s_toc_next}) {
         lv_obj_set_style_border_width(button, 0, 0);
         lv_obj_set_style_radius(button, 0, 0);
@@ -1573,10 +1588,104 @@ static int FontGridCardHeight() {
     return std::max<int>(UiSy(46),2*font->line_height+UiSy(8));
 }
 
+#if METALIO_MINIMAL_UI
+static void BuildAtelierFontFamilies(lv_obj_t* body){
+    auto& st=Book_State();auto& settings=st.settings;
+    const int width=lv_obj_get_content_width(body),gap=UiSx(5);
+    const int row_h=std::max<int>(UiSy(38),UiFont(UiFontRole::Caption)->line_height+UiSy(8));
+    const int batch_count=FontListPageCount();
+    const int pager_h=batch_count>1?std::max<int>(UiSy(24),UiFont(UiFontRole::Caption)->line_height+4):0;
+    const int size_h=AtelierSliderHeight();
+    const int list_h=std::max<int>(1,lv_obj_get_content_height(body)-row_h-size_h-pager_h-UiSy(6));
+    auto* list=SheetBox(body,width,list_h);
+    const auto* font=UiFont(UiFontRole::Caption);
+    struct Family{std::string name;std::vector<int> members;};
+    std::vector<Family> families;
+    int current=-1;
+    for(int i=0;i<static_cast<int>(settings.font_entries.size());++i){
+        const auto& e=settings.font_entries[i];
+        auto parts=MlFontName(e.file);
+        if(!IsTtfFileName(e.file.c_str()))parts.first+=" "+std::to_string(e.size_px);
+        auto it=std::find_if(families.begin(),families.end(),[&](const Family& f){return strcasecmp(f.name.c_str(),parts.first.c_str())==0;});
+        if(it==families.end())families.push_back({parts.first,{i}});
+        else it->members.push_back(i);
+        if(e.file==BookReaderPrefsFontFile())current=i;
+    }
+    std::sort(families.begin(),families.end(),[](const Family& a,const Family& b){return strcasecmp(a.name.c_str(),b.name.c_str())<0;});
+    const int columns=LV_HOR_RES>LV_VER_RES?6:3;
+    const int cell_w=std::max<int>(1,(width-(columns-1)*gap)/columns);
+    const Family* active_family=nullptr;
+    if(settings.font_scan_loading||settings.font_scan_failed||families.empty()){
+        Book_ShowMessage(list,settings.font_scan_loading?LangString_BOOK_FONT_LOADING:settings.font_scan_failed?StorageErrorText(settings.font_scan_error):LangString_BOOK_FONT_EMPTY,font);
+    }else{
+        for(int slot=0;slot<static_cast<int>(families.size());++slot){
+            auto& family=families[slot];
+            const bool active=std::find(family.members.begin(),family.members.end(),current)!=family.members.end();
+            int i=family.members.front();
+            if(active){active_family=&family;i=current;}
+            else for(int j:family.members)if(MlFontName(settings.font_entries[j].file).second=="Regular"){i=j;break;}
+            auto* card=SheetButton(list,family.name.c_str(),cell_w,row_h,OnSheetFontSelect,0,active,UiSx(6));
+            lv_obj_set_style_border_width(card,0,0);
+            lv_obj_set_user_data(card,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+            lv_obj_add_event_cb(card,OnSheetFontLongPressed,LV_EVENT_LONG_PRESSED,nullptr);
+            lv_obj_set_pos(card,(slot%columns)*(cell_w+gap),(slot/columns)*(row_h+gap));
+            auto* label=lv_obj_get_child(card,0);
+            ScreenFitLabel(label,cell_w-UiSx(8),row_h-4,font);
+            lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);
+            lv_obj_center(label);
+            if(active&&settings.reader_scroll[1]<0)settings.reader_scroll[1]=(slot/columns)*(row_h+gap);
+        }
+        ConfigureSheetScroll(list);
+    }
+    s_font_pages.list=nullptr;s_font_pages.pages=batch_count;
+    if(batch_count>1){
+        auto* footer=SheetBox(body,width,pager_h);
+        const int aw=UiSx(44);
+        auto* prev=SheetButton(footer,"<",aw,pager_h,[](lv_event_t* e){lv_event_stop_bubbling(e);ChangeSheetListPage(s_font_pages,-1);},0,false,0);
+        auto* next=SheetButton(footer,">",aw,pager_h,[](lv_event_t* e){lv_event_stop_bubbling(e);ChangeSheetListPage(s_font_pages,1);},0,false,0);
+        for(auto* b:{prev,next})lv_obj_set_style_border_width(b,0,0);
+        lv_obj_align(prev,LV_ALIGN_LEFT_MID,0,0);lv_obj_align(next,LV_ALIGN_RIGHT_MID,0,0);
+        SetSheetBtnEnabled(prev,!settings.font_scan_loading&&settings.font_list_page>0);
+        SetSheetBtnEnabled(next,!settings.font_scan_loading&&settings.font_list_page+1<batch_count);
+        char page[24];std::snprintf(page,sizeof(page),"%d / %d",settings.font_list_page+1,batch_count);
+        lv_obj_center(SheetLabel(footer,page,font));
+    }
+    auto* styles=SheetBox(body,width,row_h);
+    lv_obj_set_style_border_width(styles,1,0);lv_obj_set_style_border_side(styles,LV_BORDER_SIDE_BOTTOM,0);
+    lv_obj_set_style_border_color(styles,AtelierMuted(),0);
+    if(active_family){
+        auto members=active_family->members;
+        auto rank=[&](int i){const auto name=MlFontName(settings.font_entries[i].file).second;
+            return name=="Regular"?0:name=="Bold"?1:name=="Italic"?2:name=="Bold Italic"?3:4;};
+        std::stable_sort(members.begin(),members.end(),[&](int a,int b){return rank(a)<rank(b);});
+        const int style_w=std::max<int>(1,width/std::max<int>(4,std::min<int>(members.size(),5)));
+        for(int slot=0;slot<static_cast<int>(members.size());++slot){
+            const int i=members[slot];const auto name=MlFontName(settings.font_entries[i].file).second;
+            const char* short_name=name=="Regular"?"Aa":name=="Bold"?"Aa B":name=="Italic"?"Aa I":name=="Bold Italic"?"Aa BI":name.c_str();
+            auto* style=SheetButton(styles,short_name,style_w-gap,row_h-4,OnSheetFontSelect,0,false,UiSx(5));
+            lv_obj_set_style_border_width(style,0,0);
+            lv_obj_set_style_bg_color(style,i==current?AtelierMuted():UiColorBackground(),0);
+            lv_obj_set_user_data(style,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+            lv_obj_add_event_cb(style,OnSheetFontLongPressed,LV_EVENT_LONG_PRESSED,nullptr);
+            lv_obj_set_pos(style,slot*style_w,0);
+        }
+        if(static_cast<int>(members.size())*style_w>width){
+            lv_obj_add_flag(styles,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_scroll_dir(styles,LV_DIR_HOR);
+            lv_obj_clear_flag(styles,LV_OBJ_FLAG_SCROLL_ELASTIC);lv_obj_clear_flag(styles,LV_OBJ_FLAG_SCROLL_MOMENTUM);
+        }
+    }
+    const bool vector=BookReaderPrefsFontSize()>0;
+    const int size=vector?BookReaderPrefsFontSize():current>=0?settings.font_entries[current].size_px:BookFont()->line_height;
+    AtelierSlider(body,"Aa",kAdjustFont,size,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX,vector);
+}
+#endif
 static void BuildSheetFonts(lv_obj_t* body) {
     auto& st = Book_State();
     s_live_font_revision = st.settings.font_list_revision;
     lv_obj_update_layout(body);
+#if METALIO_MINIMAL_UI
+    if(!st.settings.font_multi){BuildAtelierFontFamilies(body);return;}
+#endif
     const int width=lv_obj_get_content_width(body),gap=UiSx(5);
     const int batch_count=FontListPageCount();
     const int adjust_height=st.settings.font_multi?0:AtelierSliderHeight();
@@ -1752,7 +1861,7 @@ static void BuildSheetToc(lv_obj_t* body) {
     // flushing a transient hint starts panel power-up during row allocation.
     lv_obj_update_layout(body);
     const int body_w = lv_obj_get_content_width(body), body_h = lv_obj_get_content_height(body);
-    const int minimum_row = std::max(Book_ListFont()->line_height, Book_ItemFont()->line_height) + UiSy(8);
+    const int minimum_row = UiFont(UiFontRole::Caption)->line_height + UiSy(10);
     auto* list=SheetPagedList(body,body_w,body_h);
     s_toc_list = list;
     s_toc_count = session.TocCount();
@@ -1783,6 +1892,8 @@ static void BuildSheetToc(lv_obj_t* body) {
     for (int slot = 0; slot < pool; ++slot) {
         auto* row = SheetButton(list, "", ScreenContentSize(list).width, s_toc_height, SheetTocJump, 0);
         SheetLabel(row, "");
+        auto* mark=SheetLabel(row,"",UiFont(UiFontRole::Caption));
+        lv_obj_align(mark,LV_ALIGN_RIGHT_MID,-UiSx(5),0);
         s_toc_rows.push_back(row);
     }
     if (st.settings.reader_scroll[0] < 0) {
@@ -1827,12 +1938,12 @@ static void BindTocRows() {
         std::string ordinal, name;
         const bool split = !home && SplitChapterHeading(entry->title, ordinal, name);
         const bool current = home ? at_home : !at_home && i == current_chapter;
-        const auto* font = current ? UiFont(UiFontRole::LargeEmphasis) : Book_ItemFont();
+        const auto* font = current ? UiFont(UiFontRole::CaptionEmphasis) : UiFont(UiFontRole::Caption);
         const int ordinal_w =
             split
                 ? std::min(width / 2, std::max<int>(UiSx(90), ScreenMeasureTextWidth(font, ordinal.c_str()) + UiSx(12)))
                 : 0;
-        const int text_w = width - ordinal_w - UiSx(16);
+        const int text_w = width - ordinal_w - UiSx(34);
         auto* row = s_toc_rows[slot];
         lv_obj_remove_flag(row, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_y(row, display * s_toc_height);
@@ -1840,14 +1951,14 @@ static void BindTocRows() {
         const int target = home ? kSheetProgressBase : i;
         lv_obj_add_event_cb(row, SheetTocJump, LV_EVENT_CLICKED,
                             reinterpret_cast<void*>(static_cast<intptr_t>(target)));
-        lv_obj_set_style_bg_color(row,current?UiColorForeground():UiColorBackground(),0);
+        lv_obj_set_style_bg_color(row,current?AtelierMuted():UiColorBackground(),0);
         lv_obj_set_style_bg_opa(row,LV_OPA_COVER,0);
-        lv_obj_set_style_radius(row, 0, 0);
+        lv_obj_set_style_radius(row, UiSx(5), 0);
         lv_obj_set_style_border_side(row, page_row == s_toc_page_rows - 1 ? LV_BORDER_SIDE_NONE : LV_BORDER_SIDE_BOTTOM,
                                      0);
         auto* text = lv_obj_get_child(row, 0);
         lv_obj_set_style_text_font(text, font, 0);
-        lv_obj_set_style_text_color(text,current?UiColorBackground():UiColorForeground(),0);
+        lv_obj_set_style_text_color(text,UiColorForeground(),0);
         lv_obj_set_size(text, text_w, font->line_height);
         lv_label_set_long_mode(text, LV_LABEL_LONG_DOT);
         lv_label_set_text(text, split ? name.c_str() : title);
@@ -1855,11 +1966,12 @@ static void BindTocRows() {
         lv_obj_align(text, LV_ALIGN_LEFT_MID, ordinal_w + UiSx(8), 0);
         lv_obj_add_flag(lv_obj_get_child(row, 1), LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_text_decor(text, LV_TEXT_DECOR_NONE, 0);
+        lv_label_set_text(lv_obj_get_child(row,2),current?"*":"");
         if (split) {
             auto* number = lv_obj_get_child(row, 1);
             lv_obj_remove_flag(number, LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_style_text_font(number, font, 0);
-            lv_obj_set_style_text_color(number,current?UiColorBackground():UiColorForeground(),0);
+            lv_obj_set_style_text_color(number,UiColorForeground(),0);
             lv_label_set_text(number, ordinal.c_str());
             lv_obj_set_size(number, ordinal_w, font->line_height);
             lv_label_set_long_mode(number, LV_LABEL_LONG_DOT);
@@ -1878,7 +1990,8 @@ enum BookSettingsSheetBookmarkAction {
     kBookmarkRemove,
     kBookmarkClick,
     kBookmarkLong,
-    kBookmarkPrevious
+    kBookmarkPrevious,
+    kBookmarkRemoveOne
 };
 
 struct BookSettingsSheetBookmarkRequest {
@@ -2027,6 +2140,10 @@ static void BookmarkRequestAsync(void* data) {
                     SaveBookmarkChange(*session, {});
                 }
                 return;
+            } else if(request->action==kBookmarkRemoveOne){
+                const auto& entries=session->BookmarkStore().Entries();
+                if(std::any_of(entries.begin(),entries.end(),[&](const BookBookmark& e){return e.id==request->id;})) SaveBookmarkChange(*session,{request->id});
+                return;
             } else if (request->action == kBookmarkRemove) {
                 if (selected.empty()) {
                     return;
@@ -2093,32 +2210,61 @@ static void BindBookmarkContent(lv_obj_t* object, uint32_t id) {
                         reinterpret_cast<void*>(static_cast<uintptr_t>(id)));
 }
 
+static void BookmarkDeleteOne(lv_event_t* event){
+    lv_event_stop_bubbling(event);
+    const uint32_t id=static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(event)));
+    auto* session=Book_State().reader.session.get();if(!session)return;
+    const std::string path=session->Info().path;
+    ScreenConfirmDelete(lv_screen_active(),[id,path]{
+        auto* active=Book_State().reader.session.get();
+        if(active&&active->Info().path==path)QueueBookmarkAction(kBookmarkRemoveOne,id);
+    });
+}
 static void BuildSheetBookmarks(lv_obj_t* body) {
     auto& st=Book_State();auto& session=*st.reader.session;
     const auto& entries=session.BookmarkStore().Entries();
     lv_obj_update_layout(body);
     const int width=lv_obj_get_content_width(body),height=lv_obj_get_content_height(body);
     const int action_h=std::max<int>(UiSy(42),Book_ItemFont()->line_height+8);
-    auto* add=SheetButton(body,session.CurrentPageBookmarkId()?"−":"+",width,action_h,BookmarkActionEvent,kBookmarkAdd,true,UiSx(7));
+    auto* add=SheetButton(body,session.CurrentPageBookmarkId()?"-":"+",width,action_h,BookmarkActionEvent,kBookmarkAdd,true,UiSx(7));
     SetSheetBtnEnabled(add,SheetNavigationReady()&&session.BookmarkStore().Error().empty());
     const int groups=std::max<int>(1,(entries.size()+5)/6);
     st.settings.bookmark_group=std::clamp(st.settings.bookmark_group,0,groups-1);
     auto* list=SheetBox(body,width,std::max<int>(1,height-action_h-(groups>1?action_h:0)-4));
     ConfigureSheetScroll(list);lv_obj_set_flex_flow(list,LV_FLEX_FLOW_COLUMN);
-    const int row_h=std::max<int>(UiSy(52),Book_ItemFont()->line_height+UiSy(12));
+    const auto* caption=UiFont(UiFontRole::Caption);
+    const int row_h=std::max<int>(UiSy(57),2*caption->line_height+UiSy(7));
     if(entries.empty())Book_ShowMessage(list,LangString_BOOK_BOOKMARKS_EMPTY,Book_ItemFont());
     for(int i=0;i<6;++i){
         const size_t index=st.settings.bookmark_group*6+i;if(index>=entries.size())break;
         const auto& entry=entries[index];
         const bool selected=std::find(st.settings.bookmark_selected.begin(),st.settings.bookmark_selected.end(),entry.id)!=st.settings.bookmark_selected.end();
-        auto* row=SheetButton(list,entry.excerpt.c_str(),width-UiSx(8),row_h,nullptr,0,selected,0,true);
-        lv_obj_set_style_border_side(row,LV_BORDER_SIDE_BOTTOM,0);BindBookmarkContent(row,entry.id);
-        auto* label=lv_obj_get_child(row,0);lv_obj_set_width(label,width-UiSx(32));lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);
+        const int rw=width-UiSx(8),remove_w=UiSx(42),left=UiSx(26);
+        auto* row=SheetBox(list,rw,row_h);
+        lv_obj_set_style_border_width(row,1,0);lv_obj_set_style_border_side(row,LV_BORDER_SIDE_BOTTOM,0);lv_obj_set_style_border_color(row,AtelierMuted(),0);
+        auto* content=SheetBox(row,rw-remove_w,row_h);
+        BindBookmarkContent(content,entry.id);
+        lv_obj_set_style_bg_color(content,selected?AtelierMuted():UiColorBackground(),0);lv_obj_set_style_bg_opa(content,LV_OPA_COVER,0);
+        auto* mark=lv_image_create(content);lv_image_set_src(mark,SheetBookmarkNavIcon());
+        lv_obj_set_style_image_recolor(mark,UiColorForeground(),0);lv_obj_set_style_image_recolor_opa(mark,LV_OPA_COVER,0);
+        lv_obj_clear_flag(mark,LV_OBJ_FLAG_CLICKABLE);lv_obj_align(mark,LV_ALIGN_LEFT_MID,0,0);
+        char title[48];std::snprintf(title,sizeof(title),"Bookmark %u",unsigned(entry.id));
+        auto* heading=SheetLabel(content,title,UiFont(UiFontRole::CaptionEmphasis));
+        lv_obj_set_pos(heading,left,UiSy(2));
+        auto* label=SheetLabel(content,entry.excerpt.c_str(),caption);
+        lv_obj_set_width(label,rw-remove_w-left-UiSx(5));lv_obj_set_height(label,caption->line_height);
+        lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);lv_obj_set_pos(label,left,caption->line_height+UiSy(4));
+        if(!st.settings.bookmark_multi){
+            auto* del=SheetButton(row,FONT_AWESOME_TRASH,remove_w,row_h,BookmarkDeleteOne,static_cast<intptr_t>(entry.id),false,0);
+            lv_obj_set_style_border_width(del,0,0);lv_obj_set_pos(del,rw-remove_w,0);
+            auto* glyph=lv_obj_get_child(del,0);lv_label_set_text(glyph,FONT_AWESOME_TRASH);
+            lv_obj_set_style_text_font(glyph,&font_awesome_30_1,0);lv_obj_center(glyph);
+        }
     }
     if(groups>1){
         auto* nav=SheetBox(body,width,action_h);
-        auto* prev=SheetButton(nav,"‹",UiSx(60),action_h,BookmarkActionEvent,kBookmarkPrevious);
-        auto* next=SheetButton(nav,"›",UiSx(60),action_h,BookmarkActionEvent,kBookmarkNext);
+        auto* prev=SheetButton(nav,"<",UiSx(60),action_h,BookmarkActionEvent,kBookmarkPrevious);
+        auto* next=SheetButton(nav,">",UiSx(60),action_h,BookmarkActionEvent,kBookmarkNext);
         lv_obj_align(prev,LV_ALIGN_LEFT_MID,0,0);lv_obj_align(next,LV_ALIGN_RIGHT_MID,0,0);
         SetSheetBtnEnabled(prev,st.settings.bookmark_group>0);SetSheetBtnEnabled(next,st.settings.bookmark_group+1<groups);
         char count[24];std::snprintf(count,sizeof(count),"%d / %d",st.settings.bookmark_group+1,groups);
@@ -2267,7 +2413,8 @@ static void BuildReadingBottomSheet() {
         lv_obj_remove_style_all(sheet);
         lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(sheet, 0, 0);
+        lv_obj_set_style_radius(sheet, UiSx(12), 0);
+        lv_obj_set_style_clip_corner(sheet,true,0);
         lv_obj_set_style_border_width(sheet, kReadingCardBorderWidth, 0);
         lv_obj_set_style_border_color(sheet, UiColorForeground(), 0);
         lv_obj_set_style_border_post(sheet, true, 0);
@@ -2412,12 +2559,12 @@ static void BuildReadingBottomSheet() {
             },
             LV_EVENT_DELETE, nullptr);
         const lv_image_dsc_t* icons[] = {SheetFontIcon(),SheetTocIcon(),SheetBookmarkNavIcon(),SheetSettingsIcon()};
-        const int edge=std::max(1,std::min<int>(32,nav_h-UiSy(12)));
+        const int edge=std::max(1,std::min<int>(UiSx(24),nav_h-UiSy(12)));
         for(int i=0;i<4;++i){
             auto* btn=SheetBox(nav,sheet_width/4,nav_h-4);lv_obj_set_pos(btn,i*sheet_width/4,2);
             lv_obj_add_flag(btn,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(btn);
             lv_obj_add_event_cb(btn,SheetTabEvent,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-            auto* chip=SheetBox(btn,std::max<int>(1,std::min<int>(UiSx(64),sheet_width/4-UiSx(12))),std::max<int>(1,nav_h-UiSy(12)));
+            auto* chip=SheetBox(btn,std::max<int>(1,std::min<int>(UiSx(48),sheet_width/4-UiSx(12))),std::max<int>(1,nav_h-UiSy(12)));
             lv_obj_center(chip);
             lv_obj_set_style_radius(chip,UiSx(8),0);lv_obj_set_style_bg_color(chip,UiColorForeground(),0);
             const bool active=st.settings.reader_tab==i;lv_obj_set_style_bg_opa(chip,active?LV_OPA_COVER:LV_OPA_TRANSP,0);
@@ -2487,10 +2634,10 @@ void ResizeReadingBottomSheet() {
                             2 * kReadingCardBorderWidth
                       : UiSy(430);
     const bool standard=st.settings.reader_tab>=0&&st.settings.reader_tab<=3&&!full&&!st.settings.font_multi&&!st.settings.bookmark_multi&&!st.ttf.ttf_multi;
-    if(standard) desired=LV_VER_RES*(LV_HOR_RES>LV_VER_RES?70:44)/100;
+    if(standard) desired=LV_VER_RES*(LV_HOR_RES>LV_VER_RES?72:37)/100;
     else if(st.settings.reader_tab==1||st.settings.reader_tab==2) desired=LV_VER_RES;
     const bool atelier_quick=st.settings.reader_tab==3&&st.settings.reader_settings_page==kSettingsHome&&LV_HOR_RES<LV_VER_RES;
-    const int limit = atelier_quick ? LV_VER_RES*44/100 : compact ? LV_VER_RES * 3 / 5
+    const int limit = atelier_quick ? LV_VER_RES*37/100 : compact ? LV_VER_RES * 3 / 5
                       : full || st.settings.reader_tab == 1
                           ? LV_VER_RES
                           : LV_VER_RES - (st.reader.status_h > 0 ? st.reader.status_h : 40);
