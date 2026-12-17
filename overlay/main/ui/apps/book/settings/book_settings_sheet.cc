@@ -1193,7 +1193,8 @@ static void AtelierQuickSettings(lv_obj_t* body){
     lv_obj_set_width(title,UiSx(65));
     lv_obj_align(title,LV_ALIGN_LEFT_MID,UiSx(4),0);
     const char* file=BookReaderPrefsFontFile();
-    auto* value=SheetLabel(font,std::strcmp(file,"Readerly_R-Regular.ttf")==0?"Readerly R":file,UiFont(UiFontRole::Caption));
+    char name[SD_FILE_NAME_CAPACITY]; FormatFontListName(file,name,sizeof(name));
+    auto* value=SheetLabel(font,std::strcmp(file,"Readerly_R-Regular.ttf")==0?"Readerly R":name,UiFont(UiFontRole::Caption));
     lv_obj_set_width(value,width-UiSx(85));lv_label_set_long_mode(value,LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(value,LV_TEXT_ALIGN_RIGHT,0);
     lv_obj_align(value,LV_ALIGN_RIGHT_MID,-UiSx(4),0);
@@ -1204,9 +1205,7 @@ static void AtelierQuickSettings(lv_obj_t* body){
     const int presets[]={0,1,2,3};
     SettingsRow(body,"Margins",4,margins,AtelierMargin,presets,BookReaderPrefsMarginPreset());
     AtelierSlider(body,"Weight",static_cast<int>(BookTextOption::AaStrength),TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0);
-    AddSwitchRow(body,"Antialiasing",SheetAntialias,SettingsColumn(body,{"Antialiasing","EPUB images"}));
-    AddSwitchRow(body,"EPUB images",SheetInlineImagesToggle,SettingsColumn(body,{"Antialiasing","EPUB images"}));
-    auto* more=SheetButton(body,"Advanced settings  ›",width,SettingsRowHeight(),SettingsNavigate,kAtelierAdvanced,false,0);
+    auto* more=SheetButton(body,"Advanced  ›",width,SettingsRowHeight(),SettingsNavigate,kAtelierAdvanced,false,0);
     lv_obj_set_style_border_side(more,LV_BORDER_SIDE_TOP,0);
 }
 static void BuildSheetSettings(lv_obj_t* body) {
@@ -2689,7 +2688,7 @@ void ResizeReadingBottomSheet() {
         desired = std::max<int>(LV_VER_RES, header_h + FontGridBodyHeight() + nav_h + 2 * kReadingCardBorderWidth);
     }
     const bool atelier_quick=st.settings.reader_tab==3&&st.settings.reader_settings_page==kSettingsHome&&LV_HOR_RES<LV_VER_RES;
-    const int limit = atelier_quick ? LV_VER_RES*68/100 : compact ? LV_VER_RES * 3 / 5
+    const int limit = atelier_quick ? LV_VER_RES*58/100 : compact ? LV_VER_RES * 3 / 5
                       : full || st.settings.reader_tab == 1
                           ? LV_VER_RES
                           : LV_VER_RES - (st.reader.status_h > 0 ? st.reader.status_h : 40);
