@@ -5,6 +5,12 @@ on:
     paths: ['.github/workflows/mobile-firmware-cache.yml']
   release:
     types: [published, edited]
+  # Releases published by the build workflow use GITHUB_TOKEN, which does not
+  # fire the release event above; workflow_run does, so new firmware is mirrored
+  # right after it is published instead of waiting for the hourly schedule.
+  workflow_run:
+    workflows: ['Monoleaf (Metalio E-Ink 4 Plus)']
+    types: [completed]
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:

@@ -57,6 +57,47 @@ function renderCatalog(){
   $("#download").href=selected()?.url||"https://github.com/dochoithuvi/Monoleaf/releases";
   refresh();
 }
+// Browsers can only read GitHub release assets through CORS-enabled hosts.
+// github.com release downloads redirect to a host without CORS, so the page
+// reads the hash-named copy on the mobile-firmware-cache branch instead.
+const CACHE_REPO="dochoithuvi/Monoleaf",CACHE_BRANCH="mobile-firmware-cache";
+const mirrorUrls=(r,bust="")=>[
+  "https://raw.githubusercontent.com/"+CACHE_REPO+"/"+CACHE_BRANCH+"/"+r.sha256+".bin"+bust,
+];
+let mirrorReady=null; // null = unknown, true/false = checked for catalog[0]
+async function checkMirror(r){
+  try{
+    const res=await fetch(mirrorUrls(r,"?probe="+Date.now())[0],{method:"HEAD",cache:"no-store",credentials:"omit"});
+    return res.ok;
+  }catch(e){return null;}
+}
+const ageMinutes=r=>r?.published?(Date.now()-Date.parse(r.published))/60000:Infinity;
+// Stream with progress; abort only when no bytes arrive for `stallMs`, so
+// a slow mobile connection can still finish a 16 MB image.
+async function progressFetch(url,expectedSize,onProgress,stallMs=45000){
+  const controller=new AbortController();
+  let timer=setTimeout(()=>controller.abort(),stallMs);
+  const kick=()=>{clearTimeout(timer);timer=setTimeout(()=>controller.abort(),stallMs);};
+  try{
+    const r=await fetch(url,{signal:controller.signal,cache:"no-store",credentials:"omit"});
+    if(!r.ok)throw Error("HTTP "+r.status);
+    if(!r.body){kick();return new Uint8Array(await r.arrayBuffer());}
+    const out=new Uint8Array(expectedSize);let got=0;
+    const reader=r.body.getReader();
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      kick();
+      if(got+value.length>out.length)throw Error("File larger than expected");
+      out.set(value,got);got+=value.length;onProgress?.(got/expectedSize);
+    }
+    if(got!==expectedSize)throw Error("Incomplete download ("+got+" of "+expectedSize+" bytes)");
+    return out;
+  }catch(e){
+    if(e.name==="AbortError")throw Error("Connection stalled");
+    throw e;
+  }finally{clearTimeout(timer);}
+}
 async function timedFetch(url,ms=120000){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
   try{
@@ -80,6 +121,8 @@ async function updateCatalog(){
     if(busy||firmware){$("#catalogStatus").textContent="Keeping the selected version. Refresh to load the latest catalog.";return;} // never switch selected firmware during a user operation
     catalog=found;renderCatalog();
     $("#catalogStatus").textContent="Latest verified release from GitHub";
+    mirrorReady=await checkMirror(catalog[0]);
+    if(mirrorReady===false&&!busy&&!firmware)$("#catalogStatus").textContent=displayTag(catalog[0].tag)+" was just published. Automatic download will be ready in a few minutes (refresh then), or use Download Full BIN below.";
   }catch(e){$("#catalogStatus").textContent="GitHub unavailable. Showing the last known verified release; refresh before installing if possible.";}
   finally{catalogLoading=false;refresh();}
 }
@@ -102,19 +145,29 @@ async function load(fn,expected=null){
   finally{busy=false;refresh();}
 }
 $("#reload").onclick=()=>{invalidate();updateCatalog();};
+function openManual(){
+  const d=$("#pick")?.closest("details");if(d)d.open=true;
+}
 $("#auto").onclick=()=>{
   const r=selected();if(!r)return;
   load(async()=>{
-    $("#fileStatus").textContent="Downloading "+displayTag(r.tag)+"…";
-    const mirror="https://raw.githubusercontent.com/dochoithuvi/Monoleaf/mobile-firmware-cache/"+r.sha256+".bin";
-    for(const url of [mirror,r.url]){
+    const label=displayTag(r.tag);
+    $("#fileStatus").textContent="Downloading "+label+"…";
+    const errors=[];
+    // Second raw URL bypasses a CDN copy of an earlier "not found".
+    const urls=[...mirrorUrls(r),mirrorUrls(r,"?t="+Date.now())[0]];
+    for(const url of urls){
       try{
-        const data=new Uint8Array(await timedFetch(url));
-        if(data.length!==r.size||await sha256(data)!==r.sha256)throw Error("Download checksum mismatch");
-        return {data,source:url===mirror?"cache":"release"};
-      }catch(e){log("Download "+url+": "+e.message);}
+        const data=await progressFetch(url,r.size,f=>{$("#fileStatus").textContent="Downloading "+label+"… "+Math.floor(f*100)+"%";});
+        $("#fileStatus").textContent="Checking SHA-256…";
+        if(await sha256(data)!==r.sha256)throw Error("Download checksum mismatch");
+        return {data,source:"cache"};
+      }catch(e){errors.push(e.message);log("Download "+url.split("?")[0]+": "+e.message);}
     }
-    throw Error("Automatic download failed. Open Choose a Full BIN manually, download the file and select it.");
+    openManual();
+    if(errors.every(m=>/HTTP 404/.test(m))||(mirrorReady===false&&ageMinutes(r)<180))
+      throw Error(label+" was published "+(ageMinutes(r)<120?Math.max(1,Math.round(ageMinutes(r)))+" min ago":"recently")+" and is still being copied to the download server. Try again in a few minutes, or tap Download Full BIN below, then Choose .bin file.");
+    throw Error("Could not download "+label+" (network blocked or interrupted). Check the connection and try again, or tap Download Full BIN below, then Choose .bin file.");
   },r);
 };
 $("#pick").onclick=()=>$("#file").click();

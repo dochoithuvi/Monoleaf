@@ -37,5 +37,14 @@ for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<div id="releases" class="latest-release"' in page
     assert '<select id="releases"' not in page
-    assert 'mobile.mjs?v=2.5.2' in page
+    assert 'mobile.mjs?v=2.5.3' in page
 print('PASS latest-only display on desktop and mobile')
+
+# Automatic download: CORS-capable mirrors only, with progress and a clear
+# message while a just-published release is still being mirrored.
+assert 'releases/download' not in js.split('$("#auto").onclick',1)[1].split('$("#pick")',1)[0]
+assert 'raw.githubusercontent.com/' in js and 'progressFetch(' in js and 'openManual()' in js
+assert 'Automatic download failed. Open Choose a Full BIN manually' not in js
+wf=(ROOT/'.github/workflows/mobile-firmware-cache.yml').read_text()
+assert 'workflow_run:' in wf and "Monoleaf (Metalio E-Ink 4 Plus)" in wf
+print('PASS automatic download mirrors and release-triggered caching')
