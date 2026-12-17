@@ -188,3 +188,12 @@ bool BookScreen::PreparePowerOff() {
     }
     return false;
 }
+
+bool BookScreen::FontEdgeGesture(bool open) {
+    auto& reader=Book_State().reader;
+    if(!reader.read_scr || reader.read_scr!=lv_screen_active() || reader.standby_paused ||
+       reader.read_chrome!=BookUiState::ReadChrome::kReading || reader.opening.load() ||
+       !reader.session || !reader.session->IsOpen()) return false;
+    if(open) OpenReadFontSettings();
+    return true;
+}

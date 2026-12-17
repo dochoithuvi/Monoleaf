@@ -8,10 +8,16 @@ for token in ("ScreenCreateStatusBar(root)", "NetworkWifiToggle()", "BlePageTurn
 assert "kQuickCatPawImage" not in panel
 assert "origin.y>=DisplayUiLogH()-UiSy(72)" in touch
 assert "origin.y>UiSy(84)" in touch
-assert "OpenReadSettings();" in touch
+assert "ScreenReaderFontGesture(true)" in touch
+assert "ui/apps/book/" not in touch
+assert "OpenReadFontSettings();" in (root / "ui/apps/book/book_screen.cc").read_text()
 assert "ScreenFrontlightOwnsDrag(origin.x, origin.y)" in touch
 quick = sheet.split("static void AtelierQuickSettings",1)[1].split("static void BuildSheetSettings",1)[0]
-for token in ("Font size", "Line spacing", "Margins", "Weight", "kAtelierAdvanced"):
+for token in ("BookTextOption::LineGap", "BookReaderPrefsMarginPreset", "BookTextOption::AaStrength", "kAtelierAdvanced"):
     assert token in quick
 assert "AddSwitchRow" not in quick
 print("PASS quick-control state wiring and edge gesture/reader control source checks")
+
+assert "SheetTocIcon(),SheetFontIcon(),SheetBookmarkNavIcon(),SheetSettingsIcon()" in sheet
+assert "AtelierSlider(body,\"Aa\",kAdjustFont" in sheet
+assert "if(standard) desired=LV_VER_RES*" in sheet

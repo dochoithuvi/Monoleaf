@@ -30,6 +30,9 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #define TAG "QuickControls"
 
 static void (*s_changed)() = nullptr;
+static bool (*s_reader_font_gesture)(bool) = nullptr;
+void ScreenSetReaderFontGesture(bool (*handler)(bool)) { s_reader_font_gesture=handler; }
+bool ScreenReaderFontGesture(bool open) { return s_reader_font_gesture && s_reader_font_gesture(open); }
 
 static UiModal s_window_modal;
 

@@ -42,6 +42,7 @@ public:
 
     /** @brief 正文沉浸阅读中（目录/设置浮层除外）；音量键作翻页 */
     static bool IsReadingActive();
+    static bool FontEdgeGesture(bool open);
 
     /** @brief 在正文屏（含目录/设置浮层）；阅读灰 AA 刷屏用 */
     static bool IsReadScreenActive();

@@ -20,8 +20,6 @@
 #include "sysmgmt/power/policy/power_policy.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/widgets/screen_frontlight.h"
-#include "ui/apps/book/book_screen_priv.h"
-#include "ui/apps/book/reader/book_reader_overlay.h"
 #include "sysmgmt/update/update_presentation.h"
 #include "sysmgmt/power/standby_presentation.h"
 #include "ui/common/drawing/ui_scale.h"
@@ -249,10 +247,7 @@ void LvAdapterEpdiy_TouchReadCb(lv_indev_t* indev, lv_indev_data_t* data) {
         origin = {static_cast<int32_t>(start_x), static_cast<int32_t>(start_y)};
         start_screen = lv_screen_active();
         close_panel = ScreenFrontlightIsVisible();
-        auto& reader=Book_State().reader;
-        open_font=!close_panel && reader.read_scr==start_screen &&
-                  reader.read_chrome==BookUiState::ReadChrome::kReading &&
-                  !reader.opening.load() && origin.y>=DisplayUiLogH()-UiSy(72);
+        open_font=!close_panel && ScreenReaderFontGesture(false) && origin.y>=DisplayUiLogH()-UiSy(72);
         if ((close_panel && ScreenFrontlightOwnsDrag(origin.x, origin.y)) ||
             (!close_panel && !open_font && (origin.y>UiSy(84) || ScreenPageOwnsVerticalDrag(origin)))) {
             tracking = false;
@@ -278,11 +273,8 @@ void LvAdapterEpdiy_TouchReadCb(lv_indev_t* indev, lv_indev_data_t* data) {
                     ESP_LOGW(TAG, "quick panel close request failed");
             } else if(open_font) {
                 if(lv_async_call([](void* screen){
-                    auto& reader=Book_State().reader;
-                    if(screen==lv_screen_active() && reader.read_scr==screen &&
-                       reader.read_chrome==BookUiState::ReadChrome::kReading &&
-                       !ScreenFrontlightIsVisible() && !UiInputQuickPanelBlocked())
-                        OpenReadSettings();
+                    if(screen==lv_screen_active() && !ScreenFrontlightIsVisible() && !UiInputQuickPanelBlocked())
+                        ScreenReaderFontGesture(true);
                 },start_screen)!=LV_RESULT_OK) ESP_LOGW(TAG,"font panel open request failed");
             } else {
                 if (lv_async_call(

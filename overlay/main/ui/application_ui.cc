@@ -30,6 +30,7 @@
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/book_screen.h"
+#include "ui/common/widgets/screen_frontlight.h"
 #include "ui/apps/settings/network/network_screen.h"
 #include "ui/apps/standby/standby_screen.h"
 #include "ui/apps/checklist/checklist_screen.h"
@@ -193,6 +194,7 @@ static void OnIncomingCall() {
 
 void UiInitializeApplications() {
     BookInstallMissingFontHint();
+    ScreenSetReaderFontGesture(BookScreen::FontEdgeGesture);
     DisplayUiConfigure({CreateStartupPage, BookScreen::PreparePowerOff, IsPageWaveVisible});
     ScreenConfigureNavigation({HomeScreen::Create, PrepareApplicationNavigation, StandbyPresentation::IsActive,
                                OpenNetworkSettings, PollApplicationNavigation});
