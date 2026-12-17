@@ -377,7 +377,7 @@ void ScreenFrontlightShow() {
     }
     const int width=LV_HOR_RES,panel_y=ScreenStatusBarHeight();
     const int gap=std::max(6,static_cast<int>(UiSx(10))), margin=gap*2;
-    const int available=std::max(1,LV_VER_RES-panel_y);
+    const int available=std::max<int>(1,LV_VER_RES-panel_y);
     const int row_h=std::max(1,std::min<int>(UiSy(72),(available-5*gap)/4));
     const int tile_h=row_h, slider_h=std::max(1,row_h/2);
     const int height=(BOARD_HAS_FRONTLIGHT?4:2)*row_h+5*gap;
