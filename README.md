@@ -99,6 +99,7 @@ From **1.1.0**, Monoleaf uses one version number everywhere: on the device, on G
 
 | Version | Highlights |
 | --- | --- |
+| 1.2.0 | OPDS catalogs in Library › Import: saved servers (optional sign-in, plain HTTP on the LAN), browse, search, download into the Library; same file name replaces the old copy. |
 | 1.1.0 | One version number. AI key hold toggles the frontlight, KoSync filename matching, Info bar shortcut in Customize, Quick Control touch lock. |
 | 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |
 | 1.0.18 | Adaptive large Home title, visible-value-only Home progress refresh, skip unused glyph ink measurements. No font or waveform changes. |
