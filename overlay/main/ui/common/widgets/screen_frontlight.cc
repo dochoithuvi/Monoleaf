@@ -37,7 +37,6 @@ void ScreenFrontlightSetChangedCallback(void (*changed)()) {
     s_changed = changed;
 }
 
-static constexpr int kDesignWidth = 743;  // 参考布局宽度
 
 enum class ScreenFrontlightWifiState {
     Unknown = -1,  // 尚未绘制
@@ -64,17 +63,13 @@ struct ScreenFrontlightPanelUi {
     lv_obj_t* light_values[2] = {};
     lv_obj_t* profiles[3] = {};
     int active_profile = -1;
-    lv_obj_t* wifi_paw = nullptr;                                               // Wi-Fi 右侧猫爪
     lv_obj_t* light_switch = nullptr;                                           // 前光开关
     lv_obj_t* light_title = nullptr;                                            // 前光标题
     lv_obj_t* light_status = nullptr;                                           // 前光开关状态
     lv_obj_t* light_icon = nullptr;                                             // 前光开关图标
     lv_obj_t* brightness = nullptr;                                             // 亮度滑条
     lv_obj_t* warmth = nullptr;                                                 // 色温滑条
-    lv_obj_t* refresh_mode = nullptr;  // 当前刷新模式
     lv_obj_t* refresh_interval = nullptr;  // 当前全刷间隔
-    lv_obj_t* theme_icon = nullptr;  // 当前显示模式图标
-    lv_obj_t* theme_mode = nullptr;  // 当前白天或黑夜模式
     lv_timer_t* timer = nullptr;                                                // 网络状态刷新
     ScreenFrontlightWifiState wifi_state = ScreenFrontlightWifiState::Unknown;  // 已绘制的网络状态
     int light_state = -1;                                                       // 已绘制的前光开关状态
@@ -220,6 +215,7 @@ static void RefreshWifi(lv_timer_t*) {
     ScreenFitLabel(s_ui.wifi_status, lv_obj_get_width(s_ui.wifi_status), lv_obj_get_height(s_ui.wifi) * 2 / 5 - 4,
                    UiFont(UiFontRole::Caption));
     lv_obj_set_style_text_align(s_ui.wifi_status, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_ui.wifi_status,LV_ALIGN_BOTTOM_MID,0,-2);
     const auto foreground = enabled ? UiColorBackground() : UiColorForeground();
     lv_obj_set_style_bg_color(s_ui.wifi, enabled ? UiColorForeground() : UiColorBackground(), 0);
     for (auto* label : {s_ui.wifi_icon, s_ui.wifi_title, s_ui.wifi_status}) {
@@ -409,14 +405,14 @@ void ScreenFrontlightShow() {
         lv_obj_align(s_ui.light_icon,LV_ALIGN_TOP_MID,0,2);
         s_ui.light_title=Label(s_ui.light_switch,"Light");
         lv_obj_add_flag(s_ui.light_title,LV_OBJ_FLAG_HIDDEN);
-        s_ui.light_status=TileLabel(s_ui.light_switch,"",w,tile_h/2);
+        s_ui.light_status=TileLabel(s_ui.light_switch,"Off",w,tile_h/2);
         lv_obj_align(s_ui.light_status,LV_ALIGN_BOTTOM_MID,0,-2);
     }
     auto* interval=Tile(panel,x(3),gap,w,tile_h,CycleInterval);
     auto* refresh_icon=Label(interval,FONT_AWESOME_ARROWS_ROTATE);
     lv_obj_set_style_text_font(refresh_icon,&font_awesome_30_1,0);
     lv_obj_align(refresh_icon,LV_ALIGN_TOP_MID,0,2);
-    s_ui.refresh_interval=TileLabel(interval,"",w,tile_h/2);
+    s_ui.refresh_interval=TileLabel(interval,"20 pages",w,tile_h/2);
     lv_obj_align(s_ui.refresh_interval,LV_ALIGN_BOTTOM_MID,0,-2);
     if(BOARD_HAS_FRONTLIGHT){
         auto& light=Frontlight::GetInstance();
