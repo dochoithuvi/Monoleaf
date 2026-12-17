@@ -75,3 +75,7 @@ Candidate branch `release/atelier-1.0.8-rc` builds validated CI artifacts only. 
 - Time: local streak/daily fields already use localtime, with separate Beijing-day compatibility fields in the record. Test midnight and UTC+7 before changing any persisted date semantics.
 - CI: host regression, word-wrap benchmark, image validation, candidate checksums. Check the generated bootloader configuration and actual device recovery; app-side validation does not establish rollback. Stable promotion remains blocked if recovery or physical performance cannot be verified.
 - Hardware qualification: compare with public 1.0.7 using the earlier full matrix; fill in actual results, not estimates. Keep the candidate artifact and exact checksum unchanged for promotion.
+
+## 1.0.9 Atelier — public hardware-test prerelease (internal build 1.0.28)
+
+At the owner’s request, skip publishing 1.0.8 and offer its validated candidate changes as 1.0.9 on the existing Atelier prerelease channel. Compare the host word-wrap gate against the last published 1.0.7 (build 1.0.26), not unpublished build 1.0.27. Repeat all 1.0.8 hardware qualification checks on the exact 1.0.9 image; CI does not establish device stability. Stable promotion remains blocked. Preserve OTA compatibility checks for both data partitions, image validation and SHA-256; use the full USB installer if the installed data partitions do not match, after a verified backup.

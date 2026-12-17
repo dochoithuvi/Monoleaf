@@ -42,6 +42,8 @@ jobs:
           baseline_tag="v1.0.$((patch - 1))-atelier-test"
           # Build 25 failed before publication. Compare 26 to the previous published build.
           if [[ "$build_ver" == "1.0.26" ]]; then baseline_tag="v1.0.24-atelier-test"; fi
+          # Build 27 remained CI-only. For public 1.0.9 compare against published 1.0.7.
+          if [[ "$build_ver" == "1.0.28" ]]; then baseline_tag="v1.0.26-atelier-test"; fi
           git fetch -q --no-tags --depth 1 origin "refs/tags/$baseline_tag"
           git show FETCH_HEAD:overlay/main/business/reader/vertical_text.h > "$RUNNER_TEMP/previous-vertical-text.h"
           python3 tools/test_reader_performance.py --baseline-header "$RUNNER_TEMP/previous-vertical-text.h" --baseline-label "$baseline_tag" | tee reader-performance.txt
