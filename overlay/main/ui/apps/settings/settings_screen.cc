@@ -854,7 +854,8 @@ static lv_obj_t* CreateInternal() {
     s_ui.title = lv_label_create(header);
     lv_obj_set_style_text_font(s_ui.title, UiFont(UiFontRole::TitleEmphasis), 0);
     lv_obj_center(s_ui.title);
-    s_ui.back = SettingsCreateBackButton(header, nullptr);
+    s_ui.back = ScreenCreateBackButton(header, nullptr);
+    lv_obj_set_size(s_ui.back, UiSx(48), UiSy(48));
     lv_obj_align(s_ui.back, LV_ALIGN_LEFT_MID, UiSx(6), 0);
     lv_obj_add_event_cb(s_ui.back, [](lv_event_t*) {
         if (!HandleSettingsBack()) ScreenGoHome();
