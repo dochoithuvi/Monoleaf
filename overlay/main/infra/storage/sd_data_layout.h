@@ -12,15 +12,17 @@ struct SdBookRecord {
     std::string fingerprint;
     uint64_t file_size = 0;
     int64_t mtime = 0;
+    // Optional full-content SHA-256; legacy metadata remains readable.
+    std::string full_fingerprint;
 };
 
 /** @brief 打开书籍前校验身份并迁入可用旧记录；迁移失败时保留旧记录。 */
 bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progress, bool import_bookmarks,
                              bool& matched_fingerprint);
 
-// Recover a unique matching orphan of the same filename after an external SD/USB move.
-// Never overwrite an existing destination record. On success return the former absolute path.
-bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path);
+// Library probes search the same filename; explicit opens may search a bounded
+// set of other names, requiring complete content verification.
+bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path, bool allow_renamed = false);
 
 /** @brief 读取已提交的新格式书籍元数据。 */
 SdBookRecordStatus SdDataReadBookRecord(const std::string& directory, SdBookRecord& record);

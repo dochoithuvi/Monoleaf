@@ -1852,7 +1852,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         const auto previous_path = ProgressPath(info.path.c_str());
         status = LoadPosFile(previous_path.c_str(), position);
         if (status == SdBookRecordStatus::Missing &&
-            SdDataRecoverMovedBookRecord(info.path.c_str(), moved_from)) {
+            SdDataRecoverMovedBookRecord(info.path.c_str(), moved_from, true)) {
             status = LoadPosFile(ProgressPath(info.path.c_str()).c_str(), position);
         }
         const bool legacy_matches = status != SdBookRecordStatus::Ok || !position.has_source_anchor ||

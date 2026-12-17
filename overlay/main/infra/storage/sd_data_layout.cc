@@ -144,6 +144,14 @@ static SdBookRecordStatus SdDataReadBookMetadata(const std::string& path, SdBook
     record.fingerprint = fingerprint->valuestring;
     record.file_size = static_cast<uint64_t>(size->valuedouble);
     record.mtime = static_cast<int64_t>(mtime->valuedouble);
+    record.full_fingerprint.clear();
+    const auto* full = cJSON_GetObjectItemCaseSensitive(doc.get(), "fullFingerprint");
+    if (full) {
+        if (!cJSON_IsString(full) || std::strlen(full->valuestring) != 64 ||
+            std::strspn(full->valuestring, "0123456789abcdef") != 64)
+            return SdBookRecordStatus::Invalid;
+        record.full_fingerprint = full->valuestring;
+    }
     return SdBookRecordStatus::Ok;
 }
 
@@ -158,6 +166,9 @@ static bool SdDataWriteBookMetadata(const std::string& directory, const SdBookRe
         !cJSON_AddNumberToObject(doc.get(), "mtime", record.mtime)) {
         return false;
     }
+    if (!record.full_fingerprint.empty() &&
+        !cJSON_AddStringToObject(doc.get(), "fullFingerprint", record.full_fingerprint.c_str()))
+        return false;
     std::unique_ptr<char, decltype(&cJSON_free)> json(cJSON_PrintUnformatted(doc.get()), &cJSON_free);
     const auto path = directory + kBookMetadataFile;
     SdBookRecord saved;
@@ -165,7 +176,7 @@ static bool SdDataWriteBookMetadata(const std::string& directory, const SdBookRe
            SdDataReadBookMetadata(path, saved) == SdBookRecordStatus::Ok &&
            saved.key == record.key && saved.relative_path == record.relative_path &&
            saved.fingerprint == record.fingerprint && saved.file_size == record.file_size &&
-           saved.mtime == record.mtime;
+           saved.mtime == record.mtime && saved.full_fingerprint == record.full_fingerprint;
 }
 
 static bool SdDataHasBookMetadata(const std::string& directory, bool* checked = nullptr) {
@@ -478,6 +489,33 @@ static std::string SdDataBookFingerprint(const char* book, uint64_t size) {
     return ok ? SdDataKey(data) : std::string{};
 }
 
+// Full verification is bounded. Small files already have complete sampled
+// fingerprints; large books never incur an unbounded synchronous read.
+static std::string SdDataFullFingerprint(const char* book, uint64_t size) {
+    constexpr uint64_t kMaxBytes = 8 * 1024 * 1024;
+    if (size <= 3072 || size > kMaxBytes || SdAccessIsQuiescing()) return {};
+    std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(book, "rb"), &std::fclose);
+    auto buffer = std::unique_ptr<unsigned char[]>(new(std::nothrow) unsigned char[4096]);
+    const auto* algorithm = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+    if (!file || !buffer || !algorithm) return {};
+    mbedtls_md_context_t ctx;
+    mbedtls_md_init(&ctx);
+    bool ok = mbedtls_md_setup(&ctx, algorithm, 0) == 0 && mbedtls_md_starts(&ctx) == 0;
+    uint64_t read = 0;
+    while (ok && read < size) {
+        const auto count = static_cast<size_t>(std::min<uint64_t>(4096, size - read));
+        ok = !SdAccessIsQuiescing() && std::fread(buffer.get(), 1, count, file.get()) == count &&
+             mbedtls_md_update(&ctx, buffer.get(), count) == 0;
+        if (ok) read += count;
+        if (ok && (read & 0xffffu) == 0) vTaskDelay(1);
+    }
+    unsigned char digest[32];
+    ok = ok && std::fgetc(file.get()) == EOF && !std::ferror(file.get()) &&
+         mbedtls_md_finish(&ctx, digest) == 0;
+    mbedtls_md_free(&ctx);
+    return ok ? SdDataHex(digest, sizeof(digest)) : std::string{};
+}
+
 static std::string SdDataNewBookKey() {
     unsigned char bytes[16];
     esp_fill_random(bytes, sizeof(bytes));
@@ -536,7 +574,7 @@ SdBookRecordStatus SdDataReadBookRecord(const std::string& directory, SdBookReco
 
 // Journal records are keyed by relative path. An external move does not call SdDataRelocate.
 // Search only the existing same-basename state directory; never scan the book library.
-bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path) try {
+bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path, bool allow_renamed) try {
     previous_path.clear();
     SdAccessTransaction access;
     if (!access || SdAccessIsQuiescing()) return false;
@@ -547,7 +585,8 @@ bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path) 
     if (!SdIsValidFileName(basename.c_str())) return false;
     const auto parent = std::string(SD_PATH_BOOK_STATE) + "/" + basename;
     std::unique_ptr<DIR, decltype(&closedir)> dir(opendir(parent.c_str()), &closedir);
-    if (!dir) return false; // common unread-book path: one directory probe, no hashing or content reads
+    if (!dir && (errno != ENOENT || !allow_renamed)) return false;
+    // Library fast path keeps the original single-directory probe.
     const auto key = SdDataKey(relative);
     const auto destination = SdDataRecordDirectory(relative, key);
     if (destination.empty()) return false;
@@ -572,49 +611,82 @@ bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path) 
         }
     }
 
-    std::string fingerprint, candidate, former;
+    std::string fingerprint, full, candidate, former;
     SdBookRecord selected;
-    unsigned seen = 0;
-    constexpr unsigned kMaxEntries = 64;
-    for (;;) {
-        errno = 0;
-        const auto* entry = readdir(dir.get());
-        if (!entry) {
-            if (errno != 0) return false;
-            break;
+    unsigned total = 0;
+    bool weak = false;
+    const auto scan = [&](DIR* entries, const std::string& group, bool renamed) {
+        unsigned seen = 0;
+        for (;;) {
+            errno = 0;
+            const auto* entry = readdir(entries);
+            if (!entry) return errno == 0;
+            if (++seen > 64 || ++total > 256 || SdAccessIsQuiescing()) return false;
+            if ((total & 15u) == 0) vTaskDelay(1);
+            const std::string name = entry->d_name;
+            if (name.size() != 64 || std::strspn(name.c_str(), "0123456789abcdef") != 64) continue;
+            const auto path = group + "/" + name;
+            SdBookRecord record;
+            const auto status = SdDataReadBookRecord(path, record);
+            if (status == SdBookRecordStatus::Invalid) return false;
+            if (status != SdBookRecordStatus::Ok || record.file_size != size || record.relative_path == relative ||
+                SdDataRecordDirectory(record.relative_path, SdDataKey(record.relative_path)) != path) continue;
+            const auto old_book = std::string(SD_PATH_BOOKS) + "/" + record.relative_path;
+            if (stat(old_book.c_str(), &st) == 0) continue; // a live source is a copy
+            if (errno != ENOENT) return false; // an inaccessible source is inconclusive
+            if (fingerprint.empty()) {
+                fingerprint = SdDataBookFingerprint(book, size);
+                if (fingerprint.empty()) return false;
+            }
+            if (record.fingerprint != fingerprint) continue;
+            if (!record.full_fingerprint.empty()) {
+                if (full.empty()) full = SdDataFullFingerprint(book, size);
+                if (full.empty()) return false;
+                if (record.full_fingerprint != full) continue;
+            } else if (renamed && size > 3072) {
+                // A sampled match is insufficient across different filenames.
+                weak = true;
+                continue;
+            }
+            if (!candidate.empty()) return false;
+            candidate = path;
+            former = old_book;
+            selected = std::move(record);
         }
-        if (++seen > kMaxEntries || SdAccessIsQuiescing()) return false;
-        const std::string name = entry->d_name;
-        // Exclude archives and flat legacy sidecars; only a canonical path hash is eligible.
-        if (name.size() != 64 || std::strspn(name.c_str(), "0123456789abcdef") != 64) continue;
-        const auto path = parent + "/" + name;
-        SdBookRecord record;
-        const auto status = SdDataReadBookRecord(path, record);
-        if (status == SdBookRecordStatus::Invalid) return false;
-        if (status != SdBookRecordStatus::Ok || record.file_size != size || record.relative_path == relative ||
-            SdDataRecordDirectory(record.relative_path, SdDataKey(record.relative_path)) != path) continue;
-        const auto old_book = std::string(SD_PATH_BOOKS) + "/" + record.relative_path;
-        // A live source is a copy, not a move. Errors other than ENOENT are inconclusive.
-        if (stat(old_book.c_str(), &st) == 0 || errno != ENOENT) continue;
-        if (fingerprint.empty()) {
-            fingerprint = SdDataBookFingerprint(book, size);
-            if (fingerprint.empty()) return false;
-        }
-        if (record.fingerprint != fingerprint) continue;
-        if (!candidate.empty()) return false; // ambiguous: never guess
-        candidate = path;
-        former = old_book;
-        selected = std::move(record);
-    }
+    };
+    if (dir && !scan(dir.get(), parent, false)) return false;
     dir.reset();
+    // Only explicit open tries renamed recovery, and only after the cheap
+    // same-name recovery did not identify a candidate.
+    if (candidate.empty() && allow_renamed) {
+        std::unique_ptr<DIR, decltype(&closedir)> root(opendir(SD_PATH_BOOK_STATE), &closedir);
+        if (!root) return false;
+        unsigned names = 0;
+        for (;;) {
+            errno = 0;
+            const auto* entry = readdir(root.get());
+            if (!entry) { if (errno != 0) return false; break; }
+            if (++names > 128 || SdAccessIsQuiescing()) return false;
+            const std::string name = entry->d_name;
+            if (name == "." || name == ".." || name == basename || !SdIsValidFileName(name.c_str())) continue;
+            const auto group = std::string(SD_PATH_BOOK_STATE) + "/" + name;
+            if (stat(group.c_str(), &st) != 0) return false;
+            if (!S_ISDIR(st.st_mode)) continue;
+            std::unique_ptr<DIR, decltype(&closedir)> other(opendir(group.c_str()), &closedir);
+            if (!other || !scan(other.get(), group, true)) return false;
+        }
+        if (weak) return false;
+    }
     if (candidate.empty() || SdAccessIsQuiescing()) return false;
     // Recheck the source and target immediately before moving the complete directory.
     if (stat(former.c_str(), &st) == 0 || errno != ENOENT ||
         stat(destination.c_str(), &st) == 0 || errno != ENOENT ||
         stat(book, &st) != 0 || !S_ISREG(st.st_mode) || static_cast<uint64_t>(st.st_size) != size ||
         st.st_mtime != mtime) return false;
-    // Same parent: no overwrites, no per-sidecar copy/delete, all recovery tails stay together.
-    if (rename(candidate.c_str(), destination.c_str()) != 0) return false;
+    // Same filesystem: move the complete record, never overwrite a destination.
+    if (!SdDataEnsureParent(destination) || SdAccessIsQuiescing() ||
+        stat(destination.c_str(), &st) == 0 || errno != ENOENT ||
+        rename(candidate.c_str(), destination.c_str()) != 0) return false;
     previous_path = std::move(former);
     selected.relative_path = relative;
     selected.mtime = mtime;
@@ -659,8 +731,19 @@ bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progre
         return !existing;
     }
     if (existing) {
-        if (previous.fingerprint == fingerprint) {
-            if (previous.relative_path != relative || previous.mtime != source_stat.st_mtime) {
+        bool same = previous.fingerprint == fingerprint;
+        if (same && !previous.full_fingerprint.empty() && previous.mtime != source_stat.st_mtime) {
+            const auto full = SdDataFullFingerprint(book, size);
+            if (full.empty()) return false;
+            same = full == previous.full_fingerprint;
+        }
+        if (same) {
+            bool upgraded = false;
+            if (previous.full_fingerprint.empty()) {
+                previous.full_fingerprint = SdDataFullFingerprint(book, size);
+                upgraded = !previous.full_fingerprint.empty();
+            }
+            if (upgraded || previous.relative_path != relative || previous.mtime != source_stat.st_mtime) {
                 // 内容一致时刷新文件身份，也修复移动后尚未提交的路径。
                 previous.relative_path = relative;
                 previous.mtime = source_stat.st_mtime;
@@ -711,7 +794,8 @@ bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progre
             }
         }
         return SdDataWriteBookMetadata(directory,
-                                       {SdDataNewBookKey(), relative, fingerprint, size, source_stat.st_mtime});
+                                       {SdDataNewBookKey(), relative, fingerprint, size, source_stat.st_mtime,
+                                        SdDataFullFingerprint(book, size)});
     };
     if (!migrate()) {
         ESP_LOGW(SdData_TAG, "operation=prepare_book stage=migrate errno=%d; legacy records retained", errno);

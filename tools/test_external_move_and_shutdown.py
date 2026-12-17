@@ -66,22 +66,33 @@ static std::string SdDataKey(const std::string& str){
 enum class SdBookRecordStatus:uint8_t {Missing,Invalid,Ok};
 struct SdBookRecord {
     std::string key,relative_path,fingerprint;
-    uint64_t file_size=0; int64_t mtime=0;
+    uint64_t file_size=0; int64_t mtime=0; std::string full_fingerprint;
 };
 static constexpr char kSdBookProgressFile[]="/reading.pos";
+static void vTaskDelay(int){}
+static bool SdDataEnsureParent(const std::string& path){std::error_code ec;fs::create_directories(fs::path(path).parent_path(),ec);return !ec;}
+static bool SdDataRecoverMovedBookRecord(const char*,std::string&,bool=false);
 static bool SdDataWriteBookMetadata(const std::string& dir,const SdBookRecord& r){
     std::ofstream out(dir+"/meta");
     out<<std::quoted(r.key)<<' '<<std::quoted(r.relative_path)<<' '<<std::quoted(r.fingerprint)
-       <<' '<<r.file_size<<' '<<r.mtime;
+       <<' '<<r.file_size<<' '<<r.mtime<<' '<<std::quoted(r.full_fingerprint);
     return bool(out);
 }
 static SdBookRecordStatus SdDataReadBookRecord(const std::string& dir,SdBookRecord& r){
     std::ifstream in(dir+"/meta");
     if(!in)return SdBookRecordStatus::Missing;
     return (in>>std::quoted(r.key)>>std::quoted(r.relative_path)>>std::quoted(r.fingerprint)
-           >>r.file_size>>r.mtime)?SdBookRecordStatus::Ok:SdBookRecordStatus::Invalid;
+           >>r.file_size>>r.mtime>>std::quoted(r.full_fingerprint))?SdBookRecordStatus::Ok:SdBookRecordStatus::Invalid;
 }
-''' + chunk(sd, "static bool SdDataExists(", "static bool SdDataEnds(") + chunk(sd,"static bool SdDataRelative(","static std::string SdDataHex(") + chunk(sd,"static std::string SdDataRecordDirectory(","static std::string SdDataRecordFile(") + chunk(sd,"static bool SdDataIsCover(","static const char* SdDataBookRoot(") + chunk(sd,"static std::string SdDataStoredPath(","static bool SdDataEnsureParent(") + chunk(sd,"static std::string SdDataBookFingerprint(","static std::string SdDataNewBookKey(") + chunk(sd,"bool SdDataRecoverMovedBookRecord(","bool SdDataPrepareBookRecord(") + r'''
+''' + chunk(sd, "static bool SdDataExists(", "static bool SdDataEnds(") + chunk(sd,"static bool SdDataRelative(","static std::string SdDataHex(") + chunk(sd,"static std::string SdDataRecordDirectory(","static std::string SdDataRecordFile(") + chunk(sd,"static bool SdDataIsCover(","static const char* SdDataBookRoot(") + chunk(sd,"static std::string SdDataStoredPath(","static bool SdDataEnsureParent(") + chunk(sd,"static std::string SdDataBookFingerprint(","// Full verification") + r'''
+// Host stub verifies all content; firmware uses streaming SHA-256.
+static std::string SdDataFullFingerprint(const char* path,uint64_t size){
+    if(size<=3072||size>8*1024*1024||quiescing)return {};
+    std::ifstream f(path,std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(f)),{});
+    return bytes.size()==size?SdDataKey(bytes):std::string{};
+}
+''' + chunk(sd,"bool SdDataRecoverMovedBookRecord(","bool SdDataPrepareBookRecord(") + r'''
 static void Write(const std::string& path,const std::string& data){
     fs::create_directories(fs::path(path).parent_path());
     std::ofstream out(path,std::ios::binary);out<<data;assert(out.good());
@@ -163,6 +174,26 @@ int main(int argc,char** argv){
     const auto before_keys=key_calls;
     assert(!SdDataRecoverMovedBookRecord(Book("never.epub").c_str(),former));
     assert(fs::is_empty(state) && key_calls==before_keys);
+    // Renamed small books have complete sampled identity; library probes stay cheap.
+    Reset(base);MakeOld("a/old.epub","small");Write(Book("b/new.epub"),"small");
+    assert(!SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former));
+    assert(SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true));
+    assert(Read(Record("b/new.epub")+"/bookmarks.bmk")=="bookmark");
+    // Legacy large records without a full digest cannot be attached across names.
+    Reset(base);MakeOld("a/old.epub",content);Write(Book("b/new.epub"),content);
+    assert(!SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true));
+    SdBookRecord verified;assert(SdDataReadBookRecord(Record("a/old.epub"),verified)==SdBookRecordStatus::Ok);
+    verified.full_fingerprint=SdDataFullFingerprint(Book("b/new.epub").c_str(),content.size());
+    assert(SdDataWriteBookMetadata(Record("a/old.epub"),verified));
+    assert(SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true));
+    // Full digest protects a sampled collision in a different name.
+    Reset(base);const std::string big(8192,'v');MakeOld("a/old.epub",big);
+    Write(Book("b/new.epub"),big);
+    assert(SdDataReadBookRecord(Record("a/old.epub"),verified)==SdBookRecordStatus::Ok);
+    verified.full_fingerprint=SdDataFullFingerprint(Book("b/new.epub").c_str(),big.size());
+    assert(SdDataWriteBookMetadata(Record("a/old.epub"),verified));
+    auto collision=big;collision[2000]='x';Write(Book("b/new.epub"),collision);
+    assert(!SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true));
     // A standby frame is retained across the SD generation changes; direct shutdown pins
     // only a currently valid image. Normal cache matching remains strict.
     lv_obj_t obj;latest="book";mount_generation=1;
