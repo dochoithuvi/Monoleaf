@@ -11,6 +11,8 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <vector>
+#include "ui/common/widgets/screen_frontlight.h"
 #include <sys/stat.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -72,6 +74,10 @@ struct HomeUi {
     int cover_w = 0, cover_h = 0;
     int64_t cover_retry_us = 0;
     lv_coord_t track_height = 0;
+    bool minimal = false;
+    std::string recent_paths[3];
+    lv_obj_t* recent_covers[3] = {};
+    lv_obj_t* recent_fallbacks[3] = {};
     int shown_x10 = -2;
     uint32_t shown_minutes = UINT32_MAX;
     lv_timer_t* timer = nullptr;
@@ -80,6 +86,8 @@ struct HomeUi {
 }  // namespace
 
 static HomeUi s;
+static std::atomic<uint32_t> s_recent_epoch{0};
+bool HomeMinimal_IsClassic(){return BookHomeSnapshotClassicHome();}
 static std::atomic<bool> s_loading{false};
 static std::atomic<int64_t> s_retry_at{0};
 static std::atomic<uint32_t> s_cover_gen{0}; // latest cover request, survives screen changes
@@ -219,7 +227,7 @@ static void SetHomeTitle(const std::string& title) {
     if (!s.title || s.title_width <= 0 || s.title_height_limit <= 0) return;
     const auto letter=lv_obj_get_style_text_letter_space(s.title,LV_PART_MAIN);
     const auto gap=lv_obj_get_style_text_line_space(s.title,LV_PART_MAIN);
-    const lv_font_t* font=MlFont(MlText::Page);
+    const lv_font_t* font=MlFont(s.minimal?MlText::Title:MlText::Page);
     lv_point_t measured{};
     const auto measure=[&] {
         lv_text_get_size(&measured,title.c_str(),font,letter,gap,s.title_width,LV_TEXT_FLAG_NONE);
@@ -228,7 +236,7 @@ static void SetHomeTitle(const std::string& title) {
     };
     auto limit=measure();
     if(measured.y>limit) {
-        font=MlFont(MlText::Hero);
+        font=MlFont(s.minimal?MlText::BodyBold:MlText::Hero);
         limit=measure();
     }
     lv_obj_set_style_text_font(s.title,font,0);
@@ -382,8 +390,8 @@ static void SetProgress(int progress_x10, uint32_t seconds) {
         }
         const auto filled=fill_height(progress_x10);
         if(s.fill && filled!=fill_height(previous)) {
-            lv_obj_set_height(s.fill,std::max<lv_coord_t>(1,filled));
-            lv_obj_set_pos(s.fill,0,s.track_height-filled);
+            if(s.minimal){lv_obj_set_width(s.fill,std::max<lv_coord_t>(1,filled));lv_obj_set_pos(s.fill,0,0);}
+            else{lv_obj_set_height(s.fill,std::max<lv_coord_t>(1,filled));lv_obj_set_pos(s.fill,0,s.track_height-filled);}
             if(filled)lv_obj_clear_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
             else lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
         }
@@ -531,6 +539,126 @@ static void RefreshHomeKeys(void*) {
         if(s.key_labels[i] && lv_obj_is_valid(s.key_labels[i]))
             lv_label_set_text(s.key_labels[i],kActionNames[KeyAction(i)]);
     }
+}
+// Three small MRU covers, independently owned; no full library scan or SD I/O on UI.
+struct RecentCoverResult {
+    uint32_t epoch=0; unsigned mount=0; int slot=0;
+    RasterImage image;
+};
+static void ApplyRecentCover(void* arg){
+    std::unique_ptr<RecentCoverResult> result(static_cast<RecentCoverResult*>(arg));
+    const int i=result->slot;
+    if(result->epoch!=s_recent_epoch.load()||result->mount!=SdAccessMountGeneration()||
+       !s.root||!s.minimal||i<0||i>=3||!s.recent_covers[i]||result->image.empty())return;
+    auto* cover=s.recent_covers[i];
+    try{
+        auto image=std::make_shared<RasterImage>(std::move(result->image));
+        if(AttachHeroImage(cover,image,lv_obj_get_width(cover)-4,lv_obj_get_height(cover)-4))
+            lv_obj_add_flag(s.recent_fallbacks[i],LV_OBJ_FLAG_HIDDEN);
+    }catch(const std::bad_alloc&){}
+}
+static void LoadRecentCovers(int w,int h){
+    const auto epoch=s_recent_epoch.load();
+    const auto mount=SdAccessMountGeneration();
+    for(int i=0;i<3;++i){
+        const auto path=s.recent_paths[i];
+        if(path.empty())continue;
+        TaskExecutor::Schedule([epoch,mount,i,path,w,h]{
+            if(epoch!=s_recent_epoch.load()||mount!=SdAccessMountGeneration())return;
+            auto result=std::unique_ptr<RecentCoverResult>(new(std::nothrow) RecentCoverResult);
+            if(!result)return;
+            result->epoch=epoch;result->mount=mount;result->slot=i;
+            {
+                SdAccessTransaction transaction;
+                struct stat st{};
+                if(!transaction||SdAccessIsQuiescing()||mount!=SdAccessMountGeneration()||stat(path.c_str(),&st)!=0)return;
+                BookInfo info;info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
+                info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
+                if(!GetListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image)){
+                    if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image)&&!result->image.empty()&&epoch==s_recent_epoch.load())
+                        CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                }
+            }
+            if(epoch!=s_recent_epoch.load())return;
+            auto* raw=result.release();if(!ScreenLvAsync(ApplyRecentCover,raw))delete raw;
+        },TaskDomain::Storage);
+    }
+}
+static void OnRecentClicked(lv_event_t* e){
+    const int i=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if(i<0||i>=3||s.recent_paths[i].empty())return;
+    s_pending_open=s.recent_paths[i];
+    if(lv_async_call(OpenPendingAsync,nullptr)!=LV_RESULT_OK)s_pending_open.clear();
+}
+static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& cover_w,int& cover_h){
+    s.minimal=true;
+    const auto X=[width](int v){return static_cast<lv_coord_t>(v*width/684);};
+    const auto Y=[height](int v){return static_cast<lv_coord_t>(v*height/1216);};
+    const auto pos=[&](lv_obj_t* o,int x,int y){lv_obj_set_pos(o,X(x),Y(y));};
+    const auto center=[&](lv_obj_t* o){lv_obj_set_style_text_align(o,LV_TEXT_ALIGN_CENTER,0);};
+    auto* brand=MlLabel(root,kMlWordmark,MlText::Hero);pos(brand,36,20);
+    auto* menu=MlBox(root,false);lv_obj_set_size(menu,X(86),Y(68));pos(menu,562,8);
+    lv_obj_add_flag(menu,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(menu);
+    lv_obj_add_event_cb(menu,[](lv_event_t*){ScreenFrontlightShow();},LV_EVENT_CLICKED,nullptr);
+    // Draw a true chevron (no font fallback dependency).
+    static const lv_point_precise_t arrow[]={{0,0},{12,12},{24,0}};
+    auto* chevron=lv_line_create(menu);lv_line_set_points(chevron,arrow,3);
+    lv_obj_set_style_line_color(chevron,UiColorForeground(),0);lv_obj_set_style_line_width(chevron,3,0);
+    lv_obj_set_style_line_rounded(chevron,true,0);lv_obj_center(chevron);lv_obj_clear_flag(chevron,LV_OBJ_FLAG_CLICKABLE);
+    auto* top_rule=MlBox(root,true);lv_obj_set_size(top_rule,X(612),1);pos(top_rule,36,88);
+    auto* heading=MlLabel(root,s.path.empty()?"YOUR LIBRARY":"CURRENTLY READING",MlText::Caps,X(612));pos(heading,36,110);center(heading);
+    cover_w=X(332);cover_h=Y(474);
+    s.cover=MlBox(root,false);lv_obj_set_size(s.cover,cover_w,cover_h);pos(s.cover,176,152);
+    lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);lv_obj_set_style_border_width(s.cover,1,0);
+    lv_obj_add_flag(s.cover,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    auto fallback=s.path.empty()?std::string("Add your first book"):TitleFromPath(s.path.c_str());
+    s.fallback=MlLabel(s.cover,fallback.c_str(),MlText::Title,cover_w-X(32),LV_LABEL_LONG_WRAP);
+    center(s.fallback);lv_obj_set_height(s.fallback,cover_h-Y(60));lv_obj_align(s.fallback,LV_ALIGN_CENTER,0,Y(18));
+    lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(s.cover);
+    lv_obj_add_event_cb(s.cover,s.path.empty()?OnLibraryClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
+    s.title_width=X(612);s.title_height_limit=Y(84);
+    s.title=MlLabel(root,"",MlText::Title,s.title_width,LV_LABEL_LONG_DOT);pos(s.title,36,646);center(s.title);
+    SetHomeTitle(s.path.empty()?"A quieter way to read":fallback);
+    s.author=MlLabel(root,"",MlText::Meta,X(612),LV_LABEL_LONG_DOT);pos(s.author,36,738);center(s.author);
+    if(!s.path.empty()){
+        auto* track=MlBox(root,false);s.track_height=X(430);
+        lv_obj_set_size(track,s.track_height,Y(5));pos(track,90,790);
+        lv_obj_set_style_bg_color(track,lv_color_hex(0xb0b0b0),0);EpdSetContentRole(track,EpdContentRole::ApplicationImage);
+        s.fill=MlBox(track,true);lv_obj_set_size(s.fill,1,Y(5));lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
+        s.percent=MlLabel(root,"--",MlText::MetaBold,X(86));pos(s.percent,540,775);
+    }
+    auto* divider=MlBox(root,true);lv_obj_set_size(divider,X(612),1);pos(divider,36,835);
+    auto* recent=MlLabel(root,"RECENT BOOKS",MlText::Caps,X(360));pos(recent,36,860);
+    auto* all=MlBox(root,false);lv_obj_set_size(all,X(190),Y(54));pos(all,458,845);
+    auto* all_text=MlLabel(all,"All books  >",MlText::MetaBold);lv_obj_align(all_text,LV_ALIGN_RIGHT_MID,0,0);
+    lv_obj_add_flag(all,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(all);
+    lv_obj_add_event_cb(all,OnLibraryClicked,LV_EVENT_CLICKED,nullptr);
+    std::vector<std::string> recent_paths;BookHomeSnapshotLoadRecentAbsPaths(recent_paths);
+    int n=0;
+    for(const auto& path:recent_paths){
+        if(path.empty()||path==s.path||n>=3)continue;
+        if(std::find(s.recent_paths,s.recent_paths+n,path)!=s.recent_paths+n)continue;
+        const int i=n++;s.recent_paths[i]=path;
+        const int x=36+i*210;
+        auto* card=MlBox(root,false);lv_obj_set_size(card,X(192),Y(284));pos(card,x,910);
+        auto* thumb=MlBox(card,false);s.recent_covers[i]=thumb;
+        lv_obj_set_size(thumb,X(144),Y(204));lv_obj_align(thumb,LV_ALIGN_TOP_MID,0,0);
+        lv_obj_set_style_border_width(thumb,1,0);lv_obj_set_style_border_color(thumb,UiColorForeground(),0);
+        auto* placeholder=MlLabel(thumb,"BOOK",MlText::Caps);s.recent_fallbacks[i]=placeholder;lv_obj_center(placeholder);
+        const auto name=TitleFromPath(path.c_str());
+        auto* label=MlLabel(card,name.c_str(),MlText::Meta,X(192),LV_LABEL_LONG_DOT);
+        lv_obj_set_height(label,Y(60));lv_obj_set_pos(label,0,Y(214));center(label);
+        lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(card);
+        lv_obj_add_event_cb(card,OnRecentClicked,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+    }
+    if(!n){
+        auto* empty=MlLabel(root,"Your recently opened books will appear here.",MlText::Meta,X(612),LV_LABEL_LONG_WRAP);
+        pos(empty,36,925);center(empty);
+        if(s.path.empty()){
+            auto* add=MlPillButton(root,"Import books",false,40,[](lv_event_t*){MlOpenTab(MlTab::Transfer);});
+            lv_obj_set_width(add,X(280));pos(add,202,1020);
+        }
+    }else LoadRecentCovers(X(140),Y(200));
 }
 static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& cover_w,int& cover_h) {
     const auto X=[width](int v){return static_cast<lv_coord_t>(v*width/684);};
@@ -722,7 +850,8 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     s.path = BookHomeSnapshotLoadLatestAbsPath();
 
     int cover_w=0,cover_h=0;
-    BuildAtelier(s.root,width,height,cover_w,cover_h);
+    if(status_height==0)BuildReadingHome(s.root,width,height,cover_w,cover_h);
+    else BuildAtelier(s.root,width,height,cover_w,cover_h);
     s.cover_w=cover_w-4;s.cover_h=cover_h-4;
     LoadCovers(s.cover_w,s.cover_h);
     RefreshProgress();
@@ -744,6 +873,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
 }
 
 void HomeMinimal_Stop() {
+    s_recent_epoch.fetch_add(1);
     BindingDispatchSetHomeShortcutHandler(nullptr);
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);

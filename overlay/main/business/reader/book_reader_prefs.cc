@@ -37,8 +37,8 @@ static constexpr int kDefaultSpacingPreset = 1;  // 标准
 static constexpr int kDefaultParaGapPreset = 1;  // 标准
 static constexpr int kDefaultMarginPreset = 1;   // 标准
 #if METALIO_MINIMAL_UI
-static constexpr int kDefaultFooterMask = kBookReaderFooterAll;
-static constexpr int kDefaultFooterLayout = kBookReaderFooterSplit;
+static constexpr int kDefaultFooterMask = kBookReaderFooterPercent | kBookReaderFooterPages;
+static constexpr int kDefaultFooterLayout = kBookReaderFooterBottom;
 #else
 static constexpr int kDefaultFooterMask = kBookReaderFooterDefault;
 static constexpr int kDefaultFooterLayout = kBookReaderFooterBottom;
@@ -678,7 +678,8 @@ uint32_t BookReaderPrefsFooterPositions(bool current_layout) {
     }
     const bool split = s_footer_layout == kBookReaderFooterSplit;
 #if METALIO_MINIMAL_UI
-    const int positions[] = {split ? 3 : 5, split ? 4 : 5, split ? 6 : 5, split ? 2 : 5, split ? 1 : 5};
+    const bool minimal=!split&&s_footer_mask==(kBookReaderFooterPercent|kBookReaderFooterPages);
+    const int positions[] = {split ? 3 : 5, split ? 4 : minimal ? 6 : 5, split ? 6 : minimal ? 4 : 5, split ? 2 : 5, split ? 1 : 5};
 #else
     const int positions[] = {split ? 1 : 5, split ? 3 : 5, split ? 6 : 5, split ? 4 : 5, split ? 4 : 5};
 #endif

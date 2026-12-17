@@ -5,6 +5,10 @@
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
 #include "business/reader/book_reader_prefs.h"
+#include "business/reader/book_home_snapshot.h"
+#include "sysmgmt/tasks/task_executor.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include <atomic>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -547,7 +551,31 @@ static void DisplayStrength(lv_event_t* e){
 static void DisplayImages(lv_event_t* e){
     BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
 }
+static std::atomic<bool> s_home_style_saving{false};
+static void SelectHomeStyle(lv_event_t* e){
+    const bool classic=reinterpret_cast<intptr_t>(lv_event_get_user_data(e))!=0;
+    if(s_home_style_saving.exchange(true)){ScreenShowToast("Saving. Try again.");return;}
+    if(!TaskExecutor::Schedule([classic]{
+        const bool ok=BookHomeSnapshotSaveClassicHome(classic);
+        s_home_style_saving.store(false);
+        ScreenLvAsync([](void* arg){
+            if(s_ui.content_page&&s_ui.atelier_category==0&&lv_obj_get_screen(s_ui.content_page)==lv_screen_active())
+                ShowAtelierCategory(0);
+            ScreenShowToast(arg?"Home layout saved":"Could not save Home layout");
+        },reinterpret_cast<void*>(static_cast<intptr_t>(ok)));
+    },TaskDomain::Storage)){
+        s_home_style_saving.store(false);ScreenShowToast("Could not save Home layout");
+    }
+}
 static void BuildAtelierDisplay(lv_obj_t* page){
+    auto* appearance=SettingsCreateSection(page,"Home layout");
+    auto* choices=MlRow(appearance,6);lv_obj_set_width(choices,LV_PCT(100));
+    const bool classic=HomeMinimal_IsClassic();
+    for(int i=0;i<2;++i){
+        auto* button=MlPillButton(choices,i?"Classic":"Minimal",classic==(i!=0),40,SelectHomeStyle,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_set_width(button,0);lv_obj_set_flex_grow(button,1);
+    }
+    SettingsCreateSectionHint(page,"Minimal hides the status bar and shows recent covers. Classic keeps the original Atelier Home. Front buttons still work in both.");
     auto* preview=MlBox(page,false);
     lv_obj_set_size(preview,LV_PCT(100),MlD(112));lv_obj_set_style_radius(preview,MlD(7),0);
     lv_obj_set_style_border_width(preview,1,0);lv_obj_set_style_border_color(preview,UiColorForeground(),0);

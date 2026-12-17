@@ -65,6 +65,8 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "ui/common/widgets/screen_scrollbar.h"
 
 static void OnSheetFooterLayout(lv_event_t* event);
+static void OnReadingPreset(lv_event_t* event);
+static int ReadingPreset();
 static void ApplyInformationGeometry(const lv_area_t& previous_area);
 static void SetLiveSheetButton(lv_obj_t* button, bool active);
 
@@ -1403,6 +1405,9 @@ static void BuildSheetSettings(lv_obj_t* body) {
             s_sheet_bindings.push_back({button, event, values[i], false});
         }
     } else if (page == kSettingsFooter) {
+        const char* presets[]={"Minimal","Immersive","Classic"};
+        const int preset_values[]={0,1,2};
+        SettingsRow(body,"Reading view",3,presets,OnReadingPreset,preset_values,ReadingPreset(),false,2);
         const int column = SettingsColumn(body, {LangString_BOOK_CHAPTER_PROGRESS, LangString_BOOK_FOOTER_LAYOUT});
         const char* fields[] = {LangString_BOOK_FOOTER_TITLE, LangString_BOOK_INFO_PERCENT, LangString_BOOK_INFO_PAGES,
                                 LangString_COMMON_TIME, LangString_BOOK_FOOTER_BATTERY};
@@ -2920,6 +2925,25 @@ static void ApplyInformationGeometry(const lv_area_t& previous_area) {
     UpdateReadFooter();
 }
 
+static int ReadingPreset(){
+    const int mask=BookReaderPrefsFooterMask(),layout=BookReaderPrefsFooterLayout();
+    if(layout==kBookReaderFooterBottom){
+        if(mask==(kBookReaderFooterPages|kBookReaderFooterPercent))return 0;
+        if(mask==0)return 1;
+    }
+    if(layout==kBookReaderFooterSplit&&mask==kBookReaderFooterAll)return 2;
+    return -1;
+}
+static void OnReadingPreset(lv_event_t* event){
+    lv_event_stop_bubbling(event);
+    const int preset=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    if(preset<0||preset>2||preset==ReadingPreset())return;
+    const auto area=ReadContentArea();
+    const int masks[]={kBookReaderFooterPages|kBookReaderFooterPercent,0,kBookReaderFooterAll};
+    BookReaderPrefsSetFooterMask(masks[preset]);
+    BookReaderPrefsSetFooterLayout(preset==2?kBookReaderFooterSplit:kBookReaderFooterBottom);
+    ApplyInformationGeometry(area);
+}
 static void OnSheetFooterLayout(lv_event_t* event) {
     lv_event_stop_bubbling(event);
     const int layout = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
@@ -3059,6 +3083,8 @@ bool RefreshReadingSheetInPlace() {
             selected = BookReaderPrefsAntialias();
         } else if (binding.event == OnSheetFooterBitToggle) {
             selected = BookReaderPrefsFooterMask();
+        } else if (binding.event == OnReadingPreset) {
+            selected=ReadingPreset();
         } else if (binding.event == OnSheetFooterLayout) {
             selected = BookReaderPrefsFooterLayout();
         } else if (binding.event == OnSheetUnderlineMode) {

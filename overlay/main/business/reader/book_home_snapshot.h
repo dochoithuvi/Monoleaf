@@ -80,3 +80,8 @@ BookHomeSnapshotAggregateStats BookHomeSnapshotLoadAggregateStats();
 
 /** @brief 单本进度快照交付后更新读完数量，以已落盘或可恢复的进度为基线。 */
 void BookHomeSnapshotUpdateFinishedCount(bool old_finished, bool finished);
+
+// Home appearance is independent of book history and reader information preferences.
+bool BookHomeSnapshotClassicHome();
+// Storage task only; update RAM only after a successful NVS commit.
+bool BookHomeSnapshotSaveClassicHome(bool classic);

@@ -646,7 +646,14 @@ lv_obj_t* HomeScreen::Create() {
             lv_obj_move_to_index(group,0);
             lv_obj_move_to_index(status.battery_label,0);
         }
-        HomeMinimal_Build(scr, status.height);
+        const bool classic=HomeMinimal_IsClassic();
+        if(!classic){
+            // Preserve the live bindings for Quick Control and battery warnings,
+            // but the normal Home no longer renders the clock or battery row.
+            if(status.bar)lv_obj_add_flag(status.bar,LV_OBJ_FLAG_HIDDEN);
+            if(status.overlay)lv_obj_add_flag(status.overlay,LV_OBJ_FLAG_HIDDEN);
+        }
+        HomeMinimal_Build(scr, classic?status.height:0);
         lv_obj_add_event_cb(scr, Home_OnHomeDeleted, LV_EVENT_DELETE, nullptr);
         ScreenSetIsHome(true);
         VkKey_AttachScreen(scr, kScreenId,

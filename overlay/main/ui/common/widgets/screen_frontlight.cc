@@ -25,6 +25,8 @@
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_scale.h"
 #include "ui/common/drawing/ui_theme.h"
+#include "ui/common/runtime/screen_common_nav.h"
+#include "ui/home/monoleaf_ui.h"
 
 LV_FONT_DECLARE(font_awesome_30_1);
 
@@ -452,7 +454,9 @@ void ScreenFrontlightShow() {
     const int seg_h=std::max<int>(44,UiSy(40));
     const int handle_h=std::max<int>(18,UiSy(18));
     const int top=status_h+gap;
-    const int height=top+tile_h+gap+rows*(row_h+gap)+gap+seg_h+handle_h+gap;
+    const bool home_settings=ScreenIsHome()&&LV_VER_RES>LV_HOR_RES;
+    const int settings_h=home_settings?seg_h+gap:0;
+    const int height=top+tile_h+gap+rows*(row_h+gap)+gap+seg_h+settings_h+handle_h+gap;
     auto* panel=Box(root,0,0,width,height);
     lv_obj_set_style_bg_color(panel,UiColorBackground(),0);
     lv_obj_set_style_bg_opa(panel,LV_OPA_COVER,0);
@@ -558,6 +562,15 @@ void ScreenFrontlightShow() {
         s_ui.profiles[i]=seg;
     }
     y+=seg_h;
+    if(home_settings){
+        y+=gap;
+        auto* settings=Tile(panel,margin,y,width-2*margin,seg_h,[](lv_event_t*){
+            lv_async_call([](void*){ScreenFrontlightHide();MlOpenTab(MlTab::Settings);},nullptr);
+        });
+        auto* label=Label(settings,"Settings  >");
+        lv_obj_set_style_text_font(label,UiFont(UiFontRole::CaptionEmphasis),0);lv_obj_center(label);
+        y+=seg_h;
+    }
     // Grab handle: the panel closes with a tap below it or a swipe up.
     auto* handle=Box(panel,(width-UiSx(36))/2,y+(handle_h+gap-5)/2,UiSx(36),5);
     lv_obj_set_style_bg_color(handle,UiColorForeground(),0);

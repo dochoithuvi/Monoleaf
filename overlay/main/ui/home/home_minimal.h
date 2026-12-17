@@ -47,3 +47,6 @@ void HomeMinimal_ClearPowerOffCover();
 
 // Call on UI task after reader first page is presented; no synchronous SD I/O.
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author);
+
+// Home style defaults to Minimal; Classic preserves the previous Atelier layout.
+bool HomeMinimal_IsClassic();
