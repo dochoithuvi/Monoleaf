@@ -32,7 +32,7 @@ def validate(full, app, version):
 
 def main():
     version, tag, artifact, destination = sys.argv[1:]
-    require(tag == f"v{version}-atelier-test", "unexpected release channel")
+    require(tag in (f"v{version}", f"v{version}-atelier-test"), "unexpected release channel")
     out = pathlib.Path(artifact)
     fulls = list(out.glob("monoleaf-full-*.bin"))
     require(len(fulls) == 1, "expected exactly one full image")

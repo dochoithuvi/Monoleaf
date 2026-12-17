@@ -34,3 +34,16 @@ assert "ScreenLvAsync(ShowLockNotice" in touch  # never touch LVGL from the samp
 assert "TouchLockSet(true)" in quick and "FONT_AWESOME_LOCK" in quick
 assert "(width-2*margin-4*gap)/5" in quick
 print("PASS kosync filename matching, info bar shortcut, touch lock")
+
+# AI (BOOT) key hold toggles the frontlight by default, with a one-time migration.
+keys = (ROOT / "infra/storage/key_bindings.cc").read_text()
+assert "static constexpr BindingMask kDefaultBootLong = Bit(BindingAction::Light);" in keys
+assert "Bit(BindingAction::ReaderSettings) | Bit(BindingAction::Interrupt), kDefaultBootLong}" in keys
+assert "cJSON_AddBoolToObject(json.get(), kBootLightMarker, true)" in keys
+assert "config.values[static_cast<unsigned>(BindingKey::Boot)][1] == kUpstreamBootLong" in keys
+
+# OTA accepts plain vX.Y.Z tags (1.1.1+) and the legacy/bridge suffix, nothing else.
+update = (ROOT / "sysmgmt/update/firmware_update.cc").read_text()
+assert 'version.find_first_not_of("0123456789.")!=std::string::npos' in update
+assert "else continue; // explicit Atelier channel only" not in update
+print("PASS AI-key frontlight default and unified version tags")

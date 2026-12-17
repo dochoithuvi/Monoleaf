@@ -282,10 +282,13 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         if (cJSON_IsTrue(draft) || !cJSON_IsString(tag) || !cJSON_IsArray(assets)) continue;
         std::string version = tag->valuestring;
         if (!version.empty() && (version[0]=='v' || version[0]=='V')) version.erase(0,1);
+        // Monoleaf channel: plain vX.Y.Z tags from 1.1.0, plus legacy/bridge "-atelier-test" tags.
+        // Anything else (other suffixes, foreign tags) is ignored.
         const std::string suffix="-atelier-test";
         if (version.size()>suffix.size() && version.compare(version.size()-suffix.size(),suffix.size(),suffix)==0)
             version.resize(version.size()-suffix.size());
-        else continue; // explicit Atelier channel only
+        if (version.empty() || version.find_first_not_of("0123456789.")!=std::string::npos ||
+            std::count(version.begin(),version.end(),'.')!=2) continue;
         bool newer=false;
         if (!FirmwareVersionIsNewer(result.current,version,newer) || !newer) continue;
         const auto* notes = cJSON_GetObjectItemCaseSensitive(release,"body");

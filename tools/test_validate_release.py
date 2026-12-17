@@ -43,5 +43,18 @@ class ReleaseGateTests(unittest.TestCase):
     def test_truncated_full(self):
         with self.assertRaisesRegex(ValueError, "complete image size"):
             validate(self.full[:APP_OFFSET], self.app, "1.0.13")
+class VersionNumberingTests(unittest.TestCase):
+    def test_single_number_from_1_1(self):
+        from atelier_build_version import build_version, release_tag
+        self.assertEqual(build_version("1.0.16"), "1.0.35")          # legacy test builds
+        self.assertEqual(release_tag("1.0.16"), "v1.0.35-atelier-test")
+        self.assertEqual(build_version("1.1.0"), "1.1.0")            # one number from 1.1.0
+        self.assertEqual(release_tag("1.1.0"), "v1.1.0-atelier-test")  # bridge for 1.0.x devices
+        self.assertEqual(release_tag("1.1.1"), "v1.1.1")
+        self.assertEqual(release_tag("1.2.0"), "v1.2.0")
+        for bad in ("1.0.1", "1.1", "1.1.01", "0.9.0"):
+            with self.assertRaises(ValueError):
+                build_version(bad)
+
 if __name__ == "__main__":
     unittest.main()

@@ -42,12 +42,10 @@ jobs:
           set -euo pipefail
           public_ver="$(cat VERSION)"
           build_ver="$(python tools/atelier_build_version.py "$public_ver")"
-          patch="${build_ver##*.}"
-          baseline_tag="v1.0.$((patch - 1))-atelier-test"
-          # Build 25 failed before publication. Compare 26 to the previous published build.
-          if [[ "$build_ver" == "1.0.26" ]]; then baseline_tag="v1.0.24-atelier-test"; fi
-          # Build 27 remained CI-only. For public 1.0.9 compare against published 1.0.7.
-          if [[ "$build_ver" == "1.0.28" ]]; then baseline_tag="v1.0.26-atelier-test"; fi
+          # Baseline = newest tag older than this build (legacy -atelier-test tags included).
+          baseline_tag="$(git ls-remote --tags --refs origin | python3 tools/previous_release_tag.py "$public_ver")"
+          [[ -n "$baseline_tag" ]] || { echo "No earlier release to compare"; exit 1; }
+          echo "Baseline: $baseline_tag"
           git fetch -q --no-tags --depth 1 origin "refs/tags/$baseline_tag"
           git show FETCH_HEAD:overlay/main/business/reader/vertical_text.h > "$RUNNER_TEMP/previous-vertical-text.h"
           python3 tools/test_reader_performance.py --baseline-header "$RUNNER_TEMP/previous-vertical-text.h" --baseline-label "$baseline_tag" | tee reader-performance.txt
@@ -148,7 +146,7 @@ jobs:
       - name: Validate candidate images without publishing
         run: |
           ver="$(python tools/atelier_build_version.py "$(cat VERSION)")"
-          python tools/validate_release.py "$ver" "v$ver-atelier-test" artifact/out candidate
+          python tools/validate_release.py "$ver" "$(python tools/atelier_build_version.py --tag "$(cat VERSION)")" artifact/out candidate
           (cd candidate && sha256sum *.bin > SHA256SUMS && sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -188,7 +186,7 @@ jobs:
             echo "Superseded build; refusing to publish."
             exit 0
           fi
-          tag="v$ver-atelier-test"
+          tag="$(python tools/atelier_build_version.py --tag "$public_ver")"
           existing="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish 2>/dev/null || true)"
           if [[ -n "$existing" ]]; then
             if [[ "$(jq -r .isDraft <<<"$existing")" != true ]]; then
@@ -206,8 +204,10 @@ jobs:
           python tools/validate_release.py "$ver" "$tag" artifact/out release
           (cd release && sha256sum *.bin > SHA256SUMS && sha256sum --check SHA256SUMS)
           notes_file="release-notes.md"
-          if [[ -f "docs/releases/atelier-renumbered/$public_ver.md" ]]; then
-            cat "docs/releases/atelier-renumbered/$public_ver.md" > "$notes_file"
+          notes_src="docs/releases/$public_ver.md"
+          [[ -f "$notes_src" ]] || notes_src="docs/releases/atelier-renumbered/$public_ver.md"
+          if [[ -f "$notes_src" ]]; then
+            cat "$notes_src" > "$notes_file"
             printf '\n\n' >> "$notes_file"
           else
             : > "$notes_file"
@@ -221,7 +221,7 @@ jobs:
           } >> "$notes_file"
           printf '%s\n' "Experimental firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Not hardware validated. Back up before updating. Source: $GITHUB_SHA" >> "$notes_file"
           if [[ -z "$existing" ]]; then
-            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $public_ver Atelier" --notes-file "$notes_file"
+            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $public_ver" --notes-file "$notes_file"
           fi
           gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release edit "$tag" --draft=false --repo "$GITHUB_REPOSITORY"
