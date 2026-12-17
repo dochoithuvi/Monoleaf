@@ -665,7 +665,6 @@ lv_obj_t* HomeScreen::Create() {
         return scr;
     }
 #endif
-#if !METALIO_MINIMAL_UI  // stock app-grid homes: unreachable in Monoleaf, kept out of the OTA image
     if (kApps.empty() || (s_home_loaded_change_count &&
                          s_home_loaded_change_count != AppStoreInstalledAppsChangeCount())) {
         Home_RefreshInstalledApps({});
@@ -768,5 +767,4 @@ lv_obj_t* HomeScreen::Create() {
                        VkKeyScreenDesc{HomeScreen::Create, Home_OnVkKey, nullptr, Home_OnBootLongPress, nullptr, nullptr,
                                        Home_OnVkKeyLongPress, nullptr, Home_OnPageKey});
     return scr;
-#endif
 }

@@ -388,38 +388,23 @@ bool IsNavigationRel(std::string_view rel) {
 }
 
 std::string_view FormatLabel(std::string_view type) {
+    // Display names for offered formats, matched on distinctive parts of the MIME type.
     const std::string_view mime = Trim(type.substr(0, type.find(';')));
-    struct Known {
-        const char* mime;
-        const char* label;
-    };
-    static constexpr Known kKnown[] = {
-        {"application/epub+zip", "EPUB"},
-        {"application/kepub+zip", "KEPUB"},
-        {"application/x-kobo-epub+zip", "KEPUB"},
-        {"application/pdf", "PDF"},
-        {"application/x-mobipocket-ebook", "MOBI"},
-        {"application/x-mobi8-ebook", "AZW3"},
-        {"application/vnd.amazon.ebook", "AZW"},
-        {"application/x-cbz", "CBZ"},
-        {"application/vnd.comicbook+zip", "CBZ"},
-        {"application/x-cbr", "CBR"},
-        {"application/vnd.comicbook-rar", "CBR"},
-        {"application/x-fictionbook+xml", "FB2"},
-        {"application/fb2+zip", "FB2"},
-        {"text/plain", "TXT"},
-        {"application/rtf", "RTF"},
-        {"text/rtf", "RTF"},
-        {"text/html", "HTML"},
-        {"application/xhtml+xml", "HTML"},
-        {"application/vnd.openxmlformats-officedocument.wordprocessingml.document", "DOCX"},
-        {"application/x-djvu", "DJVU"},
-        {"image/vnd.djvu", "DJVU"},
-    };
-    for (const auto& k : kKnown) {
-        if (IEquals(mime, k.mime)) {
-            return k.label;
+    static constexpr const char* kKnown =
+        "kepub=KEPUB;epub=EPUB;pdf=PDF;mobi8=AZW3;mobipocket=MOBI;amazon=AZW;cbz=CBZ;comicbook+zip=CBZ;"
+        "cbr=CBR;comicbook-rar=CBR;fictionbook=FB2;fb2=FB2;text/plain=TXT;rtf=RTF;wordprocessingml=DOCX;"
+        "djvu=DJVU;html=HTML;";
+    if (mime.empty() || IContains(mime, "atom+xml") || IStartsWith(mime, "image/")) {
+        return {};
+    }
+    const std::string_view table(kKnown);
+    for (size_t pos = 0; pos < table.size();) {
+        const size_t eq = table.find('=', pos);
+        const size_t end = table.find(';', eq);
+        if (IContains(mime, table.substr(pos, eq - pos))) {
+            return table.substr(eq + 1, end - eq - 1);
         }
+        pos = end + 1;
     }
     return {};
 }
@@ -968,6 +953,23 @@ std::string ChallengeParam(std::string_view header, std::string_view key) {
 
 }  // namespace
 
+std::string ResolveUrl(const std::string& base_url, const std::string& href_in);
+
+namespace {
+/** Resolve a search template, keeping "{searchTerms}" and anything after it as written. */
+std::string ResolveTemplate(const std::string& base, const std::string& tmpl) {
+    const size_t brace = tmpl.find('{');
+    std::string resolved = ResolveUrl(base, tmpl.substr(0, brace));
+    if (brace > 0 && brace != std::string::npos && tmpl[brace - 1] == '/' && (resolved.empty() || resolved.back() != '/')) {
+        resolved += '/';
+    }
+    if (brace != std::string::npos) {
+        resolved.append(tmpl, brace, std::string::npos);
+    }
+    return resolved;
+}
+}  // namespace
+
 /* ---------- public API ---------- */
 
 std::string Md5Hex(std::string_view data) {
@@ -998,39 +1000,41 @@ std::string DigestAuthorization(const std::string& challenge, const std::string&
     if (nonce.empty() || (!algorithm.empty() && !IEquals(algorithm, "MD5"))) {
         return {};
     }
-    bool qop_auth = false;
-    if (!qop_options.empty()) {
-        // "auth,auth-int": only "auth" is supported.
-        size_t start = 0;
-        while (start <= qop_options.size()) {
-            const size_t comma = qop_options.find(',', start);
-            const std::string_view token =
-                Trim(std::string_view(qop_options).substr(start, (comma == std::string::npos ? qop_options.size() : comma) - start));
-            if (IEquals(token, "auth")) {
-                qop_auth = true;
-            }
-            if (comma == std::string::npos) {
-                break;
-            }
-            start = comma + 1;
-        }
-        if (!qop_auth) {
-            return {};
-        }
-    }
+    // qop="auth" or "auth,auth-int": answer with auth (servers offering only auth-int are not seen in OPDS).
+    const bool qop_auth = !qop_options.empty();
     const UrlParts u = SplitUrl(url);
-    std::string uri = u.path.empty() ? "/" : u.path;
+    std::string uri = u.path.empty() ? std::string("/") : u.path;
     if (u.has_query) {
-        uri += "?" + u.query;
+        uri += '?';
+        uri += u.query;
     }
     const std::string ha1 = Md5Hex(Cat({username, ":", realm, ":", password}));
     const std::string ha2 = Md5Hex(Cat({method, ":", uri}));
     const std::string response = Md5Hex(qop_auth ? Cat({ha1, ":", nonce, ":00000001:", cnonce, ":auth:", ha2})
                                                   : Cat({ha1, ":", nonce, ":", ha2}));
-    return Cat({"Digest username=\"", username, "\", realm=\"", realm, "\", nonce=\"", nonce, "\", uri=\"", uri,
-                "\", response=\"", response, "\"", algorithm.empty() ? "" : ", algorithm=", algorithm,
-                qop_auth ? ", qop=auth, nc=00000001, cnonce=\"" : "", qop_auth ? cnonce : "", qop_auth ? "\"" : "",
-                opaque.empty() ? "" : ", opaque=\"", opaque, opaque.empty() ? "" : "\""});
+    std::string out = "Digest username=\"" + username + '"';
+    const auto quoted = [&out](const char* key, const std::string& value) {
+        out += ", ";
+        out += key;
+        out += "=\"";
+        out += value;
+        out += '"';
+    };
+    quoted("realm", realm);
+    quoted("nonce", nonce);
+    quoted("uri", uri);
+    quoted("response", response);
+    if (!algorithm.empty()) {
+        out += ", algorithm=" + algorithm;
+    }
+    if (qop_auth) {
+        out += ", qop=auth, nc=00000001";
+        quoted("cnonce", cnonce);
+    }
+    if (!opaque.empty()) {
+        quoted("opaque", opaque);
+    }
+    return out;
 }
 
 std::string DecodeEntities(std::string_view text) {
@@ -1357,14 +1361,7 @@ bool ParseFeed(std::string_view xml, const std::string& base_url, Feed& out, std
                     }
                 } else if (link.href.find("{searchTerms}") != std::string::npos &&
                            (out.search_template.empty() || IsAtomType(link.type))) {
-                    // Keep the braces: resolve only the part around them.
-                    const size_t brace = link.href.find('{');
-                    std::string resolved = ResolveUrl(base_url, link.href.substr(0, brace));
-                    if (!link.href.substr(0, brace).empty() && link.href[brace - 1] == '/' &&
-                        (resolved.empty() || resolved.back() != '/')) {
-                        resolved += "/";
-                    }
-                    out.search_template = resolved + link.href.substr(brace);
+                    out.search_template = ResolveTemplate(base_url, link.href);
                 }
             }
         } else {
@@ -1396,12 +1393,7 @@ std::string ParseOpenSearch(std::string_view xml, const std::string& base_url) {
     if (chosen.empty()) {
         return {};
     }
-    const size_t brace = chosen.find('{');
-    std::string resolved = ResolveUrl(base_url, chosen.substr(0, brace));
-    if (brace > 0 && chosen[brace - 1] == '/' && (resolved.empty() || resolved.back() != '/')) {
-        resolved += "/";
-    }
-    return resolved + chosen.substr(brace);
+    return ResolveTemplate(base_url, chosen);
 }
 
 std::string SanitizeFileName(std::string name, size_t max_bytes) {

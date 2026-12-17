@@ -67,7 +67,9 @@ void CancelLane(Lane lane) {
 }
 
 std::string Key(const char* prefix, int index) {
-    return std::string(prefix) + std::to_string(index);
+    char key[8];
+    std::snprintf(key, sizeof(key), "%s%d", prefix, index);
+    return key;
 }
 
 std::string UserAgent() {
@@ -167,7 +169,9 @@ Response Open(Lane lane, const OpdsCatalog& catalog, std::string url, const char
         } else if (status == 404) {
             r.error = "Not found on the server (404). Check the address.";
         } else if (status < 200 || status >= 300) {
-            r.error = "The server answered with an error (" + std::to_string(status) + ").";
+            char text[48];
+            std::snprintf(text, sizeof(text), "The server answered with an error (%d).", status);
+            r.error = text;
         }
         if (!r.error.empty()) {
             http->Close();

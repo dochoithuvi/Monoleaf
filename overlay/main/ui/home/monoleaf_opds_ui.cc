@@ -499,9 +499,8 @@ void Render() {
     } else if (browse && !s.stack.empty() && s.stack.back().feed.entries.empty()) {
         status = "Nothing here.";
     } else if (!browse && s.catalogs.empty()) {
-        status = "Add the OPDS address of your book server, for example http://192.168.1.20:8083/opds "
-                 "(Calibre-Web) or http://computer:8080/opds (Calibre). Plain HTTP on your home network works; "
-                 "username and password are optional.";
+        status = "Add your book server's OPDS address, e.g. http://192.168.1.20:8083/opds. "
+                 "Plain HTTP on your home network works; sign-in is optional.";
     }
     lv_label_set_text(s.status, status.c_str());
     lv_obj_set_flag(s.status, LV_OBJ_FLAG_HIDDEN, status.empty());
@@ -838,8 +837,7 @@ void OpenEditor(int index) {
         RenderField(i);
     }
     MlLabel(col,
-            "Plain HTTP on your home network is fine. The password is stored on this device and sent only to "
-            "this server.",
+            "The password stays on this device and is sent only to this server.",
             MlText::Meta, width, LV_LABEL_LONG_WRAP);
     if (index >= 0) {
         MlPillButton(col, "Remove catalog", false, 32,
