@@ -4,14 +4,33 @@
  */
 #include "business/reader/monoleaf_opds_feed.h"
 
+#ifdef ESP_PLATFORM
+#include "business/reader/monoleaf_kosync.h"
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <initializer_list>
 
 namespace ml_opds {
 namespace {
 
 /* ---------- small string helpers ---------- */
+
+/** Concatenate pieces into one string: one allocation, far less code than chained operator+. */
+std::string Cat(std::initializer_list<std::string_view> parts) {
+    size_t size = 0;
+    for (auto p : parts) {
+        size += p.size();
+    }
+    std::string out;
+    out.reserve(size);
+    for (auto p : parts) {
+        out.append(p.data(), p.size());
+    }
+    return out;
+}
 
 bool IEquals(std::string_view a, std::string_view b) {
     if (a.size() != b.size()) {
@@ -763,7 +782,8 @@ bool HasExtension(std::string_view name, Format format) {
     return false;
 }
 
-/* ---------- MD5 (RFC 1321) ---------- */
+#ifndef ESP_PLATFORM
+/* ---------- MD5 (RFC 1321), host tests only; the device uses mbedTLS via KOSync ---------- */
 
 struct Md5 {
     uint32_t a = 0x67452301, b = 0xefcdab89, c = 0x98badcfe, d = 0x10325476;
@@ -864,6 +884,8 @@ struct Md5 {
     }
 };
 
+#endif
+
 /** Parameters of an auth challenge: key=value or key="quoted", comma separated. */
 std::string ChallengeParam(std::string_view header, std::string_view key) {
     size_t i = 0;
@@ -914,9 +936,13 @@ std::string ChallengeParam(std::string_view header, std::string_view key) {
 /* ---------- public API ---------- */
 
 std::string Md5Hex(std::string_view data) {
+#ifdef ESP_PLATFORM
+    return KosyncMd5Hex(std::string(data));
+#else
     Md5 md5;
     md5.Update(reinterpret_cast<const unsigned char*>(data.data()), data.size());
     return md5.HexDigest();
+#endif
 }
 
 std::string DigestAuthorization(const std::string& challenge, const std::string& username,
@@ -962,26 +988,17 @@ std::string DigestAuthorization(const std::string& challenge, const std::string&
     if (u.has_query) {
         uri += "?" + u.query;
     }
-    const std::string nc = "00000001";
-    std::string ha1 = Md5Hex(username + ":" + realm + ":" + password);
+    std::string ha1 = Md5Hex(Cat({username, ":", realm, ":", password}));
     if (IEquals(algorithm, "MD5-sess")) {
-        ha1 = Md5Hex(ha1 + ":" + nonce + ":" + cnonce);
+        ha1 = Md5Hex(Cat({ha1, ":", nonce, ":", cnonce}));
     }
-    const std::string ha2 = Md5Hex(method + ":" + uri);
-    const std::string response =
-        qop_auth ? Md5Hex(ha1 + ":" + nonce + ":" + nc + ":" + cnonce + ":auth:" + ha2) : Md5Hex(ha1 + ":" + nonce + ":" + ha2);
-    std::string out = "Digest username=\"" + username + "\", realm=\"" + realm + "\", nonce=\"" + nonce +
-                      "\", uri=\"" + uri + "\", response=\"" + response + "\"";
-    if (!algorithm.empty()) {
-        out += ", algorithm=" + algorithm;
-    }
-    if (qop_auth) {
-        out += ", qop=auth, nc=" + nc + ", cnonce=\"" + cnonce + "\"";
-    }
-    if (!opaque.empty()) {
-        out += ", opaque=\"" + opaque + "\"";
-    }
-    return out;
+    const std::string ha2 = Md5Hex(Cat({method, ":", uri}));
+    const std::string response = Md5Hex(qop_auth ? Cat({ha1, ":", nonce, ":00000001:", cnonce, ":auth:", ha2})
+                                                  : Cat({ha1, ":", nonce, ":", ha2}));
+    return Cat({"Digest username=\"", username, "\", realm=\"", realm, "\", nonce=\"", nonce, "\", uri=\"", uri,
+                "\", response=\"", response, "\"", algorithm.empty() ? "" : ", algorithm=", algorithm,
+                qop_auth ? ", qop=auth, nc=00000001, cnonce=\"" : "", qop_auth ? cnonce : "", qop_auth ? "\"" : "",
+                opaque.empty() ? "" : ", opaque=\"", opaque, opaque.empty() ? "" : "\""});
 }
 
 std::string DecodeEntities(std::string_view text) {

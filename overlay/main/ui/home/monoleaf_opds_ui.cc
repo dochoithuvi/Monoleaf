@@ -17,7 +17,6 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -108,7 +107,7 @@ std::atomic<uint32_t> s_generation{0};
 std::string s_download_href;
 int s_download_permille = -2;  // -2 idle, -1 unknown size
 uint64_t s_download_bytes = 0;
-std::set<std::string> s_saved;  // books downloaded in this session
+std::vector<std::string> s_saved;  // books downloaded in this session
 
 void Render();
 void RenderEntryRow(RowUi& row, const ml_opds::Entry& e);
@@ -211,6 +210,15 @@ void PostFeed(uint32_t generation, bool via_next, OpdsPage page) {
     }
 }
 
+// Named callbacks (see monoleaf_opds.cc): short RTTI names in std::function.
+struct FeedDone {
+    uint32_t generation;
+    bool via_next;
+    void operator()(OpdsPage page) const {
+        PostFeed(generation, via_next, std::move(page));
+    }
+};
+
 void Load(const std::string& url, bool via_next) {
     const OpdsCatalog* catalog = Catalog();
     if (catalog == nullptr) {
@@ -223,9 +231,7 @@ void Load(const std::string& url, bool via_next) {
     s.retry_terms.clear();
     s.retry_next = via_next;
     const uint32_t generation = s_generation.fetch_add(1) + 1;
-    if (!OpdsFetchFeed(*catalog, url, [generation, via_next](OpdsPage page) {
-            PostFeed(generation, via_next, std::move(page));
-        })) {
+    if (!OpdsFetchFeed(*catalog, url, FeedDone{generation, via_next})) {
         s.loading = false;
         s.error = "The device is busy. Try again in a moment.";
     }
@@ -243,9 +249,7 @@ void RunSearch(const std::string& terms) {
     s.retry_url.clear();
     s.retry_terms = terms;
     const uint32_t generation = s_generation.fetch_add(1) + 1;
-    if (!OpdsSearch(*catalog, s.stack.back().feed, terms, [generation](OpdsPage page) {
-            PostFeed(generation, false, std::move(page));
-        })) {
+    if (!OpdsSearch(*catalog, s.stack.back().feed, terms, FeedDone{generation, false})) {
         s.loading = false;
         s.error = "The device is busy. Try again in a moment.";
     }
@@ -295,7 +299,9 @@ void ApplyDownloadDone(void* data) {
     }
     const auto& r = d->result;
     if (r.ok) {
-        s_saved.insert(d->href);
+        if (std::find(s_saved.begin(), s_saved.end(), d->href) == s_saved.end()) {
+            s_saved.push_back(d->href);
+        }
         ScreenShowToast(r.replaced ? "Updated in Library" : "Saved to Library");
     } else if (r.cancelled) {
         ScreenShowToast("Download cancelled");
@@ -306,6 +312,36 @@ void ApplyDownloadDone(void* data) {
         Render();
     }
 }
+
+// E-Ink friendly progress: at most every 5 % (or 512 KB when the size is unknown).
+struct ProgressSink {
+    std::string href;
+    int last_permille = 0;
+    uint64_t last_bytes = 0;
+    void operator()(int permille, uint64_t bytes) {
+        const bool due = permille >= 0 ? (permille - last_permille >= 50 || permille >= 1000)
+                                       : bytes - last_bytes >= 512 * 1024;
+        if (!due) {
+            return;
+        }
+        last_permille = permille;
+        last_bytes = bytes;
+        auto* p = new (std::nothrow) DownloadProgress{href, permille, bytes};
+        if (p != nullptr && !ScreenLvAsync(ApplyProgress, p)) {
+            delete p;
+        }
+    }
+};
+
+struct DoneSink {
+    std::string href;
+    void operator()(OpdsDownloadResult result) const {
+        auto* d = new (std::nothrow) DownloadDone{href, std::move(result)};
+        if (d != nullptr && !ScreenLvAsync(ApplyDownloadDone, d)) {
+            delete d;
+        }
+    }
+};
 
 void StartDownload(const ml_opds::Entry& entry) {
     const OpdsCatalog* catalog = Catalog();
@@ -320,28 +356,7 @@ void StartDownload(const ml_opds::Entry& entry) {
     s_download_href = href;
     s_download_permille = 0;
     s_download_bytes = 0;
-    // E-Ink friendly progress: at most every 5 % (or 512 KB when the size is unknown).
-    auto last = std::make_shared<std::pair<int, uint64_t>>(0, 0);
-    const bool started = OpdsDownload(
-        *catalog, entry,
-        [href, last](int permille, uint64_t bytes) {
-            const bool due = permille >= 0 ? (permille - last->first >= 50 || permille >= 1000)
-                                           : bytes - last->second >= 512 * 1024;
-            if (!due) {
-                return;
-            }
-            *last = {permille, bytes};
-            auto* p = new (std::nothrow) DownloadProgress{href, permille, bytes};
-            if (p != nullptr && !ScreenLvAsync(ApplyProgress, p)) {
-                delete p;
-            }
-        },
-        [href](OpdsDownloadResult result) {
-            auto* d = new (std::nothrow) DownloadDone{href, std::move(result)};
-            if (d != nullptr && !ScreenLvAsync(ApplyDownloadDone, d)) {
-                delete d;
-            }
-        });
+    const bool started = OpdsDownload(*catalog, entry, ProgressSink{href}, DoneSink{href});
     if (!started) {
         s_download_href.clear();
         s_download_permille = -2;
@@ -404,7 +419,7 @@ void RenderEntryRow(RowUi& row, const ml_opds::Entry& e) {
                 std::snprintf(text, sizeof(text), "%u KB", static_cast<unsigned>(s_download_bytes / 1024));
             }
             SetAction(row, nullptr, text);
-        } else if (s_saved.count(e.acq_href) != 0) {
+        } else if (std::find(s_saved.begin(), s_saved.end(), e.acq_href) != s_saved.end()) {
             SetAction(row, FONT_AWESOME_CHECK, nullptr);
         } else {
             SetAction(row, FONT_AWESOME_DOWNLOAD, nullptr);

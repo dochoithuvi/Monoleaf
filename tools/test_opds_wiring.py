@@ -34,7 +34,7 @@ assert "OpdsCancel();  // a running download continues" in ui
 assert "void OpdsCancelDownload()" in client and "CancelLane(kDownload)" in client
 
 # Progress touches one label at most every 5 %.
-assert "permille - last->first >= 50" in ui
+assert "permille - last_permille >= 50" in ui
 assert "RenderEntryRow(s.rows[i], entries[index]);" in ui.split("void ApplyProgress", 1)[1].split("struct DownloadDone", 1)[0]
 # Results from an older request are ignored.
 assert "result->generation != s_generation.load()" in ui

@@ -324,40 +324,59 @@ std::string OpdsCatalogLabel(const OpdsCatalog& catalog) {
 
 /* ---------- feeds ---------- */
 
+namespace {
+
+// Named jobs instead of lambdas: std::function keeps RTTI names, and lambda names
+// nested in these signatures are long. Short names keep the OTA app small.
+struct FeedJob {
+    OpdsCatalog catalog;
+    std::string url;
+    std::string search;       // template, or empty
+    std::string description;  // OpenSearch document, or empty
+    std::string terms;        // non-empty: this is a search
+    std::function<void(OpdsPage)> done;
+
+    void operator()() {
+        if (terms.empty()) {
+            done(FetchPage(catalog, url));
+            return;
+        }
+        if (search.empty() && !description.empty()) {
+            PowerNeedHold network_hold(PowerNeed::OtaDownload);
+            Response r = Open(kBrowse, catalog, description, "application/opensearchdescription+xml, */*;q=0.5");
+            if (r.http) {
+                std::string body, error;
+                if (ReadBody(kBrowse, *r.http, body, error)) {
+                    search = ml_opds::ParseOpenSearch(body, r.url);
+                }
+                r.http->Close();
+            }
+        }
+        if (search.empty()) {
+            OpdsPage page;
+            page.error = "This catalog does not offer search.";
+            done(std::move(page));
+            return;
+        }
+        done(FetchPage(catalog, ml_opds::BuildSearchUrl(search, terms)));
+    }
+};
+
+}  // namespace
+
 bool OpdsFetchFeed(const OpdsCatalog& catalog, const std::string& url, std::function<void(OpdsPage)> done) {
     s_cancel[kBrowse].store(false);
-    return TaskExecutor::Schedule([catalog, url, done = std::move(done)]() { done(FetchPage(catalog, url)); },
-                                  TaskDomain::NetworkIo);
+    return TaskExecutor::Schedule(FeedJob{catalog, url, {}, {}, {}, std::move(done)}, TaskDomain::NetworkIo);
 }
 
 bool OpdsSearch(const OpdsCatalog& catalog, const ml_opds::Feed& feed, const std::string& terms,
                 std::function<void(OpdsPage)> done) {
+    if (terms.empty()) {
+        return false;
+    }
     s_cancel[kBrowse].store(false);
-    const std::string tmpl = feed.search_template;
-    const std::string description = feed.search_description;
     return TaskExecutor::Schedule(
-        [catalog, tmpl, description, terms, done = std::move(done)]() {
-            std::string search = tmpl;
-            if (search.empty() && !description.empty()) {
-                PowerNeedHold network_hold(PowerNeed::OtaDownload);
-                const Lane lane = kBrowse;
-                Response r = Open(lane, catalog, description, "application/opensearchdescription+xml, */*;q=0.5");
-                if (r.http) {
-                    std::string body, error;
-                    if (ReadBody(lane, *r.http, body, error)) {
-                        search = ml_opds::ParseOpenSearch(body, r.url);
-                    }
-                    r.http->Close();
-                }
-            }
-            if (search.empty()) {
-                OpdsPage page;
-                page.error = "This catalog does not offer search.";
-                done(std::move(page));
-                return;
-            }
-            done(FetchPage(catalog, ml_opds::BuildSearchUrl(search, terms)));
-        },
+        FeedJob{catalog, {}, feed.search_template, feed.search_description, terms, std::move(done)},
         TaskDomain::NetworkIo);
 }
 
@@ -520,6 +539,19 @@ OpdsDownloadResult DownloadNow(const OpdsCatalog& catalog, const ml_opds::Entry&
     return result;
 }
 
+struct DownloadJob {
+    OpdsCatalog catalog;
+    ml_opds::Entry entry;
+    std::function<void(int, uint64_t)> progress;
+    std::function<void(OpdsDownloadResult)> done;
+
+    void operator()() {
+        OpdsDownloadResult result = DownloadNow(catalog, entry, progress);
+        s_downloading.store(false);
+        done(std::move(result));
+    }
+};
+
 }  // namespace
 
 bool OpdsDownload(const OpdsCatalog& catalog, const ml_opds::Entry& entry,
@@ -532,13 +564,8 @@ bool OpdsDownload(const OpdsCatalog& catalog, const ml_opds::Entry& entry,
         return false;
     }
     s_cancel[kDownload].store(false);
-    const bool scheduled = TaskExecutor::Schedule(
-        [catalog, entry, progress = std::move(progress), done = std::move(done)]() {
-            OpdsDownloadResult result = DownloadNow(catalog, entry, progress);
-            s_downloading.store(false);
-            done(std::move(result));
-        },
-        TaskDomain::Transfer);
+    const bool scheduled =
+        TaskExecutor::Schedule(DownloadJob{catalog, entry, std::move(progress), std::move(done)}, TaskDomain::Transfer);
     if (!scheduled) {
         s_downloading.store(false);
     }
