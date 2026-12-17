@@ -10,6 +10,7 @@
 #include "infra/image/raster_image.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "business/reader/monoleaf_epub_import.h"
+#include "ui/home/monoleaf_opds_ui.h"
 #include "ui/apps/cloud/cloud_screen.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
@@ -276,6 +277,10 @@ static void TransferOpen(lv_event_t* e) {
         ScreenShowToast(queued?"SD scan requested.":"Busy. Try again.");
         return;
     }
+    if (mode == 3) {
+        lv_async_call([](void*){ScreenNavigateTo(MonoleafOpds_Create);},nullptr);
+        return;
+    }
     lv_async_call([](void* arg){
         CloudScreen::SetInitialUsb(reinterpret_cast<intptr_t>(arg)==0);
         UiOpenApp(UiAppId::Cloud);
@@ -299,10 +304,11 @@ static lv_obj_t* CreateTransferLanding() {
     MlPillButton(col,"‹",false,28,[](lv_event_t*){MlOpenTab(MlTab::Library);});
     MlLabel(col,"Import",MlText::Page);
     auto* rule=MlBox(col,true);lv_obj_set_size(rule,MlD(22),2);
-    const char* title[]={"USB-C","monoleaf. Drop","Scan storage"};
-    const char* detail[]={"Copy books over USB","Receive books over Wi-Fi · QR","Find new EPUBs on the SD card"};
-    const char* icons[]={FONT_AWESOME_ANGLE_RIGHT,FONT_AWESOME_WIFI,FONT_AWESOME_IMAGE};
-    for(int i=0;i<3;++i){
+    const char* title[]={"USB-C","monoleaf. Drop","Scan storage","OPDS catalog"};
+    const char* detail[]={"Copy books over USB","Receive books over Wi-Fi · QR","Find new EPUBs on the SD card",
+                          "Calibre, Kavita, Komga… over Wi-Fi"};
+    const char* icons[]={FONT_AWESOME_ANGLE_RIGHT,FONT_AWESOME_WIFI,FONT_AWESOME_IMAGE,FONT_AWESOME_GLOBE};
+    for(int i=0;i<4;++i){
         auto* card=MlCard(col,14);
         lv_obj_set_height(card,MlD(90));
         lv_obj_set_flex_flow(card,LV_FLEX_FLOW_ROW);
