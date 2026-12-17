@@ -20,7 +20,9 @@ assert "kDefaultFooterMask = kBookReaderFooterPercent | kBookReaderFooterPages" 
 assert "kDefaultFooterLayout = kBookReaderFooterBottom" in prefs
 assert 'const char* presets[]={"Minimal","Immersive","Classic"}' in sheet
 assert "ApplyInformationGeometry(area);" in sheet
-assert "ScreenFrontlightHide();MlOpenTab(MlTab::Settings)" in quick
+assert "ScreenFrontlightHide();s_home_settings();" in quick
+assert "ScreenFrontlightSetHomeSettingsAction" in screen
+assert '#include "ui/home/' not in quick
 # Native portrait coordinates: cover, title (two lines), author, progress and MRU cards do not overlap.
 assert 152+474<646 and 646+84<738 and 738+32<775 and 790+5<835
 assert 910+284<=1216

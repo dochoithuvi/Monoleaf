@@ -1,3 +1,5 @@
+#include "ui/home/monoleaf_ui.h"
+#include "ui/common/widgets/screen_frontlight.h"
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -647,6 +649,7 @@ lv_obj_t* HomeScreen::Create() {
             lv_obj_move_to_index(status.battery_label,0);
         }
         const bool classic=HomeMinimal_IsClassic();
+        ScreenFrontlightSetHomeSettingsAction(classic?nullptr:+[](){MlOpenTab(MlTab::Settings);});
         if(!classic){
             // Preserve the live bindings for Quick Control and battery warnings,
             // but the normal Home no longer renders the clock or battery row.

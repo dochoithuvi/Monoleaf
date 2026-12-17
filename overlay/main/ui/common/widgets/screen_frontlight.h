@@ -18,3 +18,6 @@ void ScreenFrontlightSetChangedCallback(void (*changed)());
 // Application-owned edge gesture callback: query or open on release.
 void ScreenSetReaderFontGesture(bool (*handler)(bool));
 bool ScreenReaderFontGesture(bool open);
+
+// Application-owned settings entry; common widgets do not depend on Home.
+void ScreenFrontlightSetHomeSettingsAction(void (*action)());
