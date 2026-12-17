@@ -208,8 +208,8 @@ void HomeMinimal_PinPowerOffCover(bool from_standby){
     }catch(const std::bad_alloc&){HomeMinimal_ClearPowerOffCover();}
 }
 bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h){
-    auto pin=std::move(s_poweroff_pin);
-    HomeMinimal_ClearPowerOffCover();
+    // Retain ownership across display retries; the power transaction clears the pin.
+    const auto& pin=s_poweroff_pin;
     if(pin.image&&pin.path==path&&AttachHeroImage(parent,pin.image,max_w,max_h))return true;
     return HomeMinimal_AttachCachedCover(parent,path,max_w,max_h);
 }

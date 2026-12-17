@@ -106,6 +106,12 @@ static void PowerOffTask(void*) {
         if (!painted) {
             result = ESP_ERR_TIMEOUT;
         }
+#if METALIO_MINIMAL_UI
+        else {
+            DisplayLockGuard guard(LVAdapterDisplay::Instance());
+            if (guard) UiClearPowerOffCover();
+        }
+#endif
     }
     if (result != ESP_OK) {
         ESP_LOGE(TAG, "operation=power_off stage=prepare code=%d; power retained", static_cast<int>(result));

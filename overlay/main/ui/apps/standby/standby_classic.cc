@@ -228,7 +228,7 @@ void UiClearPowerOffCover() {
 
 void MonoleafPoweredOff_BuildUi(lv_obj_t* root) {
     StandbyMinimal_BuildUi(root, true);
-    HomeMinimal_ClearPowerOffCover();
+    // Retain the cover until the power-off transaction completes or rolls back.
 }
 #endif
 

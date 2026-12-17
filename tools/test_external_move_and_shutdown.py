@@ -172,11 +172,13 @@ int main(int argc,char** argv){
     assert(!HomeMinimal_AttachCachedCover(&obj,latest,84,116));
     HomeMinimal_PinPowerOffCover(true);HomeMinimal_ClearStandbyCover();++mount_generation;
     assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)&&attached->id==42);
-    assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)); // consumed
+    assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)); // repeated display attempt
+    HomeMinimal_ClearPowerOffCover();
+    assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
     s_hero.mount=mount_generation;
     HomeMinimal_PinPowerOffCover(false);++mount_generation;
     assert(!HomeMinimal_AttachPoweredOffCover(&obj,"different",84,116));
-    assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
+    assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)); // wrong path does not consume pin
     s_hero.mount=mount_generation;HomeMinimal_PinPowerOffCover(false);++mount_generation;
     assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
     HomeMinimal_PinPowerOffCover(false);assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));

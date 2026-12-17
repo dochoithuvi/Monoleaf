@@ -2,7 +2,7 @@ name: Monoleaf (Metalio E-Ink 4 Plus)
 
 on:
   push:
-    branches: [main, 'feat/atelier-0.5.0', 'feat/atelier-1.0']
+    branches: [main, 'feat/atelier-0.5.0', 'feat/atelier-1.0', 'release/atelier-1.0.8-rc']
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
           python3 tools/test_atelier_binding.py
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
       - name: Compare reader performance with previous published Atelier release
-        if: github.ref == 'refs/heads/feat/atelier-1.0'
+        if: github.ref == 'refs/heads/feat/atelier-1.0' || github.ref == 'refs/heads/release/atelier-1.0.8-rc'
         shell: bash
         run: |
           set -euo pipefail
@@ -52,7 +52,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload host performance report
-        if: always() && github.ref == 'refs/heads/feat/atelier-1.0'
+        if: always() && (github.ref == 'refs/heads/feat/atelier-1.0' || github.ref == 'refs/heads/release/atelier-1.0.8-rc')
         uses: actions/upload-artifact@v4
         with:
           name: reader-performance
@@ -128,6 +128,26 @@ jobs:
             out/
             build.log
           if-no-files-found: warn
+
+  qualify-candidate:
+    if: github.ref == 'refs/heads/release/atelier-1.0.8-rc'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: monoleaf
+          path: artifact
+      - name: Validate candidate images without publishing
+        run: |
+          ver="$(python tools/atelier_build_version.py "$(cat VERSION)")"
+          python tools/validate_release.py "$ver" "v$ver-atelier-test" artifact/out candidate
+          (cd candidate && sha256sum *.bin > SHA256SUMS && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atelier-stable-candidate
+          path: candidate/
 
   publish:
     if: github.ref == 'refs/heads/feat/atelier-1.0'
