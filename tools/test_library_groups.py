@@ -44,6 +44,10 @@ int main(int argc,char** argv){
     Walk(dir.string(),0,scanned);
     assert(scanned.size()==2);
     assert(std::any_of(scanned.begin(),scanned.end(),[](const Book& b){return b.title=="nested";}));
+    // Once the cap is reached, no further books can be added.
+    std::vector<Book> full(kMaxBooks);
+    Walk(dir.string(),0,full);
+    assert(full.size()==static_cast<size_t>(kMaxBooks));
     quiescing=true;
     Walk(dir.string(),0,scanned);
     assert(scanned.size()==2);

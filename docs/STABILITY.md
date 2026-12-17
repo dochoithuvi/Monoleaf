@@ -64,3 +64,14 @@ Field photos on 1.0.19 showed uneven/stippled horizontal rules and duplicate, cl
 The release candidate remains an Atelier prerelease until all required hardware results are recorded and reviewed. Stable promotion must be deliberate, not automatic after a successful build. Current automatic publishing creates only the test-channel tag. A stable tag/channel and installer/OTA discovery must be verified together before promotion. Keep the last known-good full image and USB recovery procedure available.
 
 Rollback remains unverified: the pinned upstream checked-in sdkconfig has bootloader rollback disabled; verify the generated configuration and actual installed bootloader before changing that policy. Enabling it may require a full USB installation, not only an app OTA. Do not intentionally interrupt a flash/boot test without a recoverable test device and a verified full backup.
+
+## 1.0.8 Atelier release candidate (internal build 1.0.27)
+
+Candidate branch `release/atelier-1.0.8-rc` builds validated CI artifacts only. Do not merge into the auto-publishing branch or publish a stable release until the following are recorded for the exact candidate commit and image SHA-256.
+
+- Data safety: back up SD, open existing EPUB/TXT once to acquire full identity, then rename/move; test same-name files, duplicate/ambiguous histories, existing destination, rename back, changed content outside sampled regions, >8 MiB books and >128 name groups. Verify position, bookmarks and Recent. Unverified/ambiguous cases must preserve all old records; do not silently merge or overwrite. Full hashing and bounded lookup may increase cold-open latency; measure before promotion.
+- Power: force a recoverable display refresh retry in a controlled test and verify the same cover survives. Test direct/standby/auto shutdown, immediate shutdown before cover prewarm, failed power off and restart. Do not bound rail-restoration retries by resuming I/O against unverified rails; inspect hardware failure and recovery policy first.
+- Fonts: test first installation, interrupted replacement, fallback and Vietnamese glyphs. Preserve existing user fonts, and do not change data partition hashes unnecessarily.
+- Time: local streak/daily fields already use localtime, with separate Beijing-day compatibility fields in the record. Test midnight and UTC+7 before changing any persisted date semantics.
+- CI: host regression, word-wrap benchmark, image validation, candidate checksums. Check the generated bootloader configuration and actual device recovery; app-side validation does not establish rollback. Stable promotion remains blocked if recovery or physical performance cannot be verified.
+- Hardware qualification: compare with public 1.0.7 using the earlier full matrix; fill in actual results, not estimates. Keep the candidate artifact and exact checksum unchanged for promotion.

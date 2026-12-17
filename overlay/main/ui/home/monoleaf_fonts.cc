@@ -1,6 +1,6 @@
 /**
  * @file monoleaf_fonts.cc
- * @brief Monoleaf: Be Vietnam Pro fonts.
+ * @brief Monoleaf: bundled Atelier UI and reader fonts.
  */
 #include "ui/home/monoleaf_fonts.h"
 
@@ -16,6 +16,7 @@
 #include "business/reader/book_reader_prefs.h"
 #include "infra/storage/sd_paths.h"
 #include "infra/storage/settings.h"
+#include "infra/storage/file_write.h"
 #include "ui/common/drawing/font/font_loader.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/drawing/font/ui_fonts.h"
@@ -93,26 +94,9 @@ static bool WriteFile(const std::string& path, const uint8_t* data, size_t size)
     if (!MakeDirs(path)) {
         return false;
     }
-    const std::string tmp = path + ".part";
-    FILE* f = std::fopen(tmp.c_str(), "wb");
-    if (f == nullptr) {
-        return false;
-    }
-    size_t done = 0;
-    while (done < size) {
-        const size_t chunk = std::min<size_t>(16 * 1024, size - done);
-        if (std::fwrite(data + done, 1, chunk, f) != chunk) {
-            break;
-        }
-        done += chunk;
-    }
-    const bool ok = std::fclose(f) == 0 && done == size;
-    if (!ok) {
-        std::remove(tmp.c_str());
-        return false;
-    }
-    std::remove(path.c_str());
-    return std::rename(tmp.c_str(), path.c_str()) == 0;
+    // Reuse upstream's serialized, flushed commit with backup/restore rather
+    // than deleting the installed font before the replacement is committed.
+    return WriteFileAtomic(path.c_str(), data, size);
 }
 
 int MlInstallBundledFonts() {
@@ -128,7 +112,8 @@ int MlInstallBundledFonts() {
     uint16_t version = 0, count = 0;
     std::memcpy(&version, table + 4, 2);
     std::memcpy(&count, table + 6, 2);
-    if (version != 1 || count > 32) {
+    if (version != 1 || count > 32 ||
+        8 + static_cast<size_t>(count) * 64 > size - kResourceOffset) {
         return 0;
     }
     SdAccessTransaction transaction;
@@ -144,7 +129,8 @@ int MlInstallBundledFonts() {
         std::memcpy(&offset, entry + 56, 4);
         std::memcpy(&length, entry + 60, 4);
         if (name[0] == '\0' || std::strstr(name, "..") != nullptr || name[0] == '/' ||
-            kResourceOffset + static_cast<size_t>(offset) + length > size) {
+            offset < 8 + static_cast<size_t>(count) * 64 || length == 0 ||
+            offset > size - kResourceOffset || length > size - kResourceOffset - offset) {
             continue;
         }
         const std::string path = std::string(SD_APP_ROOT) + "/" + name;
