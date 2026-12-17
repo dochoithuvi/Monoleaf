@@ -60,6 +60,15 @@ struct UiApplicationEntry {
 #if !CONFIG_PRODUCT_GLOBAL
 static const char* kWorkBuddyName = "workbuddy";
 #endif
+#if METALIO_MINIMAL_UI
+// Monoleaf opens only these three apps (HomeMinimal_AppAllowed); leaving the stock
+// apps out of this table lets the linker drop them from the firmware.
+static const UiApplicationEntry kApplications[] = {
+    {UiAppId::Book, "A:ic_app_home_book.spng", &LangString_HOME_APP_BOOK, BookScreen::Create},
+    {UiAppId::Cloud, "A:ic_app_home_cloud.spng", &LangString_HOME_APP_CLOUD, CloudScreen::Create},
+    {UiAppId::Settings, "A:ic_app_home_setting.spng", &LangString_HOME_APP_SETTINGS, SettingsScreen::Create},
+};
+#else
 static const UiApplicationEntry kApplications[] = {
     {UiAppId::Checklist, "A:ic_app_home_task.spng", &LangString_HOME_APP_TASK, ChecklistScreen::Create},
     {UiAppId::Assistant, "A:ic_app_home_teacher.spng", nullptr, AssistantScreen::Create},
@@ -77,6 +86,7 @@ static const UiApplicationEntry kApplications[] = {
     {UiAppId::Sms, "A:ic_app_home_sms.spng", &LangString_HOME_APP_SMS, PhoneScreen::CreateSms},
     #endif
 };
+#endif
 static bool s_cellular_hardware = false; // 首次建屏传入的硬件能力，运行期不变
 static lv_obj_t* s_pending_origin = nullptr; // 请求来源，仅用于比较，不解引用
 static UiAppId s_pending_app = UiAppId::None; // 等待待机硬件及唤醒首帧完成的应用请求
@@ -105,7 +115,11 @@ UiAppInfo UiGetAppInfo(UiAppId id) {
     if (entry == nullptr) {
         return {};
     }
+#if METALIO_MINIMAL_UI
+    const char* name = *entry->name;
+#else
     const char* name = id == UiAppId::Assistant ? AssistantScreen::DisplayName(true) : *entry->name;
+#endif
     return {entry->icon_path, name};
 }
 
@@ -169,11 +183,17 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
 }
 
 static bool IsPageWaveVisible() {
+#if METALIO_MINIMAL_UI
+    return false;  // no voice apps in Monoleaf
+#else
     return ConversationPresentation::IsPttWaveVisible() || WorkBuddyScreen::IsPttWaveVisible();
+#endif
 }
 
 static void PrepareApplicationNavigation() {
+#if !METALIO_MINIMAL_UI
     AppStoreScreen::PrepareNavigation();
+#endif
     ReleaseReaderForSystemHome();
 }
 
