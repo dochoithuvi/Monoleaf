@@ -62,6 +62,7 @@ struct ScreenFrontlightPanelUi {
     lv_obj_t* wifi_status = nullptr;                                            // 网络状态
     lv_obj_t* pager = nullptr;
     lv_obj_t* pager_label = nullptr;
+    lv_obj_t* pager_icon = nullptr;
     int pager_enabled = -1;
     lv_obj_t* light_values[2] = {};
     lv_obj_t* profiles[3] = {};
@@ -113,8 +114,7 @@ static void RefreshLightSwitch() {
     for (auto* slider : {s_ui.brightness, s_ui.warmth}) {
         lv_obj_set_style_bg_color(slider, UiColorForeground(), LV_PART_INDICATOR);
     }
-    lv_obj_set_style_image_recolor(s_ui.light_icon, on ? UiColorBackground() : UiColorForeground(), 0);
-    lv_obj_set_style_image_recolor_opa(s_ui.light_icon, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(s_ui.light_icon,on?UiColorBackground():UiColorForeground(),0);
 }
 
 static void LightChanged(lv_event_t* event) {
@@ -163,6 +163,8 @@ static void RefreshPager() {
     s_ui.pager_enabled=enabled;
     lv_obj_set_style_bg_color(s_ui.pager,enabled?UiColorForeground():UiColorBackground(),0);
     lv_obj_set_style_text_color(s_ui.pager_label,enabled?UiColorBackground():UiColorForeground(),0);
+    lv_obj_set_style_text_color(s_ui.pager_icon,enabled?UiColorBackground():UiColorForeground(),0);
+    lv_label_set_text(s_ui.pager_label,enabled?"On":"Off");
 }
 static void TogglePager(lv_event_t*) {
     if(!BlePageTurnerSetEnabled(!BlePageTurnerGetSnapshot().enabled)) ScreenShowToast("Pager unavailable");
@@ -214,11 +216,7 @@ static void RefreshWifi(lv_timer_t*) {
                             LangString_QUICK_ENABLED,     LangString_QUICK_CONNECTED, LangString_QUICK_CONNECTING,
                             LangString_QUICK_DISCONNECTED};
     lv_label_set_text(s_ui.wifi_status, status[static_cast<int>(state)]);
-    lv_obj_update_layout(s_ui.wifi);
-    ScreenFitLabel(s_ui.wifi_status, lv_obj_get_width(s_ui.wifi_status), lv_obj_get_height(s_ui.wifi) * 2 / 5 - 4,
-                   UiFont(UiFontRole::Caption));
-    lv_obj_set_style_text_align(s_ui.wifi_status, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_ui.wifi_status,LV_ALIGN_BOTTOM_MID,0,-2);
+    // Fixed status lane: text changes must never move or overlap the icon.
     const auto foreground = enabled ? UiColorBackground() : UiColorForeground();
     lv_obj_set_style_bg_color(s_ui.wifi, enabled ? UiColorForeground() : UiColorBackground(), 0);
     for (auto* label : {s_ui.wifi_icon, s_ui.wifi_title, s_ui.wifi_status}) {
@@ -305,12 +303,27 @@ static lv_obj_t* TileLabel(lv_obj_t* parent,const char* text,int w,int h){
     return label;
 }
 
-static lv_obj_t* NativeIcon(lv_obj_t* parent, const lv_image_dsc_t* source) {
-    auto* image = lv_image_create(parent);
-    lv_image_set_src(image, source);
-    lv_obj_clear_flag(image, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(image, LV_OBJ_FLAG_FLOATING);
-    return image;
+// All four glyphs exist in the bundled Font Awesome font. Use the same
+// measured font and a dedicated icon/status lane, not differently sized masks.
+static lv_obj_t* QuickGlyph(lv_obj_t* parent,const char* glyph,int x,int y,int w,int h){
+    auto* slot=Box(parent,x,y,w,h);
+    lv_obj_clear_flag(slot,LV_OBJ_FLAG_CLICKABLE);
+    auto* icon=Label(slot,glyph);
+    lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
+    lv_obj_set_style_text_color(icon,UiColorForeground(),0);
+    lv_obj_center(icon);
+    return icon;
+}
+static lv_obj_t* QuickStatus(lv_obj_t* parent,const char* text,int w,int h,int lane){
+    auto* label=Label(parent,text);
+    const auto* font=UiFont(UiFontRole::Caption);
+    lv_obj_set_style_text_font(label,font,0);
+    lv_obj_set_width(label,std::max(1,w-8));
+    lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+    lv_obj_align(label,LV_ALIGN_BOTTOM_MID,0,-std::max<int>(2,(lane-font->line_height)/2));
+    (void)h;
+    return label;
 }
 
 static lv_obj_t* Slider(lv_obj_t* parent,int x,int y,int width,int height,int value,bool warmth) {
@@ -376,11 +389,12 @@ void ScreenFrontlightShow() {
         display->UpdateStatusBar(true);
     }
     const int width=LV_HOR_RES,panel_y=ScreenStatusBarHeight();
-    const int gap=std::max(6,static_cast<int>(UiSx(10))), margin=gap*2;
+    const int gap=std::max<int>(6,UiSx(10)), margin=gap*2;
     const int available=std::max<int>(1,LV_VER_RES-panel_y);
-    const int row_h=std::max(1,std::min<int>(UiSy(72),(available-5*gap)/4));
-    const int tile_h=row_h, slider_h=std::max(1,row_h/2);
-    const int height=(BOARD_HAS_FRONTLIGHT?4:2)*row_h+5*gap;
+    const int rows=BOARD_HAS_FRONTLIGHT?4:2;
+    const int row_h=std::max<int>(1,std::min<int>(UiSy(68),(available-(rows+1)*gap)/rows));
+    const int tile_h=row_h, slider_h=std::max<int>(1,row_h*2/5);
+    const int height=rows*row_h+(rows+1)*gap;
     auto* panel=Box(root,0,panel_y,width,height);
     lv_obj_set_style_bg_color(panel,UiColorBackground(),0);
     lv_obj_set_style_bg_opa(panel,LV_OPA_COVER,0);
@@ -390,51 +404,46 @@ void ScreenFrontlightShow() {
     lv_obj_clear_flag(panel,LV_OBJ_FLAG_EVENT_BUBBLE);
     const int w=std::max(1,(width-2*margin-3*gap)/4);
     auto x=[&](int i){return margin+i*(w+gap);};
+    const int status_lane=std::min<int>(tile_h/2,UiFont(UiFontRole::Caption)->line_height+UiSy(6));
+    const int icon_lane=std::max(1,tile_h-status_lane-2);
     s_ui.wifi=Tile(panel,x(0),gap,w,tile_h,ToggleWifi);
-    s_ui.wifi_icon=Label(s_ui.wifi,WifiNetworkSelected()?FONT_AWESOME_WIFI:FONT_AWESOME_SIGNAL);
-    lv_obj_set_style_text_font(s_ui.wifi_icon,&font_awesome_30_1,0);
-    lv_obj_align(s_ui.wifi_icon,LV_ALIGN_TOP_MID,0,2);
+    s_ui.wifi_icon=QuickGlyph(s_ui.wifi,WifiNetworkSelected()?FONT_AWESOME_WIFI:FONT_AWESOME_SIGNAL,0,0,w,icon_lane);
     s_ui.wifi_title=Label(s_ui.wifi,"Wi-Fi");
     lv_obj_add_flag(s_ui.wifi_title,LV_OBJ_FLAG_HIDDEN);
-    s_ui.wifi_status=Label(s_ui.wifi,"");
-    lv_obj_set_width(s_ui.wifi_status,std::max(1,w-8));
-    lv_label_set_long_mode(s_ui.wifi_status,LV_LABEL_LONG_DOT);
-    lv_obj_align(s_ui.wifi_status,LV_ALIGN_BOTTOM_MID,0,-2);
+    s_ui.wifi_status=QuickStatus(s_ui.wifi,"",w,tile_h,status_lane);
     s_ui.pager=Tile(panel,x(1),gap,w,tile_h,TogglePager);
-    s_ui.pager_label=TileLabel(s_ui.pager,"BLE Pager",w,tile_h);
+    s_ui.pager_icon=QuickGlyph(s_ui.pager,FONT_AWESOME_BLUETOOTH,0,0,w,icon_lane);
+    s_ui.pager_label=QuickStatus(s_ui.pager,"Off",w,tile_h,status_lane);
     if(BOARD_HAS_FRONTLIGHT){
         s_ui.light_switch=Tile(panel,x(2),gap,w,tile_h,ToggleLight);
-        s_ui.light_icon=NativeIcon(s_ui.light_switch,&kQuickBrightnessMask);
-        lv_obj_align(s_ui.light_icon,LV_ALIGN_TOP_MID,0,2);
+        s_ui.light_icon=QuickGlyph(s_ui.light_switch,FONT_AWESOME_SUN,0,0,w,icon_lane);
         s_ui.light_title=Label(s_ui.light_switch,"Light");
         lv_obj_add_flag(s_ui.light_title,LV_OBJ_FLAG_HIDDEN);
-        s_ui.light_status=TileLabel(s_ui.light_switch,"Off",w,tile_h/2);
-        lv_obj_align(s_ui.light_status,LV_ALIGN_BOTTOM_MID,0,-2);
+        s_ui.light_status=QuickStatus(s_ui.light_switch,"Off",w,tile_h,status_lane);
     }
     auto* interval=Tile(panel,x(3),gap,w,tile_h,CycleInterval);
-    auto* refresh_icon=Label(interval,FONT_AWESOME_ARROWS_ROTATE);
-    lv_obj_set_style_text_font(refresh_icon,&font_awesome_30_1,0);
-    lv_obj_align(refresh_icon,LV_ALIGN_TOP_MID,0,2);
-    s_ui.refresh_interval=TileLabel(interval,"20 pages",w,tile_h/2);
-    lv_obj_align(s_ui.refresh_interval,LV_ALIGN_BOTTOM_MID,0,-2);
+    QuickGlyph(interval,FONT_AWESOME_ARROWS_ROTATE,0,0,w,icon_lane);
+    s_ui.refresh_interval=QuickStatus(interval,"",w,tile_h,status_lane);
     if(BOARD_HAS_FRONTLIGHT){
         auto& light=Frontlight::GetInstance();
-        const int icon_w=std::max(32,static_cast<int>(UiSx(48)));
-        const int value_w=std::max(52,static_cast<int>(UiSx(76)));
-        const int slider_x=margin+icon_w+gap;
-        const int slider_w=std::max(1,width-slider_x-margin-value_w-gap);
+        const int content_w=width-2*margin;
+        const int icon_w=std::max<int>(40,UiSx(42));
+        const int value_w=std::max<int>(56,UiSx(60));
+        const int slider_x=icon_w+gap;
+        const int slider_w=std::max(1,content_w-slider_x-value_w-gap);
         for(int i=0;i<2;++i){
             const int y=gap+tile_h+gap+i*(row_h+gap);
-            auto* icon=NativeIcon(panel,i?&kQuickColorTempMask:&kQuickBrightnessMask);
-            lv_obj_set_pos(icon,margin,y+(row_h-32)/2);
-            auto* slider=Slider(panel,slider_x,y+(row_h-slider_h)/2,slider_w,slider_h,
+            auto* row=Box(panel,margin,y,content_w,row_h);
+            lv_obj_clear_flag(row,LV_OBJ_FLAG_CLICKABLE);
+            QuickGlyph(row,i?FONT_AWESOME_MOON:FONT_AWESOME_SUN,0,0,icon_w,row_h);
+            auto* slider=Slider(row,slider_x,(row_h-slider_h)/2,slider_w,slider_h,
                                 i?light.warmth():light.target_brightness(),i!=0);
             if(i)s_ui.warmth=slider;else s_ui.brightness=slider;
-            s_ui.light_values[i]=Label(panel,"");
+            s_ui.light_values[i]=Label(row,"0%");
             lv_obj_set_style_text_font(s_ui.light_values[i],UiFont(UiFontRole::Caption),0);
-            lv_obj_set_size(s_ui.light_values[i],value_w,row_h);
+            lv_obj_set_width(s_ui.light_values[i],value_w);
             lv_obj_set_style_text_align(s_ui.light_values[i],LV_TEXT_ALIGN_RIGHT,0);
-            lv_obj_set_pos(s_ui.light_values[i],width-margin-value_w,y+(row_h-UiFont(UiFontRole::Caption)->line_height)/2);
+            lv_obj_align(s_ui.light_values[i],LV_ALIGN_RIGHT_MID,0,0);
         }
         RefreshLightSwitch();
     }
