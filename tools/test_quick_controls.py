@@ -56,3 +56,24 @@ assert "if(!st.settings.font_multi){BuildAtelierFontFamilies(body);return;}" in 
 assert "BookReaderPrefsSetMarginPreset(value)" in sheet
 assert "kBookmarkRemoveOne" in sheet
 assert "lv_obj_set_style_bg_color(row,current?AtelierMuted()" in sheet
+
+# Match the physical drawable area (684x1216 less 2 px inset on every edge).
+# The compact font body reserves separate family, pager, style and size lanes.
+for w,h in ((680,1212),(1212,680)):
+    sx=lambda n:(n*680+240)//480
+    sy=lambda n:(n*1212+400)//800
+    nav=min(sy(48),h//7)+4
+    header=sy(30)
+    sheet_h=h*(37 if w<h else 72)//100
+    body=sheet_h-nav-header-2*sy(4)-4
+    for caption_height in (24,30,36):
+        row=max(sy(38),caption_height+sy(8))
+        size=max(sy(43),caption_height+sy(12))
+        pager=max(sy(24),caption_height+4)
+        list_h=body-row-size-pager-sy(6)
+        assert list_h>=row,(w,h,caption_height,list_h,row)
+        assert 4*size<=body,(w,h,caption_height,body,size)
+        usable=w-8-2*sx(16)
+        track=usable-(sx(36)+sx(8))-sx(55)-sx(8)-sx(36)-sx(8)
+        assert track>0
+print("PASS reserved compact bottom-sheet geometry at portrait/landscape sizes")
