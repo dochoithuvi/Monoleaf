@@ -4,7 +4,7 @@
 
 An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP32-S31, 4.7-inch 684 × 1216 E-Ink display — built on Cloud Zao's open-source firmware. Atelier brings a calm monochrome interface, thoughtful typography and lightweight artwork to a pocket-sized reader.
 
-[**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases)
+[**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > **Atelier release channel** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
@@ -145,6 +145,14 @@ See the [Atelier design and validation notes](https://github.com/dochoithuvi/Mon
 Reading clarity, responsive page turns and predictable battery life take priority over new features. See the [release qualification and test results](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for the current test channel and measurement protocol.
 
 Share feedback with the firmware version, reproduction steps, and photos or logs in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues) or [Facebook](https://www.facebook.com/thanhcopp/).
+
+## Support monoleaf.
+
+monoleaf. is free and built in spare time: designing, testing on real devices, and keeping releases safe to install. If it makes your reader nicer to use, you can buy the project a coffee on Ko-fi. Every contribution helps pay for test hardware and keeps updates coming.
+
+[![Support monoleaf. on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20monoleaf.-FF5E5B?logo=ko-fi&logoColor=white&style=for-the-badge)](https://ko-fi.com/dochoithuvi)
+
+Not able to donate? Starring the repository, reporting bugs with photos, and sharing monoleaf. with other Metalio owners help just as much.
 
 ## Credits and license
 
