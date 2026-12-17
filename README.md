@@ -4,7 +4,7 @@
 
 An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP32-S31, 4.7-inch 684 × 1216 E-Ink display — built on Cloud Zao's open-source firmware. Atelier brings a calm monochrome interface, thoughtful typography and lightweight artwork to a pocket-sized reader.
 
-[**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Development source**](https://github.com/dochoithuvi/Monoleaf/tree/feat/atelier-1.0)
+[**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases)
 
 > **Atelier release channel** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
