@@ -30,6 +30,7 @@ jobs:
           python3 tools/test_reader_regressions.py
           python3 tools/test_external_move_and_shutdown.py
           python3 tools/test_atelier_binding.py
+          python3 tools/test_compact_font_refresh.py
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
       - name: Compare reader performance with previous published Atelier release
         if: github.ref == 'refs/heads/feat/atelier-1.0' || github.ref == 'refs/heads/release/atelier-1.0.8-rc'

@@ -519,6 +519,21 @@ static void DisplayRefreshChoice(lv_event_t* e){
         }
     }else ScreenShowToast("Refresh profile unavailable.");
 }
+static void DisplayFullRefreshChoice(lv_event_t* e){
+    const int value=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if(!EpdSetFullRefreshCount(value)){
+        ScreenShowToast("Full refresh interval unavailable.");
+        return;
+    }
+    auto* selected=lv_event_get_current_target_obj(e);
+    auto* row=lv_obj_get_parent(selected);
+    for(uint32_t i=0;i<lv_obj_get_child_count(row);++i){
+        auto* button=lv_obj_get_child(row,i);
+        const bool active=button==selected;
+        lv_obj_set_style_bg_color(button,active?UiColorForeground():UiColorBackground(),0);
+        lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
+    }
+}
 static void DisplayStrength(lv_event_t* e){
     auto* slider=lv_event_get_current_target_obj(e);
     const int value=lv_slider_get_value(slider);
@@ -560,6 +575,14 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     for(int i=0;i<3;++i){
         const bool active=static_cast<int>(EpdGetRefreshProfile())==values[i];
         auto* btn=MlPillButton(row,profiles[i],active,36,DisplayRefreshChoice,reinterpret_cast<void*>(static_cast<intptr_t>(values[i])));
+        lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
+    }
+    auto* full=SettingsCreateSection(page,"Full refresh (pages)");
+    auto* intervals=MlRow(full,4);lv_obj_set_width(intervals,LV_PCT(100));
+    for(int count:kEpdFullRefreshOptions){
+        char label[12];std::snprintf(label,sizeof(label),"%d",count);
+        auto* btn=MlPillButton(intervals,label,EpdGetFullRefreshCount()==count,36,
+            DisplayFullRefreshChoice,reinterpret_cast<void*>(static_cast<intptr_t>(count)));
         lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
     }
     auto* images=SettingsCreateListGroup(page);
