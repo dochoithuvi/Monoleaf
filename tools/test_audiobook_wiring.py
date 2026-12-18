@@ -16,3 +16,11 @@ assert 'SdIsValidRelativePath' in model and 'SdAccessTransaction transaction' in
 assert 'MlAudioDecodeCover' in home
 assert 'Play chapter from beginning' in audio
 print("PASS audiobook source wiring (not hardware playback)")
+
+# Keep unload and delete cleanup distinct; the firmware enables -Werror.
+unload=audio[audio.index("// Unload only stops playback."):audio.index("},LV_EVENT_SCREEN_UNLOADED,nullptr);")]
+assert "lv_event_get_code(e)==LV_EVENT_DELETE" not in unload
+assert "Stop();" in unload
+assert "if(player.tick)lv_timer_delete(player.tick);player_gen" not in audio
+assert "if(player.tick) {\n            lv_timer_delete(player.tick);\n        }" in audio
+print("PASS audiobook unload/delete separation")

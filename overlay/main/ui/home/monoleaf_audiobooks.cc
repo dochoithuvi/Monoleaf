@@ -130,7 +130,13 @@ void Tick(lv_timer_t*){
     MlProgressSet(player.progress,st.duration_ms?int(std::min(st.position_ms,st.duration_ms)*1000/st.duration_ms):0);
     std::snprintf(line,sizeof(line),"Volume %u%%",unsigned(st.volume));UpdateText(player.volume,line);
     ButtonText(player.play,terminal?"Play":player.paused?"Resume":"Pause");
-    if(terminal&&!AppAudioBusy(player.audio)){SaveProgress();player.audio.reset();player.have_status=false;}
+    if(terminal&&!AppAudioBusy(player.audio)){
+        SaveProgress();
+        player.audio.reset();
+        player.have_status=false;
+        player.stop_at=0;
+        player.paused=false;
+    }
 }
 void Play(lv_event_t*){
     if(!MlAudioIsPath(player.path)||SdAccessIsQuiescing()||player.mount!=SdAccessMountGeneration()){
@@ -260,16 +266,20 @@ lv_obj_t* MonoleafAudioPlayer_CreateForPath(const std::string& path){
     player.timer_text=MlPillButton(root,"Timer off",false,30,Timer);
     if(MlAudioIsPath(path))MlActivityNote(path);
     player.tick=lv_timer_create(Tick,1000,nullptr);
+    // Unload only stops playback. Delete owns final cleanup; the unload
+    // callback is registered for SCREEN_UNLOADED and never receives DELETE.
     lv_obj_add_event_cb(scr,[](lv_event_t* e){
         if(lv_event_get_target(e)!=player.screen)return;
         Stop();
-        if(lv_event_get_code(e)==LV_EVENT_DELETE){
-            if(player.tick)lv_timer_delete(player.tick);player_gen.fetch_add(1);player=Player{};
-        }
     },LV_EVENT_SCREEN_UNLOADED,nullptr);
     lv_obj_add_event_cb(scr,[](lv_event_t* e){
         if(lv_event_get_target(e)!=player.screen)return;
-        Stop();if(player.tick)lv_timer_delete(player.tick);player_gen.fetch_add(1);player=Player{};
+        Stop();
+        if(player.tick) {
+            lv_timer_delete(player.tick);
+        }
+        player_gen.fetch_add(1);
+        player=Player{};
     },LV_EVENT_DELETE,nullptr);
     VkKeyScreenDesc desc;desc.factory=PendingPlayer;VkKey_AttachScreen(scr,"ml_audio_player",desc);
     const auto mount=player.mount;
