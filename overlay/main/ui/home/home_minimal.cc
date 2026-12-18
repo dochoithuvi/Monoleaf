@@ -43,6 +43,8 @@
 #include "ui/common/widgets/screen_common.h"
 #include "ui/home/monoleaf_fonts.h"
 #include "ui/home/monoleaf_ui.h"
+#include "ui/home/monoleaf_audiobooks.h"
+#include "business/reader/monoleaf_audio.h"
 
 LV_FONT_DECLARE(font_awesome_30_1);
 
@@ -122,6 +124,7 @@ static std::string s_pending_open;
 static lv_obj_t* CreatePendingBook() {
     std::string path;
     path.swap(s_pending_open);
+    if(MlAudioIsPath(path))return MonoleafAudioPlayer_CreateForPath(path);
     return path.empty() ? BookScreen::CreateLatest() : BookScreen::CreateForPath(path);
 }
 
@@ -294,6 +297,10 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             SdAccessTransaction transaction;
             struct stat st{};
             if(transaction&&!SdAccessIsQuiescing()&&mount==SdAccessMountGeneration()&&stat(path.c_str(),&st)==0){
+                if(MlAudioIsPath(path)){
+                    result->title=MlAudioTitle(path);result->author=MlAudioChapter(path);
+                    MlAudioDecodeCover(path,max_w,max_h,result->image);
+                }else{
                 BookInfo info;
                 info.path=path;info.title=title.empty()?TitleFromPath(path.c_str()):title;info.author=author;
                 info.format=DetectFormatByPath(path.c_str());
@@ -319,6 +326,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                     BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
                 if(!result->image.empty()&&gen==s_cover_gen.load())
                     CacheListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
+                }
             }
         }
         if(gen!=s_cover_gen.load())return;
@@ -407,7 +415,8 @@ static void SetProgress(int progress_x10, uint32_t seconds) {
         char duration[32];
         char text[48];
         MlFormatDuration(seconds, duration, sizeof(duration));
-        std::snprintf(text, sizeof(text), seconds < 60 ? "Unread" : "Read %s", duration);
+        if(MlAudioIsPath(s.path))std::snprintf(text,sizeof(text),"Audiobook");
+        else std::snprintf(text, sizeof(text), seconds < 60 ? "Unread" : "Read %s", duration);
         lv_label_set_text(s.read_time, text);
     }
 }
@@ -417,6 +426,7 @@ static void RefreshProgress() {
     if (s.path.empty()) {
         return;
     }
+    if(MlAudioIsPath(s.path)){SetProgress(MlAudioProgress(s.path),0);return;}
     BookSession::ProgressPeek peek;
     if (BookProgressCacheTryGet(s.path.c_str(), peek)) {
         SetProgress(peek.progress_x10, peek.reading_seconds);
@@ -449,7 +459,7 @@ static void RefreshProgress() {
 }
 
 static void RefreshStreak() {
-    if(!s.streak)return;
+    if(!s.streak||MlAudioIsPath(s.path))return;
     const auto now=esp_timer_get_time();
     if(now<s.streak_refresh_us)return;
     s.streak_refresh_us=now+60*1000000LL;
@@ -576,11 +586,15 @@ static void LoadRecentCovers(int w,int h){
                 SdAccessTransaction transaction;
                 struct stat st{};
                 if(!transaction||SdAccessIsQuiescing()||mount!=SdAccessMountGeneration()||stat(path.c_str(),&st)!=0)return;
+                if(MlAudioIsPath(path)){
+                    MlAudioDecodeCover(path,w,h,result->image);
+                }else{
                 BookInfo info;info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
                 if(!GetListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image)){
                     if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty()&&epoch==s_recent_epoch.load())
                         CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                }
                 }
             }
             if(epoch!=s_recent_epoch.load())return;
@@ -610,12 +624,12 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     lv_obj_set_style_line_color(chevron,UiColorForeground(),0);lv_obj_set_style_line_width(chevron,3,0);
     lv_obj_set_style_line_rounded(chevron,true,0);lv_obj_center(chevron);lv_obj_clear_flag(chevron,LV_OBJ_FLAG_CLICKABLE);
     auto* top_rule=MlBox(root,true);lv_obj_set_size(top_rule,X(612),1);pos(top_rule,36,88);
-    auto* heading=MlLabel(root,s.path.empty()?"YOUR LIBRARY":"CURRENTLY READING",MlText::Caps,X(612));pos(heading,36,110);center(heading);
+    auto* heading=MlLabel(root,s.path.empty()?"YOUR LIBRARY":MlAudioIsPath(s.path)?"CONTINUE LISTENING":"CURRENTLY READING",MlText::Caps,X(612));pos(heading,36,110);center(heading);
     cover_w=X(368);cover_h=Y(522);
     s.cover=MlBox(root,false);lv_obj_set_size(s.cover,cover_w,cover_h);pos(s.cover,158,145);
     lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);lv_obj_set_style_border_width(s.cover,1,0);
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    auto fallback=s.path.empty()?std::string("Add your first book"):TitleFromPath(s.path.c_str());
+    auto fallback=s.path.empty()?std::string("Add your first book"):MlAudioIsPath(s.path)?MlAudioTitle(s.path):TitleFromPath(s.path.c_str());
     s.fallback=MlLabel(s.cover,fallback.c_str(),MlText::Title,cover_w-X(32),LV_LABEL_LONG_WRAP);
     center(s.fallback);lv_obj_set_height(s.fallback,cover_h-Y(60));lv_obj_align(s.fallback,LV_ALIGN_CENTER,0,Y(18));
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(s.cover);
@@ -624,6 +638,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     s.title=MlLabel(root,"",MlText::Title,s.title_width,LV_LABEL_LONG_DOT);pos(s.title,36,685);center(s.title);
     SetHomeTitle(s.path.empty()?"A quieter way to read":fallback);
     s.author=MlLabel(root,"",MlText::Meta,X(612),LV_LABEL_LONG_DOT);pos(s.author,36,775);center(s.author);
+    if(MlAudioIsPath(s.path))lv_label_set_text(s.author,MlAudioChapter(s.path).c_str());
     if(!s.path.empty()){
         auto* track=MlBox(root,false);s.track_height=X(430);
         lv_obj_set_size(track,s.track_height,Y(5));pos(track,90,825);
@@ -638,6 +653,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     lv_obj_add_flag(all,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(all);
     lv_obj_add_event_cb(all,OnLibraryClicked,LV_EVENT_CLICKED,nullptr);
     std::vector<std::string> recent_paths;BookHomeSnapshotLoadRecentAbsPaths(recent_paths);
+    MlActivityRecent(recent_paths);
     int n=0;
     for(const auto& path:recent_paths){
         if(path.empty()||path==s.path||n>=3)continue;
@@ -648,8 +664,8 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         auto* thumb=MlBox(card,false);s.recent_covers[i]=thumb;
         lv_obj_set_size(thumb,X(144),Y(204));lv_obj_align(thumb,LV_ALIGN_TOP_MID,0,0);
         lv_obj_set_style_border_width(thumb,1,0);lv_obj_set_style_border_color(thumb,UiColorForeground(),0);
-        auto* placeholder=MlLabel(thumb,"BOOK",MlText::Caps);s.recent_fallbacks[i]=placeholder;lv_obj_center(placeholder);
-        const auto name=TitleFromPath(path.c_str());
+        auto* placeholder=MlLabel(thumb,MlAudioIsPath(path)?"AUDIO":"BOOK",MlText::Caps);s.recent_fallbacks[i]=placeholder;lv_obj_center(placeholder);
+        const auto name=MlAudioIsPath(path)?std::string("Audio · ")+MlAudioTitle(path):TitleFromPath(path.c_str());
         auto* label=MlLabel(card,name.c_str(),MlText::Meta,X(192),LV_LABEL_LONG_DOT);
         lv_obj_set_height(label,Y(60));lv_obj_set_pos(label,0,Y(214));center(label);
         lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(card);
@@ -679,7 +695,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_set_style_bg_opa(s.cover, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s.cover,0,0);
-    auto title=s.path.empty()?std::string(kMlWordmark):TitleFromPath(s.path.c_str());
+    auto title=s.path.empty()?std::string(kMlWordmark):MlAudioIsPath(s.path)?MlAudioTitle(s.path):TitleFromPath(s.path.c_str());
     s.fallback=MlLabel(s.cover,title.c_str(),MlText::Hero,cover_w-X(36),LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(s.fallback,X(18),Y(40)); lv_obj_set_height(s.fallback,cover_h-Y(80));
     lv_obj_set_style_bg_color(s.fallback, UiColorBackground(), 0);
@@ -692,13 +708,14 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
     EpdSetContentRole(track,EpdContentRole::ApplicationImage);
     s.fill=MlBox(track,true); lv_obj_set_size(s.fill,X(6),1); lv_obj_set_style_radius(s.fill,LV_RADIUS_CIRCLE,0); lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
-    auto* state=MlLabel(root,s.path.empty()?"LIBRARY":"READING",MlText::Meta,X(160));
+    auto* state=MlLabel(root,s.path.empty()?"LIBRARY":MlAudioIsPath(s.path)?"LISTENING":"READING",MlText::Meta,X(160));
     pos(state,514,382); lv_obj_set_style_text_letter_space(state,1,0);
     auto* progress_rule=MlBox(root,true);lv_obj_set_size(progress_rule,X(28),2);pos(progress_rule,514,421);
     s.percent=MlLabel(root,"--",MlText::HeroLight,X(154)); pos(s.percent,514,448);
     s.read_time=MlLabel(root,"",MlText::Meta,X(152),LV_LABEL_LONG_WRAP); pos(s.read_time,514,532);
     s.author=MlLabel(root,"",MlText::Meta,X(608),LV_LABEL_LONG_DOT); pos(s.author,38,719);
     lv_obj_set_style_text_letter_space(s.author,2,0);
+    if(MlAudioIsPath(s.path))lv_label_set_text(s.author,MlAudioChapter(s.path).c_str());
     // Flow with the actual title height: a short title must not reserve two lines.
     // The bounded two-line title keeps the content clear of the fixed front keys.
     auto* book_info=MlColumn(root,4);
@@ -710,7 +727,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     SetHomeTitle(s.path.empty()?"Your first book":title);
     auto* divider=MlBox(book_info,true);
     lv_obj_set_size(divider,X(30),2);
-    MlLabel(book_info,s.path.empty()?"Add a book to get started.":"Tap the cover to continue.",MlText::Meta,X(608),LV_LABEL_LONG_WRAP);
+    MlLabel(book_info,s.path.empty()?"Add a book to get started.":MlAudioIsPath(s.path)?"Tap the cover to listen.":"Tap the cover to continue.",MlText::Meta,X(608),LV_LABEL_LONG_WRAP);
     s.streak=MlRow(book_info,4);
     s.streak_number=MlLabel(s.streak,"",MlText::MetaBold);
     s.streak_caption=MlLabel(s.streak,"reading streak",MlText::Meta);
@@ -852,6 +869,9 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
         LV_EVENT_DELETE, nullptr);
 
     s.path = BookHomeSnapshotLoadLatestAbsPath();
+    std::vector<std::string> activity;BookHomeSnapshotLoadRecentAbsPaths(activity);
+    MlActivityRecent(activity);
+    if(!activity.empty())s.path=activity.front();
 
     int cover_w=0,cover_h=0;
     if(status_height==0)BuildReadingHome(s.root,width,height,cover_w,cover_h);

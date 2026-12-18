@@ -15,6 +15,7 @@
 #include <freertos/task.h>
 #include <sys/stat.h>
 #include "book_home_snapshot.h"
+#include "monoleaf_audio.h"
 #include "book_library.h"
 #include "infra/storage/settings.h"
 #include "sysmgmt/tasks/task_executor.h"
@@ -470,6 +471,7 @@ void BookHomeSnapshotNoteOpenedBook(const char* book_abs_path) {
             ESP_LOGI(TAG, "recent records updated count=%u", static_cast<unsigned>(w));
         }
     }
+    MlActivityNote(book_abs_path);
     if (changed || s_persist_recent_pending.load(std::memory_order_acquire) ||
         s_persist_stats_pending.load(std::memory_order_acquire)) {
         SchedulePersist(changed, false);

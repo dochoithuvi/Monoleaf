@@ -6,6 +6,7 @@
  * books per page. Page keys and the ‹ › buttons turn pages; tapping a book opens it.
  */
 #include "ui/home/monoleaf_library.h"
+#include "ui/home/monoleaf_audiobooks.h"
 
 #include <algorithm>
 #include <atomic>
@@ -800,6 +801,11 @@ lv_obj_t* MonoleafLibrary_Create() {
     auto* actions=MlRow(header,6);
     MlPillButton(actions,"Find",false,36,OnSearch);
     MlPillButton(actions,"+",false,36,OnTransfer);
+    auto* media=MlRow(root,6);
+    MlPillButton(media,"Books",true,28,nullptr);
+    MlPillButton(media,"Audiobooks",false,28,[](lv_event_t*){
+        lv_async_call([](void*){ScreenNavigateReplace(MonoleafAudiobooks_Create);},nullptr);
+    });
     auto* titles = MlRow(root, 4);
     lv_obj_set_width(titles,LV_PCT(100));
     lv_obj_set_style_pad_left(titles, MlD(4), 0);
@@ -833,13 +839,13 @@ lv_obj_t* MonoleafLibrary_Create() {
     for (int i = 0; i < kPerPage; ++i) {
         RowUi& row = s.rows[i];
         row.row = MlRow(card, 10);
-        lv_obj_set_size(row.row, LV_PCT(100), MlD(94));
+        lv_obj_set_size(row.row, LV_PCT(100), MlD(86));
         // White space separates books.
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(row.row);
         lv_obj_add_event_cb(row.row, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         row.cover = MlBox(row.row, false);
-        lv_obj_set_size(row.cover,cover_w,MlD(86));
+        lv_obj_set_size(row.cover,cover_w,MlD(78));
         lv_obj_set_style_border_color(row.cover,UiColorForeground(),0);
         lv_obj_set_style_border_width(row.cover,0,0);
         lv_obj_set_style_bg_opa(row.cover,LV_OPA_TRANSP,0);
