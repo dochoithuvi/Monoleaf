@@ -17,6 +17,12 @@ assert 'MlAudioDecodeCover' in home
 assert 'lv_slider_create' in audio and 'LV_EVENT_RELEASED' in audio and 'AppAudioSeek(player.audio' in audio
 assert 'AppAudioSetSpeed' in audio and 'MlAudioResume' in audio and 'MlAudioSaveProgress' in audio
 assert 'body_h-MlD(196)' in audio and 'fit_w+4,fit_h+4' in audio
+assert 'player.prev=chapter_icon(false)' in audio and 'player.next=chapter_icon(true)' in audio
+assert 'lv_line_set_points' in audio and 'fixed("Prev"' not in audio and 'fixed("Next"' not in audio
+player=(r/"business/app_store/app_audio_player.cc").read_text()
+mp3=(r/"business/app_store/app_audio_mp3.cc").read_text()
+assert 'reader.PrepareFastSeek()' in player and 'file_position_!=absolute' in player
+assert 'kFastBins=12' in mp3 and 'FastProbe::Tag' in mp3 and 'CaptureRecentPoint' in mp3
 print("PASS audiobook source wiring (not hardware playback)")
 
 # Keep unload and delete cleanup distinct; the firmware enables -Werror.

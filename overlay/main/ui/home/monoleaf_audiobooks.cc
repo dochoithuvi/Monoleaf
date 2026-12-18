@@ -479,11 +479,28 @@ lv_obj_t* MonoleafAudioPlayer_CreateForPath(const std::string& path){
         auto* btn=MlPillButton(actions,label,fill,44,cb,reinterpret_cast<void*>(data));
         lv_obj_set_width(btn,MlD(width));lv_obj_set_style_pad_hor(btn,0,0);return btn;
     };
-    player.prev=fixed("Prev",false,45,Chapter,-1);
+    auto chapter_icon=[&](bool next){
+        auto* btn=fixed("",false,45,Chapter,next?1:-1);
+        auto* glyph=MlBox(btn,false);
+        lv_obj_set_size(glyph,30,26);lv_obj_set_style_bg_opa(glyph,LV_OPA_TRANSP,0);lv_obj_center(glyph);
+        // Stroke-only skip previous/next shapes, independent of font coverage.
+        static const lv_point_precise_t previous[]={{21,1},{5,12},{21,23},{21,1}};
+        static const lv_point_precise_t following[]={{3,1},{19,12},{3,23},{3,1}};
+        static const lv_point_precise_t bar[]={{0,0},{0,22}};
+        auto* triangle=lv_line_create(glyph);
+        lv_line_set_points(triangle,next?following:previous,4);
+        lv_obj_set_style_line_width(triangle,3,0);lv_obj_set_style_line_color(triangle,UiColorForeground(),0);
+        lv_obj_set_pos(triangle,3,1);lv_obj_clear_flag(triangle,LV_OBJ_FLAG_CLICKABLE);
+        auto* line=lv_line_create(glyph);lv_line_set_points(line,bar,2);
+        lv_obj_set_style_line_width(line,3,0);lv_obj_set_style_line_color(line,UiColorForeground(),0);
+        lv_obj_set_pos(line,next?26:2,2);lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
+        return btn;
+    };
+    player.prev=chapter_icon(false);
     player.rewind=fixed("-15s",false,52,Skip,-15);
     player.play=fixed("Play",true,106,Play,0);
     player.forward=fixed("+30s",false,52,Skip,30);
-    player.next=fixed("Next",false,45,Chapter,1);
+    player.next=chapter_icon(true);
     Enabled(player.prev,false);Enabled(player.next,false);
     auto* utility=MlRow(controls,10);lv_obj_set_pos(utility,0,MlD(113));lv_obj_set_width(utility,w);
     lv_obj_set_flex_align(utility,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);

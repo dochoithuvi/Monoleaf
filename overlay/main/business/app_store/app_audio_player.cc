@@ -128,6 +128,7 @@ public:
             }
         }
         file_ = file;
+        file_position_ = base + (cache_ ? length : header_size);
         file_size_ = size;
         modified_ = info.st_mtime;
         header_ = header;
@@ -140,6 +141,7 @@ public:
         if (std::fclose(file_) != 0)
             ESP_LOGE(kAudioTag, "operation=play stage=file_close result=failed errno=%d", errno);
         file_ = nullptr;
+        file_position_ = UINT64_MAX;
     }
 
     static bool Read(void* context, uint64_t position, void* buffer, size_t bytes) {
@@ -159,8 +161,15 @@ public:
             std::memcpy(buffer, source->cache_ + position, bytes);
             return true;
         }
-        return std::fseek(source->file_, static_cast<long>(source->base + position), SEEK_SET) == 0 &&
-            std::fread(buffer, 1, bytes, source->file_) == bytes;
+        const uint64_t absolute=source->base+position;
+        // FAT seeks can re-walk the cluster chain on large files. minimp3
+        // refills sequentially; do not seek to the position already held.
+        if(source->file_position_!=absolute&&std::fseek(source->file_,static_cast<long>(absolute),SEEK_SET)!=0){
+            source->file_position_=UINT64_MAX;return false;
+        }
+        const size_t count=std::fread(buffer,1,bytes,source->file_);
+        source->file_position_=count==bytes?absolute+count:UINT64_MAX;
+        return count==bytes;
     }
 
     bool OpenUrl(const char* url, bool (*ready)(void*), void* context, std::atomic<int>* result) {
@@ -267,6 +276,7 @@ private:
     bool (*ready_)(void*) = nullptr; // 暂停和取消检查，不引用 ELF 回调
     void* context_ = nullptr; // 宿主音频上下文
     std::atomic<int>* network_result_ = nullptr; // 网络层错误快照
+    uint64_t file_position_ = UINT64_MAX;
     FILE* file_ = nullptr; // 仅后台任务访问
     uint64_t file_size_ = 0; // 暂停后重开时检查长度变化
     int64_t modified_ = 0; // 暂停后重开时检查修改时间
@@ -723,20 +733,20 @@ static void AppAudioRunAudiobook(AppAudioPlayer& player, AppAudioSource& file, A
     int rc = reader.Open(AppAudioReadAudiobook,&input,file.length);
     if (rc != XZ_APP_OK) { AppAudioFailure(player,"audiobook_open",rc); return; }
     uint64_t media_samples=0, actual_ms=0;
-    // Xing/Info-tagged MP3s open immediately. Tagless tracks need one bounded
-    // header scan to expose duration. A failed scan must not stop valid playback.
-    if (!reader.DurationMs()) {
+    // Long files: use Xing/Info or at most a few sampled headers; never
+    // scan the entire audiobook before enabling the progress bar.
+    {
         PowerNeedHold awake(PowerNeed::StandbyInhibit);
-        rc=reader.PrepareSeekIndex();
-        if (rc==XZ_APP_OK) rc=reader.SeekMs(0,actual_ms);
-        else if (!player.cancelled.load() && !SdAccessIsQuiescing())
+        rc=reader.PrepareFastSeek();
+        if (rc!=XZ_APP_OK && !player.cancelled.load() && !SdAccessIsQuiescing())
             rc=reader.Open(AppAudioReadAudiobook,&input,file.length);
         if (rc!=XZ_APP_OK) {AppAudioFailure(player,"audiobook_index",rc);return;}
     }
     auto update=[&]{
         std::lock_guard<std::mutex> lock(player.mutex);
         player.status.duration_ms=reader.DurationMs();
-        player.status.position_ms=media_samples*1000/kAudioRate;
+        const uint64_t elapsed=media_samples*1000/kAudioRate;
+        player.status.position_ms=player.status.duration_ms?std::min(elapsed,player.status.duration_ms):elapsed;
     };
     update();
     MlAudioTempo tempo;

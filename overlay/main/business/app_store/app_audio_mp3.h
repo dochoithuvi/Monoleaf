@@ -28,6 +28,8 @@ public:
     // Local files only. Build a bounded, sparse time-to-byte index. Calling
     // this before playback for tagless files also discovers their duration.
     int PrepareSeekIndex();
+    // Bounded fast map, used only for local audiobook playback.
+    int PrepareFastSeek();
     int SeekMs(uint64_t position_ms, uint64_t& actual_ms);
 
 private:
@@ -40,6 +42,12 @@ private:
     std::vector<SeekPoint> seek_points_;
     uint64_t index_samples_ = 0, index_step_ = 0, seek_base_ms_ = 0;
     bool seek_index_ready_ = false;
+    bool fast_seek_ = false, approximate_position_ = false;
+    uint64_t fast_samples_ = 0;
+    std::vector<SeekPoint> fast_points_, recent_points_;
+    int FastSeek(uint64_t target, uint64_t raw_target, SeekPoint& point, bool& approximate, bool& local);
+    void CaptureRecentPoint();
+    bool ReadWindow(uint64_t offset, size_t count, std::vector<uint8_t>& data);
     void ConfigureFilter();
     void Resample(std::vector<int16_t>& pcm);
     int StreamFrame(mp3d_sample_t* frame, mp3dec_frame_info_t& info);
