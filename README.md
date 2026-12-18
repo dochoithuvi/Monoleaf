@@ -6,15 +6,15 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
-> **Atelier release channel** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
+> **[Monoleaf 1.4.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) · First stable release** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
-## Atelier design concept
+## Monoleaf on the device
 
 <p align="center">
-  <img src="docs/images/atelier-concept.webp" alt="Early Atelier design concept showing Home, Settings, Library, reading preferences and Reader in English" width="900">
+  <a href="docs/images/monoleaf-interface.webp"><img src="docs/images/monoleaf-interface.webp" alt="Nine Monoleaf screens showing Home, Settings, Quick Settings, typography, Sync, reading, audiobook playback, OPDS and the library" width="720"></a>
 </p>
 
-<p align="center"><em>Atelier 0.5 design exploration · English-localized concept mockups, not screenshots of the current firmware.</em></p>
+<p align="center"><em>Some screens show earlier builds. In 1.4.0, the default OPDS catalogs are Project Gutenberg and Unglue.it.</em></p>
 
 ## The Atelier experience
 
@@ -22,10 +22,11 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 | --- | --- |
 | Home | Real book cover, adaptive title, author, reading streak, progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
 | Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, and adjustable reading information. |
-| Library | Browse your books with cover thumbnails and reading progress. |
+| Library | Browse books and audiobooks with cover thumbnails. |
+| Audiobooks | Play local MP3 files, drag to seek, skip back 15 seconds or ahead 30 seconds, and adjust playback speed from 0.75× to 2×. Set a sleep timer or resume the last chapter. |
 | Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
-| Settings | Wi-Fi & USB, Display, Buttons, Sync, Import, System and Software update as separate categories (1.0.10). |
-| Import | USB transfer, local Wi-Fi file management and SD-card scanning. |
+| Settings | Wi-Fi & USB, Display, Buttons, Sync, Import, System and Software update as separate categories. |
+| Import | Transfer files over USB or Wi-Fi, scan the microSD card, or browse OPDS catalogs. |
 | Sync | KOReader-compatible reading-position synchronization with confirmed upload status. |
 
 - English-first interface, with Vietnamese text support.
@@ -99,6 +100,7 @@ From **1.1.0**, Monoleaf uses one version number everywhere: on the device, on G
 
 | Version | Highlights |
 | --- | --- |
+| [**1.4.0**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) | First stable release. Faster seeking in long audiobooks, improved recovery after interrupted reads, and removal of the default ManyBooks catalog. |
 | 1.3.0 | Built on Cloud Zao v2.0.93: battery % from the fuel-gauge chip, faster grey drawing and deeper greys, no lost wake key press, Wi-Fi/transfer/sleep fixes; unused stock apps removed (app ~350 KB smaller). |
 | 1.2.0 | OPDS catalogs in Library › Import: saved servers (optional sign-in, plain HTTP on the LAN), browse, search, download into the Library; same file name replaces the old copy. |
 | 1.1.0 | One version number. AI key hold toggles the frontlight, KoSync filename matching, Info bar shortcut in Customize, Quick Control touch lock. |
@@ -130,7 +132,7 @@ This repository contains an overlay rather than a complete copy of upstream firm
 2. Applies `overlay/` and generates the Atelier font pack.
 3. Builds the `470-global` profile using ESP-IDF 6.1 for ESP32-S31.
 4. Creates and validates the complete image and app image.
-5. On the active Atelier branch, publishes a versioned test release with the Full BIN, compatibility-specific OTA BIN and `SHA256SUMS`, only after successful build and upload.
+5. On the active Atelier branch, publishes a versioned release with the Full BIN, compatibility-specific OTA BIN and `SHA256SUMS`, only after successful build and upload.
 
 The numeric firmware version comes from `VERSION`. Use a new version for new published firmware; existing releases are not silently replaced. Version-specific release notes belong in `docs/releases/<version>.md`. The installer retrieves published release information rather than requiring a manual firmware version update.
 
@@ -147,7 +149,7 @@ See the [Atelier design and validation notes](https://github.com/dochoithuvi/Mon
 
 ## Stability First
 
-Reading clarity, responsive page turns and predictable battery life take priority over new features. See the [release qualification and test results](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for the current test channel and measurement protocol.
+Reading clarity, responsive page turns and predictable battery life take priority over new features. See the [release qualification and test results](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for the test procedures and measurement protocol.
 
 Share feedback with the firmware version, reproduction steps, and photos or logs in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues) or [Facebook](https://www.facebook.com/thanhcopp/).
 
