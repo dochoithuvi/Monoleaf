@@ -24,3 +24,8 @@ assert "Stop();" in unload
 assert "if(player.tick)lv_timer_delete(player.tick);player_gen" not in audio
 assert "if(player.tick) {\n            lv_timer_delete(player.tick);\n        }" in audio
 print("PASS audiobook unload/delete separation")
+
+
+# Test the real catalog implementation against a temporary host filesystem.
+import runpy
+runpy.run_path(str(Path(__file__).with_name("test_audio_catalog.py")), run_name="__main__")

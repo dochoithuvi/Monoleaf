@@ -298,7 +298,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             struct stat st{};
             if(transaction&&!SdAccessIsQuiescing()&&mount==SdAccessMountGeneration()&&stat(path.c_str(),&st)==0){
                 if(MlAudioIsPath(path)){
-                    result->title=MlAudioTitle(path);result->author=MlAudioChapter(path);
+                    result->title=MlAudioTitle(path);result->author=MlAudioSubtitle(path);
                     MlAudioDecodeCover(path,max_w,max_h,result->image);
                 }else{
                 BookInfo info;
@@ -638,7 +638,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     s.title=MlLabel(root,"",MlText::Title,s.title_width,LV_LABEL_LONG_DOT);pos(s.title,36,685);center(s.title);
     SetHomeTitle(s.path.empty()?"A quieter way to read":fallback);
     s.author=MlLabel(root,"",MlText::Meta,X(612),LV_LABEL_LONG_DOT);pos(s.author,36,775);center(s.author);
-    if(MlAudioIsPath(s.path))lv_label_set_text(s.author,MlAudioChapter(s.path).c_str());
+    if(MlAudioIsPath(s.path))lv_label_set_text(s.author,MlAudioSubtitle(s.path).c_str());
     if(!s.path.empty()){
         auto* track=MlBox(root,false);s.track_height=X(430);
         lv_obj_set_size(track,s.track_height,Y(5));pos(track,90,825);
@@ -715,7 +715,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     s.read_time=MlLabel(root,"",MlText::Meta,X(152),LV_LABEL_LONG_WRAP); pos(s.read_time,514,532);
     s.author=MlLabel(root,"",MlText::Meta,X(608),LV_LABEL_LONG_DOT); pos(s.author,38,719);
     lv_obj_set_style_text_letter_space(s.author,2,0);
-    if(MlAudioIsPath(s.path))lv_label_set_text(s.author,MlAudioChapter(s.path).c_str());
+    if(MlAudioIsPath(s.path))lv_label_set_text(s.author,MlAudioSubtitle(s.path).c_str());
     // Flow with the actual title height: a short title must not reserve two lines.
     // The bounded two-line title keeps the content clear of the fixed front keys.
     auto* book_info=MlColumn(root,4);
@@ -919,3 +919,4 @@ bool HomeMinimal_OnPageKey(const char* key, bool long_press) {
     }
     return HomeMinimal_OnVkKey(key);
 }
+

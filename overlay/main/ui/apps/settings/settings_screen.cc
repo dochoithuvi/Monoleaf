@@ -411,10 +411,9 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
             break;
         case SettingsTab::kBluetooth: {
             const auto mode = BluetoothCurrentMode();
-            const char* text = mode == BtMode::kMode1 ? LangString_BT_MODE1 :
-                               mode == BtMode::kMode2 ? LangString_BT_MODE2 :
-                               mode == BtMode::kMode3 ? LangString_BT_MODE3 :
-                               mode == BtMode::kMode5 ? LangString_BT_MODE5 : LangString_COMMON_UNKNOWN;
+            const char* text = mode == BtMode::kMode1 ? "Built-in speaker" :
+                mode == BtMode::kMode2 ? (BluetoothConnectionState()==ConnState::kConnected?"Connected":"Bluetooth audio") :
+                LangString_COMMON_UNKNOWN;
             std::snprintf(summary, sizeof(summary), "%s", text);
             break;
         }
@@ -974,3 +973,4 @@ void SettingsScreen::SetWifiDetail(const char* title) {
     SetTitle(title ? title : LangString_COMMON_WIFI);
     lv_obj_scroll_to_y(s_ui.content_page, 0, LV_ANIM_OFF);
 }
+
