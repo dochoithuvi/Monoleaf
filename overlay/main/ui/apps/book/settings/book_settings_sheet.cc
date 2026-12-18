@@ -236,8 +236,7 @@ static void SheetIconColor(lv_obj_t* icon,lv_color_t fg,lv_color_t bg){
         lv_obj_set_style_border_color(child,fg,0);
     }
 }
-// Straight strokes are solid boxes (crisp on E-Ink, no anti-aliased grey edge);
-// only the diagonals of "A" and the ribbon notch use lines.
+// Solid boxes keep the icon edges crisp on E-Ink.
 static lv_obj_t* SheetBar(lv_obj_t* icon,int x,int y,int w,int h){
     auto* bar=SheetBox(icon,std::max(1,w),std::max(1,h));
     lv_obj_set_pos(bar,x,y);
@@ -247,18 +246,54 @@ static lv_obj_t* SheetBar(lv_obj_t* icon,int x,int y,int w,int h){
     lv_obj_set_user_data(bar,reinterpret_cast<void*>(static_cast<intptr_t>(1)));
     return bar;
 }
-// Diagonal strokes are laid out as overlapping solid squares (no lv_line: on the
-// device its points rendered shrunken). Points are fractions of the icon size.
-static void SheetStroke(lv_obj_t* icon,const float (*pts)[2],int count,int size,int t){
-    for(int i=0;i+1<count;++i){
-        const float x0=pts[i][0]*size,y0=pts[i][1]*size,x1=pts[i+1][0]*size,y1=pts[i+1][1]*size;
-        const float len=std::max(std::fabs(x1-x0),std::fabs(y1-y0));
-        const int steps=std::max(1,static_cast<int>(std::ceil(len/std::max(1,t-1))));
-        for(int k=0;k<=steps;++k){
-            const float f=static_cast<float>(k)/steps;
-            const int x=static_cast<int>(x0+(x1-x0)*f+0.5f)-t/2, y=static_cast<int>(y0+(y1-y0)*f+0.5f)-t/2;
-            auto* dot=SheetBar(icon,x,y,t,t);
-            lv_obj_set_style_radius(dot,0,0);
+// Fixed 16x16 pixel silhouettes. Each horizontal run maps directly to the
+// icon's own bounds: no float rounding, line transforms, or overflow clipping.
+static constexpr const char* kSheetFontMask[16] = {
+    "................",
+    "..###...........",
+    "..###...........",
+    ".##.##..........",
+    ".##.##..........",
+    ".##.##..........",
+    ".##.##....####..",
+    "##...##..##..##.",
+    "#######......##.",
+    "#######...#####.",
+    "##...##..##..##.",
+    "##...##.##...##.",
+    "##...##.##...##.",
+    "##...##..##.###.",
+    "##...##...###.##",
+    "................",
+};
+static constexpr const char* kSheetBookmarkMask[16] = {
+    "................",
+    "..############..",
+    "..############..",
+    "..##........##..",
+    "..##........##..",
+    "..##........##..",
+    "..##........##..",
+    "..##........##..",
+    "..##........##..",
+    "..##........##..",
+    "..##........##..",
+    "..##...##...##..",
+    "..##..####..##..",
+    "..##.##..##.##..",
+    "..####....####..",
+    "..###......###..",
+};
+static void SheetMask(lv_obj_t* icon,const char* const (&rows)[16],int size){
+    for(int y=0;y<16;++y){
+        for(int x=0;x<16;){
+            if(rows[y][x]!='#'){++x;continue;}
+            const int first=x;
+            while(x<16&&rows[y][x]=='#')++x;
+            const int x0=first*size/16,x1=x*size/16;
+            const int y0=y*size/16,y1=(y+1)*size/16;
+            auto* bar=SheetBar(icon,x0,y0,x1-x0,y1-y0);
+            lv_obj_set_style_radius(bar,0,0);
         }
     }
 }
@@ -266,7 +301,6 @@ static lv_obj_t* SheetVectorIcon(lv_obj_t* parent,SheetGlyph glyph,int size,lv_c
     size=std::max(16,size);
     auto* icon=SheetBox(parent,size,size);
     lv_obj_set_style_bg_opa(icon,LV_OPA_TRANSP,0);
-    lv_obj_add_flag(icon,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     const int t=std::max(2,(size+5)/11);
     auto at=[size](float f){return static_cast<int>(f*size+0.5f);};
     switch(glyph){
@@ -277,18 +311,12 @@ static lv_obj_t* SheetVectorIcon(lv_obj_t* parent,SheetGlyph glyph,int size,lv_c
                 SheetBar(icon,at(0.32f),cy+t/2,size-at(0.32f),t);
             }
             break;
-        case SheetGlyph::Fonts:{
-            const float big[3][2]={{0.0f,0.94f},{0.29f,0.06f},{0.58f,0.94f}};
-            SheetStroke(icon,big,3,size,t);
-            SheetBar(icon,at(0.10f),at(0.64f),at(0.38f),t);
-            const float small[3][2]={{0.66f,0.94f},{0.83f,0.46f},{1.0f,0.94f}};
-            SheetStroke(icon,small,3,size,t);
-            SheetBar(icon,at(0.72f),at(0.76f),at(0.22f),t);
-            break;}
-        case SheetGlyph::Bookmark:{
-            const float ribbon[6][2]={{0.22f,0.06f},{0.78f,0.06f},{0.78f,0.94f},{0.5f,0.72f},{0.22f,0.94f},{0.22f,0.06f}};
-            SheetStroke(icon,ribbon,6,size,t);
-            break;}
+        case SheetGlyph::Fonts:
+            SheetMask(icon,kSheetFontMask,size);
+            break;
+        case SheetGlyph::Bookmark:
+            SheetMask(icon,kSheetBookmarkMask,size);
+            break;
         case SheetGlyph::Settings:{
             const float knobs[3]={0.28f,0.72f,0.46f};
             int k=0;

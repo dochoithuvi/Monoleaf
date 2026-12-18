@@ -173,7 +173,11 @@ static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>&
     auto* hold=new(std::nothrow) std::shared_ptr<RasterImage>(cached);
     if(!hold)return false;
     const auto& image=**hold;
-    const int scale=std::max(1,std::min({256,max_w*256/image.width,max_h*256/image.height}));
+    // The current book must fill its available frame even when an EPUB embeds
+    // a small cover or the shared hero was warmed at a smaller resolution.
+    // Keep the previous no-upscale policy for recent/standby/power-off covers.
+    const int scale_limit=parent==s.cover?4096:256;
+    const int scale=std::max(1,std::min({scale_limit,max_w*256/image.width,max_h*256/image.height}));
     if (parent==s.cover && image.width>=96 && image.height>=96) {
         const int w=image.width*scale/256, h=image.height*scale/256;
         // Flat bands below the book instead of a blurred full-area shadow.
@@ -607,8 +611,8 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     lv_obj_set_style_line_rounded(chevron,true,0);lv_obj_center(chevron);lv_obj_clear_flag(chevron,LV_OBJ_FLAG_CLICKABLE);
     auto* top_rule=MlBox(root,true);lv_obj_set_size(top_rule,X(612),1);pos(top_rule,36,88);
     auto* heading=MlLabel(root,s.path.empty()?"YOUR LIBRARY":"CURRENTLY READING",MlText::Caps,X(612));pos(heading,36,110);center(heading);
-    cover_w=X(332);cover_h=Y(474);
-    s.cover=MlBox(root,false);lv_obj_set_size(s.cover,cover_w,cover_h);pos(s.cover,176,152);
+    cover_w=X(368);cover_h=Y(522);
+    s.cover=MlBox(root,false);lv_obj_set_size(s.cover,cover_w,cover_h);pos(s.cover,158,145);
     lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);lv_obj_set_style_border_width(s.cover,1,0);
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     auto fallback=s.path.empty()?std::string("Add your first book"):TitleFromPath(s.path.c_str());
@@ -617,19 +621,19 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(s.cover);
     lv_obj_add_event_cb(s.cover,s.path.empty()?OnLibraryClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
     s.title_width=X(612);s.title_height_limit=Y(84);
-    s.title=MlLabel(root,"",MlText::Title,s.title_width,LV_LABEL_LONG_DOT);pos(s.title,36,646);center(s.title);
+    s.title=MlLabel(root,"",MlText::Title,s.title_width,LV_LABEL_LONG_DOT);pos(s.title,36,685);center(s.title);
     SetHomeTitle(s.path.empty()?"A quieter way to read":fallback);
-    s.author=MlLabel(root,"",MlText::Meta,X(612),LV_LABEL_LONG_DOT);pos(s.author,36,738);center(s.author);
+    s.author=MlLabel(root,"",MlText::Meta,X(612),LV_LABEL_LONG_DOT);pos(s.author,36,775);center(s.author);
     if(!s.path.empty()){
         auto* track=MlBox(root,false);s.track_height=X(430);
-        lv_obj_set_size(track,s.track_height,Y(5));pos(track,90,790);
+        lv_obj_set_size(track,s.track_height,Y(5));pos(track,90,825);
         lv_obj_set_style_bg_color(track,lv_color_hex(0xb0b0b0),0);EpdSetContentRole(track,EpdContentRole::ApplicationImage);
         s.fill=MlBox(track,true);lv_obj_set_size(s.fill,1,Y(5));lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
-        s.percent=MlLabel(root,"--",MlText::MetaBold,X(86));pos(s.percent,540,775);
+        s.percent=MlLabel(root,"--",MlText::MetaBold,X(86));pos(s.percent,540,810);
     }
-    auto* divider=MlBox(root,true);lv_obj_set_size(divider,X(612),1);pos(divider,36,835);
-    auto* recent=MlLabel(root,"RECENT BOOKS",MlText::Caps,X(360));pos(recent,36,860);
-    auto* all=MlBox(root,false);lv_obj_set_size(all,X(190),Y(54));pos(all,458,845);
+    auto* divider=MlBox(root,true);lv_obj_set_size(divider,X(612),1);pos(divider,36,854);
+    auto* recent=MlLabel(root,"RECENT BOOKS",MlText::Caps,X(360));pos(recent,36,867);
+    auto* all=MlBox(root,false);lv_obj_set_size(all,X(190),Y(54));pos(all,458,853);
     auto* all_text=MlLabel(all,"All books  >",MlText::MetaBold);lv_obj_align(all_text,LV_ALIGN_RIGHT_MID,0,0);
     lv_obj_add_flag(all,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(all);
     lv_obj_add_event_cb(all,OnLibraryClicked,LV_EVENT_CLICKED,nullptr);
@@ -640,7 +644,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         if(std::find(s.recent_paths,s.recent_paths+n,path)!=s.recent_paths+n)continue;
         const int i=n++;s.recent_paths[i]=path;
         const int x=36+i*210;
-        auto* card=MlBox(root,false);lv_obj_set_size(card,X(192),Y(284));pos(card,x,910);
+        auto* card=MlBox(root,false);lv_obj_set_size(card,X(192),Y(284));pos(card,x,922);
         auto* thumb=MlBox(card,false);s.recent_covers[i]=thumb;
         lv_obj_set_size(thumb,X(144),Y(204));lv_obj_align(thumb,LV_ALIGN_TOP_MID,0,0);
         lv_obj_set_style_border_width(thumb,1,0);lv_obj_set_style_border_color(thumb,UiColorForeground(),0);
@@ -653,7 +657,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     }
     if(!n){
         auto* empty=MlLabel(root,"Your recently opened books will appear here.",MlText::Meta,X(612),LV_LABEL_LONG_WRAP);
-        pos(empty,36,925);center(empty);
+        pos(empty,36,937);center(empty);
         if(s.path.empty()){
             auto* add=MlPillButton(root,"Import books",false,40,[](lv_event_t*){MlOpenTab(MlTab::Transfer);});
             lv_obj_set_width(add,X(280));pos(add,202,1020);
