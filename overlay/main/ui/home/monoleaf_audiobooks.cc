@@ -432,7 +432,8 @@ lv_obj_t* MonoleafAudioPlayer_CreateForPath(const std::string& path){
     // The cover occupies the space between the header and a fixed bottom
     // control deck. No forced 3:4 crop or oversized empty border.
     const int panel_y=body_h-MlD(196),title_y=panel_y-MlD(62),art_y=MlD(46);
-    const int cover_h=std::max(int(MlD(90)),title_y-art_y-MlD(8)),cover_w=w-2*MlD(12);
+    const int cover_h=std::max<int>(MlD(90),title_y-art_y-MlD(8));
+    const int cover_w=w-2*MlD(12);
     player.cover_w=cover_w-4;player.cover_h=cover_h-4;
     auto* artrow=MlBox(root,false);lv_obj_set_pos(artrow,x,art_y);lv_obj_set_size(artrow,w,cover_h);
     player.cover=MlBox(artrow,false);lv_obj_set_size(player.cover,std::min(cover_w,cover_h*2/3),cover_h);
