@@ -33,10 +33,29 @@ progress{width:100%;height:9px;accent-color:var(--ink);margin-top:16px}#status,#
 footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 :focus-visible{outline:3px solid #b66e14;outline-offset:3px}
 @media(max-width:440px){main{padding:22px 14px 28px}section{padding:16px}.feedback{align-items:stretch;flex-direction:column}.feedback .btn{width:100%}}
+.reader-preview{display:flex;gap:16px;align-items:center;margin:0 0 18px;border:1px solid var(--line);background:#f3efea;border-radius:16px;overflow:hidden;text-decoration:none}
+.reader-preview img{display:block;width:96px;height:auto;flex:none}
+.reader-preview span{padding:12px 12px 12px 0;font-size:14px;font-weight:650}
+.reader-preview small{display:block;font-weight:400;text-decoration:underline;text-underline-offset:3px;margin-top:4px}
+.reader-preview:hover{border-color:var(--muted)}
+@media(min-width:1000px){
+  main{max-width:1160px;display:grid;grid-template-columns:minmax(0,580px) minmax(0,1fr);gap:0 44px;align-items:start}
+  main>header,main>.installer{grid-column:1;min-width:0}
+  .installer>.notice:first-child{margin-top:0}
+  .reader-preview{grid-area:1/2/3/3;position:sticky;top:24px;display:block;width:min(100%,60vh);justify-self:center}
+  .reader-preview img{width:100%}
+  .reader-preview span{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;flex-wrap:wrap}
+  .reader-preview small{margin:0}
+}
 </style>
 </head>
 <body data-platform="@PLATFORM@"><main>
 <header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">@TITLE@ · Metalio E-Ink 4 Plus</p></div><a class="badge" href="@OTHER_URL@">@OTHER_LABEL@ ↗</a></header>
+<a class="reader-preview" href="@PREVIEW@" target="_blank" rel="noopener">
+  <img src="@PREVIEW@" width="1086" height="1448" decoding="async" alt="Six Monoleaf screens showing the reading home, settings, lighting, type controls, sync and a book page">
+  <span>On the reader<small>View full image ↗</small></span>
+</a>
+<div class="installer">
 <p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> Use Backup &amp; restore before installing. Keep the cable connected and screen awake while flashing.</p>
 <p id="compat" class="muted" role="status">Checking browser compatibility…</p>
 <section><h2><span>1</span> Firmware</h2>
@@ -79,4 +98,4 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 <small>Use the USB transport and BOOT options under <a href="#advanced">advanced connection</a>. A full backup can take several minutes. Keep the screen awake and cable connected.</small></section>
 <section class="feedback"><div><h2>Firmware feedback</h2><p>Report a bug, suggest a feature or share your experience. Include your firmware version and steps to reproduce any issue.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
 <footer><p>Experimental firmware. CI does not replace hardware testing. Do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="@OTHER_URL@">@OTHER_LABEL@</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.5.1</p></footer>
-<noscript>JavaScript is required to install, back up or restore firmware.</noscript></main><script type="module" src="@SCRIPT@"></script></body></html>
+<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="@SCRIPT@"></script></body></html>
