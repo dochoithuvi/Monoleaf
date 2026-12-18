@@ -21,6 +21,7 @@
 #include <freertos/task.h>
 #include <opus.h>
 #include "app_audio_mp3.h"
+#include "monoleaf_audio_tempo.h"
 #include "app_audio_ogg.h"
 #include "app_audio_player.h"
 #include "business/reader/monoleaf_audio.h"
@@ -39,6 +40,7 @@
 
 static constexpr const char* kAudioTag = "AppAudio";
 static constexpr uint32_t kAudioRate = 16000;
+static constexpr uint32_t kNoAudioSeek = UINT32_MAX;
 static constexpr size_t kAudioStackBytes = 64 * 1024;
 static constexpr size_t kShortAudioCacheBytes = 256 * 1024;
 // 应用解码与 PCM 输出同级，屏幕扫描供数保留更高优先级。
@@ -57,6 +59,10 @@ struct AppAudioPlayer {
     bool loop = false; // 循环播放
     uint32_t loop_gap_ms = 0; // 本地 MP3 两次播放之间补静音的时长
     bool skip_idle_check = false; // 仅由应用显式启用，不跳过实际音频资源检查
+    bool audiobook = false; // Monoleaf-only controls, local MP3
+    std::atomic<unsigned> speed_percent {100};
+    std::atomic<uint32_t> seek_ms {kNoAudioSeek};
+    std::atomic<bool> seeking {false};
     std::atomic<bool> cancelled {false}; // 取消后后台自行收尾
     std::atomic<bool> paused {false}; // 应用主动暂停
     std::atomic<bool> foreground {false}; // 宿主前台与推白状态
@@ -292,8 +298,13 @@ static void AppAudioFailure(AppAudioPlayer& player, const char* stage, int resul
     }
 }
 
+static bool AppAudioSeekPending(const AppAudioPlayer& player) {
+    return player.audiobook && player.seek_ms.load() != kNoAudioSeek;
+}
+
 static bool AppAudioWanted(const AppAudioPlayer& player) {
     return !player.cancelled.load() && !player.paused.load() && player.foreground.load() &&
+        !AppAudioSeekPending(player) &&
         !SdAccessIsQuiescing() && !PowerLifecycleIsStandby() && !PowerLifecycleIsStandbyResuming();
 }
 
@@ -373,6 +384,23 @@ public:
     size_t Queue(const void* data, size_t bytes) {
         if (Failed()) return 0;
         return xStreamBufferSend(queue_, data, bytes, pdMS_TO_TICKS(20));
+    }
+
+    // Producer-only. Join PCM consumer before resetting the queue; the new
+    // segment must never play PCM buffered before the seek.
+    void DiscardForSeek() {
+        stopping_.store(true);
+        Release();
+        while (running_.load()) vTaskDelay(pdMS_TO_TICKS(10));
+        if (queue_) {
+            vStreamBufferDelete(queue_);
+            queue_=nullptr;
+        }
+        heap_caps_free(queue_storage_);
+        queue_storage_=nullptr;
+        finishing_.store(false);
+        drained_.store(false);
+        stopping_.store(false);
     }
 
     void Finish() { finishing_.store(true); }
@@ -486,6 +514,7 @@ static int AppAudioCopy(void* target, uint32_t capacity, const void* source, siz
 
 static bool AppAudioWaitForeground(AppAudioPlayer& player, AppAudioSource& file, AppAudioOutput& output) {
     while (!player.cancelled.load() && !output.Failed()) {
+        if (AppAudioSeekPending(player)) return false;
         if (AppAudioWanted(player)) return true;
         output.Release();
         file.Close();
@@ -677,12 +706,103 @@ static void AppAudioRunMp3(AppAudioPlayer& player, AppAudioSource& file, AppAudi
     ESP_LOGI(kAudioTag, "operation=play result=finished format=mp3");
 }
 
+// Reader/seek callbacks are used on the producer only. A paused audiobook
+// may index or seek without acquiring the speaker. SD removal, standby and
+// screen exit still abort promptly at the next bounded refill.
+static bool AppAudioReadAudiobook(void* context, uint64_t position, void* buffer, size_t bytes) {
+    auto& input = *static_cast<AppAudioReadContext*>(context);
+    auto& p = input.player;
+    return !p.cancelled.load() && p.foreground.load() && !SdAccessIsQuiescing() &&
+        !PowerLifecycleIsStandby() && !PowerLifecycleIsStandbyResuming() &&
+        input.file.Open() && AppAudioSource::Read(&input.file, position, buffer, bytes);
+}
+
+static void AppAudioRunAudiobook(AppAudioPlayer& player, AppAudioSource& file, AppAudioOutput& output) {
+    AppAudioMp3Reader reader;
+    AppAudioReadContext input{player,file,output};
+    int rc = reader.Open(AppAudioReadAudiobook,&input,file.length);
+    if (rc != XZ_APP_OK) { AppAudioFailure(player,"audiobook_open",rc); return; }
+    uint64_t media_samples=0, actual_ms=0;
+    // Xing/Info-tagged MP3s open immediately. Tagless tracks need one bounded
+    // header scan to expose duration. A failed scan must not stop valid playback.
+    if (!reader.DurationMs()) {
+        PowerNeedHold awake(PowerNeed::StandbyInhibit);
+        rc=reader.PrepareSeekIndex();
+        if (rc==XZ_APP_OK) rc=reader.SeekMs(0,actual_ms);
+        else if (!player.cancelled.load() && !SdAccessIsQuiescing())
+            rc=reader.Open(AppAudioReadAudiobook,&input,file.length);
+        if (rc!=XZ_APP_OK) {AppAudioFailure(player,"audiobook_index",rc);return;}
+    }
+    auto update=[&]{
+        std::lock_guard<std::mutex> lock(player.mutex);
+        player.status.duration_ms=reader.DurationMs();
+        player.status.position_ms=media_samples*1000/kAudioRate;
+    };
+    update();
+    MlAudioTempo tempo;
+    std::vector<int16_t> pcm, stretched;
+    while (!player.cancelled.load() && !output.Failed()) {
+        const uint32_t target=player.seek_ms.exchange(kNoAudioSeek);
+        if (target!=kNoAudioSeek) {
+            player.seeking.store(true);
+            output.DiscardForSeek();
+            AppAudioState(player,XZ_APP_AUDIO_LOADING);
+            PowerNeedHold awake(PowerNeed::StandbyInhibit);
+            rc=reader.SeekMs(target,actual_ms);
+            if (rc!=XZ_APP_OK) {player.seeking.store(false);AppAudioFailure(player,"audiobook_seek",rc);break;}
+            media_samples=actual_ms*kAudioRate/1000;
+            tempo.Reset();
+            update();
+            AppAudioState(player,player.paused.load()?XZ_APP_AUDIO_PAUSED:XZ_APP_AUDIO_LOADING);
+            player.seeking.store(false);
+            if (AppAudioSeekPending(player)) continue;
+        }
+        if (!AppAudioPrepareOutput(player,file,output)) {
+            if (AppAudioSeekPending(player)&&!player.cancelled.load()) continue;
+            break;
+        }
+        rc=reader.Next(pcm);
+        if (AppAudioSeekPending(player)) continue;
+        if (rc==1) {
+            pcm.clear();
+            tempo.Process(pcm,player.speed_percent.load(),stretched,true);
+            if (!stretched.empty() && !AppAudioWritePcm(player,file,output,stretched)) {
+                if (AppAudioSeekPending(player)&&!player.cancelled.load()) continue;
+                break;
+            }
+            if (AppAudioDrainOutput(player,file,output)) {
+                {std::lock_guard<std::mutex> lock(player.mutex);
+                 ++player.status.loops;
+                 player.status.duration_ms=reader.DurationMs();
+                 player.status.position_ms=player.status.duration_ms;}
+                AppAudioState(player,XZ_APP_AUDIO_ENDED);
+                break;
+            }
+            if (AppAudioSeekPending(player)&&!player.cancelled.load()) continue;
+            break;
+        }
+        if (rc!=XZ_APP_OK) {AppAudioFailure(player,"audiobook_decode",rc);break;}
+        if (pcm.empty()) continue;
+        const unsigned speed=player.speed_percent.load();
+        tempo.Process(pcm,speed,stretched);
+        if (!stretched.empty() && !AppAudioWritePcm(player,file,output,stretched)) {
+            if (AppAudioSeekPending(player)&&!player.cancelled.load()) continue;
+            break;
+        }
+        media_samples+=pcm.size();
+        update();
+        AppAudioState(player,XZ_APP_AUDIO_PLAYING);
+    }
+}
+
 static void AppAudioRun(const std::shared_ptr<AppAudioPlayer>& player) {
     AppAudioSource file;
     AppAudioOutput output(player.get());
     AppAudioReadContext input {*player, file, output};
     file.allow_cache = player->format != XZ_APP_AUDIO_MP3;
-    if (!AppAudioWaitForeground(*player, file, output)) return;
+    if (!player->audiobook && !AppAudioWaitForeground(*player, file, output)) return;
+    if (player->audiobook && (player->cancelled.load() || !player->foreground.load() ||
+        SdAccessIsQuiescing() || PowerLifecycleIsStandby() || PowerLifecycleIsStandbyResuming())) return;
     if (player->source == XZ_APP_AUDIO_ASSET) {
         size_t base = 0, length = 0;
         if (!AppStoreLocateAsset(player->item, file.path, base, length)) {
@@ -713,7 +833,8 @@ static void AppAudioRun(const std::shared_ptr<AppAudioPlayer>& player) {
         return;
     }
     if (player->format == XZ_APP_AUDIO_MP3) {
-        AppAudioRunMp3(*player, file, output);
+        if (player->audiobook) AppAudioRunAudiobook(*player, file, output);
+        else AppAudioRunMp3(*player, file, output);
         return;
     }
     AppAudioOggReader reader;
@@ -880,6 +1001,12 @@ int AppAudioPlay(std::shared_ptr<AppAudioPlayer>& player, const xz_app_audio_con
             return XZ_APP_ERR_INVALID;
         next->path = config->path;
     }
+    next->audiobook = player->audiobook && config->source == XZ_APP_AUDIO_SD &&
+        config->format == XZ_APP_AUDIO_MP3 && !config->loop && player->item.installed_name.empty();
+    if (next->audiobook) {
+        next->speed_percent.store(player->speed_percent.load());
+        next->seek_ms.store(player->seek_ms.load());
+    }
     next->format = config->format;
     next->source = config->source;
     next->offset = config->offset;
@@ -947,3 +1074,31 @@ bool AppAudioBusy(const std::shared_ptr<AppAudioPlayer>& player) {
     return player && player->running.load();
 }
 
+
+int AppAudioConfigureAudiobook(const std::shared_ptr<AppAudioPlayer>& player,unsigned speed,uint32_t start_ms) {
+    if (!player || player->running.load() || !player->item.installed_name.empty() ||
+        !MlAudioTempo::Valid(speed) || start_ms==kNoAudioSeek) return XZ_APP_ERR_INVALID;
+    player->audiobook=true;
+    player->speed_percent.store(speed);
+    player->seek_ms.store(start_ms?start_ms:kNoAudioSeek);
+    return XZ_APP_OK;
+}
+int AppAudioSetSpeed(const std::shared_ptr<AppAudioPlayer>& player,unsigned speed) {
+    if (!player||!player->audiobook||!MlAudioTempo::Valid(speed)||player->cancelled.load())
+        return XZ_APP_ERR_INVALID;
+    player->speed_percent.store(speed);
+    return XZ_APP_OK;
+}
+int AppAudioSeek(const std::shared_ptr<AppAudioPlayer>& player,uint32_t position_ms) {
+    if (!player||!player->audiobook||!player->running.load()||player->cancelled.load()||
+        position_ms==kNoAudioSeek) return XZ_APP_ERR_NOT_READY;
+    player->seek_ms.store(position_ms);
+    return XZ_APP_OK;
+}
+bool AppAudioIsSeeking(const std::shared_ptr<AppAudioPlayer>& player) {
+    return player&&player->running.load()&&(player->seeking.load()||AppAudioSeekPending(*player));
+}
+int AppAudioGetVolume() {
+    if (auto* codec=Board::GetInstance().GetAudioCodec()) return codec->output_volume();
+    return 50;
+}

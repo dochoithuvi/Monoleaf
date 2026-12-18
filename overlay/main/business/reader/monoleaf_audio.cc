@@ -26,6 +26,7 @@ bool loaded=false, dirty=false;
 std::vector<std::string> recent;
 std::string progress_path;
 int progress=-1;
+int32_t progress_pos=0,progress_duration=0;
 
 bool Valid(const std::string& p) {
     if(MlAudioIsPath(p))return true;
@@ -46,10 +47,13 @@ void LoadLocked(){
     }
     auto pp=prefs.GetString("progress_path");
     int value=prefs.GetInt("progress",-1);
+    const auto pos=prefs.GetInt("pos_ms",0),duration=prefs.GetInt("dur_ms",0);
     if(prefs.ReadFailed())return;
     recent=std::move(next);
     progress_path=MlAudioIsPath(pp)?std::move(pp):std::string();
     progress=std::clamp(value,-1,1000);
+    progress_duration=std::max<int32_t>(0,duration);
+    progress_pos=std::clamp<int32_t>(pos,0,progress_duration);
     loaded=true;
 }
 void Persist(){
@@ -61,6 +65,8 @@ void Persist(){
         ok=prefs.SetString("r"+std::to_string(i),i<recent.size()?recent[i]:"")&&ok;
     ok=prefs.SetString("progress_path",progress_path)&&ok;
     ok=prefs.SetInt("progress",progress)&&ok;
+    ok=prefs.SetInt("pos_ms",progress_pos)&&ok;
+    ok=prefs.SetInt("dur_ms",progress_duration)&&ok;
     if(prefs.Commit()&&ok)dirty=false;
 }
 std::string AudioRoot(const std::string& path){
@@ -243,12 +249,14 @@ void MlActivityRecent(std::vector<std::string>& books){
     books=std::move(mixed);
 }
 void MlAudioSaveProgress(const std::string& path,uint64_t position,uint64_t duration){
-    if(!MlAudioIsPath(path))return;
+    if(!MlAudioIsPath(path)||!duration)return;
     {
         std::lock_guard<std::mutex> lock(mu);LoadLocked();if(!loaded)return;
         const int value=duration?int(std::min(position,duration)*1000/duration):-1;
-        if(progress_path==path&&progress==value&&!dirty)return;
-        progress_path=path;progress=value;dirty=true;
+        const int32_t dur=static_cast<int32_t>(std::min<uint64_t>(duration,INT32_MAX));
+        const int32_t pos=static_cast<int32_t>(std::min<uint64_t>(position,dur));
+        if(progress_path==path&&progress==value&&progress_pos==pos&&progress_duration==dur&&!dirty)return;
+        progress_path=path;progress=value;progress_pos=pos;progress_duration=dur;dirty=true;
     }
     TaskExecutor::Schedule(Persist,TaskDomain::Storage);
 }
@@ -257,3 +265,10 @@ int MlAudioProgress(const std::string& path){
     return progress_path==path?progress:-1;
 }
 
+bool MlAudioResume(const std::string& path,uint64_t& position,uint64_t& duration){
+    std::lock_guard<std::mutex> lock(mu);LoadLocked();
+    if(progress_path!=path||progress_duration<=0)return false;
+    duration=progress_duration;
+    position=progress_pos>=progress_duration-1000?0:progress_pos;
+    return true;
+}

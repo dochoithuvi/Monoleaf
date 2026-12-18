@@ -14,7 +14,9 @@ assert 'LV_EVENT_SCREEN_UNLOADED' in audio and 'AppAudioStop(player.audio)' in a
 assert 'SdAccessMountGeneration()' in audio and 'r->generation==list_gen.load()' in audio
 assert 'SdIsValidRelativePath' in model and 'SdAccessTransaction transaction' in model
 assert 'MlAudioDecodeCover' in home
-assert 'Play chapter from beginning' in audio
+assert 'lv_slider_create' in audio and 'LV_EVENT_RELEASED' in audio and 'AppAudioSeek(player.audio' in audio
+assert 'AppAudioSetSpeed' in audio and 'MlAudioResume' in audio and 'MlAudioSaveProgress' in audio
+assert 'body_h-MlD(196)' in audio and 'fit_w+4,fit_h+4' in audio
 print("PASS audiobook source wiring (not hardware playback)")
 
 # Keep unload and delete cleanup distinct; the firmware enables -Werror.

@@ -20,3 +20,5 @@ void MlActivityRecent(std::vector<std::string>& books);
 void MlAudioSaveProgress(const std::string& path,uint64_t position,uint64_t duration);
 int MlAudioProgress(const std::string& path);
 
+// Persist exact position for the most recently played chapter.
+bool MlAudioResume(const std::string& path,uint64_t& position,uint64_t& duration);

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <iterator>
 #include <new>
 #include <vector>
 #include <esp_timer.h>
@@ -35,14 +36,19 @@ struct List {
 } list;
 struct Player {
     lv_obj_t *screen=nullptr,*cover=nullptr,*placeholder=nullptr,*title=nullptr,*chapter=nullptr,*status=nullptr,
-        *progress=nullptr,*play=nullptr,*volume=nullptr,*timer_text=nullptr;
+        *progress=nullptr,*play=nullptr,*volume=nullptr,*timer_text=nullptr,*speed_text=nullptr,
+        *elapsed=nullptr,*total=nullptr,*prev=nullptr,*next=nullptr,*rewind=nullptr,*forward=nullptr;
+    int cover_w=0,cover_h=0;
     lv_timer_t* tick=nullptr;
     std::string path;
     std::vector<std::string> chapters;
     std::shared_ptr<AppAudioPlayer> audio;
     unsigned mount=0;
-    bool paused=false, have_status=false;
-    int64_t stop_at=0, last_draw=0;
+    bool paused=false, have_status=false, scrubbing=false, seek_waiting=false;
+    uint64_t seek_preview=0;
+    uint32_t drawn_state=UINT32_MAX;
+    unsigned speed=100;
+    int64_t stop_at=0, last_draw=0, last_save=0;
     uint64_t pos=0,duration=0;
     uint32_t volume_value=50;
     int timer_minutes=0;
@@ -50,6 +56,7 @@ struct Player {
 std::shared_ptr<AppAudioPlayer> retiring;
 std::atomic<unsigned> list_gen{0}, cover_gen{0}, player_gen{0};
 std::string pending,last_path;
+unsigned last_speed=100;
 void Back(lv_event_t*){lv_async_call([](void*){ScreenNavigateBack();},nullptr);}
 lv_obj_t* Screen(){
     auto* scr=lv_obj_create(nullptr);lv_obj_clear_flag(scr,LV_OBJ_FLAG_SCROLLABLE);
@@ -132,80 +139,166 @@ void OpenRow(lv_event_t* e){
     pending=list.paths[index];
     lv_async_call([](void*){ScreenNavigateTo(PendingPlayer);},nullptr);
 }
-void SaveProgress(){
-    if(player.have_status)MlAudioSaveProgress(player.path,player.pos,player.duration);
-}
-void Stop(){
-    SaveProgress();
-    if(player.audio){AppAudioStop(player.audio);retiring=std::move(player.audio);}
-    player.paused=false;player.have_status=false;player.stop_at=0;
-}
 void UpdateText(lv_obj_t* label,const char* s){
     if(label&&std::strcmp(lv_label_get_text(label),s)!=0)lv_label_set_text(label,s);
 }
 void ButtonText(lv_obj_t* btn,const char* s){if(btn)UpdateText(lv_obj_get_child(btn,0),s);}
+void Enabled(lv_obj_t* obj,bool enabled){
+    if(!obj||lv_obj_has_state(obj,LV_STATE_DISABLED)==!enabled)return;
+    if(enabled)lv_obj_remove_state(obj,LV_STATE_DISABLED);
+    else lv_obj_add_state(obj,LV_STATE_DISABLED);
+}
 void FormatTime(uint64_t ms,char* b,size_t n){
     auto seconds=ms/1000;
-    std::snprintf(b,n,"%llu:%02llu",static_cast<unsigned long long>(seconds/60),static_cast<unsigned long long>(seconds%60));
+    if(seconds>=3600)std::snprintf(b,n,"%llu:%02llu:%02llu",(unsigned long long)(seconds/3600),
+        (unsigned long long)(seconds/60%60),(unsigned long long)(seconds%60));
+    else std::snprintf(b,n,"%llu:%02llu",(unsigned long long)(seconds/60),(unsigned long long)(seconds%60));
+}
+void Timeline(uint64_t position,bool move_thumb=true){
+    char a[24],b[24];FormatTime(position,a,sizeof(a));
+    if(player.duration)FormatTime(player.duration,b,sizeof(b));else std::strcpy(b,"--:--");
+    UpdateText(player.elapsed,a);UpdateText(player.total,b);
+    if(move_thumb&&player.progress){
+        const int value=player.duration?int(std::min(position,player.duration)*1000/player.duration):0;
+        if(lv_slider_get_value(player.progress)!=value)lv_slider_set_value(player.progress,value,LV_ANIM_OFF);
+    }
+    Enabled(player.progress,player.duration>0);
+    Enabled(player.rewind,player.duration>0);Enabled(player.forward,player.duration>0);
+}
+bool ReadProgress(){
+    if(!player.audio||AppAudioIsSeeking(player.audio))return false;
+    xz_app_audio_status_t st{};st.struct_size=sizeof(st);
+    if(AppAudioGetStatus(player.audio,&st)!=XZ_APP_OK||!st.duration_ms)return false;
+    if(st.state==XZ_APP_AUDIO_PLAYING||st.state==XZ_APP_AUDIO_PAUSED||st.state==XZ_APP_AUDIO_ENDED){
+        player.pos=st.position_ms;player.duration=st.duration_ms;player.have_status=true;
+        return true;
+    }
+    return false;
+}
+void SaveProgress(){
+    ReadProgress();
+    if(player.have_status&&player.duration)MlAudioSaveProgress(player.path,player.pos,player.duration);
+}
+void Stop(){
+    SaveProgress();
+    if(player.audio){AppAudioStop(player.audio);retiring=std::move(player.audio);}
+    player.paused=false;player.have_status=false;player.stop_at=0;player.seek_waiting=false;
+}
+void SpeedLabel(){
+    char label[32];std::snprintf(label,sizeof(label),"Speed %u.%02ux",player.speed/100,player.speed%100);
+    ButtonText(player.speed_text,label);
+}
+void VolumeLabel(){
+    char line[32];std::snprintf(line,sizeof(line),"Volume %u%%",unsigned(player.volume_value));UpdateText(player.volume,line);
 }
 void Tick(lv_timer_t*){
     if(!player.screen||player.screen!=lv_screen_active())return;
     const auto now=esp_timer_get_time();
     if(player.audio&&(SdAccessIsQuiescing()||player.mount!=SdAccessMountGeneration())){
-        Stop();UpdateText(player.status,"Storage changed. Reopen this chapter.");ButtonText(player.play,"Play");return;
+        Stop();UpdateText(player.status,"Storage changed. Reopen chapter.");ButtonText(player.play,"Play");return;
     }
     if(player.stop_at&&now>=player.stop_at){
-        Stop();UpdateText(player.status,"Sleep timer ended");ButtonText(player.play,"Play");return;
+        Stop();player.timer_minutes=0;ButtonText(player.timer_text,"Timer off");
+        UpdateText(player.status,"Sleep timer ended");ButtonText(player.play,"Play");return;
     }
     if(!player.audio)return;
     xz_app_audio_status_t st{};st.struct_size=sizeof(st);
     if(AppAudioGetStatus(player.audio,&st)!=XZ_APP_OK)return;
-    player.volume_value=st.volume;
-    if(st.state==XZ_APP_AUDIO_PLAYING||st.state==XZ_APP_AUDIO_PAUSED||st.state==XZ_APP_AUDIO_ENDED){
-        player.pos=st.position_ms;player.duration=st.duration_ms;player.have_status=true;
-    }
+    const bool seeking=AppAudioIsSeeking(player.audio);
     const bool terminal=st.state==XZ_APP_AUDIO_ENDED||st.state==XZ_APP_AUDIO_ERROR;
-    if(!terminal&&now-player.last_draw<5000000)return;
-    player.last_draw=now;
-    char a[24],b[24],line[80];FormatTime(st.position_ms,a,sizeof(a));FormatTime(st.duration_ms,b,sizeof(b));
-    if(!st.duration_ms)std::strcpy(b,"--:--");
-    std::snprintf(line,sizeof(line),"%s  /  %s",a,b);
-    UpdateText(player.status,st.state==XZ_APP_AUDIO_ERROR?"Cannot play. Check audio output / file.":line);
-    MlProgressSet(player.progress,st.duration_ms?int(std::min(st.position_ms,st.duration_ms)*1000/st.duration_ms):0);
-    std::snprintf(line,sizeof(line),"Volume %u%%",unsigned(st.volume));UpdateText(player.volume,line);
-    ButtonText(player.play,terminal?"Play":player.paused?"Resume":"Pause");
+    const bool seek_done=player.seek_waiting&&!seeking;
+    if(st.duration_ms&&!seeking){
+        player.duration=st.duration_ms;
+        if(st.state==XZ_APP_AUDIO_PLAYING||st.state==XZ_APP_AUDIO_PAUSED||st.state==XZ_APP_AUDIO_ENDED||
+            (seek_done&&st.state==XZ_APP_AUDIO_LOADING)){
+            player.pos=st.position_ms;player.have_status=true;
+        }
+    }
+    if(seek_done)player.seek_waiting=false;
+    if(!player.scrubbing&&!seeking&&!terminal&&player.have_status&&now-player.last_save>=60000000){
+        SaveProgress();player.last_save=now;
+    }
+    player.volume_value=st.volume;
+    if(!terminal&&!seek_done&&st.state==player.drawn_state&&now-player.last_draw<3000000)return;
+    player.last_draw=now;player.drawn_state=st.state;
+    if(!player.scrubbing&&!seeking)Timeline(player.pos);
+    const char* msg=terminal?(st.state==XZ_APP_AUDIO_ERROR?"Cannot play / seek this file":"Chapter complete"):
+        seeking?"Seeking…":st.state==XZ_APP_AUDIO_LOADING?"Loading audio…":player.paused?"Paused":"Playing";
+    UpdateText(player.status,msg);VolumeLabel();
+    ButtonText(player.play,terminal?"Play":player.paused?"Play":"Pause");
     if(terminal&&!AppAudioBusy(player.audio)){
-        SaveProgress();
-        player.audio.reset();
-        player.have_status=false;
-        player.stop_at=0;
-        player.paused=false;
+        SaveProgress();player.audio.reset();player.have_status=false;player.stop_at=0;player.paused=false;
+        player.seek_waiting=false;
     }
 }
 void Play(lv_event_t*){
     if(!MlAudioIsPath(player.path)||SdAccessIsQuiescing()||player.mount!=SdAccessMountGeneration()){
-        UpdateText(player.status,"Storage unavailable. Reopen the chapter.");return;
+        UpdateText(player.status,"Storage unavailable. Reopen chapter.");return;
     }
     if(player.audio&&AppAudioBusy(player.audio)){
         const bool pause=!player.paused;
-        if(AppAudioPause(player.audio,pause)==XZ_APP_OK){player.paused=pause;ButtonText(player.play,pause?"Resume":"Pause");}
+        if(AppAudioPause(player.audio,pause)==XZ_APP_OK){player.paused=pause;ButtonText(player.play,pause?"Play":"Pause");}
         return;
     }
-    if(AppAudioBusy(retiring)){UpdateText(player.status,"Audio is releasing. Tap Play again.");return;}
+    if(AppAudioBusy(retiring)){UpdateText(player.status,"Audio releasing. Tap Play again.");return;}
     retiring.reset();
     try {
         player.audio=AppAudioCreate(AppStoreItem{});
         if(!player.audio){UpdateText(player.status,"Not enough memory");return;}
         AppAudioSetForeground(player.audio,true);
         const auto relative=MlAudioPlaybackPath(player.path);
+        const auto start=player.duration&&player.pos>=player.duration?0:player.pos;
+        if(AppAudioConfigureAudiobook(player.audio,player.speed,static_cast<uint32_t>(std::min<uint64_t>(start,UINT32_MAX-1)))!=XZ_APP_OK){
+            player.audio.reset();UpdateText(player.status,"Audio unavailable");return;
+        }
         xz_app_audio_config_t cfg{};cfg.struct_size=sizeof(cfg);cfg.source=XZ_APP_AUDIO_SD;
         cfg.format=XZ_APP_AUDIO_MP3;cfg.path=relative.c_str();
         if(AppAudioPlay(player.audio,&cfg)!=XZ_APP_OK){player.audio.reset();UpdateText(player.status,"Audio unavailable");return;}
-        player.paused=false;player.have_status=false;player.pos=player.duration=0;
+        player.paused=false;player.seek_waiting=start>0;player.pos=start;
         if(player.timer_minutes)player.stop_at=esp_timer_get_time()+int64_t(player.timer_minutes)*60000000;
-        player.last_draw=0;
-        ButtonText(player.play,"Pause");UpdateText(player.status,"Opening chapter…");
+        player.last_draw=0;player.last_save=esp_timer_get_time();player.drawn_state=UINT32_MAX;
+        ButtonText(player.play,"Pause");UpdateText(player.status,start?"Resuming…":"Opening chapter…");
     }catch(const std::bad_alloc&){Stop();UpdateText(player.status,"Not enough memory");}
+}
+void SeekTo(uint64_t target){
+    if(!player.duration)return;
+    target=std::min(target,player.duration>100?player.duration-100:0);
+    if(player.audio&&AppAudioBusy(player.audio)){
+        if(AppAudioSeek(player.audio,static_cast<uint32_t>(std::min<uint64_t>(target,UINT32_MAX-1)))!=XZ_APP_OK)return;
+        player.seek_waiting=true;player.seek_preview=target;
+        UpdateText(player.status,"Seeking…");Timeline(target);
+    }else{
+        player.pos=target;player.have_status=true;Timeline(target);
+        UpdateText(player.status,"Ready to play");
+    }
+}
+void Scrub(lv_event_t* e){
+    if(!player.duration)return;
+    const auto code=lv_event_get_code(e);
+    const auto value=lv_slider_get_value(player.progress);
+    if(code==LV_EVENT_PRESSED){player.scrubbing=true;return;}
+    if(code==LV_EVENT_VALUE_CHANGED&&player.scrubbing){
+        Timeline(player.duration*value/1000,false);return;
+    }
+    if(code==LV_EVENT_RELEASED&&player.scrubbing){
+        player.scrubbing=false;SeekTo(player.duration*value/1000);
+    }else if(code==LV_EVENT_PRESS_LOST){
+        player.scrubbing=false;Timeline(player.seek_waiting?player.seek_preview:player.pos);
+    }
+}
+void Skip(lv_event_t* e){
+    if(!player.duration)return;
+    const auto delta=static_cast<int64_t>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)))*1000;
+    if(!player.seek_waiting)ReadProgress();
+    const auto base=player.seek_waiting?player.seek_preview:player.pos;
+    SeekTo(static_cast<uint64_t>(std::clamp<int64_t>(int64_t(base)+delta,0,int64_t(player.duration))));
+}
+void Speed(lv_event_t*){
+    static constexpr unsigned choices[]={75,100,125,150,175,200};
+    auto it=std::find(std::begin(choices),std::end(choices),player.speed);
+    const unsigned next=(it==std::end(choices)||it+1==std::end(choices))?choices[0]:*(it+1);
+    if(player.audio&&AppAudioBusy(player.audio)&&AppAudioSetSpeed(player.audio,next)!=XZ_APP_OK)return;
+    player.speed=last_speed=next;SpeedLabel();
 }
 void Chapter(lv_event_t* e){
     const int delta=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
@@ -218,15 +311,14 @@ void Chapter(lv_event_t* e){
 }
 void Volume(lv_event_t* e){
     const int delta=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-    const auto vol=std::clamp(int(player.volume_value)+delta,0,100);
-    if(AppAudioSetVolume(vol)==XZ_APP_OK){
-        player.volume_value=vol;char line[32];std::snprintf(line,sizeof(line),"Volume %d%%",vol);UpdateText(player.volume,line);
-    }
+    const auto vol=std::clamp(AppAudioGetVolume()+delta,0,100);
+    if(AppAudioSetVolume(vol)==XZ_APP_OK){player.volume_value=vol;VolumeLabel();}
 }
 void Timer(lv_event_t*){
-    player.timer_minutes=player.timer_minutes==0?30:player.timer_minutes==30?60:0;
+    player.timer_minutes=player.timer_minutes==0?15:player.timer_minutes==15?30:player.timer_minutes==30?60:0;
     player.stop_at=player.timer_minutes&&player.audio?esp_timer_get_time()+int64_t(player.timer_minutes)*60000000:0;
-    ButtonText(player.timer_text,player.timer_minutes==30?"Timer 30m":player.timer_minutes==60?"Timer 60m":"Timer off");
+    char b[24];if(player.timer_minutes)std::snprintf(b,sizeof(b),"Timer %dm",player.timer_minutes);else std::strcpy(b,"Timer off");
+    ButtonText(player.timer_text,b);
 }
 struct ListLoad{unsigned generation,mount;bool ready=false;std::vector<std::string> paths;};
 void RefreshList(){
@@ -260,9 +352,23 @@ void ApplyPlayer(void* data){
     std::unique_ptr<PlayerLoad> result(static_cast<PlayerLoad*>(data));
     if(!player.screen||result->generation!=player_gen.load()||result->mount!=SdAccessMountGeneration())return;
     player.chapters=std::move(result->chapters);
+    auto it=std::find(player.chapters.begin(),player.chapters.end(),player.path);
+    if(it!=player.chapters.end()){
+        const size_t n=it-player.chapters.begin();
+        Enabled(player.prev,n>0);Enabled(player.next,n+1<player.chapters.size());
+        if(player.chapters.size()>1){
+            char b[40];std::snprintf(b,sizeof(b),"Chapter %u / %u",(unsigned)(n+1),(unsigned)player.chapters.size());
+            const auto sub=MlAudioSubtitle(player.path);
+            UpdateText(player.chapter,(sub=="Audiobook"?std::string(b):std::string(b)+" · "+sub).c_str());
+        }
+    }
     if(result->cover.empty())return;
     auto* image=new(std::nothrow) RasterImage(std::move(result->cover));if(!image)return;
-    auto* obj=lv_image_create(player.cover);lv_image_set_src(obj,&image->dsc);lv_obj_center(obj);
+    const int scale=std::max(1,std::min({1024,player.cover_w*256/int(image->width),player.cover_h*256/int(image->height)}));
+    const int fit_w=std::max(1,int(image->width)*scale/256),fit_h=std::max(1,int(image->height)*scale/256);
+    lv_obj_set_size(player.cover,fit_w+4,fit_h+4);
+    lv_obj_center(player.cover);
+    auto* obj=lv_image_create(player.cover);lv_image_set_src(obj,&image->dsc);lv_image_set_scale(obj,scale);lv_obj_center(obj);
     lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);EpdSetContentRole(obj,EpdContentRole::Cover);
     lv_obj_add_event_cb(obj,[](lv_event_t* e){delete static_cast<RasterImage*>(lv_event_get_user_data(e));},LV_EVENT_DELETE,image);
     lv_obj_add_flag(player.placeholder,LV_OBJ_FLAG_HIDDEN);
@@ -312,31 +418,89 @@ lv_obj_t* MonoleafAudioPlayer_CreateForPath(const std::string& path){
     Stop();if(player.tick)lv_timer_delete(player.tick);
     const auto gen=player_gen.fetch_add(1)+1;player=Player{};
     player.path=path;last_path=path;player.mount=SdAccessMountGeneration();
-    auto* scr=Screen();player.screen=scr;auto* root=Column(scr);
-    const auto w=LV_HOR_RES-2*MlD(16);
-    auto* header=MlRow(root,8);MlPillButton(header,"‹",false,32,Back);MlLabel(header,"Now listening",MlText::Page);
-    const int cover_h=std::min<int>(MlD(245),LV_VER_RES*36/100),cover_w=std::min<int>(w,cover_h*3/4);
-    auto* artrow=MlRow(root,0);lv_obj_set_size(artrow,w,cover_h);
-    lv_obj_set_flex_align(artrow,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
-    player.cover=MlBox(artrow,false);lv_obj_set_size(player.cover,cover_w,cover_h);
+    auto* scr=Screen();player.screen=scr;
+    auto bar=ScreenCreateStatusBar(scr);
+    auto* viewport=MlBox(scr,false);lv_obj_set_pos(viewport,0,bar.height);
+    const int viewport_h=LV_VER_RES-bar.height;
+    lv_obj_set_size(viewport,LV_HOR_RES,viewport_h);
+    const int body_h=std::max(viewport_h,int(MlD(540)));
+    if(body_h>viewport_h){lv_obj_add_flag(viewport,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_scroll_dir(viewport,LV_DIR_VER);}
+    auto* root=MlBox(viewport,false);lv_obj_set_size(root,LV_HOR_RES,body_h);
+    const int w=LV_HOR_RES-2*MlD(16),x=MlD(16);
+    auto* header=MlRow(root,8);lv_obj_set_pos(header,x,MlD(4));
+    MlPillButton(header,"‹",false,32,Back);MlLabel(header,"Now listening",MlText::Page);
+    // The cover occupies the space between the header and a fixed bottom
+    // control deck. No forced 3:4 crop or oversized empty border.
+    const int panel_y=body_h-MlD(196),title_y=panel_y-MlD(62),art_y=MlD(46);
+    const int cover_h=std::max(int(MlD(90)),title_y-art_y-MlD(8)),cover_w=w-2*MlD(12);
+    player.cover_w=cover_w-4;player.cover_h=cover_h-4;
+    auto* artrow=MlBox(root,false);lv_obj_set_pos(artrow,x,art_y);lv_obj_set_size(artrow,w,cover_h);
+    player.cover=MlBox(artrow,false);lv_obj_set_size(player.cover,std::min(cover_w,cover_h*2/3),cover_h);
+    lv_obj_center(player.cover);
     lv_obj_set_style_border_width(player.cover,1,0);lv_obj_set_style_border_color(player.cover,UiColorForeground(),0);
     player.placeholder=MlLabel(player.cover,"AUDIOBOOK",MlText::Caps);lv_obj_center(player.placeholder);
-    player.title=MlLabel(root,MlAudioTitle(path).c_str(),MlText::Title,w,LV_LABEL_LONG_DOT);Center(player.title);
-    player.chapter=MlLabel(root,MlAudioSubtitle(path).c_str(),MlText::Meta,w);Center(player.chapter);
-    player.progress=MlProgress(root,w,4,0);
-    player.status=MlLabel(root,"Play chapter from beginning",MlText::Meta,w,LV_LABEL_LONG_WRAP);Center(player.status);
-    auto* actions=MlRow(root,8);lv_obj_set_width(actions,w);
+    player.title=MlLabel(root,MlAudioTitle(path).c_str(),MlText::Title,w,LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(player.title,x,title_y);lv_obj_set_height(player.title,MlD(41));Center(player.title);
+    player.chapter=MlLabel(root,MlAudioSubtitle(path).c_str(),MlText::Meta,w,LV_LABEL_LONG_DOT);
+    lv_obj_set_height(player.chapter,MlD(19));
+    lv_obj_set_pos(player.chapter,x,title_y+MlD(42));Center(player.chapter);
+
+    auto* controls=MlBox(root,false);lv_obj_set_pos(controls,x,panel_y);lv_obj_set_size(controls,w,MlD(190));
+    player.status=MlLabel(controls,"Ready to play",MlText::Meta,w);Center(player.status);
+    player.progress=lv_slider_create(controls);lv_obj_remove_style_all(player.progress);
+    lv_obj_set_pos(player.progress,MlD(7),MlD(27));lv_obj_set_size(player.progress,w-2*MlD(7),MlD(5));
+    lv_slider_set_range(player.progress,0,1000);lv_slider_set_value(player.progress,0,LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(player.progress,UiColorForeground(),LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(player.progress,LV_OPA_30,LV_PART_MAIN);
+    lv_obj_set_style_radius(player.progress,LV_RADIUS_CIRCLE,LV_PART_MAIN);
+    lv_obj_set_style_bg_color(player.progress,UiColorForeground(),LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(player.progress,LV_OPA_COVER,LV_PART_INDICATOR);
+    lv_obj_set_style_radius(player.progress,LV_RADIUS_CIRCLE,LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(player.progress,UiColorBackground(),LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(player.progress,LV_OPA_COVER,LV_PART_KNOB);
+    lv_obj_set_style_border_color(player.progress,UiColorForeground(),LV_PART_KNOB);
+    lv_obj_set_style_border_width(player.progress,2,LV_PART_KNOB);
+    lv_obj_set_style_radius(player.progress,LV_RADIUS_CIRCLE,LV_PART_KNOB);
+    lv_obj_set_style_pad_all(player.progress,MlD(4),LV_PART_KNOB);
+    lv_obj_set_ext_click_area(player.progress,MlD(10));
+    lv_obj_clear_flag(player.progress,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(player.progress,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    for(auto code:{LV_EVENT_PRESSED,LV_EVENT_VALUE_CHANGED,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})
+        lv_obj_add_event_cb(player.progress,Scrub,code,nullptr);
+    player.elapsed=MlLabel(controls,"0:00",MlText::Meta,w/2);
+    lv_obj_set_pos(player.elapsed,0,MlD(39));
+    player.total=MlLabel(controls,"--:--",MlText::Meta,w/2);
+    lv_obj_set_style_text_align(player.total,LV_TEXT_ALIGN_RIGHT,0);
+    lv_obj_set_pos(player.total,w/2,MlD(39));
+    auto* actions=MlRow(controls,4);lv_obj_set_pos(actions,0,MlD(61));lv_obj_set_width(actions,w);
     lv_obj_set_flex_align(actions,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
-    MlPillButton(actions,"Prev",false,38,Chapter,reinterpret_cast<void*>(intptr_t(-1)));
-    player.play=MlPillButton(actions,"Play",true,38,Play);lv_obj_set_width(player.play,MlD(104));
-    MlPillButton(actions,"Next",false,38,Chapter,reinterpret_cast<void*>(intptr_t(1)));
-    auto* volume=MlRow(root,8);lv_obj_set_width(volume,w);lv_obj_set_flex_align(volume,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
-    MlPillButton(volume,"−",false,30,Volume,reinterpret_cast<void*>(intptr_t(-5)));
-    player.volume=MlLabel(volume,"Volume",MlText::MetaBold,MlD(100));Center(player.volume);
-    MlPillButton(volume,"+",false,30,Volume,reinterpret_cast<void*>(intptr_t(5)));
-    player.timer_text=MlPillButton(root,"Timer off",false,30,Timer);
+    auto fixed=[&](const char* label,bool fill,int width,lv_event_cb_t cb,intptr_t data){
+        auto* btn=MlPillButton(actions,label,fill,44,cb,reinterpret_cast<void*>(data));
+        lv_obj_set_width(btn,MlD(width));lv_obj_set_style_pad_hor(btn,0,0);return btn;
+    };
+    player.prev=fixed("Prev",false,45,Chapter,-1);
+    player.rewind=fixed("-15s",false,52,Skip,-15);
+    player.play=fixed("Play",true,106,Play,0);
+    player.forward=fixed("+30s",false,52,Skip,30);
+    player.next=fixed("Next",false,45,Chapter,1);
+    Enabled(player.prev,false);Enabled(player.next,false);
+    auto* utility=MlRow(controls,10);lv_obj_set_pos(utility,0,MlD(113));lv_obj_set_width(utility,w);
+    lv_obj_set_flex_align(utility,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
+    player.speed_text=MlPillButton(utility,"Speed 1.00x",false,35,Speed);
+    player.timer_text=MlPillButton(utility,"Timer off",false,35,Timer);
+    lv_obj_set_width(player.speed_text,(w-MlD(10))/2);
+    lv_obj_set_width(player.timer_text,(w-MlD(10))/2);
+    auto* volume=MlRow(controls,8);lv_obj_set_width(volume,w);lv_obj_set_pos(volume,0,MlD(156));
+    lv_obj_set_flex_align(volume,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
+    auto* minus=MlPillButton(volume,"−",false,32,Volume,reinterpret_cast<void*>(intptr_t(-5)));lv_obj_set_width(minus,MlD(51));
+    player.volume=MlLabel(volume,"Volume",MlText::MetaBold,MlD(140));Center(player.volume);
+    auto* plus=MlPillButton(volume,"+",false,32,Volume,reinterpret_cast<void*>(intptr_t(5)));lv_obj_set_width(plus,MlD(51));
+    player.speed=last_speed;SpeedLabel();
+    player.volume_value=std::clamp(AppAudioGetVolume(),0,100);VolumeLabel();
+    if(MlAudioResume(path,player.pos,player.duration)&&player.pos){player.have_status=true;UpdateText(player.status,"Resume listening");}
+    Timeline(player.pos);
     if(MlAudioIsPath(path))MlActivityNote(path);
-    player.tick=lv_timer_create(Tick,1000,nullptr);
+    player.tick=lv_timer_create(Tick,500,nullptr);
     // Unload only stops playback. Delete owns final cleanup; the unload
     // callback is registered for SCREEN_UNLOADED and never receives DELETE.
     lv_obj_add_event_cb(scr,[](lv_event_t* e){

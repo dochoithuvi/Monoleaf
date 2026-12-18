@@ -96,6 +96,8 @@ with tempfile.TemporaryDirectory() as d:
             assert(MlAudioLibrary(tracks).size()==2);
             MlActivityNote(a);MlActivityNote(b);const auto books=MlAudioLibrary(tracks);
             assert(std::find(books.begin(),books.end(),b)!=books.end());
+            uint64_t pos=0,dur=0;MlAudioSaveProgress(b,32000,80000);assert(MlAudioResume(b,pos,dur)&&pos==32000&&dur==80000);
+            assert(!MlAudioResume(a,pos,dur));
             RasterImage image;assert(MlAudioDecodeCover(c,60,80,image)&&image.file==book+"/cover.jpeg");
             assert(!MlAudioDecodeCover(flat,60,80,image));
             available=false;assert(MlAudioScan({},&ready).empty()&&!ready);
