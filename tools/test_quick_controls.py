@@ -18,9 +18,10 @@ for token in ("BookTextOption::LineGap", "BookReaderPrefsMarginPreset", "BookTex
 assert "AddSwitchRow" not in quick
 print("PASS quick-control state wiring and edge gesture/reader control source checks")
 
-# 1.2.1: one vector icon set for the tab bar (Contents, Fonts, Marks, Settings), labelled when it fits.
+# 1.3.1: icon-only tab bar (Contents, Fonts, Marks, Settings) drawn with crisp box strokes.
 assert "SheetGlyph::Contents,SheetGlyph::Fonts,SheetGlyph::Bookmark,SheetGlyph::Settings" in sheet
-assert 'const char* names[]={"Contents","Fonts","Marks","Settings"};' in sheet
+nav = sheet.split("// Icon-only tabs", 1)[1].split("lv_obj_update_layout(body);", 1)[0]
+assert "SheetLabel" not in nav and "names[" not in nav
 assert "AtelierSlider(body,\"Aa\",kAdjustFont" in sheet
 assert "BuildAtelierFontFamilies(body)" in sheet
 assert "kAtelierMarginSlider" in sheet

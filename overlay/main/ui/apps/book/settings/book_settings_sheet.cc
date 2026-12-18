@@ -241,15 +241,6 @@ static lv_obj_t* SheetPolyline(lv_obj_t* parent,const float (*pts)[2],int count,
     lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
     return line;
 }
-static lv_obj_t* SheetDot(lv_obj_t* parent,int x,int y,int d,bool filled,int stroke){
-    auto* dot=SheetBox(parent,d,d);
-    lv_obj_set_pos(dot,x-d/2,y-d/2);
-    lv_obj_set_style_radius(dot,LV_RADIUS_CIRCLE,0);
-    lv_obj_set_style_border_width(dot,filled?0:stroke,0);
-    lv_obj_set_style_bg_opa(dot,LV_OPA_COVER,0);
-    lv_obj_set_user_data(dot,reinterpret_cast<void*>(static_cast<intptr_t>(filled?1:2)));
-    return dot;
-}
 static void SheetIconColor(lv_obj_t* icon,lv_color_t fg,lv_color_t bg){
     if(!icon)return;
     for(uint32_t i=0;i<lv_obj_get_child_count(icon);++i){
@@ -261,35 +252,53 @@ static void SheetIconColor(lv_obj_t* icon,lv_color_t fg,lv_color_t bg){
         lv_obj_set_style_border_color(child,fg,0);
     }
 }
+// Straight strokes are solid boxes (crisp on E-Ink, no anti-aliased grey edge);
+// only the diagonals of "A" and the ribbon notch use lines.
+static lv_obj_t* SheetBar(lv_obj_t* icon,int x,int y,int w,int h){
+    auto* bar=SheetBox(icon,std::max(1,w),std::max(1,h));
+    lv_obj_set_pos(bar,x,y);
+    lv_obj_set_style_radius(bar,h/2,0);
+    lv_obj_set_style_border_width(bar,0,0);
+    lv_obj_set_style_bg_opa(bar,LV_OPA_COVER,0);
+    lv_obj_set_user_data(bar,reinterpret_cast<void*>(static_cast<intptr_t>(1)));
+    return bar;
+}
 static lv_obj_t* SheetVectorIcon(lv_obj_t* parent,SheetGlyph glyph,int size,lv_color_t fg,lv_color_t bg){
-    size=std::max(14,size);
+    size=std::max(16,size);
     auto* icon=SheetBox(parent,size,size);
     lv_obj_set_style_bg_opa(icon,LV_OPA_TRANSP,0);
     lv_obj_add_flag(icon,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    const int stroke=std::max(2,size/11);
+    const int t=std::max(2,(size+5)/11);
+    auto at=[size](float f){return static_cast<int>(f*size+0.5f);};
     switch(glyph){
         case SheetGlyph::Contents:
-            for(float y:{0.22f,0.5f,0.78f}){
-                const float line[2][2]={{0.36f,y},{0.94f,y}};
-                SheetPolyline(icon,line,2,size,stroke);
-                SheetDot(icon,static_cast<int>(0.12f*size),static_cast<int>(y*size),stroke*2+1,true,stroke);
+            for(float y:{0.18f,0.5f,0.82f}){
+                const int cy=at(y)-t;
+                SheetBar(icon,0,cy,2*t,2*t);
+                SheetBar(icon,at(0.32f),cy+t/2,size-at(0.32f),t);
             }
             break;
         case SheetGlyph::Fonts:{
-            auto* aa=SheetLabel(icon,"Aa",UiFont(UiFontRole::TitleEmphasis));
-            lv_obj_center(aa);
+            const float big[3][2]={{0.02f,0.94f},{0.34f,0.06f},{0.66f,0.94f}};
+            SheetPolyline(icon,big,3,size,t);
+            SheetBar(icon,at(0.16f),at(0.64f),at(0.36f),t);
+            const float small[3][2]={{0.62f,0.94f},{0.81f,0.42f},{1.0f,0.94f}};
+            SheetPolyline(icon,small,3,size,t);
+            SheetBar(icon,at(0.70f),at(0.76f),at(0.22f),t);
             break;}
         case SheetGlyph::Bookmark:{
-            const float ribbon[6][2]={{0.24f,0.08f},{0.76f,0.08f},{0.76f,0.92f},{0.5f,0.7f},{0.24f,0.92f},{0.24f,0.08f}};
-            SheetPolyline(icon,ribbon,6,size,stroke);
+            const float ribbon[6][2]={{0.22f,0.06f},{0.78f,0.06f},{0.78f,0.94f},{0.5f,0.72f},{0.22f,0.94f},{0.22f,0.06f}};
+            SheetPolyline(icon,ribbon,6,size,t);
             break;}
         case SheetGlyph::Settings:{
-            const float knobs[3]={0.3f,0.7f,0.46f};
+            const float knobs[3]={0.28f,0.72f,0.46f};
             int k=0;
-            for(float y:{0.2f,0.5f,0.8f}){
-                const float line[2][2]={{0.04f,y},{0.96f,y}};
-                SheetPolyline(icon,line,2,size,stroke);
-                SheetDot(icon,static_cast<int>(knobs[k++]*size),static_cast<int>(y*size),stroke*3+2,false,stroke);
+            for(float y:{0.18f,0.5f,0.82f}){
+                const int cy=at(y);
+                SheetBar(icon,0,cy-t/2,size,t);
+                const int d=t*3;
+                auto* knob=SheetBar(icon,at(knobs[k++])-d/2,cy-d/2,d,d);
+                lv_obj_set_style_radius(knob,LV_RADIUS_CIRCLE,0);
             }
             break;}
     }
@@ -2815,38 +2824,24 @@ static void BuildReadingBottomSheet() {
                 }
             },
             LV_EVENT_DELETE, nullptr);
-        // Labelled tabs (icon + word) when they fit; icon only on narrow sheets.
+        // Icon-only tabs; the active one sits on a black rounded square.
         const SheetGlyph glyphs[]={SheetGlyph::Contents,SheetGlyph::Fonts,SheetGlyph::Bookmark,SheetGlyph::Settings};
-        const char* names[]={"Contents","Fonts","Marks","Settings"};
-        const auto* caption=UiFont(UiFontRole::CaptionEmphasis);
-        const int chip_h=std::max<int>(1,nav_h-UiSy(14));
-        const int chip_w=std::max<int>(1,sheet_width/4-UiSx(10));
-        const int edge=std::max<int>(16,std::min<int>(UiSx(20),chip_h-UiSy(14)));
+        const int cell=std::max<int>(24,std::min<int>(nav_h-UiSy(12),UiSx(56)));
+        const int edge=std::max<int>(16,std::min<int>(UiSx(26),cell-UiSy(18)));
         for(int i=0;i<4;++i){
             auto* btn=SheetBox(nav,sheet_width/4,nav_h-4);lv_obj_set_pos(btn,i*sheet_width/4,2);
             lv_obj_add_flag(btn,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(btn);
             lv_obj_add_event_cb(btn,SheetTabEvent,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-            auto* chip=SheetBox(btn,chip_w,chip_h);
+            auto* chip=SheetBox(btn,cell+UiSx(18),cell);
             lv_obj_center(chip);
-            lv_obj_set_style_radius(chip,chip_h/2,0);
+            lv_obj_set_style_radius(chip,UiSx(12),0);
             lv_obj_set_style_bg_color(chip,UiColorForeground(),0);
             const bool active=st.settings.reader_tab==i;
             lv_obj_set_style_bg_opa(chip,active?LV_OPA_COVER:LV_OPA_TRANSP,0);
             const lv_color_t fg=active?UiColorBackground():UiColorForeground();
             const lv_color_t bg=active?UiColorForeground():UiColorBackground();
             auto* icon=SheetVectorIcon(chip,glyphs[i],edge,fg,bg);
-            lv_point_t text_size{};
-            lv_text_get_size(&text_size,names[i],caption,0,0,LV_COORD_MAX,LV_TEXT_FLAG_NONE);
-            const int gap=UiSx(6);
-            if(edge+gap+text_size.x<=chip_w-UiSx(10)){
-                auto* label=SheetLabel(chip,names[i],caption);
-                lv_obj_set_style_text_color(label,fg,0);
-                const int left=(chip_w-(edge+gap+text_size.x))/2;
-                lv_obj_align(icon,LV_ALIGN_LEFT_MID,left,0);
-                lv_obj_align(label,LV_ALIGN_LEFT_MID,left+edge+gap,0);
-            }else{
-                lv_obj_center(icon);
-            }
+            lv_obj_center(icon);
         }
     }
     lv_obj_update_layout(body);
