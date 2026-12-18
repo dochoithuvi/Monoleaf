@@ -225,22 +225,6 @@ static lv_obj_t* SheetButton(lv_obj_t* parent, const char* text, int w, int h, l
 // 1.2.1 vector icon set for the reader sheet: one stroke weight, crisp at any size,
 // recoloured for the active (black) tab. Replaces the mixed bitmap icons.
 enum class SheetGlyph { Contents, Fonts, Bookmark, Settings };
-static void SheetFreePoints(lv_event_t* e){lv_free(lv_event_get_user_data(e));}
-static lv_obj_t* SheetPolyline(lv_obj_t* parent,const float (*pts)[2],int count,int size,int stroke){
-    auto* points=static_cast<lv_point_precise_t*>(lv_malloc(sizeof(lv_point_precise_t)*count));
-    if(!points)return nullptr;
-    for(int i=0;i<count;++i){
-        points[i].x=static_cast<lv_value_precise_t>(pts[i][0]*size);
-        points[i].y=static_cast<lv_value_precise_t>(pts[i][1]*size);
-    }
-    auto* line=lv_line_create(parent);
-    lv_line_set_points(line,points,count);
-    lv_obj_add_event_cb(line,SheetFreePoints,LV_EVENT_DELETE,points);
-    lv_obj_set_style_line_width(line,stroke,0);
-    lv_obj_set_style_line_rounded(line,true,0);
-    lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
-    return line;
-}
 static void SheetIconColor(lv_obj_t* icon,lv_color_t fg,lv_color_t bg){
     if(!icon)return;
     for(uint32_t i=0;i<lv_obj_get_child_count(icon);++i){
@@ -263,6 +247,21 @@ static lv_obj_t* SheetBar(lv_obj_t* icon,int x,int y,int w,int h){
     lv_obj_set_user_data(bar,reinterpret_cast<void*>(static_cast<intptr_t>(1)));
     return bar;
 }
+// Diagonal strokes are laid out as overlapping solid squares (no lv_line: on the
+// device its points rendered shrunken). Points are fractions of the icon size.
+static void SheetStroke(lv_obj_t* icon,const float (*pts)[2],int count,int size,int t){
+    for(int i=0;i+1<count;++i){
+        const float x0=pts[i][0]*size,y0=pts[i][1]*size,x1=pts[i+1][0]*size,y1=pts[i+1][1]*size;
+        const float len=std::max(std::fabs(x1-x0),std::fabs(y1-y0));
+        const int steps=std::max(1,static_cast<int>(std::ceil(len/std::max(1,t-1))));
+        for(int k=0;k<=steps;++k){
+            const float f=static_cast<float>(k)/steps;
+            const int x=static_cast<int>(x0+(x1-x0)*f+0.5f)-t/2, y=static_cast<int>(y0+(y1-y0)*f+0.5f)-t/2;
+            auto* dot=SheetBar(icon,x,y,t,t);
+            lv_obj_set_style_radius(dot,0,0);
+        }
+    }
+}
 static lv_obj_t* SheetVectorIcon(lv_obj_t* parent,SheetGlyph glyph,int size,lv_color_t fg,lv_color_t bg){
     size=std::max(16,size);
     auto* icon=SheetBox(parent,size,size);
@@ -279,16 +278,16 @@ static lv_obj_t* SheetVectorIcon(lv_obj_t* parent,SheetGlyph glyph,int size,lv_c
             }
             break;
         case SheetGlyph::Fonts:{
-            const float big[3][2]={{0.02f,0.94f},{0.34f,0.06f},{0.66f,0.94f}};
-            SheetPolyline(icon,big,3,size,t);
-            SheetBar(icon,at(0.16f),at(0.64f),at(0.36f),t);
-            const float small[3][2]={{0.62f,0.94f},{0.81f,0.42f},{1.0f,0.94f}};
-            SheetPolyline(icon,small,3,size,t);
-            SheetBar(icon,at(0.70f),at(0.76f),at(0.22f),t);
+            const float big[3][2]={{0.0f,0.94f},{0.29f,0.06f},{0.58f,0.94f}};
+            SheetStroke(icon,big,3,size,t);
+            SheetBar(icon,at(0.10f),at(0.64f),at(0.38f),t);
+            const float small[3][2]={{0.66f,0.94f},{0.83f,0.46f},{1.0f,0.94f}};
+            SheetStroke(icon,small,3,size,t);
+            SheetBar(icon,at(0.72f),at(0.76f),at(0.22f),t);
             break;}
         case SheetGlyph::Bookmark:{
             const float ribbon[6][2]={{0.22f,0.06f},{0.78f,0.06f},{0.78f,0.94f},{0.5f,0.72f},{0.22f,0.94f},{0.22f,0.06f}};
-            SheetPolyline(icon,ribbon,6,size,t);
+            SheetStroke(icon,ribbon,6,size,t);
             break;}
         case SheetGlyph::Settings:{
             const float knobs[3]={0.28f,0.72f,0.46f};
