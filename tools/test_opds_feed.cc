@@ -272,6 +272,10 @@ static void TestUrls() {
     CHECK_EQ(ResolveUrl(base, "../g"), "http://a/b/g");
     CHECK_EQ(ResolveUrl(base, "../../g"), "http://a/g");
     CHECK_EQ(ResolveUrl(base, "../../../g"), "http://a/g");
+    CHECK_EQ(ResolveUrl(base, "/a//b/../c/./"), "http://a/a//c/");
+    CHECK_EQ(ResolveUrl(base, "/a/b/.."), "http://a/a/");
+    CHECK_EQ(ResolveUrl(base, "/a/../.."), "http://a/");
+    CHECK_EQ(ResolveUrl(base, "/a//./b?query=x"), "http://a/a//b?query=x");
     CHECK_EQ(ResolveUrl("http://h:8080", "opds"), "http://h:8080/opds");
     CHECK_EQ(ResolveUrl("http://h/x", "https://other/y z.epub"), "https://other/y%20z.epub");
     CHECK_EQ(ResolveUrl("http://h/", "/Book%20One.epub"), "http://h/Book%20One.epub");

@@ -686,15 +686,16 @@ UrlParts SplitUrl(std::string_view url) {
 }
 
 std::string RemoveDotSegments(const std::string& path) {
-    std::vector<std::string> out;
+    // Views reference the unchanged input until the output is assembled.
+    const std::string_view input(path);
+    std::vector<std::string_view> out;
     size_t i = 0;
     const bool absolute = !path.empty() && path[0] == '/';
-    std::string segment;
     bool trailing_slash = false;
     while (i <= path.size()) {
         const size_t end = path.find('/', i);
         const size_t stop = end == std::string::npos ? path.size() : end;
-        segment = path.substr(i, stop - i);
+        const auto segment = input.substr(i, stop - i);
         const bool last = end == std::string::npos;
         if (segment == ".") {
             trailing_slash = last;
@@ -712,7 +713,10 @@ std::string RemoveDotSegments(const std::string& path) {
         }
         i = end + 1;
     }
-    std::string result = absolute ? "/" : "";
+    std::string result;
+    // Normalization cannot grow the path by more than one trailing slash.
+    result.reserve(path.size() + 1);
+    if (absolute) result += '/';
     for (size_t k = 0; k < out.size(); ++k) {
         result += out[k];
         if (k + 1 < out.size()) {
@@ -727,15 +731,19 @@ std::string RemoveDotSegments(const std::string& path) {
 
 std::string Join(const UrlParts& u) {
     std::string out;
+    out.reserve(u.scheme.size() + u.authority.size() + u.path.size() + u.query.size() + 4);
     if (!u.scheme.empty()) {
-        out += u.scheme + ":";
+        out += u.scheme;
+        out += ':';
     }
     if (u.has_authority) {
-        out += "//" + u.authority;
+        out += "//";
+        out += u.authority;
     }
     out += u.path;
     if (u.has_query) {
-        out += "?" + u.query;
+        out += '?';
+        out += u.query;
     }
     return out;
 }
