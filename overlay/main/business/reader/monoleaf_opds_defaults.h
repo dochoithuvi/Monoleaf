@@ -3,7 +3,7 @@
 #include <algorithm>
 #include "business/reader/monoleaf_opds.h"
 
-inline constexpr int kOpdsDefaultsRevision = 1;
+inline constexpr int kOpdsDefaultsRevision = 2;
 
 // Only used for one-time migration. No connection, credentials or downloads
 // are created until the user explicitly opens a catalog.
@@ -11,7 +11,6 @@ inline void OpdsAppendDefaultCatalogs(std::vector<OpdsCatalog>& catalogs) {
     struct Preset { const char* name; const char* url; const char* host; };
     static constexpr Preset presets[] = {
         {"Project Gutenberg", "https://www.gutenberg.org/ebooks/search.opds/", "gutenberg.org"},
-        {"ManyBooks", "https://manybooks.net/opds/", "manybooks.net"},
         {"Unglue.it", "https://unglue.it/api/opds/epub/", "unglue.it"},
     };
     for (const auto& preset : presets) {
@@ -30,4 +29,15 @@ inline void OpdsAppendDefaultCatalogs(std::vector<OpdsCatalog>& catalogs) {
         });
         if (!present) catalogs.push_back({preset.name, preset.url, {}, {}});
     }
+}
+
+
+inline void OpdsMigrateCatalogs(std::vector<OpdsCatalog>& catalogs, int revision) {
+    if (revision >= kOpdsDefaultsRevision) return;
+    // Only the unchanged, anonymous factory entry is retired.
+    catalogs.erase(std::remove_if(catalogs.begin(), catalogs.end(), [](const OpdsCatalog& c) {
+        return c.name == "ManyBooks" && c.url == "https://manybooks.net/opds/" &&
+               c.username.empty() && c.password.empty();
+    }), catalogs.end());
+    if (revision < 1) OpdsAppendDefaultCatalogs(catalogs);
 }

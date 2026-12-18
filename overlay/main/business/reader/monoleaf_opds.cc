@@ -270,10 +270,11 @@ bool Exists(const std::string& path) {
 std::vector<OpdsCatalog> OpdsLoadCatalogs() {
     std::vector<OpdsCatalog> out;
     bool seed = false;
+    int revision = 0;
     {
         Settings settings(kNamespace, false);
         const int count = std::clamp<int>(settings.GetInt("count", 0), 0, kOpdsMaxCatalogs);
-        const int revision = settings.GetInt("defaults_rev", 0);
+        revision = settings.GetInt("defaults_rev", 0);
         for (int i = 0; i < count; ++i) {
             OpdsCatalog c;
             c.name = settings.GetString(Key("n", i));
@@ -286,7 +287,7 @@ std::vector<OpdsCatalog> OpdsLoadCatalogs() {
         seed = revision < kOpdsDefaultsRevision && !settings.ReadFailed();
     }
     if (seed) {
-        OpdsAppendDefaultCatalogs(out);
+        OpdsMigrateCatalogs(out, revision);
         if (!OpdsSaveCatalogs(out)) ESP_LOGW(kTag, "Default catalog migration not saved");
     }
     return out;
@@ -606,3 +607,4 @@ void OpdsCancelDownload() {
 bool OpdsDownloadBusy() {
     return s_downloading.load();
 }
+

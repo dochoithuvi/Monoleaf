@@ -397,22 +397,40 @@ static void TestRobustness() {
 static void TestDefaultCatalogs() {
     std::vector<OpdsCatalog> fresh;
     OpdsAppendDefaultCatalogs(fresh);
-    CHECK(fresh.size() == 3);
+    CHECK(fresh.size() == 2);
     CHECK_EQ(fresh[0].name, "Project Gutenberg");
-    CHECK_EQ(fresh[1].name, "ManyBooks");
-    CHECK_EQ(fresh[2].name, "Unglue.it");
+    CHECK_EQ(fresh[1].name, "Unglue.it");
+    std::vector<OpdsCatalog> old = {
+        {"ManyBooks", "https://manybooks.net/opds/", {}, {}},
+        {"Mine", "https://manybooks.net/opds/", {}, {}},
+        {"ManyBooks", "https://manybooks.net/opds/", "login", "secret"},
+        {"ManyBooks", "https://example.org/opds/", {}, {}}
+    };
+    OpdsMigrateCatalogs(old, 1);
+    CHECK(old.size() == 3);
+    CHECK_EQ(old[0].name, "Mine");
+    CHECK_EQ(old[1].password, "secret");
+    CHECK_EQ(old[2].url, "https://example.org/opds/");
+    std::vector<OpdsCatalog> empty;
+    OpdsMigrateCatalogs(empty, 1);
+    CHECK(empty.empty());
+    OpdsMigrateCatalogs(empty, 0);
+    CHECK(empty.size() == 2);
+    empty.push_back({"ManyBooks", "https://manybooks.net/opds/", {}, {}});
+    OpdsMigrateCatalogs(empty, 2);
+    CHECK(empty.size() == 3);
     for (const auto& c : fresh) {
         CHECK(c.url.find("https://") == 0);
         CHECK(c.username.empty() && c.password.empty());
     }
     OpdsAppendDefaultCatalogs(fresh);
-    CHECK(fresh.size() == 3);
+    CHECK(fresh.size() == 2);
     std::vector<OpdsCatalog> custom = {
         {"Home", "http://192.168.1.10/opds", "user", "test"},
         {"My Gutenberg", "https://gutenberg.org:443/ebooks/search.opds/", {}, {}},
     };
     OpdsAppendDefaultCatalogs(custom);
-    CHECK(custom.size() == 4);
+    CHECK(custom.size() == 3);
     CHECK_EQ(custom[0].url, "http://192.168.1.10/opds");
     CHECK_EQ(custom[0].username, "user");
     CHECK_EQ(custom[0].password, "test");
@@ -447,3 +465,4 @@ int main() {
     std::puts("PASS OPDS feed parsing, URLs and download names");
     return 0;
 }
+

@@ -54,6 +54,7 @@ print("PASS 1.2.1 input and OPDS refinements")
 # recreate a user's deleted defaults on every screen open.
 assert 'settings.GetInt("defaults_rev", 0)' in client
 assert 'revision < kOpdsDefaultsRevision && !settings.ReadFailed()' in client
-assert 'if (seed)' in client and 'OpdsAppendDefaultCatalogs(out)' in client
+assert 'if (seed)' in client and 'OpdsMigrateCatalogs(out, revision)' in client
 assert 'if (ok) ok = settings.SetInt("defaults_rev", kOpdsDefaultsRevision)' in client
 print("PASS one-time default catalog migration guards")
+

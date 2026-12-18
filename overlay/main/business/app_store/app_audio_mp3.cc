@@ -430,6 +430,8 @@ int AppAudioMp3Reader::PrepareFastSeek() {
         uint64_t actual=0;
         return rc==XZ_APP_OK?SeekMs(0,actual):rc;
     }
+    // A failed SD read can leave a partial map. Never reuse it on retry.
+    fast_points_.clear();
     const uint64_t start=decoder_.start_offset,channels=decoder_.info.channels;
     const uint64_t known=decoder_.samples/channels,delay=decoder_.start_delay/channels;
     uint64_t end=size_;
@@ -496,6 +498,7 @@ void AppAudioMp3Reader::CaptureRecentPoint() {
 int AppAudioMp3Reader::FastSeek(uint64_t target,uint64_t raw_target,SeekPoint& point,bool& approximate,bool& local) {
     const uint64_t rate=decoder_.info.hz;
     const uint64_t preroll=raw_target>rate/2?raw_target-rate/2:0;
+    if(!preroll)return XZ_APP_OK;
     // Nearby seeks: scan only headers between a recent frame boundary and the
     // requested point, not PCM or the whole file. Bounded by 48 s and 2 MiB.
     auto it=std::upper_bound(recent_points_.begin(),recent_points_.end(),preroll,

@@ -42,6 +42,10 @@ void check_long(const char* name,uint64_t expected_ms,uint64_t tolerance){
     if(!expected_ms)expected_ms=file.data.size()/6;
     assert(std::llabs((long long)duration-(long long)expected_ms)<(long long)tolerance);
     const auto prep=file.read_bytes-start;
+    uint64_t early=0;
+    start=file.read_bytes;
+    assert(!r.SeekMs(100,early)&&early==100);
+    assert(file.read_bytes==start);
     assert(prep<512*1024);
     // Far jump, then a local forward and backward seek without re-scanning.
     uint64_t actual=0,target=duration-65000;

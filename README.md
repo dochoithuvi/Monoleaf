@@ -6,7 +6,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Development source**](https://github.com/dochoithuvi/Monoleaf/tree/feat/atelier-1.0)
 
-> **Atelier release channel** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
+> **Monoleaf 1.4.0 · First stable release** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
 ## On the device
 
@@ -118,13 +118,13 @@ The active Atelier firmware is on [`feat/atelier-1.0`](https://github.com/dochoi
 
 This repository contains an overlay rather than a complete copy of upstream firmware. The Atelier GitHub Actions workflow:
 
-1. Checks out Cloud Zao firmware at commit `6ef40d7c06bffb79fd2571eb8b856accc6781ba4` (v2.0.90).
+1. Checks out Cloud Zao firmware at commit `72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d` (v2.0.93).
 2. Applies `overlay/` and generates the Atelier font pack.
 3. Builds the `470-global` profile using ESP-IDF 6.1 for ESP32-S31.
 4. Creates and validates the complete image and app image.
-5. On the active Atelier branch, publishes a versioned test release with the Full BIN, compatibility-specific OTA BIN and `SHA256SUMS`, only after successful build and upload.
+5. On the active Atelier branch, publishes 1.4.0 as stable and other builds as prereleases with the Full BIN, compatibility-specific OTA BIN and `SHA256SUMS`, only after successful build and upload.
 
-From the renumbered Atelier series, `VERSION` is the public version (1.0.2, 1.0.3, 1.0.4, …). The numeric image version and release tag remain monotonic for OTA compatibility: 1.0.21, 1.0.22, 1.0.23, … . The already-published legacy build 1.0.20 is unchanged. Legacy releases are retained and never silently replaced. New release notes belong in `docs/releases/atelier-renumbered/<public-version>.md`. The installer retrieves published release information rather than requiring a manual firmware version update.
+Since 1.1.0, the device and VERSION use the same version. Release tags use vX.Y.Z after the 1.1.0 bridge. New release notes belong in `docs/releases/<version>.md`.
 
 | Area | Source location (within the Atelier overlay) |
 | --- | --- |
@@ -139,7 +139,7 @@ See the [Atelier design and validation notes](https://github.com/dochoithuvi/Mon
 
 ## Stability First
 
-Reading clarity, responsive page turns and predictable battery life take priority over new features. See the [release qualification and test results](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for the current test channel and measurement protocol.
+Reading clarity, responsive page turns and predictable battery life take priority over new features. See the [release qualification and test results](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for the release checks and measurement protocol.
 
 Share feedback with the firmware version, reproduction steps, and photos or logs in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues) or [Facebook](https://www.facebook.com/thanhcopp/).
 
@@ -148,3 +148,4 @@ Share feedback with the firmware version, reproduction steps, and photos or logs
 monoleaf. is an independent modification of [Cloud Zao's Metalio E-Ink4-Plus firmware](https://github.com/CloudZao/Metalio-E-INK4-Plus), released under the MIT license. See [NOTICE.md](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/NOTICE.md). Monoleaf's own contributions are GPL-3.0; see [LICENSE](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/LICENSE).
 
 Fonts: [Manrope (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/atelier/Manrope-OFL.txt), [Readerly (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/atelier/Readerly-OFL.txt), and [Be Vietnam Pro (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/BeVietnamPro-OFL.txt). The original firmware and font assets retain their respective licenses.
+
