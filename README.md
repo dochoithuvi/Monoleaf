@@ -39,7 +39,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 ### Web Installer (recommended)
 
 1. Back up your books, reading progress and settings. Charge the device and use a reliable USB-C data cable.
-2. Open the [Web Installer](https://dochoithuvi.github.io/Monoleaf/) on a computer with Chrome or Edge, or use the [verified installer](https://dochoithuvi.github.io/Monoleaf/mobile/) on a supported browser/device.
+2. Open the [Web Installer](https://dochoithuvi.github.io/Monoleaf/) on a computer with Chrome or Edge, or use the [verified installer](https://dochoithuvi.github.io/Monoleaf/mobile/) on a supported browser on Android/ iOS phones.
 3. Select a published Atelier release from the live catalog, or download its matching Full BIN from [Releases](https://github.com/dochoithuvi/Monoleaf/releases) and follow the installer's file-selection instructions.
 4. Use **Keep settings** only if the installer explicitly confirms compatibility. Otherwise use a complete installation after backing up. A complete image can overwrite device settings.
 5. Connect the reader, review the selected firmware and installation mode, and follow the on-screen instructions. Do not disconnect during flashing.
