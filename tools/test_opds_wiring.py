@@ -49,3 +49,11 @@ assert "show_password" in (ROOT / "ui/apps/settings/settings_kosync_tab.cc").rea
 assert "BookScreen::CreateForPath(path)" in ui and "OnRowLongPress" in ui
 assert 'TileCaption(lock,"Touch",w,caption_lane);' in (ROOT / "ui/common/widgets/screen_frontlight.cc").read_text()
 print("PASS 1.2.1 input and OPDS refinements")
+
+# 1.3.6: migrate only once; never overwrite an unread catalog list or
+# recreate a user's deleted defaults on every screen open.
+assert 'settings.GetInt("defaults_rev", 0)' in client
+assert 'revision < kOpdsDefaultsRevision && !settings.ReadFailed()' in client
+assert 'if (seed)' in client and 'OpdsAppendDefaultCatalogs(out)' in client
+assert 'if (ok) ok = settings.SetInt("defaults_rev", kOpdsDefaultsRevision)' in client
+print("PASS one-time default catalog migration guards")

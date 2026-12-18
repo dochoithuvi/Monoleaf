@@ -1,6 +1,7 @@
 // Host tests for the Monoleaf OPDS parser (business/reader/monoleaf_opds_feed.cc).
 // Build and run: tools/run_opds_tests.sh
 #include "business/reader/monoleaf_opds_feed.h"
+#include "business/reader/monoleaf_opds_defaults.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -393,7 +394,41 @@ static void TestRobustness() {
     }
 }
 
+static void TestDefaultCatalogs() {
+    std::vector<OpdsCatalog> fresh;
+    OpdsAppendDefaultCatalogs(fresh);
+    CHECK(fresh.size() == 3);
+    CHECK_EQ(fresh[0].name, "Project Gutenberg");
+    CHECK_EQ(fresh[1].name, "ManyBooks");
+    CHECK_EQ(fresh[2].name, "Unglue.it");
+    for (const auto& c : fresh) {
+        CHECK(c.url.find("https://") == 0);
+        CHECK(c.username.empty() && c.password.empty());
+    }
+    OpdsAppendDefaultCatalogs(fresh);
+    CHECK(fresh.size() == 3);
+    std::vector<OpdsCatalog> custom = {
+        {"Home", "http://192.168.1.10/opds", "user", "test"},
+        {"My Gutenberg", "https://gutenberg.org:443/ebooks/search.opds/", {}, {}},
+    };
+    OpdsAppendDefaultCatalogs(custom);
+    CHECK(custom.size() == 4);
+    CHECK_EQ(custom[0].url, "http://192.168.1.10/opds");
+    CHECK_EQ(custom[0].username, "user");
+    CHECK_EQ(custom[0].password, "test");
+    CHECK_EQ(custom[1].name, "My Gutenberg");
+    std::vector<OpdsCatalog> almost;
+    for (int i=0; i<kOpdsMaxCatalogs-1; ++i)
+        almost.push_back({"Local", "http://local" + std::to_string(i) + "/opds", {}, {}});
+    OpdsAppendDefaultCatalogs(almost);
+    CHECK(almost.size() == kOpdsMaxCatalogs);
+    CHECK_EQ(almost.back().name, "Project Gutenberg");
+    OpdsAppendDefaultCatalogs(almost);
+    CHECK(almost.size() == kOpdsMaxCatalogs);
+}
+
 int main() {
+    TestDefaultCatalogs();
     TestRobustness();
     TestCalibreWeb();
     TestCalibreServer();

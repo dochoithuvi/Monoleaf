@@ -3,6 +3,7 @@
  * @brief OPDS catalogs (NVS), feed requests and downloads into the Library.
  */
 #include "business/reader/monoleaf_opds.h"
+#include "business/reader/monoleaf_opds_defaults.h"
 
 #include <algorithm>
 #include <atomic>
@@ -267,18 +268,26 @@ bool Exists(const std::string& path) {
 /* ---------- catalogs ---------- */
 
 std::vector<OpdsCatalog> OpdsLoadCatalogs() {
-    Settings settings(kNamespace, false);
     std::vector<OpdsCatalog> out;
-    const int count = std::clamp<int>(settings.GetInt("count", 0), 0, kOpdsMaxCatalogs);
-    for (int i = 0; i < count; ++i) {
-        OpdsCatalog c;
-        c.name = settings.GetString(Key("n", i));
-        c.url = settings.GetString(Key("u", i));
-        c.username = settings.GetString(Key("l", i));
-        c.password = settings.GetString(Key("p", i));
-        if (!c.url.empty()) {
-            out.push_back(std::move(c));
+    bool seed = false;
+    {
+        Settings settings(kNamespace, false);
+        const int count = std::clamp<int>(settings.GetInt("count", 0), 0, kOpdsMaxCatalogs);
+        const int revision = settings.GetInt("defaults_rev", 0);
+        for (int i = 0; i < count; ++i) {
+            OpdsCatalog c;
+            c.name = settings.GetString(Key("n", i));
+            c.url = settings.GetString(Key("u", i));
+            c.username = settings.GetString(Key("l", i));
+            c.password = settings.GetString(Key("p", i));
+            if (!c.url.empty()) out.push_back(std::move(c));
         }
+        // Never seed over a failed NVS read or overwrite user catalogs.
+        seed = revision < kOpdsDefaultsRevision && !settings.ReadFailed();
+    }
+    if (seed) {
+        OpdsAppendDefaultCatalogs(out);
+        if (!OpdsSaveCatalogs(out)) ESP_LOGW(kTag, "Default catalog migration not saved");
     }
     return out;
 }
@@ -299,6 +308,9 @@ bool OpdsSaveCatalogs(const std::vector<OpdsCatalog>& catalogs) {
             }
         }
     }
+    // A successfully saved empty list is intentional; deleted presets stay
+    // deleted. Mark migration only after all catalog writes succeeded.
+    if (ok) ok = settings.SetInt("defaults_rev", kOpdsDefaultsRevision);
     return settings.Commit() && ok;
 }
 
