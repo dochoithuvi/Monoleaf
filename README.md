@@ -99,6 +99,7 @@ From **1.1.0**, Monoleaf uses one version number everywhere: on the device, on G
 
 | Version | Highlights |
 | --- | --- |
+| 1.3.0 | Built on Cloud Zao v2.0.93: battery % from the fuel-gauge chip, faster grey drawing and deeper greys, no lost wake key press, Wi-Fi/transfer/sleep fixes; unused stock apps removed (app ~350 KB smaller). |
 | 1.2.0 | OPDS catalogs in Library › Import: saved servers (optional sign-in, plain HTTP on the LAN), browse, search, download into the Library; same file name replaces the old copy. |
 | 1.1.0 | One version number. AI key hold toggles the frontlight, KoSync filename matching, Info bar shortcut in Customize, Quick Control touch lock. |
 | 1.0.19 | Library progress polling sleeps when visible rows are resolved; subtitle updates only when its counts change. |
@@ -125,7 +126,7 @@ The active Atelier firmware is on [`feat/atelier-1.0`](https://github.com/dochoi
 
 This repository contains an overlay rather than a complete copy of upstream firmware. The Atelier GitHub Actions workflow:
 
-1. Checks out Cloud Zao firmware at commit `6ef40d7c06bffb79fd2571eb8b856accc6781ba4` (v2.0.90).
+1. Checks out Cloud Zao firmware at commit `72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d` (v2.0.93).
 2. Applies `overlay/` and generates the Atelier font pack.
 3. Builds the `470-global` profile using ESP-IDF 6.1 for ESP32-S31.
 4. Creates and validates the complete image and app image.
