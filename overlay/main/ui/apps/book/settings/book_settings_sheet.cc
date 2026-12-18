@@ -49,6 +49,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "ui/apps/book/settings/book_bookmark_art.h"
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/settings/book_sheet_icons.h"
+#include "ui/apps/book/settings/book_sheet_glyphs.h"
 #include "ui/apps/book/settings/book_tap_ui.h"
 #include "business/reader/book_tap_zones.h"
 #include "ui/apps/book/settings/book_ttf_actions.h"
@@ -222,114 +223,30 @@ static lv_obj_t* SheetButton(lv_obj_t* parent, const char* text, int w, int h, l
     return btn;
 }
 
-// 1.2.1 vector icon set for the reader sheet: one stroke weight, crisp at any size,
-// recoloured for the active (black) tab. Replaces the mixed bitmap icons.
-enum class SheetGlyph { Contents, Fonts, Bookmark, Settings };
-static void SheetIconColor(lv_obj_t* icon,lv_color_t fg,lv_color_t bg){
-    if(!icon)return;
-    for(uint32_t i=0;i<lv_obj_get_child_count(icon);++i){
-        auto* child=lv_obj_get_child(icon,i);
-        if(lv_obj_check_type(child,&lv_line_class)){lv_obj_set_style_line_color(child,fg,0);continue;}
-        if(lv_obj_check_type(child,&lv_label_class)){lv_obj_set_style_text_color(child,fg,0);continue;}
-        const auto kind=reinterpret_cast<intptr_t>(lv_obj_get_user_data(child));
-        lv_obj_set_style_bg_color(child,kind==1?fg:bg,0);   // filled dot / hollow knob
-        lv_obj_set_style_border_color(child,fg,0);
+// Reader sheet icons use integer-aligned silhouettes; each merged rectangle
+// is a single LVGL object. Recolour the actual bars, not their container.
+using book_sheet_glyphs::SheetGlyph;
+
+static void SheetIconColor(lv_obj_t* icon, lv_color_t fg) {
+    if (!icon) return;
+    const uint32_t count = lv_obj_get_child_count(icon);
+    for (uint32_t i = 0; i < count; ++i) {
+        lv_obj_set_style_bg_color(lv_obj_get_child(icon, i), fg, 0);
     }
 }
-// Solid boxes keep the icon edges crisp on E-Ink.
-static lv_obj_t* SheetBar(lv_obj_t* icon,int x,int y,int w,int h){
-    auto* bar=SheetBox(icon,std::max(1,w),std::max(1,h));
-    lv_obj_set_pos(bar,x,y);
-    lv_obj_set_style_radius(bar,h/2,0);
-    lv_obj_set_style_border_width(bar,0,0);
-    lv_obj_set_style_bg_opa(bar,LV_OPA_COVER,0);
-    lv_obj_set_user_data(bar,reinterpret_cast<void*>(static_cast<intptr_t>(1)));
-    return bar;
-}
-// Fixed 16x16 pixel silhouettes. Each horizontal run maps directly to the
-// icon's own bounds: no float rounding, line transforms, or overflow clipping.
-static constexpr const char* kSheetFontMask[16] = {
-    "................",
-    "..###...........",
-    "..###...........",
-    ".##.##..........",
-    ".##.##..........",
-    ".##.##..........",
-    ".##.##....####..",
-    "##...##..##..##.",
-    "#######......##.",
-    "#######...#####.",
-    "##...##..##..##.",
-    "##...##.##...##.",
-    "##...##.##...##.",
-    "##...##..##.###.",
-    "##...##...###.##",
-    "................",
-};
-static constexpr const char* kSheetBookmarkMask[16] = {
-    "................",
-    "..############..",
-    "..############..",
-    "..##........##..",
-    "..##........##..",
-    "..##........##..",
-    "..##........##..",
-    "..##........##..",
-    "..##........##..",
-    "..##........##..",
-    "..##........##..",
-    "..##...##...##..",
-    "..##..####..##..",
-    "..##.##..##.##..",
-    "..####....####..",
-    "..###......###..",
-};
-static void SheetMask(lv_obj_t* icon,const char* const (&rows)[16],int size){
-    for(int y=0;y<16;++y){
-        for(int x=0;x<16;){
-            if(rows[y][x]!='#'){++x;continue;}
-            const int first=x;
-            while(x<16&&rows[y][x]=='#')++x;
-            const int x0=first*size/16,x1=x*size/16;
-            const int y0=y*size/16,y1=(y+1)*size/16;
-            auto* bar=SheetBar(icon,x0,y0,x1-x0,y1-y0);
-            lv_obj_set_style_radius(bar,0,0);
-        }
-    }
-}
-static lv_obj_t* SheetVectorIcon(lv_obj_t* parent,SheetGlyph glyph,int size,lv_color_t fg,lv_color_t bg){
-    size=std::max(16,size);
-    auto* icon=SheetBox(parent,size,size);
-    lv_obj_set_style_bg_opa(icon,LV_OPA_TRANSP,0);
-    const int t=std::max(2,(size+5)/11);
-    auto at=[size](float f){return static_cast<int>(f*size+0.5f);};
-    switch(glyph){
-        case SheetGlyph::Contents:
-            for(float y:{0.18f,0.5f,0.82f}){
-                const int cy=at(y)-t;
-                SheetBar(icon,0,cy,2*t,2*t);
-                SheetBar(icon,at(0.32f),cy+t/2,size-at(0.32f),t);
-            }
-            break;
-        case SheetGlyph::Fonts:
-            SheetMask(icon,kSheetFontMask,size);
-            break;
-        case SheetGlyph::Bookmark:
-            SheetMask(icon,kSheetBookmarkMask,size);
-            break;
-        case SheetGlyph::Settings:{
-            const float knobs[3]={0.28f,0.72f,0.46f};
-            int k=0;
-            for(float y:{0.18f,0.5f,0.82f}){
-                const int cy=at(y);
-                SheetBar(icon,0,cy-t/2,size,t);
-                const int d=t*3;
-                auto* knob=SheetBar(icon,at(knobs[k++])-d/2,cy-d/2,d,d);
-                lv_obj_set_style_radius(knob,LV_RADIUS_CIRCLE,0);
-            }
-            break;}
-    }
-    SheetIconColor(icon,fg,bg);
+
+static lv_obj_t* SheetVectorIcon(lv_obj_t* parent, SheetGlyph glyph, int size, lv_color_t fg) {
+    size = std::max(1, size);
+    auto* icon = SheetBox(parent, size, size);
+    lv_obj_set_style_bg_opa(icon, LV_OPA_TRANSP, 0);
+    book_sheet_glyphs::ForEachMaskRect(book_sheet_glyphs::MaskFor(glyph), size,
+        [icon, fg](int x, int y, int w, int h) {
+            auto* bar = SheetBox(icon, w, h);
+            lv_obj_set_pos(bar, x, y);
+            lv_obj_set_style_radius(bar, 0, 0);
+            lv_obj_set_style_bg_color(bar, fg, 0);
+            lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        });
     return icon;
 }
 
@@ -2514,8 +2431,7 @@ static void BuildSheetBookmarks(lv_obj_t* body) {
         lv_obj_set_style_text_font(text,UiFont(UiFontRole::CaptionEmphasis),0);
         lv_obj_update_layout(add);
         const lv_color_t fg=marked?UiColorForeground():UiColorBackground();
-        const lv_color_t bg=marked?UiColorBackground():UiColorForeground();
-        auto* ribbon=SheetVectorIcon(add,SheetGlyph::Bookmark,UiSx(16),fg,bg);
+        auto* ribbon=SheetVectorIcon(add,SheetGlyph::Bookmark,UiSx(16),fg);
         lv_obj_align_to(ribbon,text,LV_ALIGN_OUT_LEFT_MID,-UiSx(8),0);
     }
     SetSheetBtnEnabled(add,SheetNavigationReady()&&session.BookmarkStore().Error().empty());
@@ -2536,7 +2452,7 @@ static void BuildSheetBookmarks(lv_obj_t* body) {
         auto* content=SheetBox(row,rw-remove_w,row_h);
         BindBookmarkContent(content,entry.id);
         lv_obj_set_style_bg_color(content,selected?AtelierMuted():UiColorBackground(),0);lv_obj_set_style_bg_opa(content,LV_OPA_COVER,0);
-        auto* mark=SheetVectorIcon(content,SheetGlyph::Bookmark,UiSx(16),UiColorForeground(),UiColorBackground());
+        auto* mark=SheetVectorIcon(content,SheetGlyph::Bookmark,UiSx(16),UiColorForeground());
         lv_obj_align(mark,LV_ALIGN_LEFT_MID,0,0);
         char title[48];
         if(entry.page>0)std::snprintf(title,sizeof(title),"Chapter %u, page %u",unsigned(entry.start.chapter+1),unsigned(entry.page+1));
@@ -2656,14 +2572,18 @@ static void SetLiveSheetButton(lv_obj_t* button, bool active) {
     }
 }
 
-static void UpdateReadingSheetTabSelection(int previous,int selected,int,int){
-    if(previous==selected)return;
-    for(int i=0;i<4;++i){
-        auto* button=lv_obj_get_child(s_tab_nav,i);const bool active=i==selected;
-        auto* chip=lv_obj_get_child(button,0);
-        lv_obj_set_style_bg_opa(chip,active?LV_OPA_COVER:LV_OPA_TRANSP,0);
-        lv_obj_set_style_bg_color(chip,UiColorForeground(),0);
-        lv_obj_set_style_image_recolor(lv_obj_get_child(chip,0),active?UiColorBackground():UiColorForeground(),0);
+static void UpdateReadingSheetTabSelection(int previous, int selected) {
+    if (!s_tab_nav || previous == selected) return;
+    // Only the previous and newly active tabs change; leave other objects untouched.
+    for (int i : {previous, selected}) {
+        if (i < 0 || i >= 4) continue;
+        auto* button = lv_obj_get_child(s_tab_nav, i);
+        if (!button) continue;
+        auto* chip = lv_obj_get_child(button, 0);
+        if (!chip) continue;
+        const bool active = i == selected;
+        lv_obj_set_style_bg_opa(chip, active ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        SheetIconColor(lv_obj_get_child(chip, 0), active ? UiColorBackground() : UiColorForeground());
     }
 }
 
@@ -2811,10 +2731,8 @@ static void BuildReadingBottomSheet() {
         lv_obj_set_style_border_color(nav, UiColorForeground(), 0);
     }
     const int bottom_gap = LV_HOR_RES > LV_VER_RES ? 8 : UiSy(10); // 导航控件与内容区底边的间距
-    const int label_height =
-        std::max<int>(Book_ItemFont()->line_height, UiFont(UiFontRole::TitleEmphasis)->line_height);
     if (reuse_tabs) {
-        UpdateReadingSheetTabSelection(previous_tab, st.settings.reader_tab, sheet_width / 4 - UiSx(8), label_height);
+        UpdateReadingSheetTabSelection(previous_tab, st.settings.reader_tab);
     } else if (bookmark_multi) {
         const char* actions[] = {LangString_COMMON_CANCEL, LangString_COMMON_SELECT_ALL, LangString_COMMON_REMOVE};
         const BookSettingsSheetBookmarkAction codes[] = {kBookmarkCancel, kBookmarkAll, kBookmarkRemove};
@@ -2853,21 +2771,24 @@ static void BuildReadingBottomSheet() {
             LV_EVENT_DELETE, nullptr);
         // Icon-only tabs; the active one sits on a black rounded square.
         const SheetGlyph glyphs[]={SheetGlyph::Contents,SheetGlyph::Fonts,SheetGlyph::Bookmark,SheetGlyph::Settings};
-        const int cell=std::max<int>(24,std::min<int>(nav_h-UiSy(12),UiSx(56)));
-        const int edge=std::max<int>(16,std::min<int>(UiSx(26),cell-UiSy(18)));
+        const auto geometry = book_sheet_glyphs::FitToolbar(
+            sheet_width / 4, nav_h, UiSx(56), UiSx(32), UiSx(18), UiSy(6), UiSy(10));
+        const int normal_edge = std::min<int>(geometry.edge, UiSx(28));
         for(int i=0;i<4;++i){
             auto* btn=SheetBox(nav,sheet_width/4,nav_h-4);lv_obj_set_pos(btn,i*sheet_width/4,2);
             lv_obj_add_flag(btn,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(btn);
             lv_obj_add_event_cb(btn,SheetTabEvent,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-            auto* chip=SheetBox(btn,cell+UiSx(18),cell);
+            auto* chip=SheetBox(btn,geometry.chip_width,geometry.cell);
             lv_obj_center(chip);
             lv_obj_set_style_radius(chip,UiSx(12),0);
             lv_obj_set_style_bg_color(chip,UiColorForeground(),0);
             const bool active=st.settings.reader_tab==i;
             lv_obj_set_style_bg_opa(chip,active?LV_OPA_COVER:LV_OPA_TRANSP,0);
             const lv_color_t fg=active?UiColorBackground():UiColorForeground();
-            const lv_color_t bg=active?UiColorForeground():UiColorBackground();
-            auto* icon=SheetVectorIcon(chip,glyphs[i],edge,fg,bg);
+            // Aa and the narrow ribbon need more optical area than the list/sliders.
+            const int edge = (glyphs[i] == SheetGlyph::Fonts || glyphs[i] == SheetGlyph::Bookmark)
+                ? geometry.edge : normal_edge;
+            auto* icon=SheetVectorIcon(chip,glyphs[i],edge,fg);
             lv_obj_center(icon);
         }
     }
