@@ -6,6 +6,10 @@
 #include <cstring>
 #include <initializer_list>
 #include <new>
+#include <array>
+#include <memory>
+#include "src/misc/cache/instance/lv_image_cache.h"
+#include "src/misc/cache/instance/lv_image_header_cache.h"
 #include <vector>
 #include <strings.h>
 #include <dirent.h>
@@ -223,30 +227,72 @@ static lv_obj_t* SheetButton(lv_obj_t* parent, const char* text, int w, int h, l
     return btn;
 }
 
-// Reader sheet icons use integer-aligned silhouettes; each merged rectangle
-// is a single LVGL object. Recolour the actual bars, not their container.
+// Each glyph is one native-size A8 image, never a scaled 16x16 mask.
+// Cache one recent size per toolbar glyph plus the small bookmark ribbon.
+// Live widgets hold their source across rotation or a sheet rebuild.
 using book_sheet_glyphs::SheetGlyph;
+struct SheetGlyphAsset {
+    lv_image_dsc_t image{};
+    uint8_t* pixels = nullptr;
+    ~SheetGlyphAsset() {
+        if (pixels) {
+            lv_image_cache_drop(&image);
+            lv_image_header_cache_drop(&image);
+            lv_free(pixels);
+        }
+    }
+};
+using SheetGlyphAssetPtr = std::shared_ptr<SheetGlyphAsset>;
+static std::array<SheetGlyphAssetPtr,5> s_glyph_cache;
+
+static SheetGlyphAssetPtr GetSheetGlyph(SheetGlyph glyph, int size) {
+    const size_t index = glyph == SheetGlyph::Bookmark && size <= UiSx(16)
+        ? 4u : static_cast<size_t>(glyph);
+    auto& cached = s_glyph_cache[index];
+    if (cached && cached->image.header.w == size) return cached;
+    auto asset = std::make_shared<SheetGlyphAsset>();
+    const uint32_t stride = lv_draw_buf_width_to_stride(size, LV_COLOR_FORMAT_A8);
+    const size_t bytes = size_t(stride) * size;
+    asset->pixels = static_cast<uint8_t*>(lv_malloc(bytes));
+    if (!asset->pixels) return {};
+    book_sheet_glyphs::Rasterize(glyph, size, stride, asset->pixels);
+    auto& image = asset->image;
+    image.header.magic = LV_IMAGE_HEADER_MAGIC;
+    image.header.cf = LV_COLOR_FORMAT_A8;
+    image.header.w = size;
+    image.header.h = size;
+    image.header.stride = stride;
+    image.data_size = bytes;
+    image.data = asset->pixels;
+    cached = asset;
+    return asset;
+}
 
 static void SheetIconColor(lv_obj_t* icon, lv_color_t fg) {
-    if (!icon) return;
-    const uint32_t count = lv_obj_get_child_count(icon);
-    for (uint32_t i = 0; i < count; ++i) {
-        lv_obj_set_style_bg_color(lv_obj_get_child(icon, i), fg, 0);
-    }
+    if (!icon || !lv_obj_check_type(icon, &lv_image_class)) return;
+    lv_obj_set_style_image_recolor(icon, fg, 0);
+    lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
 }
 
 static lv_obj_t* SheetVectorIcon(lv_obj_t* parent, SheetGlyph glyph, int size, lv_color_t fg) {
     size = std::max(1, size);
-    auto* icon = SheetBox(parent, size, size);
-    lv_obj_set_style_bg_opa(icon, LV_OPA_TRANSP, 0);
-    book_sheet_glyphs::ForEachMaskRect(book_sheet_glyphs::MaskFor(glyph), size,
-        [icon, fg](int x, int y, int w, int h) {
-            auto* bar = SheetBox(icon, w, h);
-            lv_obj_set_pos(bar, x, y);
-            lv_obj_set_style_radius(bar, 0, 0);
-            lv_obj_set_style_bg_color(bar, fg, 0);
-            lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
-        });
+    auto asset = GetSheetGlyph(glyph, size);
+    if (!asset) return SheetBox(parent, size, size);
+    auto* owner = new (std::nothrow) SheetGlyphAssetPtr(std::move(asset));
+    if (!owner) return SheetBox(parent, size, size);
+    auto* icon = lv_image_create(parent);
+    lv_obj_remove_style_all(icon);
+    lv_obj_set_size(icon, size, size);
+    lv_image_set_src(icon, &(*owner)->image);
+    lv_image_set_inner_align(icon, LV_IMAGE_ALIGN_CENTER);
+    lv_image_set_antialias(icon, true);
+    lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+    Book_DisableScroll(icon);
+    lv_obj_add_event_cb(icon, [](lv_event_t* event) {
+        delete static_cast<SheetGlyphAssetPtr*>(lv_event_get_user_data(event));
+    }, LV_EVENT_DELETE, owner);
+    SheetIconColor(icon, fg);
+    EpdSetContentRole(icon, EpdContentRole::ApplicationImage);
     return icon;
 }
 

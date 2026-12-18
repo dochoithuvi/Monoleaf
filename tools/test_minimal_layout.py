@@ -39,43 +39,54 @@ for w,h in ((180,270),(328,470),(416,592),(800,1200),(600,400),(400,600)):
         scale=max(1,min(4096,mw*256//w,mh*256//h))
         assert w*scale//256<=mw and h*scale//256<=mh
         assert min(mw-w*scale//256,mh-h*scale//256)<=max(1,max(w,h)//256+1)
-# Exercise the same C++ mask and toolbar geometry used by the firmware.
+# Exercise the actual native-size A8 rasterizer.
 glyph_dir=root/"ui/apps/book/settings"
-assert "book_sheet_glyphs::ForEachMaskRect" in sheet
-assert "book_sheet_glyphs::FitToolbar(" in sheet
+assert "book_sheet_glyphs::Rasterize(glyph, size, stride, asset->pixels)" in sheet
+assert "image.header.cf = LV_COLOR_FORMAT_A8" in sheet
+assert "lv_image_set_inner_align(icon, LV_IMAGE_ALIGN_CENTER)" in sheet
+assert "EpdSetContentRole(icon, EpdContentRole::ApplicationImage)" in sheet
 assert "SheetIconColor(lv_obj_get_child(chip, 0)" in sheet
-assert "lv_obj_set_style_image_recolor(lv_obj_get_child(chip,0)" not in sheet
 assert "for (int i : {previous, selected})" in sheet
 assert "geometry.edge : normal_edge" in sheet
+assert "lv_image_cache_drop(&image)" in sheet and "lv_image_header_cache_drop(&image)" in sheet
+assert "std::array<SheetGlyphAssetPtr,5>" in sheet
 native=r"""
 #include "book_sheet_glyphs.h"
 #include <cassert>
-#include <cstring>
 #include <vector>
+#include <set>
 using namespace book_sheet_glyphs;
 int main() {
     for (auto glyph : {SheetGlyph::Contents, SheetGlyph::Fonts, SheetGlyph::Bookmark, SheetGlyph::Settings}) {
-        const auto& rows = MaskFor(glyph);
-        for (const char* row : rows) assert(std::strlen(row) == 16);
-        for (int size : {1, 8, 16, 17, 26, 30, 40, 45, 46, 49, 50, 64}) {
-            std::vector<int> pixels(size * size, 0), expected(size * size, 0);
-            int count = 0;
-            ForEachMaskRect(rows, size, [&](int x, int y, int w, int h) {
-                assert(x >= 0 && y >= 0 && w > 0 && h > 0 && x+w <= size && y+h <= size);
-                ++count;
-                for (int yy=y; yy<y+h; ++yy)
-                    for (int xx=x; xx<x+w; ++xx) ++pixels[yy*size+xx];
-            });
-            for (int y=0; y<16; ++y) for (int x=0; x<16; ++x)
-                if (rows[y][x]=='#')
-                    for (int yy=y*size/16; yy<(y+1)*size/16; ++yy)
-                        for (int xx=x*size/16; xx<(x+1)*size/16; ++xx)
-                            expected[yy*size+xx]=1;
-            assert(pixels == expected);
-            if (size>=16 && glyph==SheetGlyph::Fonts) assert(count <= 20);
-            if (size>=16 && glyph==SheetGlyph::Bookmark) assert(count <= 11);
+        for (int size : {16,17,23,26,28,30,32,40,45,46,49,64}) {
+            const int stride=size+3;
+            std::vector<uint8_t> guarded(stride*size+2, 0x5a);
+            Rasterize(glyph,size,stride,guarded.data()+1);
+            assert(guarded.front()==0x5a && guarded.back()==0x5a);
+            std::set<int> levels;
+            int solid=0, soft=0, empty=0;
+            for (int y=0;y<size;++y) {
+                for (int x=0;x<size;++x) {
+                    const int a=guarded[1+y*stride+x];
+                    levels.insert(a);
+                    solid+=a==255; empty+=a==0; soft+=a>0 && a<255;
+                }
+                for (int x=size;x<stride;++x) assert(guarded[1+y*stride+x]==0);
+            }
+            assert((size<26 || solid>0) && empty>0 && soft>size/2 && levels.size()>=5);
+            assert(solid+soft<size*size*3/4);
+            std::vector<uint8_t> second(stride*size);
+            Rasterize(glyph,size,stride,second.data());
+            assert(std::equal(second.begin(),second.end(),guarded.begin()+1));
         }
     }
+    assert(Ink(SheetGlyph::Bookmark,{16,3.5f}));
+    assert(!Ink(SheetGlyph::Bookmark,{16,14}));
+    assert(Ink(SheetGlyph::Bookmark,{16,21.5f}));
+    assert(!Ink(SheetGlyph::Bookmark,{16,28}));
+    assert(Ink(SheetGlyph::Fonts,{8.9f,5.6f}));
+    assert(!Ink(SheetGlyph::Fonts,{23,20.3f}));
+    assert(Ink(SheetGlyph::Fonts,{27.5f,20.3f}));
     auto verify = [](int w, int h, int refw, int refh) {
         auto sx=[&](int n){return (n*refw+240)/480;};
         auto sy=[&](int n){return (n*refh+400)/800;};
@@ -104,4 +115,4 @@ with tempfile.TemporaryDirectory() as tmp:
     source.write_text(native)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(glyph_dir),str(source),"-o",str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
-print("PASS Minimal/Classic Home, native reader icon geometry, exact merged pixels and tab recolouring guards")
+print("PASS Minimal/Classic Home, native A8 glyph coverage, buffer bounds and toolbar geometry")
