@@ -27,6 +27,7 @@
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/runtime/input/touch_lock.h"
+#include "infra/monoleaf_status_prefs.h"
 
 LV_FONT_DECLARE(font_awesome_30_1);
 
@@ -464,7 +465,8 @@ void ScreenFrontlightShow() {
     lv_obj_set_style_border_color(panel,UiColorForeground(),0);
     lv_obj_clear_flag(panel,LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_flag(panel,LV_OBJ_FLAG_CLICKABLE);  // taps on card gaps must not close it
-    EpdSetContentRole(panel,EpdContentRole::FastMonochrome);  // fast black/white updates while adjusting
+    // Monoleaf 1.5.0: Sharp UI text keeps the panel anti-aliased; off, the whole panel updates in fast black/white.
+    EpdSetContentRole(panel, MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : EpdContentRole::FastMonochrome);
     // The status bar is created after the card so it draws on top of it.
     const auto status = ScreenCreateStatusBar(root);
     s_ui.panel_status_label = status.status_label;

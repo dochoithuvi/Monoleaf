@@ -69,6 +69,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_scrollbar.h"
+#include "infra/monoleaf_status_prefs.h"
 
 static void OnSheetFooterLayout(lv_event_t* event);
 static void OnReadingPreset(lv_event_t* event);
@@ -964,9 +965,23 @@ static void SheetInlineImagesToggle(lv_event_t* e) {
     ScheduleLayoutApply(false);
 }
 
-static void SheetHyphenationToggle(lv_event_t* e) {
+// Monoleaf 1.5.0: hyphenation is Off, the book's own language (EPUB dc:language), or a forced pattern language
+// (value = index into BookReaderPrefsHyphenationLanguageCode), for TXT files and books with wrong metadata.
+static constexpr int kHyphenationOff = -1;
+static int HyphenationChoice() {
+    return BookReaderPrefsHyphenation() ? BookReaderPrefsHyphenationLanguage() : kHyphenationOff;
+}
+
+static void SheetHyphenation(lv_event_t* e) {
     lv_event_stop_bubbling(e);
-    BookReaderPrefsSetHyphenation(!BookReaderPrefsHyphenation());
+    const int choice = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if (choice == HyphenationChoice()) {
+        return;
+    }
+    BookReaderPrefsSetHyphenation(choice != kHyphenationOff);
+    if (choice != kHyphenationOff) {
+        BookReaderPrefsSetHyphenationLanguage(choice);
+    }
     RequestSettingsSheetPaint();
     if (BookReaderPrefsWritingMode() == kBookReaderWritingVertical || DeferComicTextSetting()) {
         return;
@@ -1007,9 +1022,6 @@ static void PlaceSwitchCaption(lv_obj_t* caption, int button_w) {
 }
 
 static bool SettingsSwitchOn(lv_event_cb_t event) {
-    if (event == SheetHyphenationToggle) {
-        return BookReaderPrefsHyphenation() != 0;
-    }
     if (event == SheetInlineImagesToggle) {
         return BookReaderPrefsInlineImages() != 0;
     }
@@ -1575,7 +1587,11 @@ static void BuildSheetSettings(lv_obj_t* body) {
                         BookReaderPrefsTextDirection(), false, 0, column);
         }
         if (!BookReaderPrefsWritingMode()) {
-            AddSwitchRow(body, "Hyphenation", SheetHyphenationToggle, column);
+            const char* hyph_labels[] = {LangString_COMMON_OFF, "Book language", "EN", "IT", "FR", "ES", "PT"};
+            const int hyph_values[] = {kHyphenationOff, 0, 1, 2, 3, 4, 5};
+            static_assert(kBookHyphLangCount == 6, "hyphenation chips follow kHyphLangCodes");
+            SettingsRow(body, "Hyphenation", 7, hyph_labels, SheetHyphenation, hyph_values, HyphenationChoice(), false,
+                        5, column, 0, 2);
         }
         AddSwitchRow(body, LangString_BOOK_INLINE_IMAGES, SheetInlineImagesToggle, column);
     } else if (page == kSettingsAntialias) {
@@ -2742,7 +2758,8 @@ static void BuildReadingBottomSheet() {
         Book_DisableScroll(sheet);
         lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
     }
-    EpdSetContentRole(sheet, EpdContentRole::FastMonochrome);  // whole panel: fast black/white (DU) updates
+    // Monoleaf 1.5.0: Sharp UI text keeps the panel anti-aliased; off, the whole panel updates in fast black/white.
+    EpdSetContentRole(sheet, MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : EpdContentRole::FastMonochrome);
     s_sheet_bindings.reserve(40);
     st.settings.reader_sheet_cover.Reset();
     ResizeReadingBottomSheet();
@@ -3250,6 +3267,8 @@ bool RefreshReadingSheetInPlace() {
             selected = BookReaderPrefsBackground();
         } else if (binding.event == SheetAntialias) {
             selected = BookReaderPrefsAntialias();
+        } else if (binding.event == SheetHyphenation) {
+            selected = HyphenationChoice();
         } else if (binding.event == OnSheetFooterBitToggle) {
             selected = BookReaderPrefsFooterMask();
         } else if (binding.event == OnReadingPreset) {

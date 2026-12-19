@@ -11,6 +11,7 @@
 #include <freertos/task.h>
 #include "infra/storage/sd_paths.h"
 #include "infra/monoleaf_config.h"
+#include "infra/monoleaf_status_prefs.h"
 #include "infra/storage/settings.h"
 #include "business/reader/book_reader_prefs.h"
 #include "sysmgmt/tasks/task_executor.h"
@@ -86,7 +87,8 @@ static int s_auto_turn_seconds = BOARD_READER_AUTO_TURN_SECONDS;
 static int s_writing_mode = kBookReaderWritingHorizontal;
 static int s_text_align = kBookReaderTextAlignJustify;
 static int s_inline_images = 1;
-static int s_hyphenation = 0;
+static int s_hyphenation = 1;  // Monoleaf 1.5.0: on by default (patterns of the book language)
+static int s_hyph_lang = 0;  // Monoleaf: 0 = book language, else index into kHyphLangCodes
 static int s_text_direction = kBookReaderTextLeftToRight;
 static int s_page_turn = BOARD_READER_PAGE_TURN_DEFAULT;
 static int s_shelf_view = kDefaultShelfView;
@@ -233,7 +235,8 @@ static void LoadFromNvs() {
     s_text_align = settings.GetInt(kNvsTextAlignKey, kBookReaderTextAlignJustify) == kBookReaderTextAlignLeft
                        ? kBookReaderTextAlignLeft : kBookReaderTextAlignJustify;
     s_inline_images = settings.GetInt("inline_images", 1) != 0;
-    s_hyphenation = settings.GetInt("hyphenation", 0) != 0;
+    s_hyphenation = settings.GetInt("hyphenation", 1) != 0;
+    s_hyph_lang = std::clamp<int>(settings.GetInt("hyph_lang", 0), 0, kBookHyphLangCount - 1);
     s_text_direction = settings.GetInt(kNvsTextDirectionKey, kBookReaderTextLeftToRight) == kBookReaderTextRightToLeft
                            ? kBookReaderTextRightToLeft
                            : kBookReaderTextLeftToRight;
@@ -254,6 +257,14 @@ static void LoadFromNvs() {
     for (int i = 0; i < kTextOptionCount; ++i) {
         const int value = settings.GetInt(kTextKeys[i], kTextDefaults[i]);
         s_text_values[i] = value == kTextDefaults[i] ? value : std::clamp(value, kTextMin[i], kTextMax[i]);
+    }
+    if (MonoleafFirstRun("d150_reader_aa")) {
+        // Monoleaf 1.5.0: existing installs move once to anti-aliased text at the highest strength.
+        s_aa = 1;
+        s_text_values[6] = 2;
+        Settings writer(kNvsNs, true);
+        writer.SetInt(kNvsAaKey, 1);
+        writer.SetInt(kTextKeys[6], 2);
     }
     s_ready = true;
     ESP_LOGI(TAG,
@@ -285,6 +296,7 @@ enum class BookPrefsPersistKind : uint8_t {
     kFooterLayout = 19,
     kTextAlign = 20,
     kHyphenation = 21,
+    kHyphLang = 22,
     kCount,
 };
 
@@ -356,6 +368,9 @@ static void PersistOne(BookPrefsPersistArg* p) {
                 break;
             case BookPrefsPersistKind::kHyphenation:
                 settings.SetInt("hyphenation", p->ival);
+                break;
+            case BookPrefsPersistKind::kHyphLang:
+                settings.SetInt("hyph_lang", p->ival);
                 break;
             case BookPrefsPersistKind::kTextDirection:
                 settings.SetInt(kNvsTextDirectionKey, p->ival);
@@ -973,6 +988,32 @@ void BookReaderPrefsSetHyphenation(int value) {
     StartPersist(arg);
 }
 
+static const char kHyphLangCodes[kBookHyphLangCount][3] = {"", "en", "it", "fr", "es", "pt"};
+
+int BookReaderPrefsHyphenationLanguage() {
+    BookReaderPrefsEnsureLoaded();
+    return s_hyph_lang;
+}
+
+const char* BookReaderPrefsHyphenationLanguageCode(int index) {
+    return index > 0 && index < kBookHyphLangCount ? kHyphLangCodes[index] : "";
+}
+
+void BookReaderPrefsSetHyphenationLanguage(int index) {
+    BookReaderPrefsEnsureLoaded();
+    index = std::clamp(index, 0, kBookHyphLangCount - 1);
+    if (s_hyph_lang == index) {
+        return;
+    }
+    s_hyph_lang = index;
+    auto* arg = NewPersistArg(BookPrefsPersistKind::kHyphLang);
+    if (!arg) {
+        return;
+    }
+    arg->ival = index;
+    StartPersist(arg);
+}
+
 int BookReaderPrefsShakeTurn() {
     BookReaderPrefsEnsureLoaded();
     return s_shake_turn;
@@ -1058,6 +1099,7 @@ TextStyle BookReaderPrefsTextStyle() {
     TextStyle style;
     style.inline_images = s_inline_images != 0;
     style.hyphenation = s_hyphenation != 0;
+    std::memcpy(style.hyphenation_code, BookReaderPrefsHyphenationLanguageCode(s_hyph_lang), 3);
     style.justify = s_text_align == kBookReaderTextAlignJustify;
     style.line_gap = s_text_values[2];
     style.letter_gap = s_text_values[1];
@@ -1084,7 +1126,8 @@ void BookReaderPrefsResetReading() {
     BookReaderPrefsSetWritingMode(kBookReaderWritingHorizontal);
     BookReaderPrefsSetTextAlign(kBookReaderTextAlignJustify);
     BookReaderPrefsSetInlineImages(1);
-    BookReaderPrefsSetHyphenation(0);
+    BookReaderPrefsSetHyphenation(1);
+    BookReaderPrefsSetHyphenationLanguage(0);
     BookReaderPrefsSetTextDirection(kBookReaderTextLeftToRight);
     BookReaderPrefsSetPageTurn(BOARD_READER_PAGE_TURN_DEFAULT);
     BookReaderPrefsSetShakeTurn(0);

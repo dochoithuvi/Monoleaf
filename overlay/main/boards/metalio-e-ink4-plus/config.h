@@ -134,7 +134,7 @@
 #define BOARD_DISPLAY_GRAY_LEVELS 16            // 原生显示灰阶数
 #define BOARD_DISPLAY_GRAY_GAMMA 2.0            // 输出灰度指数，1.0 为线性，大于 1.0 加深中间灰度
 #define BOARD_REFRESH_PROFILE_MASK 7                       // 刷新档位位图：bit0清晰、bit1均衡、bit2快速
-#define BOARD_REFRESH_PROFILE_DEFAULT 1                    // 默认均衡档，保持持久化枚举值
+#define BOARD_REFRESH_PROFILE_DEFAULT 0                    // Monoleaf 1.5.0: Clear (full waveform, least ghosting)
 #define BOARD_DISPLAY_FULL_REFRESH_OPTIONS {5, 10, 15, 20}     // 可选周期全刷局刷次数
 #define BOARD_DISPLAY_PARTIALS_PER_FULL 10                 // 连续局刷达到此次数后允许周期全刷
 #define BOARD_HAS_VCOM 1                                   // 支持读取和校准面板VCOM
@@ -163,7 +163,7 @@
 #define BOARD_READER_PARA_GAP_MIN 0                   // 段距下限，像素
 #define BOARD_READER_PARA_GAP_MAX 104                 // 段距上限，像素
 #define BOARD_READER_AA_DEFAULT 1                     // Atelier: preserve glyph coverage by default
-#define BOARD_READER_AA_STRENGTH_DEFAULT 1            // 默认抗锯齿强度：0低、1中、2高（chỉ dùng khi bật khử răng cưa）
+#define BOARD_READER_AA_STRENGTH_DEFAULT 2            // Monoleaf 1.5.0: maximum anti-aliasing (no grey darkening)
 #define BOARD_READER_AUTO_TURN_SECONDS 10             // 默认自动翻页间隔，秒；开关仅当前会话生效
 #define BOARD_READER_AUTO_TURN_MIN_SECONDS 5          // 自动翻页间隔下限，秒
 #define BOARD_READER_AUTO_TURN_MAX_SECONDS 45         // 自动翻页间隔上限，秒

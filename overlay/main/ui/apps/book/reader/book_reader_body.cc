@@ -46,6 +46,7 @@
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
+#include "infra/monoleaf_status_prefs.h"
 
 static bool s_reader_first_paint = false;
 
@@ -384,7 +385,9 @@ void RenderReaderPage() {
         return;
     }
     // Loading/errors/TOC stay binary; opt into text gray only when a page exists.
-    EpdSetContentRole(st.reader.content, EpdContentRole::Monochrome);
+    // Monoleaf 1.5.0: with Sharp UI text on, the TOC and messages keep their grey edges too.
+    EpdSetContentRole(st.reader.content,
+                      MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : EpdContentRole::Monochrome);
     st.reader.open_bar = nullptr;
     st.reader.open_pct_lbl = nullptr;
     if (st.reader.read_chrome == BookUiState::ReadChrome::kToc) {

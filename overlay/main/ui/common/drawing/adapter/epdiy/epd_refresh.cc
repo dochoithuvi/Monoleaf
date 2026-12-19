@@ -19,6 +19,7 @@
 #include "boards/common/bus/flash_access.h"
 #include "boards/common/display/epdiy/panel/epd_board_adapter.h"
 #include "boards/common/display/frontlight.h"
+#include "infra/monoleaf_status_prefs.h"
 #include "boards/common/input/touch/ft6336u/touch_input.h"
 #include "boards/common/power/power_hw.h"
 #include "boards/common/storage/sd_log_writer.h"
@@ -857,6 +858,12 @@ bool EpdRefreshInit() {
         }
         if (saved >= 1 && !my_waveform_fast()) {
             saved = 0;
+        }
+        if (MonoleafFirstRun("d150_refresh")) {
+            // Monoleaf 1.5.0: existing installs move once to Clear (least ghosting); later choices are kept.
+            saved = static_cast<int>(EpdRefreshProfile::Clear);
+            Settings writer("screen", true);
+            writer.SetInt("refresh_profile", saved);
         }
         refresh_profile.store(saved);
         const int count = settings.GetInt("full_refresh_n", BOARD_DISPLAY_PARTIALS_PER_FULL);

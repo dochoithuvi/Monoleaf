@@ -19,11 +19,13 @@ assert "ReaderPlanEnglishBreak" in baseline
 # Guard the actual pagination paths, default, reset and preference wiring.
 reader = (header.parent / "book_session.cc").read_text()
 prefs = (header.parent / "book_reader_prefs.cc").read_text()
-assert reader.count("}, text_style_.hyphenation);") == 2
+# 1.5.0: each path plans once without Liang points, then again with them when the word does not fit.
+assert reader.count("line.empty(), glyph_width, text_style_.hyphenation);") == 2
+assert reader.count("line.empty(), glyph_width, text_style_.hyphenation, &points);") == 2
 assert "ReaderHyphenationFingerprint(h, vertical_writing_, text_style_.hyphenation)" in reader
-assert 'settings.GetInt("hyphenation", 0)' in prefs
+assert 'settings.GetInt("hyphenation", 1)' in prefs  # 1.5.0: on by default (book language)
 assert 'settings.SetInt("hyphenation", p->ival)' in prefs
-assert "BookReaderPrefsSetHyphenation(0);" in prefs
+assert "BookReaderPrefsSetHyphenation(1);" in prefs
 source = r'''
 #include <algorithm>
 #include <cassert>

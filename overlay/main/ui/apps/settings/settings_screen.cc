@@ -559,6 +559,12 @@ static void DisplayBatteryPercent(lv_event_t* e){
         }
     }
 }
+static void DisplayUiAntialias(lv_event_t* e){
+    MonoleafSetUiAntialias(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED));
+    // Redraw everything: the display picks grey or black/white again at the start of the next frame.
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+}
 static void DisplayImages(lv_event_t* e){
     BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
 }
@@ -625,11 +631,13 @@ static void BuildAtelierDisplay(lv_obj_t* page){
         lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
     }
     auto* images=SettingsCreateListGroup(page);
+    auto* sharp=SettingsCreateToggle(images,"Sharp UI text",DisplayUiAntialias);
+    lv_obj_set_state(sharp,LV_STATE_CHECKED,MonoleafUiAntialias());
     auto* toggle=SettingsCreateToggle(images,"EPUB images",DisplayImages);
     lv_obj_set_state(toggle,LV_STATE_CHECKED,BookReaderPrefsInlineImages()!=0);
     auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
-    SettingsCreateSectionHint(page,"Text weight affects antialiased reading text. Refresh changes the actual panel waveform. Battery percentage shows the number next to the battery icon in the status bar.");
+    SettingsCreateSectionHint(page,"Text weight affects antialiased reading text. Clear refresh leaves the least ghosting; Fast and Balanced turn pages sooner. Sharp UI text keeps smooth grey edges on menus and panels; turn it off for faster black-and-white menus. Battery percentage shows the number next to the battery icon in the status bar.");
 }
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=6)return;

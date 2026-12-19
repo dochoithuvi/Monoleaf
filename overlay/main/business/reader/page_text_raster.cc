@@ -171,6 +171,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
     const uint8_t* p = reinterpret_cast<const uint8_t*>(utf8);
     size_t left = std::strlen(utf8);
     int pen_x = x;
+    int mark_x = x;  // Monoleaf: where the previous letter's advance ended (before letter spacing), for marks
     int ink_bottom = -1;
 
     int glyph_index = 0;
@@ -199,6 +200,9 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         const uint32_t glyph_cp = vertical ? VerticalGlyph(cp) : cp;
         lv_font_glyph_dsc_t gdsc{};
         if (!lv_font_get_glyph_dsc(font, &gdsc, glyph_cp, 0)) {
+            if (!vertical && TextZeroAdvanceMark(cp, 0)) {
+                continue;  // a missing mark adds no width (layout measured it as 0)
+            }
             if (track_spacing) {
                 ObserveTextGlyph(spacing_state, font, cp, gdsc, false, letter_gap);
             }
@@ -207,6 +211,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
                                         letter_gap);
             continue;
         }
+        const bool mark = !vertical && TextZeroAdvanceMark(cp, gdsc.adv_w);
         if (track_spacing) {
             ObserveTextGlyph(spacing_state, font, cp, gdsc, true, letter_gap);
         }
@@ -239,7 +244,8 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
             const int rotated_height = vertical && cp == 0x2014 ? font->line_height : 0;
             const int box_w = rotate ? gdsc.box_h : gdsc.box_w;
             const int box_h = rotated_height > 0 ? rotated_height : rotate ? gdsc.box_w : gdsc.box_h;
-            int gx = vertical ? x + (font->line_height - box_w) / 2 : pen_x + shift + gdsc.ofs_x;
+            int gx = vertical ? x + (font->line_height - box_w) / 2
+                              : (mark ? mark_x : pen_x) + shift + gdsc.ofs_x;
             // 与 lv_draw_label：y1 = line_top + (lh - base) - box_h - ofs_y
             int gy = vertical ? line_top + pen_x - x + shift + (font->line_height - box_h) / 2
                               : line_top + static_cast<int>(font->line_height - font->base_line) -
@@ -278,6 +284,10 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
                 font->release_glyph(font, &gdsc);
             }
         }
+        if (mark) {
+            continue;  // stays on the letter before it
+        }
+        mark_x = pen_x + TextGlyphAdvance(gdsc);
         pen_x += TextAdvanceWithGap(
             vertical ? VerticalAdvance(cp, font->line_height, std::max(1, static_cast<int>(gdsc.adv_w)))
                      : TextGlyphAdvance(gdsc),
