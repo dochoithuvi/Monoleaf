@@ -254,7 +254,7 @@ jobs:
           } >> "$notes_file"
           channel="Experimental"
           publish_flags=(--prerelease)
-          if [[ "$tag" == "v1.4.0" ]]; then
+          if [[ "$tag" =~ ^v1\.4\.[0-9]+$ ]]; then
             channel="Stable"
             publish_flags=(--prerelease=false --latest)
           fi
