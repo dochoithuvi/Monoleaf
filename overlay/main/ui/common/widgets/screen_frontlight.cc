@@ -96,8 +96,9 @@ static void SaveLight() {
 // E-Ink palette for Quick Control. The panel subtree is tagged as an
 // application image so these greys survive; QuickEdge stays dark enough to
 // read as a line if a refresh mode ever quantizes the panel to 1 bit.
-static lv_color_t QuickTile() { return lv_color_hex(0xe2e2e2); }
-static lv_color_t QuickTrack() { return lv_color_hex(0xc4c4c4); }
+// Monoleaf 1.4.5: black/white only, so dragging a slider uses the fast DU waveform.
+static lv_color_t QuickTile() { return lv_color_hex(0xffffff); }
+static lv_color_t QuickTrack() { return lv_color_hex(0xffffff); }
 static lv_color_t QuickEdge() { return lv_color_hex(0x6a6a6a); }
 
 // Vector sun (disc + 8 rays). The Font Awesome sun renders like a gear at
@@ -463,7 +464,7 @@ void ScreenFrontlightShow() {
     lv_obj_set_style_border_color(panel,UiColorForeground(),0);
     lv_obj_clear_flag(panel,LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_flag(panel,LV_OBJ_FLAG_CLICKABLE);  // taps on card gaps must not close it
-    EpdSetContentRole(panel,EpdContentRole::ApplicationImage);
+    EpdSetContentRole(panel,EpdContentRole::FastMonochrome);  // fast black/white updates while adjusting
     // The status bar is created after the card so it draws on top of it.
     const auto status = ScreenCreateStatusBar(root);
     s_ui.panel_status_label = status.status_label;

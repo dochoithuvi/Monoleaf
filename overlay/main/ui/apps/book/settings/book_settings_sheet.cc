@@ -14,6 +14,7 @@
 #include <strings.h>
 #include <dirent.h>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lvgl.h>
@@ -105,8 +106,10 @@ static uint32_t s_live_font_revision = 0; // 现有字体控件对应的目录�
 // 1.0.14: the sheet subtree is tagged as an application image so these greys
 // reach the panel. AtelierEdge is dark enough to stay a visible line if a
 // refresh path ever quantizes the sheet to 1 bit.
-static lv_color_t AtelierMuted(){return lv_color_hex(0xdedede);}
-static lv_color_t AtelierTrack(){return lv_color_hex(0xc4c4c4);}
+// Monoleaf 1.4.5: the reader panel is pure black/white so every update can use the fast
+// two-level (DU) waveform; former grey fills are white and states are drawn with borders.
+static lv_color_t AtelierMuted(){return lv_color_hex(0xffffff);}
+static lv_color_t AtelierTrack(){return lv_color_hex(0xffffff);}
 static lv_color_t AtelierEdge(){return lv_color_hex(0x6e6e6e);}
 static void StepGlyphColor(lv_obj_t* button,lv_color_t color);
 static void AddStepGlyph(lv_obj_t* button,int delta,int box_h);
@@ -601,8 +604,9 @@ static void UpdateNumericBounds(BookSettingsSheetNumericRow& row) {
         const bool enabled =
             row.adjustable && (button == row.decrease ? row.value > row.minimum : row.value < row.maximum);
         SetSheetBtnEnabled(button, enabled);
-        lv_obj_set_style_border_color(button, enabled ? UiColorForeground() : AtelierTrack(), 0);
-        StepGlyphColor(button, enabled ? UiColorForeground() : AtelierTrack());
+        lv_obj_set_style_border_color(button, UiColorForeground(), 0);
+        lv_obj_set_style_border_width(button, enabled ? 2 : 1, 0);
+        StepGlyphColor(button, enabled ? UiColorForeground() : UiColorBackground());
         if (enabled) {
             lv_obj_remove_state(button, LV_STATE_DISABLED);
         } else {
@@ -1307,9 +1311,9 @@ static void AddStepGlyph(lv_obj_t* button,int delta,int box_h){
 }
 static void StepButtonEnable(lv_obj_t* button,bool enabled){
     SetSheetBtnEnabled(button,enabled);
-    const lv_color_t color=enabled?UiColorForeground():AtelierTrack();
-    lv_obj_set_style_border_color(button,color,0);
-    StepGlyphColor(button,color);
+    lv_obj_set_style_border_color(button,UiColorForeground(),0);
+    lv_obj_set_style_border_width(button,enabled?2:1,0);
+    StepGlyphColor(button,enabled?UiColorForeground():UiColorBackground());
 }
 static void AtelierStep(lv_event_t* event){
     lv_event_stop_bubbling(event);
@@ -2244,9 +2248,9 @@ static void BindTocRows() {
         lv_obj_set_style_bg_color(row,current?AtelierMuted():UiColorBackground(),0);
         lv_obj_set_style_bg_opa(row,LV_OPA_COVER,0);
         lv_obj_set_style_radius(row, current ? UiSx(8) : 0, 0);
-        lv_obj_set_style_border_width(row,1,0);
-        lv_obj_set_style_border_color(row,AtelierEdge(),0);
-        lv_obj_set_style_border_side(row, current||page_row==s_toc_page_rows-1?LV_BORDER_SIDE_NONE:LV_BORDER_SIDE_BOTTOM,0);
+        lv_obj_set_style_border_width(row,current?2:1,0);
+        lv_obj_set_style_border_color(row,current?UiColorForeground():AtelierEdge(),0);
+        lv_obj_set_style_border_side(row, current?LV_BORDER_SIDE_FULL:page_row==s_toc_page_rows-1?LV_BORDER_SIDE_NONE:LV_BORDER_SIDE_BOTTOM,0);
         if (auto* tail = lv_obj_get_child(row, 3)) {
             char right[16] = "";
             if (current && !home) {
@@ -2556,6 +2560,7 @@ static void BuildSheetBookmarks(lv_obj_t* body) {
         auto* content=SheetBox(row,rw-remove_w,row_h);
         BindBookmarkContent(content,entry.id);
         lv_obj_set_style_bg_color(content,selected?AtelierMuted():UiColorBackground(),0);lv_obj_set_style_bg_opa(content,LV_OPA_COVER,0);
+        lv_obj_set_style_border_width(content,selected?2:0,0);lv_obj_set_style_border_color(content,UiColorForeground(),0);lv_obj_set_style_radius(content,UiSx(8),0);
         auto* mark=SheetVectorIcon(content,SheetGlyph::Bookmark,UiSx(16),UiColorForeground());
         lv_obj_align(mark,LV_ALIGN_LEFT_MID,0,0);
         char title[48];
@@ -2737,7 +2742,7 @@ static void BuildReadingBottomSheet() {
         Book_DisableScroll(sheet);
         lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
     }
-    EpdSetContentRole(sheet, EpdContentRole::ApplicationImage);  // keep 1.0.14 greys on the panel
+    EpdSetContentRole(sheet, EpdContentRole::FastMonochrome);  // whole panel: fast black/white (DU) updates
     s_sheet_bindings.reserve(40);
     st.settings.reader_sheet_cover.Reset();
     ResizeReadingBottomSheet();
@@ -2933,7 +2938,10 @@ void RebuildSettingsSheet() {
     if (Book_State().reader.standby_paused) {
         return;
     }
+    const int64_t started_us = esp_timer_get_time();
     BuildReadingBottomSheet();
+    ESP_LOGI("BookSheet", "perf build tab=%d page=%d ms=%d", Book_State().settings.reader_tab,
+             Book_State().settings.reader_settings_page, static_cast<int>((esp_timer_get_time() - started_us) / 1000));
 }
 
 void ResizeReadingBottomSheet() {

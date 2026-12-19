@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <sys/stat.h>
@@ -22,7 +23,9 @@
 #include "infra/image/raster_image.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include <memory>
+#include <mutex>
 #include <new>
+#include <unordered_map>
 #include <string>
 #include <vector>
 #include <esp_log.h>
@@ -108,6 +111,87 @@ struct LibraryUi {
 
 static LibraryUi s;
 static std::atomic<uint32_t> s_generation{0};
+
+/* ---------- Book metadata cache ----------
+ * Monoleaf 1.4.5: EPUB title/author are read once, then kept in memory for the whole
+ * session and on the SD card, so entering the Library no longer unzips every visible
+ * book again. Storage task only (it runs under an SD transaction). */
+namespace {
+struct MetaEntry {
+    size_t size = 0;  // 0 = unknown; a different size means the file was replaced
+    std::string title, author;
+};
+std::mutex s_meta_mutex;
+std::unordered_map<std::string, MetaEntry> s_meta;
+bool s_meta_loaded = false, s_meta_dirty = false;
+constexpr const char* kMetaFile = SD_PATH_BOOK_CACHE "/ml_library_meta.tsv";
+constexpr const char* kMetaTemp = SD_PATH_BOOK_CACHE "/ml_library_meta.tmp";
+std::string MetaField(std::string text) {
+    for (char& c : text) if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    return text;
+}
+}  // namespace
+static void MetaLoad() {
+    std::lock_guard<std::mutex> lock(s_meta_mutex);
+    if (s_meta_loaded) return;
+    s_meta_loaded = true;
+    FILE* f = std::fopen(kMetaFile, "r");
+    if (!f) return;
+    std::string line;
+    char buf[512];
+    while (std::fgets(buf, sizeof(buf), f)) {
+        line += buf;
+        if (line.empty() || line.back() != '\n') {
+            if (!std::feof(f)) continue;  // long line: keep reading
+        }
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+        const size_t a = line.find('\t'), b = a == std::string::npos ? a : line.find('\t', a + 1),
+                     c = b == std::string::npos ? b : line.find('\t', b + 1);
+        if (c != std::string::npos) {
+            MetaEntry e;
+            e.size = static_cast<size_t>(std::strtoull(line.c_str(), nullptr, 10));
+            e.title = line.substr(b + 1, c - b - 1);
+            e.author = line.substr(c + 1);
+            s_meta[line.substr(a + 1, b - a - 1)] = std::move(e);
+        }
+        line.clear();
+        if (s_meta.size() >= static_cast<size_t>(kMaxBooks) * 2) break;
+    }
+    std::fclose(f);
+}
+static bool MetaLookup(const std::string& path, size_t size, std::string& title, std::string& author) {
+    std::lock_guard<std::mutex> lock(s_meta_mutex);
+    auto it = s_meta.find(path);
+    if (it == s_meta.end() || (size && it->second.size && size != it->second.size)) return false;
+    title = it->second.title;
+    author = it->second.author;
+    return true;
+}
+static void MetaStore(const std::string& path, size_t size, const std::string& title, const std::string& author) {
+    std::lock_guard<std::mutex> lock(s_meta_mutex);
+    auto& e = s_meta[path];
+    if (e.size == size && e.title == title && e.author == author) return;
+    e.size = size; e.title = MetaField(title); e.author = MetaField(author);
+    s_meta_dirty = true;
+}
+static void MetaSave() {
+    std::lock_guard<std::mutex> lock(s_meta_mutex);
+    if (!s_meta_dirty) return;
+    FILE* f = std::fopen(kMetaTemp, "w");
+    if (!f) return;
+    bool ok = true;
+    for (const auto& [path, e] : s_meta) {
+        if (std::fprintf(f, "%u\t%s\t%s\t%s\n", static_cast<unsigned>(e.size), MetaField(path).c_str(), e.title.c_str(),
+                         e.author.c_str()) < 0) { ok = false; break; }
+    }
+    ok = std::fclose(f) == 0 && ok;
+    if (ok) {
+        std::remove(kMetaFile);
+        ok = std::rename(kMetaTemp, kMetaFile) == 0;
+    }
+    if (ok) s_meta_dirty = false;
+    else std::remove(kMetaTemp);
+}
 static std::atomic<uint32_t> s_cover_epoch{0};
 static std::atomic<bool> s_progress_loading{false};
 static std::string s_pending_open;
@@ -175,10 +259,20 @@ static void StartScan() {
                 return;
             }
             result->generation = generation;
+            const int64_t started_us = esp_timer_get_time();
             {
                 SdAccessTransaction transaction;
                 if (transaction && !SdAccessIsQuiescing()) {
                     Walk(SD_PATH_BOOKS, 0, result->books);
+                    MetaLoad();
+                    for (auto& book : result->books) {
+                        std::string title, author;
+                        if (MetaLookup(book.path, 0, title, author)) {
+                            if (!title.empty()) book.title = std::move(title);
+                            book.author = std::move(author);
+                            book.indexed = true;
+                        }
+                    }
                 }
             }
             auto rank = [&recent](const std::string& path) {
@@ -192,6 +286,8 @@ static void StartScan() {
                 }
                 return Lower(a.title) < Lower(b.title);
             });
+            ESP_LOGI(kTag, "perf scan books=%u ms=%d", static_cast<unsigned>(result->books.size()),
+                     static_cast<int>((esp_timer_get_time() - started_us) / 1000));
             ScanResult* raw = result.release();
             if (!ScreenLvAsync(ApplyScan, raw)) {
                 delete raw;
@@ -399,9 +495,17 @@ static void LoadVisibleCovers() {
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
                 if(!group_covers){
                     result->title=info.title;
-                    EpubDocument epub;
-                    if(epub.Open(info.path.c_str(),false)){
-                        result->title=epub.Title();result->author=epub.Author();epub.Close();
+                    std::string title,author;
+                    if(MetaLookup(info.path,info.file_size,title,author)){
+                        if(!title.empty())result->title=title;
+                        result->author=author;
+                    }else if(info.format==BookFormat::kEpub){
+                        EpubDocument epub;
+                        if(epub.Open(info.path.c_str(),false)){
+                            if(!epub.Title().empty())result->title=epub.Title();
+                            result->author=epub.Author();epub.Close();
+                        }
+                        MetaStore(info.path,info.file_size,result->title,result->author);
                     }
                 }
                 if(epoch!=s_cover_epoch.load()) return;
@@ -414,6 +518,8 @@ static void LoadVisibleCovers() {
             auto* raw=result.release();
             if(!ScreenLvAsync(ApplyLibraryCover,raw)) delete raw;
         }
+        SdAccessTransaction transaction;
+        if(transaction && !SdAccessIsQuiescing()) MetaSave();
     },TaskDomain::Storage);
 }
 static void ShowPage() {
@@ -595,14 +701,24 @@ static void IndexNext(){
                 for(auto& b:batch->books){
                     if(generation!=s_generation.load())return;
                     if(!b.indexed&&DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){
-                        EpubDocument doc;
-                        if(doc.Open(b.path.c_str(),false)){
-                            if(!doc.Title().empty())b.title=doc.Title();
-                            b.author=doc.Author();doc.Close();
+                        std::string title,author;
+                        if(MetaLookup(b.path,0,title,author)){
+                            if(!title.empty())b.title=title;
+                            b.author=author;
+                        }else{
+                            struct stat st{};
+                            const size_t size=stat(b.path.c_str(),&st)==0?static_cast<size_t>(st.st_size):0;
+                            EpubDocument doc;
+                            if(doc.Open(b.path.c_str(),false)){
+                                if(!doc.Title().empty())b.title=doc.Title();
+                                b.author=doc.Author();doc.Close();
+                            }
+                            MetaStore(b.path,size,b.title,b.author);
                         }
                     }
                     b.indexed=true;
                 }
+                MetaSave();
             }
         }
         auto* raw=batch.release();if(!ScreenLvAsync(ApplyIndex,raw))delete raw;

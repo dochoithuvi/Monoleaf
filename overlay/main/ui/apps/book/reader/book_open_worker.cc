@@ -168,6 +168,7 @@ void OpenBookWorker(void* arg) {
         auto* ctx = static_cast<OpenWorkerArg*>(arg);
         auto& st = Book_State();
         bool ok = false;
+        const int64_t perf_started_us = esp_timer_get_time();
         try {
 
             const uint32_t token_now = st.reader.open_token.load();
@@ -202,7 +203,8 @@ void OpenBookWorker(void* arg) {
             ESP_LOGE(TAG, "operation=open_book stage=execute result=no_memory");
         }
 
-        ESP_LOGI(TAG, "book_open worker done ok=%d", ok ? 1 : 0);
+        ESP_LOGI(TAG, "book_open worker done ok=%d perf ms=%d", ok ? 1 : 0,
+                 static_cast<int>((esp_timer_get_time() - perf_started_us) / 1000));
 
         ctx->ok = ok;
         ctx->info = {};
@@ -284,80 +286,40 @@ void OnOpenShelfClicked(lv_event_t* /*e*/) {
     }
 }
 
+// Monoleaf 1.4.5: a single static "Opening..." line, drawn once. No bar and no percentage:
+// each progress step cost a panel refresh that competed with the open worker for time.
 void ShowOpenProgress(int percent) {
+    (void)percent;
     auto& st = Book_State();
     if (st.reader.content == nullptr) {
         return;
     }
-    if (percent < 0) {
-        percent = 0;
+    if (st.reader.open_pct_lbl != nullptr && lv_obj_is_valid(st.reader.open_pct_lbl)) {
+        return;  // already on screen; percentage updates are ignored on purpose
     }
-    if (percent > 100) {
-        percent = 100;
-    }
+    st.reader.open_bar = nullptr;
+    st.reader.open_pct_lbl = nullptr;
+    lv_obj_clean(st.reader.content);
+    // 打开进度 UI 用书库边距；避免阅读页边距档位导致 Book_ContentWidth 溢出
+    ApplyOverlayListContentPads(0);
+    lv_obj_set_style_layout(st.reader.content, LV_LAYOUT_NONE, 0);
+    Book_DisableScroll(st.reader.content);
 
-    const bool need_build = st.reader.open_bar == nullptr || !lv_obj_is_valid(st.reader.open_bar) ||
-                            st.reader.open_pct_lbl == nullptr || !lv_obj_is_valid(st.reader.open_pct_lbl);
+    lv_obj_t* panel = lv_obj_create(st.reader.content);
+    s_window_modal.Bind(panel, nullptr, nullptr, UiModalPolicy::Locked);
+    lv_obj_remove_style_all(panel);
+    lv_obj_set_size(panel, Book_ContentWidth(), LV_SIZE_CONTENT);
+    lv_obj_clear_flag(panel, LV_OBJ_FLAG_CLICKABLE);
+    Book_DisableScroll(panel);
+    lv_obj_center(panel);
 
-    if (need_build) {
-        st.reader.open_bar = nullptr;
-        st.reader.open_pct_lbl = nullptr;
-        lv_obj_clean(st.reader.content);
-        // 打开进度 UI 用书库边距；避免阅读页边距档位导致 Book_ContentWidth 溢出
-        ApplyOverlayListContentPads(0);
-        lv_obj_set_style_layout(st.reader.content, LV_LAYOUT_NONE, 0);
-        Book_DisableScroll(st.reader.content);
-
-        lv_obj_t* panel = lv_obj_create(st.reader.content);
-        s_window_modal.Bind(panel, nullptr, nullptr, UiModalPolicy::Locked);
-        lv_obj_remove_style_all(panel);
-        lv_obj_set_size(panel, Book_ContentWidth(), LV_SIZE_CONTENT);
-        lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(panel, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_row(panel, 18, 0);
-        lv_obj_clear_flag(panel, LV_OBJ_FLAG_CLICKABLE);
-        Book_DisableScroll(panel);
-        lv_obj_center(panel);
-
-        lv_obj_t* title = lv_label_create(panel);
-        lv_label_set_text(title, LangString_BOOK_OPENING);
-        lv_obj_set_style_text_font(title, Book_ListFont(), 0);
-        lv_obj_set_style_text_color(title, UiColorForeground(), 0);
-        lv_obj_clear_flag(title, LV_OBJ_FLAG_CLICKABLE);
-
-        // 轨道：白底黑框；指示器：实心黑块（墨水屏清晰）
-        lv_coord_t bar_w = kOpenBarW;
-        if (bar_w > Book_ContentWidth() - 8) {
-            bar_w = Book_ContentWidth() - 8;
-        }
-        lv_obj_t* bar = lv_bar_create(panel);
-        lv_obj_set_size(bar, bar_w, kOpenBarH);
-        lv_bar_set_range(bar, 0, 100);
-        lv_bar_set_mode(bar, LV_BAR_MODE_NORMAL);
-        lv_obj_set_style_radius(bar, 6, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(bar, UiColorBackground(), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_border_width(bar, 2, LV_PART_MAIN);
-        lv_obj_set_style_border_color(bar, UiColorForeground(), LV_PART_MAIN);
-        lv_obj_set_style_pad_all(bar, 3, LV_PART_MAIN);
-        lv_obj_set_style_radius(bar, 3, LV_PART_INDICATOR);
-        lv_obj_set_style_bg_color(bar, UiColorForeground(), LV_PART_INDICATOR);
-        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
-        lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
-        st.reader.open_bar = bar;
-
-        lv_obj_t* pct = lv_label_create(panel);
-        lv_obj_set_style_text_font(pct, Book_ListFont(), 0);
-        lv_obj_set_style_text_color(pct, UiColorForeground(), 0);
-        lv_obj_set_style_text_align(pct, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_clear_flag(pct, LV_OBJ_FLAG_CLICKABLE);
-        st.reader.open_pct_lbl = pct;
-    }
-
-    lv_bar_set_value(st.reader.open_bar, percent, LV_ANIM_OFF);
-    char buf[16];
-    std::snprintf(buf, sizeof(buf), "%d%%", percent);
-    lv_label_set_text(st.reader.open_pct_lbl, buf);
+    lv_obj_t* title = lv_label_create(panel);
+    lv_label_set_text(title, LangString_BOOK_OPENING);
+    lv_obj_set_style_text_font(title, Book_ListFont(), 0);
+    lv_obj_set_style_text_color(title, UiColorForeground(), 0);
+    lv_obj_clear_flag(title, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(title);
+    st.reader.open_pct_lbl = title;  // marks the opening view as built
 }
 
 void StartOpenWorker(int book_index) try {
