@@ -1704,8 +1704,33 @@ static std::pair<std::string,std::string> MlFontName(const std::string& file) {
             while(end&&(stem[end-1]=='-'||stem[end-1]=='_'||stem[end-1]==' '))--end;
             if(end)return {stem.substr(0,end),style.label};
         }
+        // Short style codes used by some packs: Readerly_R, Readerly_B, Readerly_I, Readerly_BI.
+        static constexpr Style codes[]={{"bi","Bold Italic"},{"r","Regular"},{"b","Bold"},{"i","Italic"}};
+        for(const auto& code:codes){
+            const size_t n=std::strlen(code.suffix);
+            if(low.size()<=n+1||low.compare(low.size()-n,n,code.suffix)!=0)continue;
+            const char sep=low[low.size()-n-1];
+            if(sep!='_'&&sep!='-')continue;
+            return {stem.substr(0,low.size()-n-1),code.label};
+        }
     }
     return {stem,IsTtfFileName(file.c_str())?"Regular":""};
+}
+// File-style family name -> readable label: "BeVietnamPro" -> "Be Vietnam Pro",
+// "my_font-name" -> "My font name", "bevietnampro" -> "Bevietnampro".
+static std::string MlFamilyLabel(const std::string& name){
+    std::string out;
+    for(size_t i=0;i<name.size();++i){
+        char c=name[i];
+        if(c=='_'||c=='-')c=' ';
+        const unsigned char u=static_cast<unsigned char>(c);
+        if(i>0&&std::isupper(u)&&std::islower(static_cast<unsigned char>(name[i-1])))out+=' ';
+        if(c==' '&&(out.empty()||out.back()==' '))continue;
+        out+=c;
+    }
+    while(!out.empty()&&out.back()==' ')out.pop_back();
+    if(!out.empty())out[0]=static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
+    return out.empty()?name:out;
 }
 #endif
 
@@ -1841,8 +1866,7 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
     const int list_h=std::max<int>(1,lv_obj_get_content_height(body)-pager_h-row_h-size_h-UiSy(8));
     // Section line with the batch pager on the right (no extra row).
     auto* section=SheetBox(body,width,pager_h);
-    auto* heading=SheetLabel(section,"TYPEFACE",UiFont(UiFontRole::CaptionEmphasis));
-    lv_obj_set_style_text_letter_space(heading,1,0);
+    auto* heading=SheetLabel(section,"Typeface",UiFont(UiFontRole::CaptionEmphasis));
     lv_obj_align(heading,LV_ALIGN_LEFT_MID,0,0);
     if(batch_count>1){
         const int aw=std::max<int>(UiSx(30),pager_h);
@@ -1880,7 +1904,7 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
             int i=family.members.front();
             if(active){active_family=&family;i=current;}
             else for(int j:family.members)if(MlFontName(settings.font_entries[j].file).second=="Regular"){i=j;break;}
-            auto* card=SheetButton(list,family.name.c_str(),cell_w,row_h,OnSheetFontSelect,0,active,UiSx(8));
+            auto* card=SheetButton(list,MlFamilyLabel(family.name).c_str(),cell_w,row_h,OnSheetFontSelect,0,active,UiSx(8));
             lv_obj_set_style_border_width(card,active?0:1,0);
             lv_obj_set_style_border_color(card,AtelierEdge(),0);
             lv_obj_set_user_data(card,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
@@ -2227,8 +2251,6 @@ static void BindTocRows() {
             char right[16] = "";
             if (current && !home) {
                 std::snprintf(right, sizeof(right), "%d%%", std::clamp(session.ReadingProgressX10() / 10, 0, 100));
-            } else if (!home) {
-                std::snprintf(right, sizeof(right), "%d", i + 1);
             }
             lv_label_set_text(tail, right);
             lv_obj_set_style_text_font(tail, current ? UiFont(UiFontRole::Emphasis) : UiFont(UiFontRole::Body), 0);
