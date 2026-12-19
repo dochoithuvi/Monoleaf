@@ -33,6 +33,7 @@
 #include "ui/common/drawing/font/epd_font24/epd_font24.h"  // EPD_LOGICAL_W/H、epd_logical_to_physical
 #include "lv_adapter_epdiy.h"
 #include "infra/monoleaf_config.h"
+#include "ui/home/monoleaf_status_prefs.h"
 #if METALIO_MINIMAL_UI
 void MonoleafPoweredOff_BuildUi(lv_obj_t* root);
 #endif
@@ -1071,7 +1072,7 @@ void LvAdapterEpdiy::UpdateStatusBar(bool update_all) {
             battery_level_cache_ = level;
             std::snprintf(battery_pct_cache_, sizeof(battery_pct_cache_), "%d%%", level);
             if (battery_pct_label_ != nullptr) {
-                lv_label_set_text(battery_pct_label_, battery_pct_cache_);
+                lv_label_set_text(battery_pct_label_, MonoleafShowBatteryPercent() ? battery_pct_cache_ : "");
             }
         }
     } else {
@@ -1380,7 +1381,8 @@ void LvAdapterEpdiy::RestoreStatusWidgetsLocked() {
         lv_label_set_text(battery_label_, battery_icon_ != nullptr ? battery_icon_ : "");
     }
     if (battery_pct_label_ != nullptr) {
-        lv_label_set_text(battery_pct_label_, battery_pct_cache_);
+        // Monoleaf: percentage only when turned on in Settings > Display (off by default).
+        lv_label_set_text(battery_pct_label_, MonoleafShowBatteryPercent() ? battery_pct_cache_ : "");
     }
     if (mute_label_ != nullptr) {
         lv_label_set_text(mute_label_, muted_ ? FONT_AWESOME_VOLUME_XMARK : "");

@@ -1,6 +1,8 @@
 #include "ui/home/home_minimal.h"
 #include "ui/home/monoleaf_fonts.h"
 #include "ui/home/monoleaf_ui.h"
+#include "ui/home/monoleaf_status_prefs.h"
+#include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "infra/monoleaf_version.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
@@ -543,6 +545,20 @@ static void DisplayStrength(lv_event_t* e){
         BookReaderPrefsSetTextValue(BookTextOption::AaStrength,value);
     }
 }
+static void DisplayBatteryPercent(lv_event_t* e){
+    const bool show=lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED);
+    MonoleafSetShowBatteryPercent(show);
+    if(auto* display=LVAdapterDisplay::Instance()){
+        // Apply now on this screen's status bar; other screens pick it up when they open.
+        if(auto* label=display->GetBoundStatusBar().battery_pct_label;label&&lv_obj_is_valid(label)){
+            if(!show)lv_label_set_text(label,"");
+            else{
+                int level=0;bool charging=false,discharging=false;
+                if(Board::GetInstance().GetBatteryLevel(level,charging,discharging))lv_label_set_text_fmt(label,"%d%%",level);
+            }
+        }
+    }
+}
 static void DisplayImages(lv_event_t* e){
     BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
 }
@@ -611,7 +627,9 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     auto* images=SettingsCreateListGroup(page);
     auto* toggle=SettingsCreateToggle(images,"EPUB images",DisplayImages);
     lv_obj_set_state(toggle,LV_STATE_CHECKED,BookReaderPrefsInlineImages()!=0);
-    SettingsCreateSectionHint(page,"Text weight affects antialiased reading text. Refresh changes the actual panel waveform.");
+    auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
+    lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
+    SettingsCreateSectionHint(page,"Text weight affects antialiased reading text. Refresh changes the actual panel waveform. Battery percentage shows the number next to the battery icon in the status bar.");
 }
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=6)return;
