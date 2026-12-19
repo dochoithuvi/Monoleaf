@@ -1,0 +1,767 @@
+[
+  {
+    "tag_name": "v1.4.0",
+    "published_at": "2026-12-18T22:13:25Z",
+    "prerelease": false,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.4.0.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:6c958e4a39e6f3a8e2c88316771c1320c1ee80fcd251d8b0565c6e623e984723",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.4.0/monoleaf-full-v1.4.0.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.10",
+    "published_at": "2026-12-18T16:40:11Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.10.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:b112911a8292a3c871ab58feae36a0325db5f8b2d9a9c9f3d172f607a1d2cbae",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.10/monoleaf-full-v1.3.10.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.9",
+    "published_at": "2026-12-18T15:03:17Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.9.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:749adb7afa6ca66518851618b56b9b6dc181838f0f06a7fde3a8527660890bf9",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.9/monoleaf-full-v1.3.9.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.8",
+    "published_at": "2026-12-18T13:18:23Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.8.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:65286217398ceb4c223948150d2f3da368af4260a44cf23009071dc5e3fd2ad3",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.8/monoleaf-full-v1.3.8.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.6",
+    "published_at": "2026-12-18T05:27:20Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.6.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:0a438e75e39378d190a3b97ea9a4e666ded8244f147686cab73dfb2715fa353b",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.6/monoleaf-full-v1.3.6.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.5",
+    "published_at": "2026-12-18T04:44:49Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.5.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:9b8dea5781f8fc418c8619258b1ab94f70a09fcfa289abbaf62768cc00e23f1f",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.5/monoleaf-full-v1.3.5.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.4",
+    "published_at": "2026-12-18T02:57:58Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.4.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:2a0a03899eebabb9c200cc04cdad8c28a8e665439a61df4db621b2a39945d32c",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.4/monoleaf-full-v1.3.4.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.3",
+    "published_at": "2026-12-18T02:27:27Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.3.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:f42746abe7b8643ddce7a5fa7afc670c0efd8fdc382efd80f1a516048f67b6c0",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.3/monoleaf-full-v1.3.3.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.2",
+    "published_at": "2026-12-18T01:57:27Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.2.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:3c2ffe52fe44733cb98153a69fb7f0f2bc161c1f24743994b7028473d199d956",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.2/monoleaf-full-v1.3.2.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.1",
+    "published_at": "2026-12-18T01:38:52Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.1.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:85f3d4cacdeb0bee62b755d19fd21ae6af82007e05642811f25b85dabc4d6ce7",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.1/monoleaf-full-v1.3.1.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.3.0",
+    "published_at": "2026-12-18T00:03:11Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.3.0.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:ef88123f8f7672692cfff5c6c562443bdc67d9f8f2ba659ae00c9c8758886f07",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.3.0/monoleaf-full-v1.3.0.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.2.1",
+    "published_at": "2026-12-17T22:31:35Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.2.1.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:107d83ee7e3ea34396df17358dba2fc872b02f32d0cfceaacdfb44b28884d9ff",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.2.1/monoleaf-full-v1.2.1.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.2.0",
+    "published_at": "2026-12-17T21:26:13Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.2.0.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:58f6797dd649832245df3c6874c78d5095bff3347d4d4f263e7c201de7096fcf",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.2.0/monoleaf-full-v1.2.0.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.1.0-atelier-test",
+    "published_at": "2026-12-17T17:01:50Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.1.0-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:defaad84f4d752004e9a096f229824c4bf46d9f2971e55cf3166c5124bced684",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.1.0-atelier-test/monoleaf-full-v1.1.0-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.35-atelier-test",
+    "published_at": "2026-12-17T16:44:27Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.35-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:b8d11708ff2671ddb5c25c5ccddb0abbe362408e7d10215210d6774d73cab6c9",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.35-atelier-test/monoleaf-full-v1.0.35-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.34-atelier-test",
+    "published_at": "2026-12-17T10:06:55Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.34-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:cadfe9cfdd19bd4f7ba24b62a4a69569f4651d90dc4d06734a40fc66b81ac44d",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.34-atelier-test/monoleaf-full-v1.0.34-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.33-atelier-test",
+    "published_at": "2026-12-17T08:23:11Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.33-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:28393376717dcd0748ecc1268c1d6c0c03926640799a51c998265deee94f7a69",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.33-atelier-test/monoleaf-full-v1.0.33-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.32-atelier-test",
+    "published_at": "2026-12-17T07:44:42Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.32-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:03a86803b7d502538a8e36bf13bdab8ab5293da02bc261f661d9114f3d1b28bd",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.32-atelier-test/monoleaf-full-v1.0.32-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.31-atelier-test",
+    "published_at": "2026-12-17T07:20:12Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.31-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:be64971e3348b8a09422582149809cf3f0f7cfded9b007bea82fd240fdf44a68",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.31-atelier-test/monoleaf-full-v1.0.31-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.30-atelier-test",
+    "published_at": "2026-12-17T07:00:49Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.30-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:4429fc913cd26f2b476f6bb4d586e744978e411a80972e5f13d7cb37dd9adadf",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.30-atelier-test/monoleaf-full-v1.0.30-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.29-atelier-test",
+    "published_at": "2026-12-17T05:09:33Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.29-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:4afc767b9f8fc798c2d00649064401d12c913b38c063bbd43b6ab270b27597f2",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.29-atelier-test/monoleaf-full-v1.0.29-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.28-atelier-test",
+    "published_at": "2026-12-17T04:46:56Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.28-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:8fa802a7f0170addb684d16afb5acc57a4251a22e3410d6ad071a5ac71fe4e88",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.28-atelier-test/monoleaf-full-v1.0.28-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.26-atelier-test",
+    "published_at": "2026-12-16T21:47:26Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.26-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:1dbc39c606659b135d0d221aa35a30a8cb8f4214506ee1f26efafaa0983f9b5a",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.26-atelier-test/monoleaf-full-v1.0.26-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.24-atelier-test",
+    "published_at": "2026-12-16T13:50:32Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.24-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:f35f214b8c9f4ae4007e89123b323f1acd5d8380c6846ab57dea0df07e5d4f5f",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.24-atelier-test/monoleaf-full-v1.0.24-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.23-atelier-test",
+    "published_at": "2026-12-16T09:55:03Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.23-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:882af5ed5de72f07cbc07ba68605bf1ab0e19a41deb9de697932102fd1c18f45",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.23-atelier-test/monoleaf-full-v1.0.23-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.22-atelier-test",
+    "published_at": "2026-12-16T08:27:36Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.22-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:6bb87f329587707caafedd62ba4be5d5689f868ee951d4470577b71b4b8f14ce",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.22-atelier-test/monoleaf-full-v1.0.22-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.21-atelier-test",
+    "published_at": "2026-12-16T06:34:18Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.21-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:76c4add1744066bd5738cc478d139c1342e3ed2796d68a12a9ef457a109b16fc",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.21-atelier-test/monoleaf-full-v1.0.21-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.20-atelier-test",
+    "published_at": "2026-12-16T06:25:35Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.20-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:d6e5b3f980f283362e35b2cfa010a3be663ee8f34763d629af9ad426b0ca1536",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.20-atelier-test/monoleaf-full-v1.0.20-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.19-atelier-test",
+    "published_at": "2026-12-15T23:18:21Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.19-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:c13450f486f282441e0dbb8798003535a5301284b7c2b8085dd1be06e9debac2",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.19-atelier-test/monoleaf-full-v1.0.19-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.18-atelier-test",
+    "published_at": "2026-12-15T10:40:42Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.18-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:f6e88c306bc08d7b02a6976740cff85037bdce3bf456ba9d1ceed94d9f734678",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.18-atelier-test/monoleaf-full-v1.0.18-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.17-atelier-test",
+    "published_at": "2026-12-15T10:16:49Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.17-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:8e0bf8f4662c6e0145f015392caaa4c1ef233feeddb699951771b992c4dd801b",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.17-atelier-test/monoleaf-full-v1.0.17-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.16-atelier-test",
+    "published_at": "2026-12-15T03:39:27Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.16-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:0fd42c46e13712e1c95d3ef5d4ae47d0f4659dfd63304bfde1cd05770fa69a00",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.16-atelier-test/monoleaf-full-v1.0.16-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.15-atelier-test",
+    "published_at": "2026-12-14T23:27:55Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.15-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:c16710652b7eb912a365ef932300ded4ffd1556402e360a856dd9161d7490de8",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.15-atelier-test/monoleaf-full-v1.0.15-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.14-atelier-test",
+    "published_at": "2026-12-14T22:46:33Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.14-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:870a79e7aa84db6a8c296ae1dadf7b3d69dba637a28b40dc99bd94d7cabde98e",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.14-atelier-test/monoleaf-full-v1.0.14-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.13-atelier-test",
+    "published_at": "2026-12-14T08:47:17Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.13-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:0b1a29096d1f3ca3a477fcf6c97fb8cda1cfbbcf3ad93746d9d122ed0005561b",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.13-atelier-test/monoleaf-full-v1.0.13-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.12-atelier-test",
+    "published_at": "2026-12-14T07:12:47Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.12-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:eb97acf0e05bd1720546a469a7d896245756e810cf5cd18bc2ff1a6d666e5905",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.12-atelier-test/monoleaf-full-v1.0.12-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.11-atelier-test",
+    "published_at": "2026-12-14T06:37:14Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.11-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:f42e8c62e0f948e2eaedd5be12b9b9e0693fab3c9afbff87d4b153fedef6a15d",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.11-atelier-test/monoleaf-full-v1.0.11-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.10-atelier-test",
+    "published_at": "2026-12-14T04:56:43Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.10-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:04f06c5ae4b79cbbd74345c7a00f3d753b527c4f415aea3bc389ed6c40d3ae52",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.10-atelier-test/monoleaf-full-v1.0.10-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.9-atelier-test",
+    "published_at": "2026-12-14T04:21:45Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.9-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:496592e21c2f7dac7e265dd819ce3e3cfca1aea2d6d8f5c6dcbf1a93e912d9a7",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.9-atelier-test/monoleaf-full-v1.0.9-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.8-atelier-test",
+    "published_at": "2026-12-14T02:45:33Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.8-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:b71670d90f07898acf7c75a58f280438ed9d5c69d6b7c6e68996021ac75c75b6",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.8-atelier-test/monoleaf-full-v1.0.8-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.7-atelier-test",
+    "published_at": "2026-12-14T01:19:56Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.7-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:0a9a2bbc75b34a21157623d320b1cb2ba8e8b05229271b767318e70e3229d0d7",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.7-atelier-test/monoleaf-full-v1.0.7-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.6-atelier-test",
+    "published_at": "2026-12-13T16:39:30Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.6-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:d8f8f8fc1f1bedf6e3fa3dcea30a5a95d17fef6f024155dbdfd0e5ebc4b8074b",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.6-atelier-test/monoleaf-full-v1.0.6-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.5-atelier-test",
+    "published_at": "2026-12-13T16:30:01Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.5-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:7d5f19f131e6f3a72202e0b16b919203fe583b7ccd8c2a3ccb567577616e6ee9",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.5-atelier-test/monoleaf-full-v1.0.5-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.4-atelier-test",
+    "published_at": "2026-12-13T12:25:35Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.4-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:9446133bd521a6494c2536253c8eb6e253acc155b3cb7d838d11ca9efe935849",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.4-atelier-test/monoleaf-full-v1.0.4-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.2-atelier-test",
+    "published_at": "2026-12-13T09:20:46Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.2-atelier-test.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:21ad52ce80b0d52c237ba699588293de5fc9d7e74f6e4f68aa402dbfa5a893fd",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.2-atelier-test/monoleaf-full-v1.0.2-atelier-test.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.0-atelier-test.1",
+    "published_at": "2026-12-13T07:26:49Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.0.0-atelier-test.1.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:2b111abf3375bf59e4c9b8067a467b4114fece693b3e0b4b81b7d2f968469523",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.0.0-atelier-test.1/monoleaf-full-v1.0.0-atelier-test.1.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.5.0-atelier-preview.1",
+    "published_at": "2026-12-13T05:22:43Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v0.5.0-atelier-preview.1.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:c300711800c2f1b1b793c16ab3502008fe3e59355fadf00e99b74fdf1e39be2a",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v0.5.0-atelier-preview.1/monoleaf-full-v0.5.0-atelier-preview.1.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.4.0",
+    "published_at": "2026-12-12T15:09:28Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v0.4.0.bin",
+        "state": "uploaded",
+        "size": 16116864,
+        "digest": "sha256:431598ae9228cc07c2779264bd10f0952cca70ea2aa86d9b4dea42e076dcbe34",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v0.4.0/monoleaf-full-v0.4.0.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.3.0",
+    "published_at": "2026-12-12T08:52:31Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v0.3.0.bin",
+        "state": "uploaded",
+        "size": 16405079,
+        "digest": "sha256:c37d065ba188562b7fe8517c136e077fc207f3c2ff8426679abf695a60d0c37b",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v0.3.0/monoleaf-full-v0.3.0.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.2.0",
+    "published_at": "2026-12-12T06:17:17Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v0.2.0.bin",
+        "state": "uploaded",
+        "size": 16405079,
+        "digest": "sha256:f2831a8230b6e6571c778f93c49fb40114d960369090a3e1d38b86fc26028495",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v0.2.0/monoleaf-full-v0.2.0.bin"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.1.0",
+    "published_at": "2026-12-11T17:02:23Z",
+    "prerelease": true,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v0.1.0.bin",
+        "state": "uploaded",
+        "size": 16405079,
+        "digest": "sha256:c838ff035c31abc0c74dcba21286632ab46d5f9d004b59ce7869de7c450415dd",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v0.1.0/monoleaf-full-v0.1.0.bin"
+      }
+    ]
+  }
+]
