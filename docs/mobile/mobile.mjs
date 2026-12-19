@@ -1,6 +1,6 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
 import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BACKUP_BYTES,checkSnapshotDevice,validateSnapshot,readSnapshot,restoreSnapshot } from "./core.mjs?v=2.5.0";
-import { FALLBACK } from "./catalog.mjs?v=2.5.1";
+import { FALLBACK } from "./catalog.mjs?v=2.6.0";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 import { report } from "./analytics.mjs?v=3";
 // One version number from Monoleaf 1.1.0: tag vX.Y.Z (1.1.0 alone is tagged
@@ -114,20 +114,30 @@ async function updateCatalog(){
   if(busy||catalogLoading)return;
   catalogLoading=true;refresh();
   try{
-    const list=[];
-    for(let page=1;page<=10;page++){
-      const r=JSON.parse(new TextDecoder().decode(await timedFetch("https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=100&page="+page,15000)));
-      if(!Array.isArray(r))throw Error("Invalid release catalog");
-      list.push(...r);if(r.length<100)break;
-    }
-    const found=releaseCatalog(list);
+    let found=[];
+    // 1) Catalog mirrored next to the images (no GitHub API rate limit for shared IPs).
+    try{
+      const r=JSON.parse(new TextDecoder().decode(await timedFetch("https://raw.githubusercontent.com/"+CACHE_REPO+"/"+CACHE_BRANCH+"/catalog.json?t="+Math.floor(Date.now()/60000),15000)));
+      if(Array.isArray(r))found=releaseCatalog(r);
+    }catch(_){}
+    // 2) GitHub API (60 requests/hour per IP); it also sees a release published moments ago.
+    try{
+      const list=[];
+      for(let page=1;page<=10;page++){
+        const r=JSON.parse(new TextDecoder().decode(await timedFetch("https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=100&page="+page,15000)));
+        if(!Array.isArray(r))throw Error("Invalid release catalog");
+        list.push(...r);if(r.length<100)break;
+      }
+      const live=releaseCatalog(list);
+      if(live.length&&(!found.length||live[0].published>=found[0].published))found=live;
+    }catch(e){if(!found.length)throw e;}
     if(!found.length)throw Error("No Full BIN with SHA-256 found.");
     if(busy||firmware){$("#catalogStatus").textContent="Keeping the selected version. Refresh to load the latest catalog.";return;} // never switch selected firmware during a user operation
     catalog=found;renderCatalog();
     $("#catalogStatus").textContent="Latest verified release from GitHub";
     mirrorReady=await checkMirror(catalog[0]);
     if(mirrorReady===false&&!busy&&!firmware)$("#catalogStatus").textContent=displayTag(catalog[0].tag)+" was just published. Automatic download will be ready in a few minutes (refresh then), or use Download Full BIN below.";
-  }catch(e){$("#catalogStatus").textContent="GitHub unavailable. Showing the last known verified release; refresh before installing if possible.";}
+  }catch(e){$("#catalogStatus").textContent="Release list unavailable (network or GitHub limit). Showing the last known verified release; tap Refresh to try again.";}
   finally{catalogLoading=false;refresh();}
 }
 async function accept(data,expected=null){
