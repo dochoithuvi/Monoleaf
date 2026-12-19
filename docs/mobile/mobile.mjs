@@ -1,6 +1,21 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
 import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BACKUP_BYTES,checkSnapshotDevice,validateSnapshot,readSnapshot,restoreSnapshot } from "./core.mjs?v=2.5.0";
 import { FALLBACK } from "./catalog.mjs?v=2.6.0";
+// esptool-js 0.7.1's hard reset only releases RTS and never asserts it, so the
+// ESP32-S31 (USB Serial/JTAG) stays in the bootloader. Do the full sequence:
+// DTR released (normal boot, not download mode), RTS pulse = chip reset.
+async function restartReader(loader){
+  const t=loader.transport,pause=ms=>new Promise(r=>setTimeout(r,ms));
+  log("Restarting: DTR=0, RTS pulse");
+  const pulse=(async()=>{
+    await t.setDTR(false);
+    await t.setRTS(true);await pause(250);
+    // The reader may drop off USB as soon as it resets; that is success.
+    try{await t.setRTS(false);}catch(e){log("Port closed by reset");}
+    await pause(250);
+  })();
+  await Promise.race([pulse,pause(5000).then(()=>{throw Error("Reset signal timed out");})]);
+}
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 import { report } from "./analytics.mjs?v=3";
 // One version number from Monoleaf 1.1.0: tag vX.Y.Z (1.1.0 alone is tagged
@@ -267,7 +282,7 @@ async function run(action){
       log("Flash: "+flash);
       if(String(flash).replace(/\s/g,"").toUpperCase()!=="16MB")throw Error("Flash is not 16 MB.");
       opStatus("Connection PASS. No flash written. Leaving bootloader…");
-      await loader.after("hard_reset");
+      await restartReader(loader);
       opStatus("Connection PASS — ESP32-S31 / 16 MB. No flash written.");
     }else if(backup){
       opStatus("Checking flash and security settings…");
@@ -291,7 +306,7 @@ async function run(action){
       verified=true;progress.value=100;
       log("PASS: Full flash read MD5 verified; 16,777,216 bytes.");
       opStatus("Backup verified. Restarting reader…");
-      await loader.after("hard_reset");
+      await restartReader(loader);
       opStatus("Backup complete. Tap Save verified backup to keep the file.");
     }else if(restore){
       opStatus("Checking backup, flash and security settings…");
@@ -301,8 +316,8 @@ async function run(action){
       verified=true;progress.value=100;
       log("PASS: MD5 verified for the entire 16 MiB.");
       opStatus("Restore verified. Restarting reader…");
-      await loader.after("hard_reset");
-      opStatus("Restore complete. Check that your reader has restarted.");
+      await restartReader(loader);
+      opStatus("Restore complete. If the reader has not restarted within 10 seconds, unplug USB and press the power button.");
     }else{
       opStatus("Checking flash and partition table…");
       await checkDevice(loader,firmware,selectedMode);
@@ -319,8 +334,8 @@ async function run(action){
       if(operationId)report("verified",releaseTag,selectedMode,operationId);
       log("PASS: MD5 verified for all written sections.");
       opStatus("Written and verified. Restarting…");
-      await loader.after("hard_reset");
-      opStatus("Installation complete. Check that your reader has restarted.");
+      await restartReader(loader);
+      opStatus("Installation complete. If the reader has not restarted within 10 seconds, unplug USB and press the power button.");
     }
   }catch(e){
     if(attempted&&!verified&&operationId)report("failed",releaseTag,selectedMode,operationId);
