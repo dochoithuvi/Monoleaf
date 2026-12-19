@@ -33,7 +33,7 @@
 #include "ui/common/drawing/font/epd_font24/epd_font24.h"  // EPD_LOGICAL_W/H、epd_logical_to_physical
 #include "lv_adapter_epdiy.h"
 #include "infra/monoleaf_config.h"
-#include "ui/home/monoleaf_status_prefs.h"
+#include "infra/monoleaf_status_prefs.h"
 #if METALIO_MINIMAL_UI
 void MonoleafPoweredOff_BuildUi(lv_obj_t* root);
 #endif

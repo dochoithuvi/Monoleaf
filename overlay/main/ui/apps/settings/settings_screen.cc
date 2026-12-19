@@ -1,7 +1,7 @@
 #include "ui/home/home_minimal.h"
 #include "ui/home/monoleaf_fonts.h"
 #include "ui/home/monoleaf_ui.h"
-#include "ui/home/monoleaf_status_prefs.h"
+#include "infra/monoleaf_status_prefs.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "infra/monoleaf_version.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
