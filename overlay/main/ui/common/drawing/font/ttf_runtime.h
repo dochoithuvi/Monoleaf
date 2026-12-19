@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <lvgl.h>
 
@@ -21,6 +22,19 @@ const lv_font_t* TtfRuntimeFont(const TtfRuntime* font);
 
 /** @brief 获取仅供分页测宽的字体视图；步进缓存不可用时回退正文字体。 */
 const lv_font_t* TtfRuntimeLayoutFont(const TtfRuntime* font);
+
+/**
+ * @brief Monoleaf: add a fallback font file for characters the main font lacks (Thai, Japanese, Latin…).
+ *        Fallbacks are searched in the order they were added, at the same pixel size and baseline.
+ *        Call right after TtfRuntimeOpen, before the font is shared; at most TtfRuntimeMaxFallbacks().
+ */
+bool TtfRuntimeAddFallback(TtfRuntime* font, const char* path);
+
+/** @brief Monoleaf: same as TtfRuntimeAddFallback, for a font kept in flash (data must outlive the runtime). */
+bool TtfRuntimeAddFallbackMemory(TtfRuntime* font, const uint8_t* data, size_t size);
+
+/** @brief Monoleaf: number of fallback fonts a runtime can hold. */
+size_t TtfRuntimeMaxFallbacks();
 
 /** @brief 批量预热当前页的码点，复用有容量上限的字形缓存；缺字不视为错误。 */
 bool TtfRuntimePrewarm(TtfRuntime* font, const uint32_t* codepoints, size_t count,

@@ -1426,6 +1426,12 @@ uint32_t BookSession::FontFingerprint() const {
         0x201Cu,   // “
         0x3400u,   // 扩展 A 区：扩展字库可用性参与分页指纹
         0x20000u,  // 扩展 B 区
+        // Monoleaf 1.5.2: the automatic fallback fonts (Thai, Japanese, Latin/Vietnamese) change these widths.
+        0x0E01u,  // ก
+        0x0E33u,  // ำ
+        0x3042u,  // あ
+        0x30A2u,  // ア
+        0x1EC7u,  // ệ
     };
     for (uint32_t cp : kSamples) {
         h = h * 131u + static_cast<uint32_t>(GlyphWidth(font_, cp));

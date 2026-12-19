@@ -29,6 +29,7 @@
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/book_nav.h"
 #include "business/reader/book_reader_prefs.h"
+#include "ui/home/monoleaf_font_fallback.h"
 
 epdfont_t* s_epdfont = nullptr;
 static TtfRuntime* s_ttf_font = nullptr;                       // 直接加载的正文矢量字体
@@ -73,6 +74,9 @@ static void LoadFont(void* data) {
                         job.ok = true;
                     } else if (job.size > 0) {
                         job.ok = (job.ttf = TtfRuntimeOpen(job.path, job.size)) != nullptr;
+                        if (job.ttf) {
+                            MlAttachReaderFallbacks(job.ttf, job.path);  // Monoleaf: Thai, Japanese, Latin
+                        }
                     } else {
                         job.ef = epdfont_open(job.path);
                         const bool defaults = std::strcmp(job.file, kBookReaderDefaultFontFile) == 0;
@@ -134,6 +138,7 @@ void EnsureBookFont() {
         if (BookReaderPrefsFontSize() > 0) {
             s_ttf_font = TtfRuntimeOpen(path, BookReaderPrefsFontSize());
             if (s_ttf_font) {
+                MlAttachReaderFallbacks(s_ttf_font, path);  // Monoleaf: Thai, Japanese, Latin
                 return;
             }
         } else {
@@ -189,6 +194,9 @@ bool ReloadBookFont() {
                       s_prepared_file);
         if (s_prepared_size > 0) {
             prepared = TtfRuntimeOpen(path, s_prepared_size);
+            if (prepared) {
+                MlAttachReaderFallbacks(prepared, path);  // Monoleaf: Thai, Japanese, Latin
+            }
         } else {
             prepared_ef = epdfont_open(path);
         }

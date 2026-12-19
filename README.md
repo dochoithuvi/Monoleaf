@@ -30,6 +30,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 - English-first interface, with Vietnamese text support.
 - Manrope interface typography and Readerly R reading typography; custom reading fonts remain supported.
+- Thai and Japanese text appear automatically in any reading font: Thai comes from a built-in Noto Serif Thai, and Japanese from any Japanese font copied to `metalio/e-ink/fonts_ttf/` on the card (1.5.2).
 - Shared grayscale landscape artwork and cached book covers, designed to limit unnecessary rendering and memory use.
 - Reading information can be customized; the newer default layout places battery, time and chapter at the top and a slim progress indicator and page count at the bottom. Existing custom preferences are respected.
 - Reading-focused firmware: nonessential assistant and cloud features are hidden or disabled, while the upstream reading engine and core hardware support are retained.
@@ -147,5 +148,5 @@ Share feedback with the firmware version, reproduction steps, and photos or logs
 
 monoleaf. is an independent modification of [Cloud Zao's Metalio E-Ink4-Plus firmware](https://github.com/CloudZao/Metalio-E-INK4-Plus), released under the MIT license. See [NOTICE.md](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/NOTICE.md). Monoleaf's own contributions are GPL-3.0; see [LICENSE](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/LICENSE).
 
-Fonts: [Manrope (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/atelier/Manrope-OFL.txt), [Readerly (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/atelier/Readerly-OFL.txt), and [Be Vietnam Pro (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/BeVietnamPro-OFL.txt). The original firmware and font assets retain their respective licenses.
+Fonts: [Manrope (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/atelier/Manrope-OFL.txt), [Readerly (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/atelier/Readerly-OFL.txt), [Be Vietnam Pro (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/BeVietnamPro-OFL.txt), and [Noto Serif Thai (OFL 1.1)](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/fonts/fallback/NotoSerifThai-OFL.txt). The original firmware and font assets retain their respective licenses.
 

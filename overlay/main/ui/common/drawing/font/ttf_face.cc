@@ -71,7 +71,11 @@ struct TtfFaceFontStream {
 
 static std::mutex source_mutex;
 static std::weak_ptr<TtfFaceFontSource> last_ui_source;
-static std::weak_ptr<TtfFaceFontSource> last_reader_source;
+// Monoleaf: the reader font and its fallback fonts (Latin, Thai, Japanese) are open together, so keep one shared
+// source per file instead of only the last one; otherwise reopening the reader font re-reads and re-caches it.
+static constexpr size_t kReaderSources = 4;
+static std::weak_ptr<TtfFaceFontSource> reader_sources[kReaderSources];
+static size_t reader_source_next = 0;
 
 static void ReleaseReadCache(TtfFaceFontSource& source) {
     heap_caps_free(source.bytes);
@@ -227,7 +231,26 @@ static std::shared_ptr<TtfFaceFontSource> OpenSource(const char* path, FT_Error*
     const bool have_stat =
         stat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0 && info.st_size <= LONG_MAX;
     std::lock_guard<std::mutex> lock(source_mutex);
-    auto& last_source = transient ? last_ui_source : last_reader_source;
+    std::weak_ptr<TtfFaceFontSource>* last = &last_ui_source;
+    if (!transient) {
+        // Reuse a matching file, else take an expired slot, else replace the oldest one.
+        last = nullptr;
+        for (auto& slot : reader_sources) {
+            if (auto open = slot.lock(); open && open->path == path) {
+                last = &slot;
+                break;
+            }
+        }
+        for (size_t i = 0; !last && i < kReaderSources; ++i) {
+            if (reader_sources[i].expired()) {
+                last = &reader_sources[i];
+            }
+        }
+        if (!last) {
+            last = &reader_sources[reader_source_next++ % kReaderSources];
+        }
+    }
+    auto& last_source = *last;
     if (auto source = last_source.lock(); have_stat && source && source->path == path && source->transient == transient &&
                                           (!transient || source->generation == SdAccessMountGeneration()) &&
                                           source->size == static_cast<size_t>(info.st_size) &&

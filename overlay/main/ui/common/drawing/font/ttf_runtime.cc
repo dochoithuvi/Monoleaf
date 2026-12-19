@@ -35,6 +35,11 @@ static constexpr size_t kCacheWays = 4;
 static constexpr size_t kPrewarmBatch = 32;
 static constexpr uint32_t kWorkerStack = 48 * 1024;
 static constexpr int64_t kErrorLogIntervalUs = 5 * 1000 * 1000;
+// Monoleaf: fallback faces. A cached glyph value carries its face in the top byte (0 = main font), so the metric,
+// advance and bitmap caches work unchanged; glyph value 0 still means "no face has this character".
+static constexpr size_t kMaxFallbacks = 3;
+static constexpr unsigned kFaceShift = 24;
+static constexpr uint32_t kFaceGlyphMask = (1u << kFaceShift) - 1;
 enum class TtfRuntimeOperation {
     kOpen,     // 打开字体
     kMetrics,  // 查询字形度量
@@ -42,6 +47,7 @@ enum class TtfRuntimeOperation {
     kBitmap,   // 读取字形位图
     kPrewarm,  // 批量预热码点
     kClose,    // 关闭字体
+    kAddFallback,  // Monoleaf: open a fallback face (file or memory) at the same size
 };
 
 struct TtfRuntimeMetric {
@@ -61,6 +67,8 @@ struct TtfRuntimeBitmap {
 struct TtfRuntimeRequest {
     TtfRuntimeOperation operation;                 // 同步字体操作
     const char* path = nullptr;                    // 仅打开时使用
+    const uint8_t* data = nullptr;                 // Monoleaf: fallback font kept in flash
+    size_t data_size = 0;                          // Monoleaf: bytes at data
     int size_px = 0;                               // 目标像素字号
     uint32_t glyph = 0;                            // 度量时为码点，绘制时为字形索引
     TtfRuntimeMetric* metric = nullptr;            // 度量输出
@@ -79,6 +87,9 @@ struct TtfRuntime {
     uint16_t* advances = nullptr;                           // BMP 步进缓存，可选 PSRAM 128 KiB
     FT_Library library = nullptr;                           // 仅字体任务访问
     FT_Face face = nullptr;                                 // 仅字体任务访问
+    FT_Face fallbacks[kMaxFallbacks]{};                     // Monoleaf: faces for characters the main font lacks
+    size_t fallback_count = 0;                              // Monoleaf: faces in use in fallbacks
+    int size_px = 0;                                        // Monoleaf: pixel size, also set on fallback faces
     uint32_t loaded_glyph = 0;                              // FreeType 当前已加载的字形
     bool rendered = false;                                  // 当前字形是否已生成位图
     std::atomic<bool> io_failed{false};                     // 本次 FreeType 操作的文件读取状态
@@ -145,24 +156,56 @@ static size_t CacheIndex(uint32_t key, size_t count) {
     return ((static_cast<uint64_t>(hash) * (count / kCacheWays)) >> 32) * kCacheWays;
 }
 
+// Monoleaf: face that holds a cached glyph value, and the face's own glyph index.
+static FT_Face GlyphFace(const TtfRuntime& font, uint32_t glyph) {
+    const uint32_t face = glyph >> kFaceShift;
+    return face == 0 ? font.face : face <= font.fallback_count ? font.fallbacks[face - 1] : nullptr;
+}
+
+static FT_UInt GlyphIndex(uint32_t glyph) {
+    return glyph & kFaceGlyphMask;
+}
+
+// Monoleaf: the main font first, then each fallback in order; 0 when no face has the character.
+static uint32_t FindGlyph(TtfRuntime& font, uint32_t codepoint) {
+    const FT_UInt glyph = FT_Get_Char_Index(font.face, codepoint);
+    if (glyph != 0 || font.io_failed.load()) {
+        return glyph;
+    }
+    for (size_t i = 0; i < font.fallback_count; ++i) {
+        const FT_UInt fallback = FT_Get_Char_Index(font.fallbacks[i], codepoint);
+        if (font.io_failed.load()) {
+            return 0;
+        }
+        if (fallback != 0 && fallback <= kFaceGlyphMask) {
+            return static_cast<uint32_t>(i + 1) << kFaceShift | fallback;
+        }
+    }
+    return 0;
+}
+
 static bool LoadGlyph(TtfRuntime& font, uint32_t glyph, bool render) {
     font.io_failed.store(false);
     FT_Error error = 0;
+    const FT_Face face = GlyphFace(font, glyph);
+    if (face == nullptr) {
+        return false;
+    }
     if (font.loaded_glyph != glyph) {
         font.loaded_glyph = 0;
         font.rendered = false;
         // 绘制所需的轮廓与边界；分页步进优先从字体度量表读取。
-        error = FT_Load_Glyph(font.face, glyph, FT_LOAD_BITMAP_METRICS_ONLY | FT_LOAD_TARGET_NORMAL);
+        error = FT_Load_Glyph(face, GlyphIndex(glyph), FT_LOAD_BITMAP_METRICS_ONLY | FT_LOAD_TARGET_NORMAL);
         if (error == 0 && !font.io_failed.load()) {
             font.loaded_glyph = glyph;
         }
     }
     if (error == 0 && !font.io_failed.load() && render && !font.rendered) {
         // 位图字体的 metrics-only 加载不持有像素，需重新读取该字形。
-        if (font.face->glyph->format == FT_GLYPH_FORMAT_BITMAP) {
-            error = FT_Load_Glyph(font.face, glyph, FT_LOAD_RENDER | FT_LOAD_TARGET_NORMAL);
+        if (face->glyph->format == FT_GLYPH_FORMAT_BITMAP) {
+            error = FT_Load_Glyph(face, GlyphIndex(glyph), FT_LOAD_RENDER | FT_LOAD_TARGET_NORMAL);
         } else {
-            error = FT_Render_Glyph(font.face->glyph, FT_RENDER_MODE_NORMAL);
+            error = FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL);
         }
         font.rendered = error == 0 && !font.io_failed.load();
     }
@@ -202,7 +245,9 @@ static void CacheAdvance(TtfRuntime& font, const TtfRuntimeMetric& metric) {
 
 static bool FastAdvance(TtfRuntime& font, uint32_t glyph, uint16_t& advance) {
     FT_Fixed value = 0;
-    if (FT_Get_Advance(font.face, glyph, FT_LOAD_NO_HINTING | FT_ADVANCE_FLAG_FAST_ONLY, &value) != 0 ||
+    const FT_Face face = GlyphFace(font, glyph);
+    if (face == nullptr ||
+        FT_Get_Advance(face, GlyphIndex(glyph), FT_LOAD_NO_HINTING | FT_ADVANCE_FLAG_FAST_ONLY, &value) != 0 ||
         font.io_failed.load()) {
         return false;
     }
@@ -215,7 +260,7 @@ static TtfRuntimeMetric* LoadMetric(TtfRuntime& font, uint32_t codepoint) {
         return cached;
     }
     font.io_failed.store(false);
-    const auto glyph = FT_Get_Char_Index(font.face, codepoint);
+    const auto glyph = FindGlyph(font, codepoint);
     if (font.io_failed.load()) {
         ReportError(font, "lookup character", FT_Err_Invalid_Stream_Read);
         return nullptr;
@@ -227,7 +272,7 @@ static TtfRuntimeMetric* LoadMetric(TtfRuntime& font, uint32_t codepoint) {
         if (!LoadGlyph(font, glyph, false)) {
             return nullptr;
         }
-        const auto slot = font.face->glyph;
+        const auto slot = GlyphFace(font, glyph)->glyph;
         if (slot->bitmap.width > UINT16_MAX || slot->bitmap.rows > UINT16_MAX) {
             ReportError(font, "glyph bounds", FT_Err_Invalid_Pixel_Size, glyph);
             return nullptr;
@@ -268,7 +313,7 @@ static bool LoadAdvance(TtfRuntime& font, uint32_t codepoint, TtfRuntimeMetric& 
     }
     font.io_failed.store(false);
     metric.codepoint = codepoint;
-    metric.glyph = FT_Get_Char_Index(font.face, codepoint);
+    metric.glyph = FindGlyph(font, codepoint);
     if (font.io_failed.load()) {
         return false;
     }
@@ -383,7 +428,7 @@ static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output
     if (!LoadGlyph(font, glyph, true)) {
         return false;
     }
-    const auto& source = font.face->glyph->bitmap;
+    const auto& source = GlyphFace(font, glyph)->glyph->bitmap;
     if (source.pixel_mode != FT_PIXEL_MODE_GRAY && source.pixel_mode != FT_PIXEL_MODE_MONO) {
         ReportError(font, "pixel format", FT_Err_Unimplemented_Feature, glyph);
         return false;
@@ -434,6 +479,11 @@ static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output
 
 static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
     if (request.operation == TtfRuntimeOperation::kClose) {
+        for (size_t i = 0; i < font.fallback_count; ++i) {
+            FT_Done_Face(font.fallbacks[i]);
+            font.fallbacks[i] = nullptr;
+        }
+        font.fallback_count = 0;
         if (font.face) {
             FT_Done_Face(font.face);
         }
@@ -469,12 +519,45 @@ static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
             ReportError(font, "set size", error);
             return false;
         }
+        font.size_px = request.size_px;
         const int ascender = font.face->size->metrics.ascender >> 6;
         const int descender = std::max<int>(0, -(font.face->size->metrics.descender >> 6));
         font.font.line_height = std::max(1, ascender + descender);
         font.font.base_line = descender;
         font.font.underline_position = -2;
         font.font.underline_thickness = 1;
+        return true;
+    }
+    if (request.operation == TtfRuntimeOperation::kAddFallback) {
+        if (!font.face || font.fallback_count >= kMaxFallbacks) {
+            return false;
+        }
+        FT_Face face = nullptr;
+        FT_Error error = 0;
+        font.io_failed.store(false);
+        if (request.data) {
+            error = FT_New_Memory_Face(font.library, request.data, static_cast<FT_Long>(request.data_size), 0, &face);
+        } else if (!TtfOpenFace(font.library, request.path, &face, &font.io_failed, &error, font.system_ui)) {
+            face = nullptr;
+            error = error ? error : FT_Err_Cannot_Open_Resource;
+        }
+        if (error == 0 && face) {
+            error = FT_Set_Pixel_Sizes(face, 0, font.size_px);
+        }
+        if (error != 0 || !face || font.io_failed.load()) {
+            if (face) {
+                FT_Done_Face(face);
+            }
+            request.error = error ? error : FT_Err_Invalid_Stream_Read;
+            ReportError(font, "open fallback", request.error);
+            return false;
+        }
+        font.fallbacks[font.fallback_count++] = face;
+        // Characters cached as missing may now come from this face.
+        std::fill_n(font.metrics, kMetricCount, TtfRuntimeMetric{});
+        if (font.advances) {
+            std::memset(font.advances, 0xFF, kAdvanceCount * sizeof(uint16_t));
+        }
         return true;
     }
     const bool glyph_request =
@@ -753,7 +836,31 @@ const lv_font_t* TtfRuntimeLayoutFont(const TtfRuntime* font) {
     return font ? (font->advances ? &font->layout_font : &font->font) : nullptr;
 }
 
-bool TtfRuntimePrewarm(TtfRuntime* font, const uint32_t* codepoints, size_t count, const std::atomic<bool>* cancelled) {
+static bool AddFallback(TtfRuntime* font, const char* path, const uint8_t* data, size_t size) {
+    if (!font || (!path && (!data || size == 0))) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(font->mutex);
+    TtfRuntimeRequest request{TtfRuntimeOperation::kAddFallback};
+    request.path = path;
+    request.data = data;
+    request.data_size = size;
+    return Send(*font, request);
+}
+
+bool TtfRuntimeAddFallback(TtfRuntime* font, const char* path) {
+    return path && AddFallback(font, path, nullptr, 0);
+}
+
+bool TtfRuntimeAddFallbackMemory(TtfRuntime* font, const uint8_t* data, size_t size) {
+    return AddFallback(font, nullptr, data, size);
+}
+
+size_t TtfRuntimeMaxFallbacks() {
+    return kMaxFallbacks;
+}
+
+bool TtfRuntimePrewarm(TtfRuntime* font,const uint32_t* codepoints, size_t count, const std::atomic<bool>* cancelled) {
     if (!font || (!codepoints && count != 0)) {
         return false;
     }

@@ -3,6 +3,7 @@
  * @brief 阅读正文页预渲 L8，供单张 lv_image 走 PARTIAL 上屏（避免逐字 I1 blend）
  */
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <esp_heap_caps.h>
@@ -172,6 +173,10 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
     size_t left = std::strlen(utf8);
     int pen_x = x;
     int mark_x = x;  // Monoleaf: where the previous letter's advance ended (before letter spacing), for marks
+    // Monoleaf 1.5.2: top of the Thai marks already above the current letter. Without OpenType shaping a tone mark
+    // after an upper vowel (ที่ กี่ ดิ์) is drawn at the same height and disappears into it; stack it above instead.
+    int above_top = INT32_MAX;
+    const int above_gap = 1 + font->line_height / 32;
     int ink_bottom = -1;
 
     int glyph_index = 0;
@@ -203,6 +208,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
             if (!vertical && TextZeroAdvanceMark(cp, 0)) {
                 continue;  // a missing mark adds no width (layout measured it as 0)
             }
+            above_top = INT32_MAX;
             if (track_spacing) {
                 ObserveTextGlyph(spacing_state, font, cp, gdsc, false, letter_gap);
             }
@@ -276,6 +282,12 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
                         break;
                 }
             }
+            if (mark && ReaderThaiAboveMark(cp)) {
+                if (above_top != INT32_MAX && gy + box_h > above_top - above_gap) {
+                    gy = above_top - above_gap - box_h;
+                }
+                above_top = std::min(above_top, gy);
+            }
             BlitGlyphA8(img, gx, gy, a8, gdsc.box_w, gdsc.box_h, stride, antialias, rotate, rotated_height);
             if (faux_bold) {
                 BlitGlyphA8(img, gx + 1, gy, a8, gdsc.box_w, gdsc.box_h, stride, antialias, rotate, rotated_height);
@@ -287,6 +299,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         if (mark) {
             continue;  // stays on the letter before it
         }
+        above_top = INT32_MAX;
         mark_x = pen_x + TextGlyphAdvance(gdsc);
         pen_x += TextAdvanceWithGap(
             vertical ? VerticalAdvance(cp, font->line_height, std::max(1, static_cast<int>(gdsc.adv_w)))

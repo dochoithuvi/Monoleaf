@@ -12,6 +12,12 @@ The font partition image (`overlay/main/assets/fonts/font.fontpack`) contains gl
 **Be Vietnam Pro** (https://github.com/bettergui/BeVietnamPro), © The Be Vietnam Pro Project Authors, licensed under
 the SIL Open Font License 1.1 (`fonts/BeVietnamPro-OFL.txt`), and MiSans glyphs from the stock firmware's font pack.
 
+The Thai fallback font compiled into the application (`overlay/main/ui/home/monoleaf_thai_font.cc`, from
+`fonts/fallback/NotoSerifThai-Thai-Regular.ttf`) is a subset of **Noto Serif Thai** (https://github.com/notofonts/thai),
+© 2022 The Noto Project Authors, licensed under the SIL Open Font License 1.1 (`fonts/fallback/NotoSerifThai-OFL.txt`):
+the Regular instance of the variable font, Thai block only, without hinting or OpenType layout tables
+(`tools/build_fallback_font.py`).
+
 Hyphenation (`hyphenation/*.bin`, compiled into `overlay/main/business/reader/hyphenation_tries.cc` for English,
 Italian, French, Spanish, Portuguese and Latin) uses the pattern automata of **hypher** by Typst
 (https://github.com/typst/hypher, MIT or Apache-2.0, `hyphenation/LICENSE-MIT-hypher`), built from the TeX hyphenation

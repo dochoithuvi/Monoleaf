@@ -37,6 +37,7 @@ jobs:
           python3 tools/test_reader_shortcuts.py
           python3 tools/test_opds_wiring.py
           python3 tools/test_audiobook_wiring.py
+          python3 tools/test_font_fallback.py
           sh tools/run_opds_tests.sh
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
       - name: Compare reader performance with previous published Atelier release

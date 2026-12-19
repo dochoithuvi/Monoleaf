@@ -44,6 +44,11 @@ static inline bool ReaderThaiAttachesLeft(uint32_t cp) {
            (cp >= 0x0E47 && cp <= 0x0E4E);
 }
 
+/** @brief Monoleaf: Thai mark drawn above its consonant (mai han-akat, upper vowels, mai taikhu, tone marks, signs). */
+static inline bool ReaderThaiAboveMark(uint32_t cp) {
+    return cp == 0x0E31 || (cp >= 0x0E34 && cp <= 0x0E37) || (cp >= 0x0E47 && cp <= 0x0E4E);
+}
+
 /** @brief Thai leading vowel (เ แ โ ใ ไ): written before its consonant, so it never ends a line. */
 static inline bool ReaderThaiLeadingVowel(uint32_t cp) {
     return cp >= 0x0E40 && cp <= 0x0E44;
