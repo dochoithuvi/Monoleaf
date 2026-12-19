@@ -179,3 +179,10 @@ assert "if (TextZeroAdvanceMark(cp, glyph.adv_w))" in spacing
 assert "TextZeroAdvanceMark(cp, static_cast<int>(lv_font_get_glyph_width(font_, cp, 0)))" in session
 assert "0x42524B35u" in session and "kTxtIdxVersion = 26" in session  # stale layouts are rebuilt
 print("PASS zero-width marks wired into layout/raster, ruby text skipped, layout caches versioned")
+
+# 1.5.1: the display defaults go into the microSD settings file (imported over NVS at every mount), not only NVS.
+config = (root / "overlay/main/sysmgmt/storage/user_config.cc").read_text()
+assert "ApplyMonoleafDefaults(root.get(), reading)" in config and '"d151_reader"' in config
+assert 'HasKey(field, "aa_strength")' in config and 'HasKey(field, "refresh_profile")' in config
+assert "BookReaderPrefsSetTextValue(BookTextOption::AaStrength, 2);" in config
+print("PASS 1.5.1 display defaults applied to the settings file")
