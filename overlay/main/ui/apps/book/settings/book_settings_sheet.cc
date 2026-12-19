@@ -108,6 +108,8 @@ static uint32_t s_live_font_revision = 0; // 现有字体控件对应的目录�
 static lv_color_t AtelierMuted(){return lv_color_hex(0xdedede);}
 static lv_color_t AtelierTrack(){return lv_color_hex(0xc4c4c4);}
 static lv_color_t AtelierEdge(){return lv_color_hex(0x6e6e6e);}
+static void StepGlyphColor(lv_obj_t* button,lv_color_t color);
+static void AddStepGlyph(lv_obj_t* button,int delta,int box_h);
 // Small vector chevron button (no font glyph): direction -1 = left, 1 = right.
 static lv_obj_t* AtelierChevron(lv_obj_t* parent,int w,int h,lv_event_cb_t cb,intptr_t value,int direction,bool enabled){
     auto* btn=lv_obj_create(parent);
@@ -156,7 +158,7 @@ static int ReadingSheetBodyPadding() {
 }
 
 static int SettingsRowHeight() {
-    return std::max<int>(UiSy(60), ScreenTextHeight(Book_ItemFont()) + UiSy(20) + 4);
+    return std::max<int>(UiSy(70), ScreenTextHeight(Book_ItemFont()) + UiSy(28) + 4);
 }
 
 static int SettingsCardHeight() {
@@ -466,12 +468,16 @@ static int SettingsColumn(lv_obj_t* parent, std::initializer_list<const char*> c
     return std::min<int>(text, cap);
 }
 
-static void PlaceSettingsCaption(lv_obj_t* label, int column) {
-    lv_obj_set_style_text_font(label, Book_ItemFont(), 0);
-    lv_obj_set_width(label, std::max<int>(1, column - static_cast<int>(UiSx(8))));
-    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
+// Monoleaf 1.4.2 detail pages: every setting is a caption line above full-width controls.
+static int SettingsCaptionHeight() {
+    return UiFont(UiFontRole::Emphasis)->line_height + UiSy(8);
+}
+static lv_obj_t* SettingsTopCaption(lv_obj_t* row, const char* title) {
+    auto* caption = SheetLabel(row, title, UiFont(UiFontRole::Emphasis));
+    lv_label_set_long_mode(caption, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(caption, lv_obj_get_style_width(row, LV_PART_MAIN));
+    lv_obj_align(caption, LV_ALIGN_TOP_LEFT, 0, 0);
+    return caption;
 }
 
 static lv_obj_t* SettingsRow(lv_obj_t* parent, const char* title, int count, const char* const* names,
@@ -479,35 +485,32 @@ static lv_obj_t* SettingsRow(lv_obj_t* parent, const char* title, int count, con
                              int column = 0, int row_height = 0, int first_row_count = 0) {
     const int w = ScreenContentSize(parent).width;
     const int h = std::max<int>(row_height, SettingsRowHeight());
-    const int start = column > 0 ? column : SettingsColumn(parent, {title});
-    const int gap = UiSx(8);
+    (void)column;
+    const bool has_title = title && *title;
+    const int caption_h = has_title ? SettingsCaptionHeight() : 0;
+    const int gap = UiSx(10);
     int minimum_width = Book_ItemFont()->line_height * 2;
     for (int i = 0; i < count; ++i) {
-        minimum_width = std::max<int>(minimum_width, ScreenMeasureTextWidth(Book_ItemFont(), names[i]) + UiSx(16));
+        minimum_width = std::max<int>(minimum_width, ScreenMeasureTextWidth(Book_ItemFont(), names[i]) + UiSx(20));
     }
     const int wanted = slots > 0 ? slots : count;
-    const int columns = UiLayoutCount(w - start, minimum_width, gap, wanted);
+    const int columns = UiLayoutCount(w, minimum_width, gap, wanted);
     const int rows = first_row_count > 0 ? 2 : (count + columns - 1) / columns;
-    auto* row = SheetBox(parent, w, h * rows);
-    lv_obj_t* caption = nullptr;
-    if (title && *title) {
-        caption = SheetLabel(row, title);
-        PlaceSettingsCaption(caption, start);
+    auto* row = SheetBox(parent, w, caption_h + h * rows);
+    if (has_title) {
+        SettingsTopCaption(row, title);
     }
     for (int i = 0; i < count; ++i) {
         const int row_index = first_row_count > 0 ? (i < first_row_count ? 0 : 1) : i / columns;
-        const int row_columns = first_row_count > 0 ? (row_index == 0 ? first_row_count : count - first_row_count) : columns;
+        const int row_columns = first_row_count > 0 ? (row_index == 0 ? first_row_count : count - first_row_count)
+                                                    : columns;
         const int row_item = first_row_count > 0 ? (row_index == 0 ? i : i - first_row_count) : i % columns;
-        const int bw = std::max<int>(1, (w - start - gap * (row_columns - 1)) / row_columns);
+        const int bw = std::max<int>(1, (w - gap * (row_columns - 1)) / row_columns);
         const bool on = mask ? (selected & values[i]) != 0 : selected == values[i];
-        const int button_h = h - UiSy(12);
-        auto* btn = SheetButton(row, names[i], bw, button_h, event, values[i], on, UiSx(7));
-        lv_obj_set_pos(btn, start + row_item * (bw + gap), row_index * h + (h - button_h) / 2);
+        const int button_h = h - UiSy(10);
+        auto* btn = SheetButton(row, names[i], bw, button_h, event, values[i], on, UiSx(12));
+        lv_obj_set_pos(btn, row_item * (bw + gap), caption_h + row_index * h + (h - button_h) / 2);
         s_sheet_bindings.push_back({btn, event, values[i], mask});
-    }
-    if (caption) {
-        lv_obj_update_layout(row);
-        lv_obj_align(caption, LV_ALIGN_LEFT_MID, 0, 0);
     }
     return row;
 }
@@ -575,7 +578,7 @@ static void UpdateNumericValue(BookSettingsSheetNumericRow& row) {
         return;
     }
     auto* box = lv_obj_get_parent(row.label);
-    const auto* number_font = Book_ItemFont();
+    const auto* number_font = UiFont(UiFontRole::LargeEmphasis);
     const auto* unit_font = Book_ItemFont();
     lv_obj_set_style_text_font(row.label, number_font, 0);
     lv_obj_set_style_text_font(row.unit, unit_font, 0);
@@ -598,6 +601,8 @@ static void UpdateNumericBounds(BookSettingsSheetNumericRow& row) {
         const bool enabled =
             row.adjustable && (button == row.decrease ? row.value > row.minimum : row.value < row.maximum);
         SetSheetBtnEnabled(button, enabled);
+        lv_obj_set_style_border_color(button, enabled ? UiColorForeground() : AtelierTrack(), 0);
+        StepGlyphColor(button, enabled ? UiColorForeground() : AtelierTrack());
         if (enabled) {
             lv_obj_remove_state(button, LV_STATE_DISABLED);
         } else {
@@ -609,7 +614,7 @@ static void UpdateNumericBounds(BookSettingsSheetNumericRow& row) {
 static const char* SettingsPageTitle(int page) {
     switch (page) {
         case kAtelierAdvanced:
-            return "Advanced settings";
+            return "More settings";
         case kSettingsRotation:
             return LangString_BOOK_ORIENT_TITLE;
         case kSettingsFooter:
@@ -710,6 +715,7 @@ static void NumericEvent(lv_event_t* event) {
         row.active = true;
         lv_obj_set_style_bg_color(button, UiColorForeground(), 0);
         lv_obj_set_style_text_color(lv_obj_get_child(button, 0), UiColorBackground(), 0);
+        StepGlyphColor(button, UiColorBackground());
         EpdRequestBlackEqualization();
     }
     if (row.active && (code == LV_EVENT_PRESSED || code == LV_EVENT_LONG_PRESSED_REPEAT)) {
@@ -719,6 +725,7 @@ static void NumericEvent(lv_event_t* event) {
     if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
         lv_obj_set_style_bg_color(button, UiColorBackground(), 0);
         lv_obj_set_style_text_color(lv_obj_get_child(button, 0), UiColorForeground(), 0);
+        StepGlyphColor(button, UiColorForeground());
         CommitNumeric(row);
         UpdateNumericBounds(row);
         EpdRequestBlackEqualization();
@@ -731,35 +738,30 @@ static void NumericEvent(lv_event_t* event) {
 
 static void AddNumericRow(lv_obj_t* parent, const char* title, int option, int value, int minimum, int maximum,
                           int step, bool enabled = true, int column = 0, int row_height = 0) {
+    // Caption on top; below it a big [ - ]   value   [ + ] row.
+    (void)column;
     lv_obj_update_layout(parent);
     const int width = lv_obj_get_content_width(parent);
-    const int height = std::max(row_height, SettingsRowHeight());
-    const int button_height = std::max<int>(UiSy(40), ScreenTextHeight(Book_ItemFont()) + 12);
-    const int start = column > 0 ? column : (title && *title ? SettingsColumn(parent, {title}) : 0);
-    const int gap = UiSx(8);
-    const int value_width =
-        std::max<int>(static_cast<int>(UiSx(88)), static_cast<int>(ScreenMeasureTextWidth(Book_ItemFont(), "-00")) +
-                                                      static_cast<int>(ScreenMeasureTextWidth(Book_ItemFont(), "px")) +
-                                                      static_cast<int>(UiSx(16)));
-    const int button_width =
-        std::max<int>(1, (static_cast<int>(width) - start - value_width - 2 * static_cast<int>(gap)) / 2);
-    auto* row = SheetBox(parent, width, height);
-    if (title && *title) {
-        auto* caption = SheetLabel(row, title);
-        if (start > 0) {
-            PlaceSettingsCaption(caption, start);
-        }
+    const bool has_title = title && *title;
+    const int caption_h = has_title ? SettingsCaptionHeight() : 0;
+    const int control_h = std::max<int>(std::max<int>(UiSy(64), row_height - UiSy(6)),
+                                        UiFont(UiFontRole::LargeEmphasis)->line_height + UiSy(16));
+    const int gap = UiSx(12), button_w = std::min<int>(UiSx(110), width / 3);
+    auto* row = SheetBox(parent, width, caption_h + control_h);
+    if (has_title) {
+        SettingsTopCaption(row, title);
     }
     const int index = static_cast<int>(s_numeric_rows.size());
-    auto* dec = SheetButton(row, option == kAdjustFont ? LangString_BOOK_FONT_DECREASE : LangString_BOOK_DECREASE,
-                            button_width, button_height, NumericEvent, -index - 1, false, UiSx(7));
-    auto* val = SheetButton(row, "", value_width, button_height, nullptr, 0, true, UiSx(7));
+    auto* dec = SheetButton(row, "", button_w, control_h, NumericEvent, -index - 1, false, UiSx(14));
+    auto* val = SheetButton(row, "", std::max(1, width - 2 * button_w - 2 * gap), control_h, nullptr, 0, false, UiSx(14));
+    lv_obj_set_style_border_width(val, 0, 0);
     lv_obj_clear_flag(val, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_pos(dec, start, (height - button_height) / 2);
-    lv_obj_set_pos(val, start + button_width + gap, (height - button_height) / 2);
-    auto* inc = SheetButton(row, option == kAdjustFont ? LangString_BOOK_FONT_INCREASE : LangString_BOOK_INCREASE,
-                            button_width, button_height, NumericEvent, index + 1, false, UiSx(7));
-    lv_obj_set_pos(inc, start + button_width + value_width + 2 * gap, (height - button_height) / 2);
+    auto* inc = SheetButton(row, "", button_w, control_h, NumericEvent, index + 1, false, UiSx(14));
+    lv_obj_set_pos(dec, 0, caption_h);
+    lv_obj_set_pos(val, button_w + gap, caption_h);
+    lv_obj_set_pos(inc, width - button_w, caption_h);
+    AddStepGlyph(dec, -1, control_h);
+    AddStepGlyph(inc, 1, control_h);
     auto* label = lv_obj_get_child(val, 0);
     const char* unit_text = "px";
     if (option == kAdjustShake) {
@@ -768,15 +770,13 @@ static void AddNumericRow(lv_obj_t* parent, const char* title, int option, int v
         unit_text = "s";
     }
     auto* unit = SheetLabel(val, unit_text, Book_ItemFont());
-    lv_obj_set_style_text_color(unit, UiColorBackground(), 0);
+    lv_obj_set_style_text_color(unit, UiColorForeground(), 0);
     s_numeric_rows.push_back({option, value, value, minimum, maximum, step, label, false, unit, dec, inc, enabled});
     UpdateNumericValue(s_numeric_rows.back());
     for (auto* button : {dec, inc}) {
         lv_obj_remove_event_cb(button, NumericEvent);
         const intptr_t binding = button == dec ? -index - 1 : index + 1;
         lv_obj_add_event_cb(button, NumericEvent, LV_EVENT_ALL, reinterpret_cast<void*>(binding));
-        lv_obj_set_style_border_width(button, 0, LV_STATE_DISABLED);
-        lv_obj_add_event_cb(button, ScreenDrawDisabledBorder, LV_EVENT_DRAW_MAIN_END, nullptr);
     }
     UpdateNumericBounds(s_numeric_rows.back());
 }
@@ -800,21 +800,33 @@ static void SettingsNavigate(lv_event_t* event) {
     RebuildSettingsSheet();
 }
 
+// Monoleaf: one level up inside the settings tab (detail page -> More settings -> quick panel).
+// Returns false on the quick panel, where "back" closes the sheet.
+bool ReadingSettingsPageBack() {
+    auto& st = Book_State();
+    if (st.settings.reader_tab != 3 || st.settings.reader_settings_page == kSettingsHome) {
+        return false;
+    }
+    if (st.settings.reader_settings_page == kSettingsTapZones && TapZonePickOpen()) {
+        st.tap.tap_zone_pick_cell = -1;
+    } else if (st.settings.reader_settings_page == kSettingsFooterCustom) {
+        st.settings.reader_settings_page = kSettingsFooter;
+    } else if (st.settings.reader_settings_page != kAtelierAdvanced) {
+        // Every detail page opens from More settings: go back there, not to the quick panel.
+        st.settings.reader_settings_page = kAtelierAdvanced;
+        st.tap.tap_zone_pick_cell = -1;
+    } else {
+        st.settings.reader_settings_page = kSettingsHome;
+        st.tap.tap_zone_pick_cell = -1;
+    }
+    st.settings.reader_scroll[3] = 0;
+    RebuildSettingsSheet();
+    return true;
+}
+
 static void SettingsBack(lv_event_t* event) {
     lv_event_stop_bubbling(event);
-    auto& st = Book_State();
-    if (st.settings.reader_tab == 3 && st.settings.reader_settings_page != kSettingsHome) {
-        if (st.settings.reader_settings_page == kSettingsTapZones && TapZonePickOpen()) {
-            st.tap.tap_zone_pick_cell = -1;
-        } else if (st.settings.reader_settings_page == kSettingsFooterCustom) {
-            st.settings.reader_settings_page = kSettingsFooter;
-        } else {
-            st.settings.reader_settings_page = kSettingsHome;
-            st.tap.tap_zone_pick_cell = -1;
-        }
-        st.settings.reader_scroll[3] = 0;
-        RebuildSettingsSheet();
-    } else {
+    if (!ReadingSettingsPageBack()) {
         SheetClose(event);
     }
 }
@@ -981,7 +993,7 @@ struct BookSettingsSheetSwitchRow {
 static std::vector<BookSettingsSheetSwitchRow> s_switch_rows;
 
 static void PlaceSwitchCaption(lv_obj_t* caption, int button_w) {
-    const int toggle_space = static_cast<int>(UiSx(8)) + static_cast<int>(UiSx(34)) + static_cast<int>(UiSx(8));
+    const int toggle_space = static_cast<int>(UiSx(12)) + static_cast<int>(UiSx(46)) + static_cast<int>(UiSx(8));
     const int text_w = std::max<int>(1, button_w - toggle_space);
     lv_label_set_long_mode(caption, LV_LABEL_LONG_CLIP);
     lv_obj_set_width(caption, text_w);
@@ -1032,31 +1044,34 @@ static void RefreshSwitchRows() {
 }
 
 static void AddSwitchRow(lv_obj_t* body, const char* title, lv_event_cb_t event, int column = 0) {
+    // Caption on the left, a large On/Off switch on the right.
+    (void)column;
     lv_obj_update_layout(body);
-    const int width = lv_obj_get_content_width(body), height = SettingsRowHeight();
-    const int start = column > 0 ? column : SettingsColumn(body, {title});
-    const int button_w = std::max<int>(1, static_cast<int>(width) - start);
+    const int button_height = std::max<int>(UiSy(60), ScreenTextHeight(Book_ItemFont()) + UiSy(24));
+    const int width = lv_obj_get_content_width(body), height = button_height + UiSy(8);
+    const int button_w = std::min<int>(UiSx(190), width / 2);
     const bool on = SettingsSwitchOn(event);
     auto* row = SheetBox(body, width, height);
-    auto* label = SheetLabel(row, title);
-    PlaceSettingsCaption(label, start);
-    const int button_height = std::max<int>(UiSy(40), ScreenTextHeight(Book_ItemFont()) + 12);
+    auto* label = SheetLabel(row, title, UiFont(UiFontRole::Emphasis));
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(label, width - button_w - UiSx(12));
+    lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
     auto* button = SheetButton(row, on ? LangString_COMMON_ON : LangString_COMMON_OFF, button_w, button_height, event,
-                               0, false, UiSx(7));
-    lv_obj_align(button, LV_ALIGN_LEFT_MID, start, 0);
+                               0, false, UiSx(14));
+    lv_obj_align(button, LV_ALIGN_RIGHT_MID, 0, 0);
     PlaceSwitchCaption(lv_obj_get_child(button, 0), button_w);
-    auto* track = SheetBox(button, UiSx(34), UiSx(19));
+    auto* track = SheetBox(button, UiSx(46), UiSx(26));
     lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(track, 2, 0);
     lv_obj_set_style_border_color(track, UiColorForeground(), 0);
     lv_obj_set_style_bg_color(track, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
-    lv_obj_align(track, LV_ALIGN_RIGHT_MID, -UiSx(8), 0);
-    auto* knob = SheetBox(track, UiSx(14), UiSx(14));
+    lv_obj_align(track, LV_ALIGN_RIGHT_MID, -UiSx(12), 0);
+    auto* knob = SheetBox(track, UiSx(18), UiSx(18));
     lv_obj_set_style_radius(knob, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(knob, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(knob, LV_OPA_COVER, 0);
-    lv_obj_set_y(knob, UiSy(2));
+    lv_obj_set_y(knob, UiSx(2));
     s_switch_rows.push_back({button, knob, event, button_w});
     RefreshSwitchRows();
 }
@@ -1237,16 +1252,8 @@ static void AtelierFormatValue(char* buf,size_t len,int option,int value){
     else if(option==static_cast<int>(BookTextOption::AaStrength))std::snprintf(buf,len,"%d",std::clamp(value,0,2)+1);
     else std::snprintf(buf,len,"%d",value);
 }
-static void AtelierSliderEvent(lv_event_t* event) {
-    auto* slider=lv_event_get_current_target_obj(event);
-    auto* label=lv_obj_get_child(lv_obj_get_parent(slider),1);
-    const int option=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
-    const int value=lv_slider_get_value(slider);
-    if(lv_event_get_code(event)==LV_EVENT_VALUE_CHANGED) {
-        char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);lv_label_set_text(label,buf);
-        return;
-    }
-    if(lv_event_get_code(event)!=LV_EVENT_RELEASED&&lv_event_get_code(event)!=LV_EVENT_PRESS_LOST)return;
+// Monoleaf: one commit path for the slider and its - / + buttons.
+static void AtelierApply(int option,int value){
     if(option==kAdjustFont) {
         if(BookReaderPrefsFontSize()>0&&value!=BookReaderPrefsFontSize()&&PrepareBookFont(BookReaderPrefsFontFile(),value))
             ScheduleLayoutApply(true);
@@ -1257,88 +1264,87 @@ static void AtelierSliderEvent(lv_event_t* event) {
         ScheduleLayoutApply(false);
     }
 }
+static void AtelierSliderEvent(lv_event_t* event) {
+    auto* slider=lv_event_get_current_target_obj(event);
+    auto* label=lv_obj_get_child(lv_obj_get_parent(slider),1);
+    const int option=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    const int value=lv_slider_get_value(slider);
+    if(lv_event_get_code(event)==LV_EVENT_VALUE_CHANGED) {
+        char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);lv_label_set_text(label,buf);
+        return;
+    }
+    if(lv_event_get_code(event)!=LV_EVENT_RELEASED&&lv_event_get_code(event)!=LV_EVENT_PRESS_LOST)return;
+    AtelierApply(option,value);
+}
 static int AtelierSliderHeight(){
-    return std::max<int>(UiSy(43),UiFont(UiFontRole::Caption)->line_height+UiSy(12));
+    // Font tab: one line [-] track [+] value, sized for a fingertip.
+    return std::max<int>(UiSy(56),UiFont(UiFontRole::Emphasis)->line_height+UiSy(20));
 }
-static void AtelierFontStep(lv_event_t* event){
-    lv_event_stop_bubbling(event);
-    auto* button=lv_event_get_current_target_obj(event);
-    auto* row=lv_obj_get_parent(button);
-    lv_obj_t* slider=nullptr;
-    for(uint32_t i=0;i<lv_obj_get_child_count(row)&&!slider;++i)
-        if(lv_obj_check_type(lv_obj_get_child(row,i),&lv_slider_class))slider=lv_obj_get_child(row,i);
-    if(!slider)return;
-    const int delta=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
-    const int value=std::clamp<int>(lv_slider_get_value(slider)+delta,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX);
-    // Use the same preference/layout path as the slider, without synthetic
-    // input events (which can be interpreted by LVGL as a second touch).
-    if(value==BookReaderPrefsFontSize()||BookReaderPrefsFontSize()<=0)return;
-    if(!PrepareBookFont(BookReaderPrefsFontFile(),value))return;
-    lv_slider_set_value(slider,value,LV_ANIM_OFF);
-    char buf[20];AtelierFormatValue(buf,sizeof(buf),kAdjustFont,value);
-    lv_label_set_text(lv_obj_get_child(lv_obj_get_parent(slider),1),buf);
-    ScheduleLayoutApply(true);
+static int AtelierStackCaptionHeight(){
+    return UiFont(UiFontRole::Emphasis)->line_height+UiSy(8);
 }
-// Vector setting icons, drawn from primitives so they read cleanly on E-Ink:
-// line spacing = three rules, margins = page with inset rules, weight = half disc.
-static lv_obj_t* AtelierLine(lv_obj_t* parent,const lv_point_precise_t* points,int count,int width){
-    auto* line=lv_line_create(parent);lv_line_set_points(line,points,count);
-    lv_obj_set_style_line_color(line,UiColorForeground(),0);lv_obj_set_style_line_width(line,width,0);
-    lv_obj_set_style_line_rounded(line,true,0);lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
-    return line;
+static int AtelierStackControlHeight(){
+    return std::max<int>(UiSy(60),UiFont(UiFontRole::Emphasis)->line_height+UiSy(24));
 }
-static void AtelierSettingIcon(lv_obj_t* row,int option,int lane){
-    auto* box=SheetBox(row,26,26);
-    lv_obj_align(box,LV_ALIGN_LEFT_MID,std::max(0,(lane-26)/2),0);
-    if(option==static_cast<int>(BookTextOption::LineGap)){
-        static const lv_point_precise_t a[]={{2,3},{24,3}},b[]={{2,13},{24,13}},c[]={{2,23},{24,23}};
-        AtelierLine(box,a,2,3);AtelierLine(box,b,2,3);AtelierLine(box,c,2,3);
-    }else if(option==kAtelierMarginSlider){
-        lv_obj_set_style_border_width(box,2,0);lv_obj_set_style_border_color(box,UiColorForeground(),0);
-        lv_obj_set_style_radius(box,3,0);
-        static const lv_point_precise_t l[]={{7,5},{7,19}},r[]={{17,5},{17,19}};
-        AtelierLine(box,l,2,2);AtelierLine(box,r,2,2);
-    }else{
-        lv_obj_set_style_radius(box,LV_RADIUS_CIRCLE,0);lv_obj_set_style_border_width(box,2,0);
-        lv_obj_set_style_border_color(box,UiColorForeground(),0);lv_obj_set_style_clip_corner(box,true,0);
-        auto* half=SheetBox(box,13,26);
-        lv_obj_set_style_bg_color(half,UiColorForeground(),0);lv_obj_set_style_bg_opa(half,LV_OPA_COVER,0);
-        lv_obj_set_pos(half,0,0);
+// Minus / plus drawn from solid bars (no font glyph, no lv_line): crisp and centred on E-Ink.
+static constexpr intptr_t kStepBarTag=0x53544550;  // "STEP"
+static void StepGlyphColor(lv_obj_t* button,lv_color_t color){
+    for(uint32_t i=0;i<lv_obj_get_child_count(button);++i){
+        auto* child=lv_obj_get_child(button,i);
+        if(reinterpret_cast<intptr_t>(lv_obj_get_user_data(child))==kStepBarTag)lv_obj_set_style_bg_color(child,color,0);
     }
 }
-// Round outlined step button with a vector minus / plus.
-static lv_obj_t* AtelierStepButton(lv_obj_t* row,int edge,int delta,bool enabled){
-    auto* btn=SheetButton(row,"",edge,edge,AtelierFontStep,delta,false,LV_RADIUS_CIRCLE);
+static void AddStepGlyph(lv_obj_t* button,int delta,int box_h){
+    const int len=std::clamp<int>(box_h*2/5,14,30),thick=std::max<int>(3,len/7);
+    for(int k=0;k<(delta>0?2:1);++k){
+        auto* bar=SheetBox(button,k?thick:len,k?len:thick);
+        lv_obj_set_style_bg_color(bar,UiColorForeground(),0);
+        lv_obj_set_style_bg_opa(bar,LV_OPA_COVER,0);
+        lv_obj_set_style_radius(bar,thick/2,0);
+        lv_obj_set_user_data(bar,reinterpret_cast<void*>(kStepBarTag));
+        lv_obj_center(bar);
+    }
+}
+static void StepButtonEnable(lv_obj_t* button,bool enabled){
+    SetSheetBtnEnabled(button,enabled);
+    const lv_color_t color=enabled?UiColorForeground():AtelierTrack();
+    lv_obj_set_style_border_color(button,color,0);
+    StepGlyphColor(button,color);
+}
+static void AtelierStep(lv_event_t* event){
+    lv_event_stop_bubbling(event);
+    auto* row=lv_obj_get_parent(lv_event_get_current_target_obj(event));
+    auto* slider=lv_obj_get_child(row,2);
+    if(!slider||!lv_obj_check_type(slider,&lv_slider_class))return;
+    const int option=static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(row)));
+    const int delta=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    const int minimum=lv_slider_get_min_value(slider),maximum=lv_slider_get_max_value(slider);
+    const int value=std::clamp<int>(lv_slider_get_value(slider)+delta,minimum,maximum);
+    if(value==lv_slider_get_value(slider))return;
+    if(option==kAdjustFont&&(BookReaderPrefsFontSize()<=0||!PrepareBookFont(BookReaderPrefsFontFile(),value)))return;
+    // Same preference/layout path as the slider, without synthetic input events.
+    lv_slider_set_value(slider,value,LV_ANIM_OFF);
+    char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);
+    lv_label_set_text(lv_obj_get_child(row,1),buf);
+    if(option==kAdjustFont)ScheduleLayoutApply(true);
+    else AtelierApply(option,value);
+    for(uint32_t i=3;i<lv_obj_get_child_count(row);++i){
+        auto* btn=lv_obj_get_child(row,i);
+        const int d=static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(btn)));
+        if(d)StepButtonEnable(btn,d<0?value>minimum:value<maximum);
+    }
+}
+static lv_obj_t* AtelierStepButton(lv_obj_t* row,int w,int h,int delta,bool enabled){
+    auto* btn=SheetButton(row,"",w,h,AtelierStep,delta,false,UiSx(14));
     lv_obj_set_style_border_width(btn,2,0);
-    static const lv_point_precise_t h[]={{0,7},{14,7}},v[]={{7,0},{7,14}};
-    auto* bar=AtelierLine(btn,h,2,3);lv_obj_center(bar);
-    if(delta>0){auto* up=AtelierLine(btn,v,2,3);lv_obj_center(up);}
-    SetSheetBtnEnabled(btn,enabled);
+    lv_obj_set_user_data(btn,reinterpret_cast<void*>(static_cast<intptr_t>(delta)));
+    AddStepGlyph(btn,delta,h);
+    StepButtonEnable(btn,enabled);
     return btn;
 }
-static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,int minimum,int maximum,bool enabled=true){
-    // One fixed lane per element: [icon | -]  [track]  [+]  [value].
-    // Child order is part of the event contract: 0 caption, 1 value, 2 slider.
-    const int width=lv_obj_get_content_width(body),height=AtelierSliderHeight();
-    auto* row=SheetBox(body,width,height);
-    const bool font_size=option==kAdjustFont;
-    const int icon_w=UiSx(34),value_w=UiSx(44),button_w=std::min<int>(UiSx(30),height-4),gap=UiSx(10);
-    auto* caption=SheetLabel(row,title,UiFont(UiFontRole::CaptionEmphasis));
-    lv_obj_add_flag(caption,LV_OBJ_FLAG_HIDDEN);
-    char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);
-    auto* label=SheetLabel(row,buf,UiFont(UiFontRole::Emphasis));
-    lv_obj_set_width(label,value_w);
-    lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_RIGHT,0);
-    lv_obj_align(label,LV_ALIGN_RIGHT_MID,0,0);
-    auto* slider=lv_slider_create(row);
-    const int track_h=std::max<int>(8,UiSy(7));
-    const int track_x=(font_size?button_w:icon_w)+gap;
-    const int track_w=std::max(1,width-track_x-value_w-gap-(font_size?button_w+gap:0));
-    lv_obj_set_size(slider,track_w,track_h);
-    lv_obj_set_pos(slider,track_x,(height-track_h)/2);
+static void StyleAtelierSlider(lv_obj_t* slider,int knob_pad){
     lv_obj_clear_flag(slider,LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_flag(slider,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    lv_obj_set_ext_click_area(slider,std::max<int>(10,(height-track_h)/2));
     lv_obj_set_style_bg_color(slider,AtelierTrack(),LV_PART_MAIN);
     lv_obj_set_style_bg_opa(slider,LV_OPA_COVER,LV_PART_MAIN);
     lv_obj_set_style_border_width(slider,1,LV_PART_MAIN);
@@ -1352,56 +1358,84 @@ static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,
     lv_obj_set_style_border_color(slider,UiColorForeground(),LV_PART_KNOB);
     lv_obj_set_style_border_width(slider,3,LV_PART_KNOB);
     lv_obj_set_style_radius(slider,LV_RADIUS_CIRCLE,LV_PART_KNOB);
-    lv_obj_set_style_pad_all(slider,std::max(5,track_h*3/4),LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider,knob_pad,LV_PART_KNOB);
     lv_obj_set_style_shadow_width(slider,0,LV_PART_KNOB);
+}
+// stacked=true (settings tab): caption and value on top, then [ - ] track [ + ] full width.
+// stacked=false (font tab):    [ - ] track [ + ] value on one line.
+// Child order is part of the event contract: 0 caption, 1 value, 2 slider, then the buttons.
+static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,int minimum,int maximum,bool enabled=true,
+                          bool stacked=false){
+    const int width=lv_obj_get_content_width(body);
+    const int caption_h=stacked?AtelierStackCaptionHeight():0;
+    const int control_h=stacked?AtelierStackControlHeight():AtelierSliderHeight();
+    auto* row=SheetBox(body,width,caption_h+control_h);
+    lv_obj_set_user_data(row,reinterpret_cast<void*>(static_cast<intptr_t>(option)));
+    const int button_w=stacked?UiSx(72):std::min<int>(UiSx(60),control_h);
+    const int button_h=stacked?control_h:control_h-UiSy(6);
+    const int value_w=stacked?UiSx(60):UiSx(48),gap=UiSx(12);
+    auto* caption=SheetLabel(row,title,UiFont(UiFontRole::Emphasis));
+    if(stacked)lv_obj_align(caption,LV_ALIGN_TOP_LEFT,0,0);
+    else lv_obj_add_flag(caption,LV_OBJ_FLAG_HIDDEN);
+    char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);
+    auto* label=SheetLabel(row,buf,UiFont(UiFontRole::Emphasis));
+    lv_obj_set_width(label,value_w);
+    lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_RIGHT,0);
+    if(stacked)lv_obj_align(label,LV_ALIGN_TOP_RIGHT,0,0);
+    else lv_obj_align(label,LV_ALIGN_RIGHT_MID,0,0);
+    auto* slider=lv_slider_create(row);
+    const int track_h=std::max<int>(10,UiSy(9));
+    const int track_x=button_w+gap;
+    const int track_w=std::max(1,width-track_x-gap-button_w-(stacked?0:value_w+gap));
+    lv_obj_set_size(slider,track_w,track_h);
+    lv_obj_set_pos(slider,track_x,caption_h+(control_h-track_h)/2);
+    lv_obj_set_ext_click_area(slider,std::max<int>(12,(control_h-track_h)/2));
+    StyleAtelierSlider(slider,std::max(7,track_h*3/4));
     lv_slider_set_range(slider,minimum,maximum);
-    lv_slider_set_value(slider,std::clamp(value,minimum,maximum),LV_ANIM_OFF);
+    const int clamped=std::clamp(value,minimum,maximum);
+    lv_slider_set_value(slider,clamped,LV_ANIM_OFF);
     if(!enabled)lv_obj_add_state(slider,LV_STATE_DISABLED);
     for(auto code:{LV_EVENT_VALUE_CHANGED,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})
         lv_obj_add_event_cb(slider,AtelierSliderEvent,code,reinterpret_cast<void*>(static_cast<intptr_t>(option)));
-    if(font_size){
-        auto* minus=AtelierStepButton(row,button_w,-1,enabled);
-        auto* plus=AtelierStepButton(row,button_w,1,enabled);
-        lv_obj_align(minus,LV_ALIGN_LEFT_MID,0,0);
-        lv_obj_align(plus,LV_ALIGN_LEFT_MID,track_x+track_w+gap,0);
-    }else{
-        AtelierSettingIcon(row,option,icon_w);
-    }
+    auto* minus=AtelierStepButton(row,button_w,button_h,-1,enabled&&clamped>minimum);
+    auto* plus=AtelierStepButton(row,button_w,button_h,1,enabled&&clamped<maximum);
+    lv_obj_set_pos(minus,0,caption_h+(control_h-button_h)/2);
+    lv_obj_set_pos(plus,track_x+track_w+gap,caption_h+(control_h-button_h)/2);
+    if(!enabled)lv_obj_set_style_text_color(caption,AtelierEdge(),0);
 }
 static void AtelierQuickSettings(lv_obj_t* body){
     const int width=lv_obj_get_content_width(body);
-    AtelierSlider(body,"",static_cast<int>(BookTextOption::LineGap),TextValue(BookTextOption::LineGap),BOARD_READER_LINE_GAP_MIN,BOARD_READER_LINE_GAP_MAX);
-    AtelierSlider(body,"",kAtelierMarginSlider,BookReaderPrefsMarginPreset(),0,kBookReaderMarginPresetCount-1);
-    AtelierSlider(body,"B",static_cast<int>(BookTextOption::AaStrength),TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0);
-    // 1.0.16 "Info bar": one-tap reading information without opening More settings.
+    lv_obj_set_style_pad_row(body,UiSy(18),0);
+    AtelierSlider(body,LangString_BOOK_LINE_GAP,static_cast<int>(BookTextOption::LineGap),TextValue(BookTextOption::LineGap),
+                  BOARD_READER_LINE_GAP_MIN,BOARD_READER_LINE_GAP_MAX,true,true);
+    AtelierSlider(body,LangString_BOOK_MARGIN,kAtelierMarginSlider,BookReaderPrefsMarginPreset(),0,
+                  kBookReaderMarginPresetCount-1,true,true);
+    AtelierSlider(body,LangString_BOOK_AA_STRENGTH,static_cast<int>(BookTextOption::AaStrength),
+                  TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0,true);
+    // "Info bar": one-tap reading information without opening More settings.
     // Off = Immersive, Minimal = pages + %, Full = chapter title + page in chapter + overall %.
-    const int row_h=std::max<int>(UiSy(34),UiFont(UiFontRole::CaptionEmphasis)->line_height+UiSy(12));
+    const int row_h=AtelierStackControlHeight(),caption_h=AtelierStackCaptionHeight();
     {
-        auto* info=SheetBox(body,width,row_h);
-        auto* title=SheetLabel(info,"Info bar",UiFont(UiFontRole::CaptionEmphasis));
-        lv_obj_align(title,LV_ALIGN_LEFT_MID,0,0);
-        const int label_w=UiSx(84),gap=UiSx(6),chip_h=row_h-UiSy(8);
-        const int chip_w=std::max<int>(1,(width-label_w-2*gap)/3);
+        auto* info=SheetBox(body,width,caption_h+row_h);
+        auto* title=SheetLabel(info,"Info bar",UiFont(UiFontRole::Emphasis));
+        lv_obj_align(title,LV_ALIGN_TOP_LEFT,0,0);
+        const int gap=UiSx(10);
+        const int chip_w=std::max<int>(1,(width-2*gap)/3);
         const char* names[]={"Off","Minimal","Full"};
         const int values[]={1,0,3};
         const int current=ReadingPreset();
         for(int i=0;i<3;++i){
-            auto* chip=SheetButton(info,names[i],chip_w,chip_h,OnReadingPreset,values[i],current==values[i],chip_h/2);
-            lv_obj_set_style_border_width(chip,current==values[i]?0:1,0);
-            lv_obj_set_style_border_color(chip,AtelierEdge(),0);
-            lv_obj_align(chip,LV_ALIGN_LEFT_MID,label_w+i*(chip_w+gap),0);
+            auto* chip=SheetButton(info,names[i],chip_w,row_h,OnReadingPreset,values[i],current==values[i],UiSx(14));
+            lv_obj_set_pos(chip,i*(chip_w+gap),caption_h);
             s_sheet_bindings.push_back({chip,OnReadingPreset,values[i],false});
         }
     }
-    // "More settings" row with a separator above and a chevron on the right.
-    auto* more=SheetButton(body,"More settings",width,row_h,SettingsNavigate,kAtelierAdvanced,false,0,true);
-    lv_obj_set_style_border_side(more,LV_BORDER_SIDE_TOP,0);
-    lv_obj_set_style_border_width(more,1,0);
-    lv_obj_set_style_border_color(more,AtelierEdge(),0);
-    lv_obj_set_style_text_font(lv_obj_get_child(more,0),UiFont(UiFontRole::CaptionEmphasis),0);
-    lv_obj_align(lv_obj_get_child(more,0),LV_ALIGN_LEFT_MID,0,0);
-    static const lv_point_precise_t chevron[]={{0,0},{8,8},{0,16}};
-    auto* go=AtelierLine(more,chevron,3,3);lv_obj_align(go,LV_ALIGN_RIGHT_MID,-UiSx(10),0);
+    // "More settings": one big row with a chevron.
+    auto* more=SheetButton(body,"More settings",width,row_h,SettingsNavigate,kAtelierAdvanced,false,UiSx(14),true);
+    lv_obj_set_style_text_font(lv_obj_get_child(more,0),UiFont(UiFontRole::Emphasis),0);
+    lv_obj_align(lv_obj_get_child(more,0),LV_ALIGN_LEFT_MID,UiSx(16),0);
+    auto* go=SheetLabel(more,">",UiFont(UiFontRole::LargeEmphasis));
+    lv_obj_align(go,LV_ALIGN_RIGHT_MID,-UiSx(16),0);
 }
 static void BuildSheetSettings(lv_obj_t* body) {
     auto& settings = Book_State().settings;
@@ -1417,7 +1451,7 @@ static void BuildSheetSettings(lv_obj_t* body) {
         BuildTapZoneSettings(body, SettingsGridContentHeight());
         return;
     }
-    lv_obj_set_style_pad_row(body, page == kSettingsHome ? 0 : UiSy(8), 0);
+    lv_obj_set_style_pad_row(body, page == kSettingsHome ? 0 : UiSy(16), 0);
     if(page==kSettingsHome){
         ConfigureSheetScroll(body);
         AtelierQuickSettings(body);
@@ -1457,23 +1491,28 @@ static void BuildSheetSettings(lv_obj_t* body) {
             : BookReaderPrefsUnderlineMode() == 1 ? LangString_BOOK_UNDERLINE_SOLID
                                                   : LangString_BOOK_UNDERLINE_DASHED,
             SheetTurnSummary()};
-        const int gap = UiSx(10), card_w = (width - 2 * gap) / 3, card_h = SettingsCardHeight();
+        // Two wide cards per row: full titles, large type, easy to hit.
+        const int gap = UiSx(12), card_w = (width - gap) / 2;
+        const int card_h = std::max<int>(UiSy(104), UiFont(UiFontRole::Emphasis)->line_height +
+                                                        Book_ItemFont()->line_height + UiSy(36));
         lv_obj_set_layout(body, LV_LAYOUT_NONE);
         for (int i = 0; i < 9; ++i) {
-            auto* card = SheetButton(body, "", card_w, card_h, SettingsNavigate, pages[i], false, UiSx(10));
-            lv_obj_set_pos(card, (i % 3) * (card_w + gap), (i / 3) * (card_h + UiSy(9)));
+            auto* card = SheetButton(body, "", card_w, card_h, SettingsNavigate, pages[i], false, UiSx(14));
+            lv_obj_set_pos(card, (i % 2) * (card_w + gap), (i / 2) * (card_h + gap));
             auto* title = lv_obj_get_child(card, 0);
             lv_label_set_text(title, titles[i]);
-            ScreenFitLabel(title, card_w - UiSx(20), ScreenTextHeight(Book_ItemFont()), Book_ItemFont());
+            lv_obj_set_style_text_font(title, UiFont(UiFontRole::Emphasis), 0);
+            lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+            lv_obj_set_width(title, card_w - UiSx(28));
             lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_LEFT, 0);
-            lv_obj_align(title, LV_ALIGN_TOP_LEFT, UiSx(10), UiSy(11));
-            auto* value = SheetLabel(card, values[i], UiFont(UiFontRole::Emphasis));
-            ScreenFitLabel(value, card_w - UiSx(30), ScreenTextHeight(UiFont(UiFontRole::Emphasis)),
-                           UiFont(UiFontRole::Emphasis));
+            lv_obj_align(title, LV_ALIGN_TOP_LEFT, UiSx(14), UiSy(14));
+            auto* value = SheetLabel(card, values[i], Book_ItemFont());
+            lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
+            lv_obj_set_width(value, card_w - UiSx(54));
             lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_LEFT, 0);
-            lv_obj_align(value, LV_ALIGN_BOTTOM_LEFT, UiSx(10), -UiSy(10));
-            auto* arrow = SheetLabel(card, ">");
-            lv_obj_align(arrow, LV_ALIGN_BOTTOM_RIGHT, -UiSx(8), -UiSy(8));
+            lv_obj_align(value, LV_ALIGN_BOTTOM_LEFT, UiSx(14), -UiSy(14));
+            auto* arrow = SheetLabel(card, ">", UiFont(UiFontRole::LargeEmphasis));
+            lv_obj_align(arrow, LV_ALIGN_BOTTOM_RIGHT, -UiSx(14), -UiSy(10));
         }
         return;
     }
@@ -1563,11 +1602,8 @@ static void BuildSheetSettings(lv_obj_t* body) {
         auto* margin = SheetBox(body, width, row_height * 2);
         lv_obj_set_height(margin, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(margin, LV_FLEX_FLOW_COLUMN);
-        auto* caption = SheetLabel(margin, LangString_BOOK_MARGIN);
-        lv_obj_add_flag(caption, LV_OBJ_FLAG_FLOATING);
-        PlaceSettingsCaption(caption, column);
-        SettingsRow(margin, "", 4, sides, OnMarginSide, options, static_cast<int>(s_margin_option), false, 0, column,
-                    row_height);
+        SettingsRow(margin, LangString_BOOK_MARGIN, 4, sides, OnMarginSide, options, static_cast<int>(s_margin_option),
+                    false, 0, column, row_height);
         AddNumericRow(margin, "", static_cast<int>(s_margin_option), TextValue(s_margin_option),
                       BOARD_READER_MARGIN_MIN, BOARD_READER_MARGIN_MAX, 2, true, column, row_height);
         const char* labels[] = {LangString_BOOK_TAP_ZONE_NONE, LangString_BOOK_INDENT_ONE, LangString_BOOK_INDENT_TWO,
@@ -2081,7 +2117,7 @@ static void BuildSheetToc(lv_obj_t* body) {
     // flushing a transient hint starts panel power-up during row allocation.
     lv_obj_update_layout(body);
     const int body_w = lv_obj_get_content_width(body), body_h = lv_obj_get_content_height(body);
-    const int minimum_row = UiFont(UiFontRole::Caption)->line_height + UiSy(10);
+    const int minimum_row = std::max<int>(UiSy(58), UiFont(UiFontRole::Body)->line_height + UiSy(24));
     auto* list=SheetPagedList(body,body_w,body_h);
     s_toc_list = list;
     s_toc_count = session.TocCount();
@@ -2089,7 +2125,7 @@ static void BuildSheetToc(lv_obj_t* body) {
     lv_obj_set_layout(list, LV_LAYOUT_NONE);
     lv_obj_set_style_pad_bottom(list, 0, 0);
     const int list_height = ScreenContentSize(list).height;
-    s_toc_page_rows = std::max(2, UiLayoutCount(list_height, minimum_row, 0, 4));
+    s_toc_page_rows = std::max(2, UiLayoutCount(list_height, minimum_row, 0, 40));
     const int chapters_per_page = s_toc_page_rows - (s_toc_home ? 1 : 0);
     const int home_rows = s_toc_home ? (s_toc_count + chapters_per_page - 1) / chapters_per_page : 0;
     s_toc_items = s_toc_count + home_rows;
@@ -2167,7 +2203,7 @@ static void BindTocRows() {
         std::string ordinal, name;
         const bool split = !home && SplitChapterHeading(entry->title, ordinal, name);
         const bool current = home ? at_home : !at_home && i == current_chapter;
-        const auto* font = current ? UiFont(UiFontRole::CaptionEmphasis) : UiFont(UiFontRole::Caption);
+        const auto* font = current ? UiFont(UiFontRole::Emphasis) : UiFont(UiFontRole::Body);
         const int ordinal_w =
             split
                 ? std::min(width / 2, std::max<int>(UiSx(90), ScreenMeasureTextWidth(font, ordinal.c_str()) + UiSx(12)))
@@ -2195,7 +2231,7 @@ static void BindTocRows() {
                 std::snprintf(right, sizeof(right), "%d", i + 1);
             }
             lv_label_set_text(tail, right);
-            lv_obj_set_style_text_font(tail, current ? UiFont(UiFontRole::CaptionEmphasis) : UiFont(UiFontRole::Caption), 0);
+            lv_obj_set_style_text_font(tail, current ? UiFont(UiFontRole::Emphasis) : UiFont(UiFontRole::Body), 0);
         }
         auto* text = lv_obj_get_child(row, 0);
         lv_obj_set_style_text_font(text, font, 0);
@@ -2896,10 +2932,11 @@ void ResizeReadingBottomSheet() {
                             2 * kReadingCardBorderWidth
                       : UiSy(430);
     const bool standard=st.settings.reader_tab>=0&&st.settings.reader_tab<=3&&!full&&!st.settings.font_multi&&!st.settings.bookmark_multi&&!st.ttf.ttf_multi;
-    if(standard) desired=LV_VER_RES*(LV_HOR_RES>LV_VER_RES?72:37)/100;
+    // Monoleaf 1.4.2: only the font tab stays a half sheet (to watch the text change);
+    // contents, bookmarks and settings use the whole screen.
+    if(standard) desired=st.settings.reader_tab==1?LV_VER_RES*(LV_HOR_RES>LV_VER_RES?72:37)/100:LV_VER_RES;
     else if(st.settings.reader_tab==1||st.settings.reader_tab==2) desired=LV_VER_RES;
-    const bool atelier_quick=st.settings.reader_tab==3&&st.settings.reader_settings_page==kSettingsHome&&LV_HOR_RES<LV_VER_RES;
-    const int limit = atelier_quick ? LV_VER_RES*37/100 : compact ? LV_VER_RES * 3 / 5
+    const int limit = compact ? LV_VER_RES * 3 / 5
                       : full || st.settings.reader_tab == 1
                           ? LV_VER_RES
                           : LV_VER_RES - (st.reader.status_h > 0 ? st.reader.status_h : 40);

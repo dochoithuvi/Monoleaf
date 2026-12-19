@@ -26,7 +26,22 @@ assert "AtelierSlider(body,\"Aa\",kAdjustFont" in sheet
 assert "BuildAtelierFontFamilies(body)" in sheet
 assert "kAtelierMarginSlider" in sheet
 assert "BookmarkDeleteOne" in sheet
-assert "if(standard) desired=LV_VER_RES*" in sheet
+# 1.4.2: only the font tab is a half sheet; contents, bookmarks and settings fill the screen.
+assert "if(standard) desired=st.settings.reader_tab==1?LV_VER_RES*(LV_HOR_RES>LV_VER_RES?72:37)/100:LV_VER_RES;" in sheet
+assert "atelier_quick" not in sheet
+# 1.4.2: settings detail pages go back to More settings, and "Advanced settings" is gone.
+assert "bool ReadingSettingsPageBack()" in sheet and '"Advanced settings"' not in sheet
+assert "st.settings.reader_settings_page = kAtelierAdvanced;" in sheet
+vk = (root / "ui/apps/book/book_vk.cc").read_text()
+assert vk.count("{ ReadingSettingsPageBack(); }") == 2 and "SelectReadingSheetTab(3); });" not in vk
+# 1.4.2: - / + are solid bars on large buttons, never lv_line or font glyphs.
+step = sheet.split("static void AddStepGlyph(lv_obj_t* button,int delta,int box_h){",1)[1].split("static void StepButtonEnable",1)[0]
+assert "lv_line" not in step and "SheetBox(button" in step
+num = sheet.split("static void AddNumericRow",1)[1].split("static void OnMarginSide",1)[0]
+assert "AddStepGlyph(dec, -1" in num and "AddStepGlyph(inc, 1" in num and "LangString_BOOK_DECREASE" not in num
+assert "AtelierStepButton(row,button_w,button_h,-1" in sheet
+# 1.4.2: TOC fills the screen with more rows per page.
+assert "UiLayoutCount(list_height, minimum_row, 0, 40)" in sheet
 
 # Physical 1.0.11 photographs exposed reversed upstream asset names, a
 # duplicate size row and overlaid arrows. Guard the corrected layout wiring.
@@ -51,7 +66,6 @@ fonts = sheet.split("static void BuildSheetFonts",1)[1].split("static bool Refre
 assert "auto* footer=SheetBox(body,width,pager_height)" in fonts
 assert "AddNumericRow" not in fonts
 assert "AtelierSlider(body,\"Aa\",kAdjustFont" in fonts
-assert "lv_line_set_points(arrow,chevron,3)" in sheet
 assert "⌄" not in sheet and "↕" not in sheet and "↔" not in sheet
 # Independent arithmetic checks of the fixed lanes at 470 portrait/landscape.
 for width, height in ((684,1216),(1216,684)):
@@ -73,11 +87,10 @@ assert "lv_obj_set_style_bg_color(row,current?AtelierMuted()" in sheet
 # 1.0.14 reader sheet: grey-capable, clean tab switch, vector icons, compact pagers.
 assert "EpdSetContentRole(sheet, EpdContentRole::ApplicationImage)" in sheet
 assert "display->RequestFullOnNextCommit();" in sheet.split("void SelectReadingSheetTab",1)[1].split("bool CancelBookmarkMultiSelection",1)[0]
-assert "AtelierSettingIcon(row,option,icon_w)" in sheet
 assert "More settings" in sheet and '"..."' not in sheet
 assert '"Aa B"' not in sheet and "FontStyleLabel(name)" in sheet
 assert "s_toc_page_label" in sheet and "AtelierChevron(footer" in sheet
-assert "lv_obj_check_type(lv_obj_get_child(row,i),&lv_slider_class)" in sheet
+assert "lv_obj_check_type(slider,&lv_slider_class)" in sheet
 
 # Match the physical drawable area (684x1216 less 2 px inset on every edge).
 # The compact font body reserves separate family, pager, style and size lanes.

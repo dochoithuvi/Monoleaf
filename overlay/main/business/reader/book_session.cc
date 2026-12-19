@@ -42,7 +42,7 @@ static constexpr const char* TAG = "BookSession";
 static constexpr size_t kMaxTxtBytes = static_cast<size_t>(INT32_MAX) - 1;  // 源偏移和 fseek 的表示边界
 static constexpr size_t kTxtReadChunk = 1024;
 static constexpr uint32_t kMaxLineSourceBytes = 512;
-static constexpr uint32_t kTxtIdxVersion = 24;  // 中英文标题与副标题样式写入行索引
+static constexpr uint32_t kTxtIdxVersion = 25;  // Monoleaf: overflow space no longer opens a line;  // 中英文标题与副标题样式写入行索引
 static constexpr uint16_t kTxtLineParaStart = 0x8000u;
 // 单章解压合计上限：与 tools/ebook/epdbook/format.py DEVICE_CHAPTER_MAX_UNCOMP 一致。
 // 超限拒绝加载；分页 OOM 软失败。转换默认拆到 DEFAULT_CHAPTER_MAX_BYTES(256KB)。
@@ -1429,7 +1429,7 @@ uint32_t BookSession::FontFingerprint() const {
             h = h * 131u + static_cast<unsigned char>(*p);
         }
     }
-    h = h * 131u + 0x42524B33u;
+    h = h * 131u + 0x42524B34u;  // Monoleaf BRK4: no leading space after an exact-width line
     // Legacy horizontal caches are valid only with the old (enabled) behavior.
     // Keep vertical layout and enabled-mode fingerprints unchanged.
     h = ReaderHyphenationFingerprint(h, vertical_writing_, text_style_.hyphenation);
@@ -3176,6 +3176,13 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     } else if (!flush_line(block.chapter_title, true))
                         return false;
                 }
+                if (!vertical_writing_ && line.empty() && !first_line && (cp == ' ' || cp == '\t')) {
+                    // Monoleaf: the space that overflowed a full line is the break itself;
+                    // it must not open the next line (that indented it by one space).
+                    i += n;
+                    offset += n;
+                    continue;
+                }
                 if (line.empty()) {
                     line_begin = offset;
                     line_w = first_line && !block.chapter_title ? LayoutIndentWidth() : 0;
@@ -4068,6 +4075,9 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 english_remaining = 0;
                 english_prefix = SIZE_MAX;
                 continue;
+            }
+            if (!vertical_writing_ && (cp == ' ' || cp == '\t')) {
+                continue;  // Monoleaf: the overflowing space is the break; never start the next line with it
             }
         }
         if (!line_started) {

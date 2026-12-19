@@ -39,6 +39,8 @@
 #include "ui/common/runtime/input/vk_page_repeat.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 
+bool ReadingSettingsPageBack();  // Monoleaf: book_settings_sheet.cc, one settings level up
+
 bool BookScreen::IsReadScreenActive() {
     return std::strcmp(VkKey_ActiveScreen(), kScreenRead) == 0;
 }
@@ -174,7 +176,7 @@ bool BookScreen::OnVkKey(const char* key_name) {
         if (std::strcmp(key_name, "vk_home") == 0) {
             if (st.reader.read_chrome != BookUiState::ReadChrome::kReading) {
                 if (st.settings.reader_tab == 3 && st.settings.reader_settings_page != 0) {
-                    BookLvAsync([](void*) { SelectReadingSheetTab(3); });
+                    BookLvAsync([](void*) { ReadingSettingsPageBack(); });
                 } else {
                     BookLvAsync(AsyncHideReadChrome);
                 }
@@ -205,7 +207,7 @@ bool BookScreen::OnVkKey(const char* key_name) {
                         }
                     });
                 } else if (st.settings.reader_tab == 3 && st.settings.reader_settings_page != 0) {
-                    BookLvAsync([](void*) { SelectReadingSheetTab(3); });
+                    BookLvAsync([](void*) { ReadingSettingsPageBack(); });
                 } else {
                     BookLvAsync(AsyncHideReadChrome);
                 }
