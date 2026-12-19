@@ -171,9 +171,12 @@ async function accept(data,expected=null){
     expected=catalog.find(r=>r.sha256===hash&&r.size===data.length)||null;
   }
   firmware=await verifyFull(data,expected);
+  // An older release may not read settings saved by a newer one: Full install only.
+  const older=!!(firmware.release&&catalog[0]&&firmware.release.tag!==catalog[0].tag&&firmware.release.published<catalog[0].published);
+  if(older)firmware.keep=false;
   $("#unknown").hidden=!!firmware.release;
   document.querySelector('input[name=mode][value='+(firmware.keep?"keep":"full")+']').checked=true;
-  $("#fileStatus").textContent=(firmware.release?displayTag(firmware.release.tag)+" · SHA-256 release PASS":"Unlisted file · structure verified, source unverified")+(firmware.keep?" · Keep settings available":" · Full install only");
+  $("#fileStatus").textContent=(firmware.release?displayTag(firmware.release.tag)+" · SHA-256 release PASS":"Unlisted file · structure verified, source unverified")+(firmware.keep?" · Keep settings available":older?" · Older than "+displayTag(catalog[0].tag)+": Full install only":" · Full install only");
   log("SHA-256: "+firmware.hash);
 }
 async function load(fn,expected=null){
@@ -187,7 +190,7 @@ $("#releases").onchange=async e=>{
   if(busy)return;
   pickTag=e.target.value||null;invalidate();renderCatalog();
   const r=selected();mirrorReady=null;
-  $("#catalogStatus").textContent=r===catalog[0]?"Latest verified release from GitHub":"Older release selected: "+displayTag(r.tag)+". Newer: "+displayTag(catalog[0].tag)+".";
+  $("#catalogStatus").textContent=r===catalog[0]?"Latest verified release from GitHub":"Older release selected: "+displayTag(r.tag)+". Newer: "+displayTag(catalog[0].tag)+". Older releases install with Full install only (Keep settings is off).";
   mirrorReady=await checkMirror(r);
 };
 function openManual(){
@@ -271,6 +274,7 @@ async function run(action){
   }
   let transport=null,loader=null,wake=null,usbPort=null,verified=false,wrote=false;
   const selectedMode=mode();
+  if(selectedMode==="keep"&&firmware&&!firmware.keep){busy=false;refresh();opStatus("Keep settings is not available for this firmware. Choose Full install.");return;}
   const releaseTag=firmware?.release?.tag||"unlisted";
   let operationId=null;
   let attempted=false;

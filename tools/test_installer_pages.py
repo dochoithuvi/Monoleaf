@@ -31,13 +31,14 @@ for name,transport in [("docs/index.html","serial"),("docs/mobile/index.html","w
 assert 'const PICKABLE=5;' in js and 'catalog.slice(0,PICKABLE)' in js
 assert 'const selected=()=>pickable().find(r=>r.tag===pickTag)||catalog[0];' in js
 assert 'catalogLoading||!catalog.length' in js
+assert 'if(older)firmware.keep=false;' in js  # older releases: Full install only
 assert 'expected=catalog.find(' in js # retain manual-image verification against published history
 assert 'Internal firmware build' not in js
 for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<strong id="latestInfo">' in page
     assert '<select id="releases" class="latest-release"' in page
-    assert 'mobile.mjs?v=2.6.2' in page
+    assert 'mobile.mjs?v=2.6.3' in page
 print('PASS latest version and five-release picker on desktop and mobile')
 
 # Automatic download: CORS-capable mirrors only, with progress and a clear
