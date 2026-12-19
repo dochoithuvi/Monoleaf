@@ -44,6 +44,7 @@ function refresh(){
   const keep=document.querySelector('input[name=mode][value=keep]');
   keep.disabled=busy||!firmware?.keep;
   $("#auto").disabled=busy||catalogLoading||!catalog.length;
+  $("#releases").disabled=busy||catalogLoading||!catalog.length;
   $("#catalogStatus").setAttribute("aria-busy",String(catalogLoading));
   $("#reload").disabled=busy||catalogLoading;
   $("#probe").disabled=busy||!available();
@@ -62,17 +63,25 @@ function refresh(){
 function compat(){
   $("#compat").textContent=!native&&!webusb?"USB connection is not supported in this browser. Use desktop Chrome / Edge or Android Chrome with OTG.": "Connection: "+(channel()==="webusb"?"WebUSB CDC":"Web Serial")+". Change this under advanced connection.";
 }
-// Show only the newest published verified Full BIN. Keep the fetched history
-// in memory solely to verify a manually selected older image.
-const selected=()=>catalog[0];
+// Offer the five newest published verified Full BINs; the newest is the default.
+// The full fetched history still verifies a manually chosen file.
+const PICKABLE=5;
+let pickTag=null;
+const pickable=()=>catalog.slice(0,PICKABLE);
+const selected=()=>pickable().find(r=>r.tag===pickTag)||catalog[0];
+const releaseDate=r=>{try{return new Date(r.published).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});}catch{return "";}};
 function invalidate(){
   firmware=null;$("#confirm").checked=false;$("#unofficial").checked=false;$("#cleanConfirm").checked=false;
   document.querySelector('input[name=mode][value=full]').checked=true;
   $("#unknown").hidden=true;$("#fileStatus").textContent="No firmware selected.";refresh();
 }
 function renderCatalog(){
-  const r=selected();
-  $("#releases").textContent=r?displayTag(r.tag)+(r.prerelease?" · Test release":""):"No verified release available";
+  const r=selected(),latest=catalog[0];
+  $("#latestInfo").textContent=latest?displayTag(latest.tag)+" · "+releaseDate(latest):"none";
+  const sel=$("#releases");sel.replaceChildren();
+  if(!r){sel.append(new Option("No verified release available",""));}
+  for(const [i,x] of pickable().entries())
+    sel.append(new Option(displayTag(x.tag)+" · "+releaseDate(x)+(i===0?" · Latest":"")+(x.prerelease?" · Test release":""),x.tag,false,x===r));
   $("#download").href=selected()?.url||"https://github.com/dochoithuvi/Monoleaf/releases";
   refresh();
 }
@@ -148,10 +157,10 @@ async function updateCatalog(){
     }catch(e){if(!found.length)throw e;}
     if(!found.length)throw Error("No Full BIN with SHA-256 found.");
     if(busy||firmware){$("#catalogStatus").textContent="Keeping the selected version. Refresh to load the latest catalog.";return;} // never switch selected firmware during a user operation
-    catalog=found;renderCatalog();
+    catalog=found;if(!pickable().some(r=>r.tag===pickTag))pickTag=null;renderCatalog();
     $("#catalogStatus").textContent="Latest verified release from GitHub";
-    mirrorReady=await checkMirror(catalog[0]);
-    if(mirrorReady===false&&!busy&&!firmware)$("#catalogStatus").textContent=displayTag(catalog[0].tag)+" was just published. Automatic download will be ready in a few minutes (refresh then), or use Download Full BIN below.";
+    mirrorReady=await checkMirror(selected());
+    if(mirrorReady===false&&!busy&&!firmware)$("#catalogStatus").textContent=displayTag(selected().tag)+" was just published. Automatic download will be ready in a few minutes (refresh then), or use Download Full BIN below.";
   }catch(e){$("#catalogStatus").textContent="Release list unavailable (network or GitHub limit). Showing the last known verified release; tap Refresh to try again.";}
   finally{catalogLoading=false;refresh();}
 }
@@ -174,6 +183,13 @@ async function load(fn,expected=null){
   finally{busy=false;refresh();}
 }
 $("#reload").onclick=()=>{invalidate();updateCatalog();};
+$("#releases").onchange=async e=>{
+  if(busy)return;
+  pickTag=e.target.value||null;invalidate();renderCatalog();
+  const r=selected();mirrorReady=null;
+  $("#catalogStatus").textContent=r===catalog[0]?"Latest verified release from GitHub":"Older release selected: "+displayTag(r.tag)+". Newer: "+displayTag(catalog[0].tag)+".";
+  mirrorReady=await checkMirror(r);
+};
 function openManual(){
   const d=$("#pick")?.closest("details");if(d)d.open=true;
 }

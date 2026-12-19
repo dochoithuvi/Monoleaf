@@ -27,18 +27,18 @@ for name,transport in [("docs/index.html","serial"),("docs/mobile/index.html","w
     assert p.ids.index('shareStats') < p.ids.index('auto')
     print("PASS",name)
 
-# One read-only version, not a menu of legacy releases.
-assert 'const selected=()=>catalog[0];' in js
-assert 'catalog.forEach((r,i)' not in js
+# Latest version shown up front; a picker limited to the five newest verified releases.
+assert 'const PICKABLE=5;' in js and 'catalog.slice(0,PICKABLE)' in js
+assert 'const selected=()=>pickable().find(r=>r.tag===pickTag)||catalog[0];' in js
 assert 'catalogLoading||!catalog.length' in js
 assert 'expected=catalog.find(' in js # retain manual-image verification against published history
 assert 'Internal firmware build' not in js
 for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
-    assert '<div id="releases" class="latest-release"' in page
-    assert '<select id="releases"' not in page
-    assert 'mobile.mjs?v=2.6.1' in page
-print('PASS latest-only display on desktop and mobile')
+    assert '<strong id="latestInfo">' in page
+    assert '<select id="releases" class="latest-release"' in page
+    assert 'mobile.mjs?v=2.6.2' in page
+print('PASS latest version and five-release picker on desktop and mobile')
 
 # Automatic download: CORS-capable mirrors only, with progress and a clear
 # message while a just-published release is still being mirrored.

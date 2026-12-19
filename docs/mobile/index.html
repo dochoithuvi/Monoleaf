@@ -20,7 +20,7 @@ button,select,.btn{font:inherit;color:var(--ink);background:var(--white);border:
 button,.btn{cursor:pointer;font-weight:650;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--ink);border-color:var(--ink);color:white;width:100%;margin-top:12px;min-height:52px}
 button.soft{background:var(--paper);width:100%;margin:10px 0}select{width:100%}
-.latest-release{border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-weight:650;margin:4px 0;overflow-wrap:anywhere}
+.latest-release{display:block;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:inherit;font-weight:650;margin:4px 0;background:var(--card,transparent);color:inherit;overflow-wrap:anywhere}#latestInfo{color:var(--ink)}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.textbtn{border:0;background:none;padding:6px 0;min-height:36px;font-size:13px;text-decoration:underline;text-underline-offset:3px}.row .textbtn{margin-left:auto}
 label.choice{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px;margin:9px 0}
 label.choice:has(input:checked){border-color:var(--ink);background:#fafaf7}label.choice:has(input:disabled){opacity:.58}
@@ -59,7 +59,7 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 <p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> Use Backup &amp; restore before installing. Keep the cable connected and screen awake while flashing.</p>
 <p id="compat" class="muted" role="status">Checking browser compatibility…</p>
 <section><h2><span>1</span> Firmware</h2>
-<div class="muted">Latest firmware</div><div id="releases" class="latest-release" aria-live="polite">Checking…</div>
+<div class="muted">Latest firmware: <strong id="latestInfo">checking…</strong></div><label class="muted" for="releases">Version to install (5 most recent)</label><select id="releases" class="latest-release" aria-live="polite"><option>Checking…</option></select>
 <div class="row"><small id="catalogStatus" role="status">Checking for releases…</small><button id="reload" class="textbtn" type="button">Refresh</button></div>
 <div id="analyticsConsent" hidden><label class="choice"><input id="shareStats" type="checkbox"><span><strong>Share anonymous installation statistics (optional)</strong><small>Reports page activity, verified automatic downloads, firmware release, installation mode and outcome. A random code links events from one installation only. No device ID, serial, book data or credentials; the project does not store IP addresses. Cloudflare processes network metadata. Applies to this page only; installation works without consent.</small></span></label></div>
 <button id="auto" class="soft" type="button">Download &amp; verify firmware</button>
@@ -97,5 +97,5 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 <p id="snapshotStatus" role="status" style="font-weight:650;overflow-wrap:anywhere">Not connected.</p>
 <small>Use the USB transport and BOOT options under <a href="#advanced">advanced connection</a>. A full backup can take several minutes. Keep the screen awake and cable connected.</small></section>
 <section class="feedback"><div><h2>Firmware feedback</h2><p>Report a bug, suggest a feature or share your experience. Include your firmware version and steps to reproduce any issue.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
-<footer><p>Experimental firmware. CI does not replace hardware testing. Do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="../">Desktop</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.6.1</p></footer>
-<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="./mobile.mjs?v=2.6.1"></script></body></html>
+<footer><p>Experimental firmware. CI does not replace hardware testing. Do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="../">Desktop</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.6.2</p></footer>
+<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="./mobile.mjs?v=2.6.2"></script></body></html>
