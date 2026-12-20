@@ -20,6 +20,7 @@
 #include "ui/common/drawing/font/font_loader.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/drawing/font/ui_fonts.h"
+#include "ui/common/drawing/font/ui_fonts_monoleaf.h"
 
 static constexpr const char* kTag = "MlFonts";
 static constexpr uint16_t kBold = 0x8000;
@@ -68,6 +69,13 @@ const lv_font_t* MlFont(MlText style) {
     }
     const Spec& spec = kSpecs[index];
     if (MlFontsBundled()) {
+        const bool title_style = style == MlText::BodyBold || style == MlText::Title ||
+                                 style == MlText::Hero || style == MlText::Page;
+        if (title_style) {
+            // These styles also measure book titles. Stable views let a font
+            // change update existing labels without rebuilding their layout.
+            if (const lv_font_t* font = UiFontForSize(spec.px, spec.bold)) return font;
+        }
         const auto key = spec.bold ? (spec.px | kBold) : spec.px;
         GlyphInfo sample{};
         if (spec.px >= 34 && get_glyph(0x1EC7u, key, 4, &sample)) {
