@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 #include "business/reader/epub_document.h"
 #include "business/reader/book_cover_sidecar.h"
+#include "business/reader/monoleaf_epub_jobs.h"
 #include "business/reader/list_thumbnail_cache.h"
 #include "infra/image/raster_image.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
@@ -123,8 +124,10 @@ struct MetaEntry {
     std::string title, author;
 };
 std::mutex s_meta_mutex;
+std::mutex s_meta_io_mutex;
 std::unordered_map<std::string, MetaEntry> s_meta;
 bool s_meta_loaded = false, s_meta_dirty = false;
+uint64_t s_meta_generation = 0;
 constexpr const char* kMetaFile = SD_PATH_BOOK_CACHE "/ml_library_meta.tsv";
 std::string MetaField(std::string text) {
     for (char& c : text) if (c == '\t' || c == '\n' || c == '\r') c = ' ';
@@ -132,11 +135,15 @@ std::string MetaField(std::string text) {
 }
 }  // namespace
 static void MetaLoad() {
-    std::lock_guard<std::mutex> lock(s_meta_mutex);
-    if (s_meta_loaded) return;
+    std::lock_guard<std::mutex> io_lock(s_meta_io_mutex);
+    {
+        std::lock_guard<std::mutex> lock(s_meta_mutex);
+        if (s_meta_loaded) return;
+    }
+    const int64_t started_us = esp_timer_get_time();
     FILE* f = std::fopen(kMetaFile, "r");
     if (!f) return;
-    s_meta.clear();
+    std::unordered_map<std::string, MetaEntry> loaded;
     std::string line;
     char buf[512];
     while (std::fgets(buf, sizeof(buf), f)) {
@@ -152,15 +159,25 @@ static void MetaLoad() {
             e.size = static_cast<size_t>(std::strtoull(line.c_str(), nullptr, 10));
             e.title = line.substr(b + 1, c - b - 1);
             e.author = line.substr(c + 1);
-            s_meta[line.substr(a + 1, b - a - 1)] = std::move(e);
+            loaded[line.substr(a + 1, b - a - 1)] = std::move(e);
         }
         line.clear();
-        if (s_meta.size() >= static_cast<size_t>(kMaxBooks) * 2) break;
+        if (loaded.size() >= static_cast<size_t>(kMaxBooks) * 2) break;
     }
     std::fclose(f);
-    s_meta_loaded = true;
+    const int64_t duration_us = esp_timer_get_time() - started_us;
+    if (duration_us >= 100000) {
+        ESP_LOGW(TAG, "operation=library_meta stage=load result=done duration_ms=%lld",
+                 static_cast<long long>(duration_us / 1000));
+    }
+    std::lock_guard<std::mutex> lock(s_meta_mutex);
+    if (!s_meta_loaded) {
+        s_meta = std::move(loaded);
+        s_meta_loaded = true;
+    }
 }
 static bool MetaLookup(const std::string& path, size_t size, std::string& title, std::string& author) {
+    std::lock_guard<std::mutex> io_lock(s_meta_io_mutex);
     std::lock_guard<std::mutex> lock(s_meta_mutex);
     auto it = s_meta.find(path);
     if (it == s_meta.end() || (size && it->second.size && size != it->second.size)) return false;
@@ -174,23 +191,37 @@ static void MetaStore(const std::string& path, size_t size, const std::string& t
     if (e.size == size && e.title == title && e.author == author) return;
     e.size = size; e.title = MetaField(title); e.author = MetaField(author);
     s_meta_dirty = true;
+    ++s_meta_generation;
 }
 static void MetaSave() {
-    std::lock_guard<std::mutex> lock(s_meta_mutex);
-    if (!s_meta_dirty) return;
+    std::lock_guard<std::mutex> io_lock(s_meta_io_mutex);
     std::string contents;
-    for (const auto& [path, e] : s_meta) {
-        contents += std::to_string(e.size);
-        contents += '\t';
-        contents += MetaField(path);
-        contents += '\t';
-        contents += e.title;
-        contents += '\t';
-        contents += e.author;
-        contents += '\n';
+    uint64_t generation = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_meta_mutex);
+        if (!s_meta_dirty) return;
+        generation = s_meta_generation;
+        for (const auto& [path, e] : s_meta) {
+            contents += std::to_string(e.size);
+            contents += '\t';
+            contents += MetaField(path);
+            contents += '\t';
+            contents += e.title;
+            contents += '\t';
+            contents += e.author;
+            contents += '\n';
+        }
     }
     if (contents.empty()) contents = "\n";
-    if (WriteFileAtomic(kMetaFile, reinterpret_cast<const uint8_t*>(contents.data()), contents.size())) {
+    const int64_t started_us = esp_timer_get_time();
+    const bool saved = WriteFileAtomic(kMetaFile, reinterpret_cast<const uint8_t*>(contents.data()), contents.size());
+    const int64_t duration_us = esp_timer_get_time() - started_us;
+    if (duration_us >= 100000) {
+        ESP_LOGW(TAG, "operation=library_meta stage=save result=%d duration_ms=%lld", saved ? 1 : 0,
+                 static_cast<long long>(duration_us / 1000));
+    }
+    std::lock_guard<std::mutex> lock(s_meta_mutex);
+    if (saved && generation == s_meta_generation) {
         s_meta_dirty = false;
     }
 }
@@ -495,24 +526,27 @@ static void LoadVisibleCovers() {
                     }
                 }
                 if(epoch!=s_cover_epoch.load()) return;
-                if(!GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image)) {
-                    if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty())
+                const bool thumbnail_loaded = GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                if(!thumbnail_loaded) {
+                    if(!group_covers && !metadata_loaded && info.format==BookFormat::kEpub) {
+                        const auto job = MonoleafLoadEpubMetadataAndCover(info,w,h,&result->image);
+                        if(job.cover_ready && !result->image.empty()) {
+                            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                        } else if(!job.opened && BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain) &&
+                                  !result->image.empty()) {
+                            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                        }
+                    } else if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain) &&
+                              !result->image.empty()) {
                         CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                    }
+                } else if(!group_covers && !metadata_loaded && info.format==BookFormat::kEpub) {
+                    MonoleafLoadEpubMetadataAndCover(info,w,h,nullptr);
                 }
                 if(!group_covers){
-                    // The cover loader also reads EPUB title/author when it opens the document.
                     if(!info.title.empty())result->title=info.title;
                     if(!info.author.empty())result->author=info.author;
                     if(!metadata_loaded&&info.format==BookFormat::kEpub){
-                        const bool cover_metadata_loaded = !info.author.empty() ||
-                            info.title != TitleFromPath(info.path.c_str());
-                        if(!cover_metadata_loaded){
-                            EpubDocument epub;
-                            if(epub.Open(info.path.c_str(),false)){
-                                if(!epub.Title().empty())result->title=epub.Title();
-                                result->author=epub.Author();epub.Close();
-                            }
-                        }
                         MetaStore(info.path,info.file_size,result->title,result->author);
                     }
                 }

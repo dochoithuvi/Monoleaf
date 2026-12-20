@@ -24,6 +24,7 @@
 #include "boards/common/storage/sd_access.h"
 #include "infra/storage/sd_paths.h"
 #include "business/reader/book_cover_sidecar.h"
+#include "business/reader/monoleaf_epub_jobs.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "business/reader/reader.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
@@ -192,8 +193,13 @@ void OpenBookWorker(void* arg) {
                     char sidecar[SD_FILE_PATH_CAPACITY];
                     if (BookCoverSidecarPath(ctx->info.path.c_str(), sidecar, sizeof(sidecar)) && access(sidecar, R_OK) != 0) {
                         const std::string book_path = ctx->info.path;
-                        TaskExecutor::Schedule([book_path] {
-                            SaveBookCoverSidecar(book_path.c_str());
+                        const bool epub = ctx->info.format == BookFormat::kEpub;
+                        TaskExecutor::Schedule([book_path, epub] {
+                            if (epub) {
+                                MonoleafSaveEpubCoverSidecar(book_path.c_str());
+                            } else {
+                                SaveBookCoverSidecar(book_path.c_str());
+                            }
                         }, TaskDomain::Storage);
                     }
                 }

@@ -19,6 +19,7 @@
 #include "assets/lang_config.h"
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/book_cover_sidecar.h"
+#include "business/reader/monoleaf_epub_jobs.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
 #include "business/reader/epub_document.h"
@@ -308,20 +309,13 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
                 result->title=info.title;result->author=info.author;
                 GetListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
-                if(result->image.empty()&&BookCoverSidecarAdequate(path.c_str(),max_w,max_h))
+                if(result->image.empty()&&info.format!=BookFormat::kEpub&&BookCoverSidecarAdequate(path.c_str(),max_w,max_h))
                     BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
                 if(info.format==BookFormat::kEpub&&(result->image.empty()||author.empty())){
-                    EpubDocument epub;
-                    if(epub.Open(path.c_str(),false)){
-                        if(!epub.Title().empty())result->title=epub.Title();
-                        if(!epub.Author().empty())result->author=epub.Author();
-                        if(result->image.empty()){
-                            epub.DecodeCoverImageToL8(max_w,max_h,result->image);
-                            if(!result->image.empty()&&gen==s_cover_gen.load())
-                                SaveBookCoverSidecarFromL8(path.c_str(),result->image);
-                        }
-                        epub.Close();
-                    }
+                    RasterImage* cover = result->image.empty() ? &result->image : nullptr;
+                    MonoleafLoadEpubMetadataAndCover(info,max_w,max_h,cover);
+                    if(!info.title.empty())result->title=info.title;
+                    if(!info.author.empty())result->author=info.author;
                 }
                 if(result->image.empty()&&info.format!=BookFormat::kEpub)
                     BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
