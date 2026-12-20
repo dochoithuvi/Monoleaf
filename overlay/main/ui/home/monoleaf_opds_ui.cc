@@ -241,19 +241,24 @@ struct FeedDone {
 struct CatalogSaveResult {
     uint32_t generation;
     bool saved;
+    bool removed;
 };
 
 void ApplyCatalogSave(void* data) {
     std::unique_ptr<CatalogSaveResult> result(static_cast<CatalogSaveResult*>(data));
     if (s.screen == nullptr || result->generation != s_generation.load()) return;
-    ScreenShowToast(result->saved ? "Catalog saved" : "Could not save the catalog");
+    if (!result->saved) {
+        ScreenShowToast("Could not save the catalog");
+    } else {
+        ScreenShowToast(result->removed ? "Catalog removed" : "Catalog saved");
+    }
 }
 
-bool SaveCatalogsAsync(std::vector<OpdsCatalog> catalogs) {
+bool SaveCatalogsAsync(std::vector<OpdsCatalog> catalogs, bool removed = false) {
     const uint32_t generation = s_generation.load();
-    return TaskExecutor::Schedule([catalogs = std::move(catalogs), generation]() mutable {
+    return TaskExecutor::Schedule([catalogs = std::move(catalogs), generation, removed]() mutable {
         const bool saved = OpdsSaveCatalogs(catalogs);
-        auto* result = new (std::nothrow) CatalogSaveResult{generation, saved};
+        auto* result = new (std::nothrow) CatalogSaveResult{generation, saved, removed};
         if (result != nullptr && !ScreenLvAsync(ApplyCatalogSave, result)) delete result;
     }, TaskDomain::Storage);
 }
@@ -801,7 +806,7 @@ void DeleteFromEditor() {
         s.catalogs_loaded = true;
         CloseEditor();
         ShowCatalogs();
-        if (!SaveCatalogsAsync(s.catalogs)) ScreenShowToast("Could not save the catalog");
+        if (!SaveCatalogsAsync(s.catalogs, true)) ScreenShowToast("Could not save the catalog");
     } else {
         CloseEditor();
         ShowCatalogs();
