@@ -43,6 +43,7 @@ struct KosyncRemote {
     int permille = 0;         // 0..1000
     std::string device;       // device name that saved it
     bool same_device = false; // saved by this device
+    bool network_unavailable = false; // only the pre-request network readiness check failed
 };
 
 /** @brief Fetch the saved position of a book: done(ok, remote). */

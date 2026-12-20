@@ -28,7 +28,8 @@
 #include "sysmgmt/system_state.h"
 #include "boards/common/input/input.h"
 #include "ui/common/runtime/input/input_dispatch.h"
-#include "ui/common/drawing/rendering/network_status.h"
+#include "ui/common/drawing/rendering/monoleaf_network_view_live.h"
+#include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "boards/common/display/epdiy/epdiy.h"
 #include "ui/common/drawing/font/epd_font24/epd_font24.h"  // EPD_LOGICAL_W/H、epd_logical_to_physical
 #include "lv_adapter_epdiy.h"
@@ -975,7 +976,8 @@ void LvAdapterEpdiy::UpdateStatusBar(bool update_all) {
 
     char time_str[16] = {};
     bool set_time = false;
-    const char* wifi_busy = UiNetworkBusyText(board.GetNetworkStatus());
+    const auto network_view = monoleaf_network::ReadView();
+    const char* wifi_busy = monoleaf_network::BusyText(network_view);
     const bool assistant_page = ConversationPresentation::IsActive();
     const auto device_state = SystemState::GetInstance().Device();
     // 百问联网/启动中：顶栏保留「连接中…」等，勿用时钟盖住
@@ -1040,12 +1042,14 @@ void LvAdapterEpdiy::UpdateStatusBar(bool update_all) {
     }
 
     if (network_label_ != nullptr) {
-        const char* neu = UiNetworkIcon(board.GetNetworkStatus());
+        const char* neu = monoleaf_network::Icon(network_view);
         if (neu != network_icon_) {
             network_icon_ = neu;
             lv_label_set_text(network_label_, neu != nullptr ? neu : "");
         }
     }
+    ScreenFrontlightApplyNetworkView(network_view);
+    if(network_view.Online()) MonoleafKosyncOnNetworkReady();
     int level = 0;
     bool charging = false;
     bool discharging = false;
@@ -1104,6 +1108,9 @@ void LvAdapterEpdiy::BindStatusBar(lv_obj_t* status_label, lv_obj_t* notificatio
     battery_label_ = battery_label;
     battery_pct_label_ = battery_pct_label;
     mute_label_ = mute_label;
+    // Clock, battery and connection indicators never need a grey waveform.
+    for(auto* label:{status_label_,notification_label_,network_label_,battery_label_,battery_pct_label_,mute_label_})
+        if(label) EpdSetContentRole(label,EpdContentRole::FastMonochrome);
     RestoreStatusWidgetsLocked();
 }
 

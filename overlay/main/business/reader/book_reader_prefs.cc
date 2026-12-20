@@ -258,13 +258,13 @@ static void LoadFromNvs() {
         const int value = settings.GetInt(kTextKeys[i], kTextDefaults[i]);
         s_text_values[i] = value == kTextDefaults[i] ? value : std::clamp(value, kTextMin[i], kTextMax[i]);
     }
-    if (MonoleafFirstRun("d150_reader_aa")) {
-        // Monoleaf 1.5.0: existing installs move once to anti-aliased text at the highest strength.
-        s_aa = 1;
-        s_text_values[6] = 2;
+    if (MonoleafFirstRun("d153_reader_aa")) {
+        // Prefer direct binary page turns, preserving optional AA strength and later choices.
+        s_aa = 0;
+        s_page_turn = BOARD_READER_PAGE_TURN_DEFAULT;
         Settings writer(kNvsNs, true);
-        writer.SetInt(kNvsAaKey, 1);
-        writer.SetInt(kTextKeys[6], 2);
+        writer.SetInt(kNvsAaKey, s_aa);
+        writer.SetInt("page_turn", s_page_turn);
     }
     s_ready = true;
     ESP_LOGI(TAG,

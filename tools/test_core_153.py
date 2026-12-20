@@ -53,6 +53,15 @@ assert "st.reader.open_token.load() != result->token" in sync
 assert "RequestReaderNavigation(BookSession::NavigationKind::kProgress, result->remote.permille)" in sync
 assert "s_open.revision = s_revision;" in sync
 assert "s_open.revision == s_revision" in sync
+assert "result->remote.network_unavailable && !s_open.retry_used" in sync
+assert "s_open.closing || s_open.path != result->path" in sync
+assert "s_open.retry_pending=false;" in sync
+assert "s_open.retry_used=true;" in sync
+assert "st.reader.open_token.load()!=s_open.token || s_revision!=s_open.revision" in sync
+kosync=(root/"business/reader/monoleaf_kosync.cc").read_text()
+assert "&remote.network_unavailable" in kosync
+assert "if(network_unavailable) *network_unavailable=true;" in kosync
+assert "if(network_view.Online()) MonoleafKosyncOnNetworkReady();" in (root/"ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
 assert "MonoleafKosyncOnReaderNavigation();" in (root/"ui/apps/book/book_nav.cc").read_text()
 print("PASS UI bank: JIS coverage & Thai marks; audio remount/idle, English-only, automatic sync source regressions")
 

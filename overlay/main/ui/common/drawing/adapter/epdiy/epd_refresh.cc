@@ -727,7 +727,7 @@ static void Worker(void*) {
             const bool quality_turn = turn && page_effect == EpdEffect::Page;
             // 普通差分只按变化像素是否写入灰阶选波形，动画与滚动收尾独立处理。
             int mode = promote ? MODE_GC16
-                               : ((analysis.writes_gray || scroll_settle ||
+                               : ((analysis.writes_gray ||
                                    (!scrolling && (quality_turn || gray_page_turn)))
                                       ? MODE_GL16
                                       : MODE_DU);
@@ -859,17 +859,19 @@ bool EpdRefreshInit() {
         if (saved >= 1 && !my_waveform_fast()) {
             saved = 0;
         }
-        if (MonoleafFirstRun("d150_refresh")) {
-            // Monoleaf 1.5.0: existing installs move once to Clear (least ghosting); later choices are kept.
-            saved = static_cast<int>(EpdRefreshProfile::Clear);
+        const bool du_defaults=MonoleafFirstRun("d153_refresh");
+        if (du_defaults) {
+            // Migrate once; keep the periodic clean and respect later user choices.
+            saved = my_waveform_fast()?BOARD_REFRESH_PROFILE_DEFAULT:static_cast<int>(EpdRefreshProfile::Clear);
             Settings writer("screen", true);
             writer.SetInt("refresh_profile", saved);
+            writer.SetInt("page_effect", static_cast<int>(EpdEffect::None));
         }
         refresh_profile.store(saved);
         const int count = settings.GetInt("full_refresh_n", BOARD_DISPLAY_PARTIALS_PER_FULL);
         full_refresh_count.store(EpdFullRefreshCountSupported(count)
                                      ? count : BOARD_DISPLAY_PARTIALS_PER_FULL);
-        const int page_effect = settings.GetInt("page_effect", static_cast<int>(EpdEffect::None));
+        const int page_effect = du_defaults?static_cast<int>(EpdEffect::None):settings.GetInt("page_effect", static_cast<int>(EpdEffect::None));
         screen_effect.store(page_effect == static_cast<int>(EpdEffect::Wipe)
                                 ? page_effect : static_cast<int>(EpdEffect::None));
         const int depth = settings.GetInt("black_depth", 0);

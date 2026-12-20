@@ -23,3 +23,14 @@ settings = (root / "ui/apps/settings/settings_screen.cc").read_text()
 assert "for(int count:kEpdFullRefreshOptions)" in settings
 assert "EpdSetFullRefreshCount(value)" in settings
 print("PASS refresh option/default/persistence wiring and compact font-grid source checks")
+
+# Speed defaults and migration keep periodic GC and physical error recovery.
+assert re.search(r"BOARD_REFRESH_PROFILE_DEFAULT\s+2\b", board)
+assert re.search(r"BOARD_READER_AA_DEFAULT\s+0\b", board)
+assert "d153_refresh" in refresh
+assert "page_refresh_due || partials_before >= refresh_limit" in refresh
+assert "int mode = promote ? MODE_GC16" in refresh
+assert "my_waveform_fast_du()" in refresh
+assert "analysis.writes_gray || scroll_settle" not in refresh
+assert "state_unknown" in refresh
+print("PASS routine DU defaults with periodic GC and recovery preserved")

@@ -3015,12 +3015,8 @@ void SelectReadingSheetTab(int tab) {
     }
     if (!Book_State().reader.standby_paused && settings.settings_sheet && lv_obj_is_visible(settings.settings_sheet)) {
         EpdRequestContentChange();
-        // A partial update leaves the previous tab's text behind on E-Ink.
-        if (tab != Book_State().settings.reader_tab) {
-            if (auto* display = LVAdapterDisplay::Instance()) {
-                display->RequestFullOnNextCommit();
-            }
-        }
+        // Do not clean on every tap. Normal DU updates and periodic ghost
+        // cleanup are handled by the display worker.
     }
     if (tab != 2) {
         ResetBookmarkSelection();

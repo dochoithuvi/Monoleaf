@@ -38,7 +38,7 @@ inline void MonoleafSetShowBatteryPercent(bool show) {
 
 /**
  * Sharp UI text: menus, lists and panels keep their anti-aliased grey edges instead of being cut to pure black and
- * white. On by default since 1.5.0; off gives the stock black/white UI, whose updates refresh faster (DU).
+ * white. Off by default for Monoleaf 1.5.3; the optional grey mode needs longer refreshes.
  * Read on every draw task, so it is served from memory after the first call.
  */
 inline bool MonoleafUiAntialias() {
@@ -46,7 +46,7 @@ inline bool MonoleafUiAntialias() {
     int value = ui_antialias.load(std::memory_order_relaxed);
     if (value < 0) {
         Settings settings("monoleaf");
-        value = settings.GetInt(kUiAntialiasKey, 1) != 0 ? 1 : 0;
+        value = settings.GetInt(kUiAntialiasKey, 0) != 0 ? 1 : 0;
         ui_antialias.store(value, std::memory_order_relaxed);
     }
     return value != 0;

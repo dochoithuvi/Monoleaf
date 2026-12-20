@@ -232,10 +232,12 @@ static std::string TrimServer(std::string server) {
 
 /** @return HTTP status, 0 when the request could not be made. */
 static int Request(const KosyncConfig& config, const char* method, const std::string& path, std::string body,
-                   std::string* response) {
+                   std::string* response, bool* network_unavailable = nullptr) {
+    if(network_unavailable) *network_unavailable=false;
     PowerNeedHold network_hold(PowerNeed::OtaDownload);
     auto& board = Board::GetInstance();
     if (board.IsWifiConfigMode() || !board.EnsureNetworkReady(kNetworkWaitMs)) {
+        if(network_unavailable) *network_unavailable=true;
         ESP_LOGW(kTag, "operation=request result=no_network");
         return 0;
     }
@@ -299,7 +301,7 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
                 [config, hash, done]() {
                     KosyncRemote remote;
                     std::string body;
-                    const int status = Request(config, "GET", "/syncs/progress/" + hash, "", &body);
+                    const int status = Request(config, "GET", "/syncs/progress/" + hash, "", &body, &remote.network_unavailable);
                     bool ok = status == 200;
                     if (ok) {
                         cJSON* root = cJSON_Parse(body.c_str());

@@ -24,6 +24,9 @@ struct OpenSync {
     uint32_t token = 0;
     uint32_t revision = 0; // navigation since pull started (UI thread only)
     int baseline = -1;
+    bool retry_pending = false;
+    bool retry_used = false;
+    bool closing = false;
 };
 OpenSync s_open;
 uint32_t s_revision = 0;
@@ -47,9 +50,16 @@ bool ReaderReady() {
 void ApplyPull(void* data) {
     std::unique_ptr<PullResult> result(static_cast<PullResult*>(data));
     auto& st = Book_State();
-    if (s_open.path != result->path || s_open.token != result->token ||
+    if (s_open.closing || s_open.path != result->path || s_open.token != result->token ||
         st.reader.open_token.load() != result->token) return;
-    if (!result->ok || !result->remote.found) return;
+    if (!result->ok) {
+        // Retry only a readiness failure, not authentication/server errors.
+        // Never enable Wi-Fi implicitly or move a book after the user navigated.
+        if(result->remote.network_unavailable && !s_open.retry_used &&
+           s_revision==result->revision) s_open.retry_pending=true;
+        return;
+    }
+    if(!result->remote.found) return;
     // An asynchronous response must never move a different book or interrupt
     // navigation already requested by the reader while the network was waking.
     if (!ReaderReady() || st.reader.session->Info().path != result->path ||
@@ -66,9 +76,21 @@ void ApplyPull(void* data) {
     }
 }
 
+void SchedulePull(const std::string& path,uint32_t token,uint32_t revision) {
+    KosyncRequestPull(path, [path, token, revision](bool ok, const KosyncRemote& remote) {
+        auto result = std::unique_ptr<PullResult>(new(std::nothrow) PullResult{path, token, revision, ok, remote});
+        if (!result) return;
+        auto* raw = result.release();
+        if (!ScreenLvAsync(ApplyPull, raw)) delete raw;
+    });
+}
+
 } // namespace
 
-void MonoleafKosyncOnReaderNavigation() { ++s_revision; }
+void MonoleafKosyncOnReaderNavigation() {
+    ++s_revision;
+    s_open.retry_pending=false;
+}
 
 void MonoleafKosyncOnBookOpened() {
     auto& st = Book_State();
@@ -78,15 +100,26 @@ void MonoleafKosyncOnBookOpened() {
     s_open = {path, token, revision, st.reader.session->ReadingProgressX10()};
     s_last_pushed_path.clear();
     s_last_pushed_permille = -1;
-    KosyncRequestPull(path, [path, token, revision](bool ok, const KosyncRemote& remote) {
-        auto result = std::unique_ptr<PullResult>(new(std::nothrow) PullResult{path, token, revision, ok, remote});
-        if (!result) return;
-        auto* raw = result.release();
-        if (!ScreenLvAsync(ApplyPull, raw)) delete raw;
-    });
+    SchedulePull(path,token,revision);
+}
+
+void MonoleafKosyncOnNetworkReady() {
+    if(!s_open.retry_pending || s_open.retry_used || s_open.closing) return;
+    const auto& st=Book_State();
+    if(st.reader.open_token.load()!=s_open.token || s_revision!=s_open.revision) {
+        s_open.retry_pending=false;
+        return;
+    }
+    if(!ReaderReady() || st.reader.session->Info().path!=s_open.path) return;
+    s_open.retry_pending=false;
+    s_open.retry_used=true;
+    ESP_LOGI(kTag,"operation=auto_pull result=retry_network_ready");
+    SchedulePull(s_open.path,s_open.token,s_open.revision);
 }
 
 void MonoleafKosyncOnBookClosing() {
+    s_open.closing=true;
+    s_open.retry_pending=false;
     auto& st = Book_State();
     if (!st.reader.session || !st.reader.session->IsOpen()) return;
     const std::string path = st.reader.session->Info().path;

@@ -7,8 +7,8 @@
 #include <new>
 #include "boards/common/bluetooth/ble_page_turner.h"
 #include <esp_log.h>
-#include <esp_wifi.h>
-#include <wifi_station.h>
+#include "src/misc/cache/instance/lv_image_cache.h"
+#include "src/misc/cache/instance/lv_image_header_cache.h"
 #include "ui/common/runtime/input/input_dispatch.h"
 #include "ui/common/widgets/screen_frontlight.h"
 #include "boards/common/board/dual_network_board.h"
@@ -23,6 +23,7 @@
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/drawing/rendering/home_icon_source.h"
 #include "ui/common/drawing/rendering/quick_action_glyphs.h"
+#include "ui/common/drawing/rendering/monoleaf_network_view.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_scale.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -46,17 +47,6 @@ void ScreenFrontlightSetChangedCallback(void (*changed)()) {
 }
 
 
-enum class ScreenFrontlightWifiState {
-    Unknown = -1,  // 尚未绘制
-    Switching,     // 开关切换中
-    Failed,        // 开关操作失败
-    Off,           // Wi-Fi 已关闭或当前为蜂窝网络
-    AccessPoint,   // 热点已开启
-    Connected,     // 已连接无线网络
-    Connecting,    // 正在连接无线网络
-    Disconnected,  // 已开启但未连接
-};
-
 struct ScreenFrontlightPanelUi {
     lv_obj_t* root = nullptr;                                                   // 全屏触摸遮罩
     EpdStatusBar previous_status;                                               // 原页面状态栏绑定
@@ -77,9 +67,7 @@ struct ScreenFrontlightPanelUi {
     lv_obj_t* brightness = nullptr;                                             // 亮度滑条
     lv_obj_t* warmth = nullptr;                                                 // 色温滑条
     lv_obj_t* refresh_interval = nullptr;  // 当前全刷间隔
-    lv_timer_t* timer = nullptr;                                                // 网络状态刷新
-    ScreenFrontlightWifiState wifi_state = ScreenFrontlightWifiState::Unknown;  // 已绘制的网络状态
-    int wifi_enabled = -1;
+    monoleaf_network::View network_view{};
     int light_value[2] = {-1,-1};
     int refresh_count = -1;
     int light_state = -1;                                                       // 已绘制的前光开关状态
@@ -224,8 +212,7 @@ static void ToggleLight(lv_event_t*) {
 }
 
 static bool WifiNetworkSelected() {
-    auto* dual = dynamic_cast<DualNetworkBoard*>(&Board::GetInstance());
-    return dual == nullptr || dual->GetNetworkType() == NetworkType::WIFI;
+    return NetworkSettingsCurrentType() == NetworkType::WIFI;
 }
 
 static void RefreshPager() {
@@ -241,57 +228,21 @@ static void TogglePager(lv_event_t*) {
     if(!BlePageTurnerSetEnabled(!BlePageTurnerGetSnapshot().enabled)) ScreenShowToast("Pager unavailable");
     RefreshPager();
 }
-static void RefreshWifi(lv_timer_t*) {
-    if (!s_ui.root) {
-        return;
-    }
+void ScreenFrontlightApplyNetworkView(const monoleaf_network::View& view) {
+    if (!s_ui.root || !s_ui.wifi_title) return;
     RefreshPager();
-    const bool cellular = !WifiNetworkSelected();
-    auto* wifi = cellular ? nullptr : &WifiStation::GetInstance();
-    const bool enabled = cellular ? NetworkCellularIsEnabled() : wifi->IsUserEnabled();
-    const auto switch_state = cellular ? NetworkCellularGetSwitchState() : NetworkWifiGetSwitchState();
-    ScreenFrontlightWifiState state = ScreenFrontlightWifiState::Off;
-    if (NetworkSwitchBusy(switch_state)) {
-        state = ScreenFrontlightWifiState::Switching;
-    } else if (switch_state == NetworkSwitchState::kFailed) {
-        state = ScreenFrontlightWifiState::Failed;
-    } else if (enabled) {
-        if (cellular) {
-            const auto status = Board::GetInstance().GetNetworkStatus();
-            if (status.phase == NetworkPhase::Ready) {
-                state = ScreenFrontlightWifiState::Connected;
-            } else if (status.phase == NetworkPhase::Connecting) {
-                state = ScreenFrontlightWifiState::Connecting;
-            } else {
-                state = ScreenFrontlightWifiState::Disconnected;
-            }
-        } else {
-            wifi_mode_t mode = WIFI_MODE_NULL;
-            if (esp_wifi_get_mode(&mode) == ESP_OK && (mode & WIFI_MODE_AP) != 0) {
-                state = ScreenFrontlightWifiState::AccessPoint;
-            } else if (wifi->IsConnected()) {
-                state = ScreenFrontlightWifiState::Connected;
-            } else {
-                state = wifi->IsLinkInProgress() ? ScreenFrontlightWifiState::Connecting
-                                                : ScreenFrontlightWifiState::Disconnected;
-            }
-        }
-    }
-    // 网络状态不变时不改对象，避免周期性触发墨水屏刷新。
-    if (state == s_ui.wifi_state && s_ui.wifi_enabled==static_cast<int>(enabled)) {
-        return;
-    }
-    s_ui.wifi_state = state;
-    s_ui.wifi_enabled=enabled;
-    // Expose transient failures instead of updating an invisible status label.
-    lv_label_set_text(s_ui.wifi_title,state==ScreenFrontlightWifiState::Failed?"Failed":
-        state==ScreenFrontlightWifiState::Switching?"Switching":cellular?"Mobile":"Wi-Fi");
-    const auto foreground = enabled ? UiColorBackground() : UiColorForeground();
-    lv_obj_set_style_bg_color(s_ui.wifi, enabled ? UiColorForeground() : QuickTile(), 0);
+    const auto old=s_ui.network_view;
+    if(old.phase==view.phase && old.enabled==view.enabled && old.failed==view.failed &&
+       old.cellular==view.cellular) return;
+    s_ui.network_view=view;
+    lv_label_set_text(s_ui.wifi_title,monoleaf_network::Caption(view));
+    // Tile fill denotes the user's radio setting, not Internet availability.
+    const auto foreground=view.enabled?UiColorBackground():UiColorForeground();
+    lv_obj_set_style_bg_color(s_ui.wifi,view.enabled?UiColorForeground():QuickTile(),0);
     lv_obj_set_style_text_color(s_ui.wifi_title,foreground,0);
     QuickIconColor(s_ui.wifi_icon,foreground);
-
-    lv_obj_set_state(s_ui.wifi, LV_STATE_DISABLED, !cellular && NetworkSwitchBusy(switch_state));
+    lv_obj_set_state(s_ui.wifi,LV_STATE_DISABLED,view.Busy());
+    if(view.failed && !old.failed) ScreenShowToast("Network switch failed");
 }
 
 static void ToggleWifi(lv_event_t*) {
@@ -300,7 +251,7 @@ static void ToggleWifi(lv_event_t*) {
     } else if (!ScreenShowCellularBusy()) {
         NetworkCellularToggle();
     }
-    RefreshWifi(nullptr);
+    if(auto* display=LVAdapterDisplay::Instance()) display->UpdateStatusBar();
 }
 
 static lv_obj_t* Box(lv_obj_t* parent, int x, int y, int width, int height) {
@@ -426,9 +377,6 @@ void ScreenFrontlightShow() {
     lv_obj_add_event_cb(
         root,
         [](lv_event_t*) {
-            if (s_ui.timer) {
-                lv_timer_delete(s_ui.timer);
-            }
             if (auto* display = LVAdapterDisplay::Instance();
                 display && display->GetBoundStatusBar().status_label == s_ui.panel_status_label) {
                 auto status = s_ui.previous_status;
@@ -469,22 +417,15 @@ void ScreenFrontlightShow() {
     lv_obj_set_style_border_color(panel,UiColorForeground(),0);
     lv_obj_clear_flag(panel,LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_flag(panel,LV_OBJ_FLAG_CLICKABLE);  // taps on card gaps must not close it
-    // Monoleaf 1.5.0: Sharp UI text keeps the panel anti-aliased; off, the whole panel updates in fast black/white.
-    EpdSetContentRole(panel, MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : EpdContentRole::FastMonochrome);
+    // Native icon masks threshold cleanly to black/white; always keep quick controls on DU.
+    EpdSetContentRole(panel, EpdContentRole::FastMonochrome);
     // The status bar is created after the card so it draws on top of it.
-    const auto status = ScreenCreateStatusBar(root);
+    const auto status = ScreenCreateStatusBar(root, true);
     s_ui.panel_status_label = status.status_label;
     lv_obj_set_style_bg_opa(status.bar, LV_OPA_TRANSP, 0);
-    lv_obj_add_flag(lv_obj_get_parent(status.network_label),LV_OBJ_FLAG_HIDDEN);
-    auto* battery_group=lv_obj_get_parent(status.battery_label);
-    lv_obj_add_flag(battery_group,LV_OBJ_FLAG_FLOATING);
-    lv_obj_align(battery_group,LV_ALIGN_RIGHT_MID,-margin,0);
-    lv_obj_set_style_text_font(status.status_label,UiFont(UiFontRole::TitleEmphasis),0);
-    lv_obj_set_style_text_align(status.status_label,LV_TEXT_ALIGN_LEFT,0);
-    lv_obj_align(status.status_label,LV_ALIGN_LEFT_MID,margin,0);
-    if (auto* display = LVAdapterDisplay::Instance()) {
-        display->UpdateStatusBar(true);
-    }
+    // Keep the normal left-clock/right-network-and-battery layout, including
+    // the live network indicator. Do not hide its parent or float the group.
+    lv_obj_clear_flag(lv_obj_get_parent(status.network_label),LV_OBJ_FLAG_CLICKABLE);
 
     // Row 1: five square-cornered tiles, icon above a caption.
     const int w=std::max(1,(width-2*margin-4*gap)/5);
@@ -580,11 +521,7 @@ void ScreenFrontlightShow() {
     lv_obj_clear_flag(handle,LV_OBJ_FLAG_CLICKABLE);
 
     RefreshScreenControls();
-    RefreshWifi(nullptr);
-    s_ui.timer = lv_timer_create(RefreshWifi, 1000, nullptr);
-    if (auto* display = LVAdapterDisplay::Instance()) {
-        display->RequestFullOnNextCommit();
-    }
+    if(auto* display=LVAdapterDisplay::Instance()) display->UpdateStatusBar();
 }
 
 void ScreenFrontlightHide() {
@@ -592,9 +529,8 @@ void ScreenFrontlightHide() {
         return;
     }
     SaveLight();
-    if (auto* display = LVAdapterDisplay::Instance()) {
-        display->RequestFullOnNextCommit();
-    }
+    // The normal differential renderer restores the underlying screen.
+    // Periodic/full recovery cleaning remains owned by the refresh worker.
     lv_obj_delete(s_ui.root);
     if (s_changed != nullptr) {
         s_changed();

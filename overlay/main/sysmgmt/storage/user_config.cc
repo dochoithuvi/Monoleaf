@@ -530,25 +530,27 @@ static bool PutField(cJSON* root, const ConfigField& field, cJSON* value) {
 }
 
 /**
- * Monoleaf 1.5.1: the 1.5.0 display defaults (Clear refresh, reading anti-aliasing on at the highest strength) are
- * written into the settings file itself, once per device, before it is imported. 1.5.0 changed only NVS, and the
- * import at the next boot brought the old values back from the microSD card.
+ * Monoleaf 1.5.3: migrate the speed-oriented DU defaults in the settings file
+ * once before import; otherwise the previous SD preferences overwrite NVS on boot.
  */
 static bool ApplyMonoleafDefaults(cJSON* root, bool reading) {
-    if (!MonoleafFirstRun(reading ? "d151_reader" : "d151_screen")) {
+    if (!MonoleafFirstRun(reading ? "d153_readdu" : "d153_scrdu")) {
         return false;
     }
     bool changed = false;
+    if(!reading) MonoleafSetUiAntialias(false);
     for (const auto& field : kFields) {
         if (IsReading(field) != reading) {
             continue;
         }
         int value = -1;
         if (!std::strcmp(field.ns, "reader") && HasKey(field, "aa")) {
-            value = 1;
-        } else if (!std::strcmp(field.ns, "reader") && HasKey(field, "aa_strength")) {
-            value = 2;
+            value = BOARD_READER_AA_DEFAULT;
+        } else if (!std::strcmp(field.ns, "reader") && HasKey(field, "page_turn")) {
+            value = BOARD_READER_PAGE_TURN_DEFAULT;
         } else if (!std::strcmp(field.ns, "screen") && HasKey(field, "refresh_profile")) {
+            value = BOARD_REFRESH_PROFILE_DEFAULT;
+        } else if (!std::strcmp(field.ns, "screen") && HasKey(field, "page_effect")) {
             value = 0;
         }
         if (value >= 0 && PutField(root, field, cJSON_CreateNumber(value))) {
@@ -1105,8 +1107,8 @@ static bool SyncFile(bool reading) {
     }
     if (monoleaf_defaults && reading) {
         // The reader may already hold the old values in memory: apply them now, not only after a restart.
-        BookReaderPrefsSetAntialias(1);
-        BookReaderPrefsSetTextValue(BookTextOption::AaStrength, 2);
+        BookReaderPrefsSetAntialias(BOARD_READER_AA_DEFAULT);
+        BookReaderPrefsSetPageTurn(BOARD_READER_PAGE_TURN_DEFAULT);
     }
     if (write && !WriteJson(reading, root.get(), invalid_file)) {
         return false;

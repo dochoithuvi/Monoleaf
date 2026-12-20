@@ -3,7 +3,7 @@ root = Path(__file__).resolve().parents[1] / "overlay/main"
 panel = (root / "ui/common/widgets/screen_frontlight.cc").read_text()
 touch = (root / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy_touch.cc").read_text()
 sheet = (root / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
-for token in ("ScreenCreateStatusBar(root)", "NetworkWifiToggle()", "BlePageTurnerSetEnabled", "light.target_brightness()", "light.warmth()", "LV_SLIDER_ORIENTATION_HORIZONTAL", "EpdSetRefreshProfile", "EpdSetFullRefreshCount", "SaveLight()", "s_window_modal.Bind", "ScreenFrontlightOwnsDrag"):
+for token in ("ScreenCreateStatusBar(root, true)", "NetworkWifiToggle()", "BlePageTurnerSetEnabled", "light.target_brightness()", "light.warmth()", "LV_SLIDER_ORIENTATION_HORIZONTAL", "EpdSetRefreshProfile", "EpdSetFullRefreshCount", "SaveLight()", "s_window_modal.Bind", "ScreenFrontlightOwnsDrag"):
     assert token in panel, token
 assert "kQuickCatPawImage" not in panel
 assert "origin.y>=DisplayUiLogH()-UiSy(72)" in touch
@@ -56,14 +56,27 @@ assert "QuickIcon(row" in panel and "LV_ALIGN_RIGHT_MID,0,0" in panel
 assert "static lv_color_t QuickTile() { return UiColorBackground(); }" in panel
 assert "s_ui.light_value[i]!=values[i]" in panel
 assert "s_ui.refresh_count!=count" in panel
-assert "s_ui.wifi_enabled==static_cast<int>(enabled)" in panel
+assert "old.phase==view.phase && old.enabled==view.enabled" in panel
+assert "ScreenFrontlightApplyNetworkView(const monoleaf_network::View& view)" in panel
+assert "lv_timer_create(RefreshWifi" not in panel
+assert "lv_obj_get_parent(status.network_label),LV_OBJ_FLAG_HIDDEN" not in panel
+assert 'src/misc/cache/instance/lv_image_cache.h' in panel
+assert 'src/misc/cache/instance/lv_image_header_cache.h' in panel
+adapter=(root/"ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
+update=adapter.split("void LvAdapterEpdiy::UpdateStatusBar(bool update_all)",1)[1].split("void LvAdapterEpdiy::BindStatusBar",1)[0]
+assert update.count("monoleaf_network::ReadView()")==1
+assert "monoleaf_network::Icon(network_view)" in update
+assert "monoleaf_network::BusyText(network_view)" in update
+assert "ScreenFrontlightApplyNetworkView(network_view)" in update
+assert "board.GetNetworkStatus()" not in update
 assert "light_status" not in panel and "wifi_status" not in panel
 # 1.0.13 device photos: light-grey fills vanished. The panel must be tagged
 # grey-capable and every grey control must carry a dark edge as a fallback.
 # 1.4.5: black/white Quick Control, fast DU updates while dragging.
 # 1.5.0: Sharp UI text keeps the panel anti-aliased; off, it is fast black/white again.
-assert ("EpdSetContentRole(panel, MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : "
-        "EpdContentRole::FastMonochrome)") in panel and "0xe2e2e2" not in panel
+assert "EpdSetContentRole(panel, EpdContentRole::FastMonochrome)" in panel and "0xe2e2e2" not in panel
+assert "RequestFullOnNextCommit()" not in panel
+assert "EpdSetContentRole(label,EpdContentRole::FastMonochrome)" in adapter
 assert "QuickMuted" not in panel
 assert "lv_obj_set_style_border_color(obj,QuickEdge(),0)" in panel
 assert "lv_obj_set_style_border_color(slider,QuickEdge(),LV_PART_MAIN)" in panel
@@ -101,7 +114,7 @@ assert "lv_obj_set_style_bg_color(row,current?AtelierMuted()" in sheet
 assert ("EpdSetContentRole(sheet, MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : "
         "EpdContentRole::FastMonochrome)") in sheet
 assert "static lv_color_t AtelierMuted(){return lv_color_hex(0xffffff);}" in sheet
-assert "display->RequestFullOnNextCommit();" in sheet.split("void SelectReadingSheetTab",1)[1].split("bool CancelBookmarkMultiSelection",1)[0]
+assert "display->RequestFullOnNextCommit();" not in sheet.split("void SelectReadingSheetTab",1)[1].split("bool CancelBookmarkMultiSelection",1)[0]
 assert "More settings" in sheet and '"..."' not in sheet
 assert '"Aa B"' not in sheet and "FontStyleLabel(name)" in sheet
 assert "s_toc_page_label" in sheet and "AtelierChevron(footer" in sheet
@@ -139,4 +152,8 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror",
                     "-I",str(root / "ui/common/drawing/rendering"),
                     str(Path(__file__).with_name("test_quick_icons.cc")),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+    subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror",
+                    "-I",str(root / "ui/common/drawing/rendering"),
+                    str(Path(__file__).with_name("test_network_view.cc")),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

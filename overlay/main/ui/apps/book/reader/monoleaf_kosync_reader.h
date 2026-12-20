@@ -12,3 +12,6 @@ void MonoleafKosyncOnBookClosing();
 
 /** @brief Track accepted reader navigation to guard against late pull results. */
 void MonoleafKosyncOnReaderNavigation();
+
+/** @brief An open, untouched book may retry one offline pull when the network is ready. LVGL lock required. */
+void MonoleafKosyncOnNetworkReady();
