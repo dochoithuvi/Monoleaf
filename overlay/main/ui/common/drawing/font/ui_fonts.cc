@@ -12,8 +12,10 @@
 #include <esp_log.h>
 #include <esp_timer.h>
 #include "ui_fonts.h"
+#include "ui_fonts_monoleaf.h"
 #include "infra/monoleaf_config.h"
 #include "fontpack_lvgl.h"
+#include "font_loader.h"
 #include "ttf_runtime.h"
 #include "assets/lang_config.h"
 #include "boards/common/storage/sd_access.h"
@@ -28,24 +30,34 @@
 struct UiFontSpec {
     int size; // 字号，像素
     bool emphasis; // 使用强调字重
+    uint8_t font_slot = 0;
+    bool monoleaf_title = false;
 };
 
 static constexpr UiFontSpec kUiFontSpecs[] = {
     {GetUiResourceProfile().ui_font_size, false}, {GetUiResourceProfile().ui_font_size, false},
     {GetUiResourceProfile().ui_font_size, true}, {GetUiResourceProfile().ui_font_size, true},
     {GetUiResourceProfile().ui_large_font_size, false}, {GetUiResourceProfile().ui_large_font_size, true},
-    {GetUiResourceProfile().ui_caption_font_size, true}, {GetUiResourceProfile().ui_caption_font_size, false},
+    {GetUiResourceProfile().ui_caption_font_size, true, 1}, {GetUiResourceProfile().ui_caption_font_size, false, 1},
+    // Monoleaf book-title styles. The selected face is loaded at these sizes;
+    // the built-in font remains the fallback view.
+    {GetUiResourceProfile().ui_font_size, true, 0, true}, {34, true, 2, true},
+    {42, true, 3, true}, {56, true, 4, true},
 };
+static constexpr unsigned kUiRoleCount = 8;
 static constexpr unsigned kUiFontCount = sizeof(kUiFontSpecs) / sizeof(kUiFontSpecs[0]);
-static_assert(kUiFontCount == static_cast<unsigned>(UiFontRole::Caption) + 1);
+static_assert(kUiRoleCount == static_cast<unsigned>(UiFontRole::Caption) + 1);
 
 struct UiFontResource {
     char file[SD_FILE_NAME_CAPACITY] = {}; // fonts_ttf 内的文件名
     unsigned generation = 0; // 字体加载时的 SD 挂载代次，发布后保持不变
-    TtfRuntime* fonts[2] = {}; // 正文及辅助字号，字号相同则共用实例
+    TtfRuntime* fonts[5] = {}; // 正文、辅助及 Monoleaf 标题字号
     lv_font_t preview{}; // 预览控件引用的稳定字体对象
 
     ~UiFontResource() {
+        TtfRuntimeClose(fonts[4]);
+        TtfRuntimeClose(fonts[3]);
+        TtfRuntimeClose(fonts[2]);
         if (fonts[1] != fonts[0]) {
             TtfRuntimeClose(fonts[1]);
         }
@@ -71,7 +83,12 @@ static const std::array<const lv_font_t*, kUiFontCount>& BuiltinFonts() {
         std::array<const lv_font_t*, kUiFontCount> result{};
         for (unsigned i = 0; i < result.size(); ++i) {
             const auto& spec = kUiFontSpecs[i];
-            if(spec.emphasis)result[i]=fontpack_lv_font_get(static_cast<uint16_t>(spec.size|0x8000u),2);
+            const uint16_t key = spec.emphasis ? static_cast<uint16_t>(spec.size | 0x8000u) : spec.size;
+            if (spec.monoleaf_title && spec.size >= 34) {
+                GlyphInfo sample{};
+                if (get_glyph(0x1EC7u, key, 4, &sample)) result[i] = fontpack_lv_font_get(key, 4);
+            }
+            if (!result[i] && spec.emphasis) result[i] = fontpack_lv_font_get(key, 2);
             if(!result[i])result[i]=fontpack_lv_font_get(spec.size,2);
             if (!result[i]) {
                 result[i] = fontpack_lv_font_ui();
@@ -87,8 +104,7 @@ static const lv_font_t* FontSource(unsigned index, UiFontResourcePtr& owner) {
         std::lock_guard<std::mutex> lock(s_font_mutex);
         owner = s_use_builtin ? UiFontResourcePtr{} : s_current;
     }
-    const bool caption = kUiFontSpecs[index].size == GetUiResourceProfile().ui_caption_font_size;
-    const auto* selected = owner ? TtfRuntimeFont(owner->fonts[caption ? 1 : 0]) : nullptr;
+    const auto* selected = owner ? TtfRuntimeFont(owner->fonts[kUiFontSpecs[index].font_slot]) : nullptr;
     return selected ? selected : BuiltinFonts()[index];
 }
 
@@ -99,12 +115,15 @@ static bool ViewGlyphMetrics(const lv_font_t* view, lv_font_glyph_dsc_t* output,
     if (!source->get_glyph_dsc(source, output, letter, next)) {
         return false;
     }
-    if (output->box_h > view->line_height) {
-        return false;
+    const bool custom = owner && source != BuiltinFonts()[index];
+    if (!kUiFontSpecs[index].monoleaf_title || custom) {
+        if (output->box_h > view->line_height) {
+            return false;
+        }
+        output->ofs_y = std::clamp<int>(output->ofs_y, -view->base_line,
+                                        view->line_height - view->base_line - output->box_h);
     }
-    output->ofs_y = std::clamp<int>(output->ofs_y, -view->base_line,
-                                    view->line_height - view->base_line - output->box_h);
-    if (owner && owner->file[0] && kUiFontSpecs[index].emphasis && output->box_w > 0) {
+    if (custom && kUiFontSpecs[index].emphasis && output->box_w > 0) {
         if (output->box_w == UINT16_MAX) {
             return false;
         }
@@ -120,7 +139,7 @@ static const void* ViewGlyphBitmap(lv_font_glyph_dsc_t* glyph, lv_draw_buf_t* ou
     const auto* source = FontSource(index, owner);
     auto original = *glyph;
     original.resolved_font = source;
-    const bool expand = owner && owner->file[0] && kUiFontSpecs[index].emphasis && original.box_w > 0;
+    const bool expand = owner && source != BuiltinFonts()[index] && kUiFontSpecs[index].emphasis && original.box_w > 0;
     if (expand) {
         --original.box_w;
     }
@@ -157,7 +176,7 @@ static std::array<lv_font_t, kUiFontCount>& FontViews() {
             result[i].dsc = &kUiFontSpecs[i];
             result[i].get_glyph_dsc = ViewGlyphMetrics;
             result[i].get_glyph_bitmap = ViewGlyphBitmap;
-            result[i].static_bitmap = 0;
+            result[i].static_bitmap = kUiFontSpecs[i].monoleaf_title ? BuiltinFonts()[i]->static_bitmap : 0;
         }
         return result;
     }();
@@ -172,13 +191,18 @@ static bool ValidFontFile(const char* file) {
     return !file[0] || (extension && (strcasecmp(extension, ".ttf") == 0 || strcasecmp(extension, ".otf") == 0));
 }
 
-static void UpdateFontViews(const UiFontResourcePtr& resource) {
+static void UpdateFontView(unsigned index, const UiFontResourcePtr& resource) {
     auto& views = FontViews();
-    for (unsigned i = 0; i < views.size(); ++i) {
-        const bool caption = kUiFontSpecs[i].size == GetUiResourceProfile().ui_caption_font_size;
-        const auto* selected = resource ? TtfRuntimeFont(resource->fonts[caption ? 1 : 0]) : nullptr;
-        views[i].fallback = selected ? BuiltinFonts()[i] : BuiltinFonts()[i]->fallback;
+    const auto& spec = kUiFontSpecs[index];
+    const auto* selected = resource ? TtfRuntimeFont(resource->fonts[spec.font_slot]) : nullptr;
+    views[index].fallback = selected ? BuiltinFonts()[index] : BuiltinFonts()[index]->fallback;
+    if (spec.monoleaf_title) {
+        views[index].static_bitmap = selected ? 0 : BuiltinFonts()[index]->static_bitmap;
     }
+}
+
+static void UpdateFontViews(const UiFontResourcePtr& resource) {
+    for (unsigned i = 0; i < kUiFontCount; ++i) UpdateFontView(i, resource);
 }
 
 static bool PublishFont(const UiFontResourcePtr& resource, uint32_t revision, bool restore) {
@@ -298,7 +322,16 @@ static void RefreshFontSource(unsigned generation) {
 
 const lv_font_t* UiFont(UiFontRole role) {
     const auto index = static_cast<unsigned>(role);
-    return &FontViews()[index < kUiFontCount ? index : 0];
+    return &FontViews()[index < kUiRoleCount ? index : 0];
+}
+
+const lv_font_t* UiFontForSize(uint16_t size_px, bool emphasis) {
+    for (unsigned i = kUiRoleCount; i < kUiFontCount; ++i) {
+        const auto& spec = kUiFontSpecs[i];
+        if (spec.size != size_px || spec.emphasis != emphasis) continue;
+        return &FontViews()[i];
+    }
+    return nullptr;
 }
 
 const lv_font_t* UiFontCompact(const lv_font_t* preferred) {
@@ -354,6 +387,19 @@ UiFontResourcePtr UiFontLoadFile(const char* file, bool preview_only, int* error
         ? resource->fonts[0] : TtfRuntimeOpen(path, GetUiResourceProfile().ui_caption_font_size, TtfRuntimeUse::SystemUi, error);
     if (!resource->fonts[1]) {
         return {};
+    }
+    if (!preview_only) {
+        // Title faces are optional: tight PSRAM must not block the system-font apply.
+        for (unsigned i = kUiRoleCount; i < kUiFontCount; ++i) {
+            const auto& spec = kUiFontSpecs[i];
+            if (spec.font_slot < 2 || resource->fonts[spec.font_slot]) continue;
+            int extra_error = 0;
+            resource->fonts[spec.font_slot] = TtfRuntimeOpen(path, spec.size, TtfRuntimeUse::SystemUi, &extra_error);
+            if (!resource->fonts[spec.font_slot]) {
+                ESP_LOGW("UiFont", "operation=load stage=title_font result=unavailable size=%d error=%d",
+                         spec.size, extra_error);
+            }
+        }
     }
     if (SdAccessIsQuiescing() || resource->generation != SdAccessMountGeneration()) {
         if (error) {
