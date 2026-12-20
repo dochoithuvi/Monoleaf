@@ -992,7 +992,7 @@ void BookReaderPrefsSetHyphenation(int value) {
     StartPersist(arg);
 }
 
-static const char kHyphLangCodes[kBookHyphLangCount][3] = {"", "en", "it", "fr", "es", "pt"};
+static const char kHyphLangCodes[kBookHyphLangCount][3] = {"", "en", "it", "fr", "es", "pt", "ru", "uk"};
 
 int BookReaderPrefsHyphenationLanguage() {
     BookReaderPrefsEnsureLoaded();

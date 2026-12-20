@@ -65,6 +65,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "ui/common/drawing/ui_theme.h"
 #include "assets/lang_config.h"
 #include "business/reader/book_reader_prefs.h"
+#include "business/reader/hyphenation.h"
 #include "business/reader/book_bookmark_jobs.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_common.h"
@@ -1588,11 +1589,30 @@ static void BuildSheetSettings(lv_obj_t* body) {
                         BookReaderPrefsTextDirection(), false, 0, column);
         }
         if (!BookReaderPrefsWritingMode()) {
-            const char* hyph_labels[] = {LangString_COMMON_OFF, "Book language", "EN", "IT", "FR", "ES", "PT"};
-            const int hyph_values[] = {kHyphenationOff, 0, 1, 2, 3, 4, 5};
-            static_assert(kBookHyphLangCount == 6, "hyphenation chips follow kHyphLangCodes");
-            SettingsRow(body, "Hyphenation", 7, hyph_labels, SheetHyphenation, hyph_values, HyphenationChoice(), false,
-                        5, column, 0, 2);
+            std::vector<const char*> hyph_labels = {
+                LangString_COMMON_OFF, "Book language", "EN", "IT", "FR", "ES", "PT"};
+            std::vector<int> hyph_values = {kHyphenationOff, 0, 1, 2, 3, 4, 5};
+            // RU and UK use the existing external SD-card loader. Expose a choice only when its trie is usable.
+            if (ReaderHyphPatternsFor("ru", "").valid()) {
+                hyph_labels.push_back("RU");
+                hyph_values.push_back(6);
+            }
+            if (ReaderHyphPatternsFor("uk", "").valid()) {
+                hyph_labels.push_back("UA");
+                hyph_values.push_back(7);
+            }
+            static_assert(kBookHyphLangCount == 8, "hyphenation values follow kHyphLangCodes");
+            const int selected = HyphenationChoice();
+            if (hyph_labels.size() <= 7u) {
+                SettingsRow(body, "Hyphenation", static_cast<int>(hyph_labels.size()), hyph_labels.data(),
+                            SheetHyphenation, hyph_values.data(), selected, false, 5, column, 0, 2);
+            } else {
+                // Keep the mode choices together and wrap language chips when SD options are present.
+                SettingsRow(body, "Hyphenation", 2, hyph_labels.data(), SheetHyphenation, hyph_values.data(), selected,
+                            false, 2, column);
+                SettingsRow(body, nullptr, static_cast<int>(hyph_labels.size()) - 2, hyph_labels.data() + 2,
+                            SheetHyphenation, hyph_values.data() + 2, selected, false, 4, column);
+            }
         }
         AddSwitchRow(body, LangString_BOOK_INLINE_IMAGES, SheetInlineImagesToggle, column);
     } else if (page == kSettingsAntialias) {

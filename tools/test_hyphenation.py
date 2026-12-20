@@ -89,6 +89,10 @@ int main(int argc, char** argv) {
 
     assert(Code("it") == "it" && Code("it-IT") == "it" && Code("ITA") == "it" && Code("pt_BR") == "pt");
     assert(Code("fre") == "fr" && Code("ger") == "de" && Code("nb") == "no" && Code("en-GB") == "en");
+    // Russian and Ukrainian use external SD-card tries, but their language tags must map to those files.
+    assert(Code("ru") == "ru" && Code("RU") == "ru" && Code("rus") == "ru");
+    assert(Code("uk") == "uk" && Code("UK") == "uk" && Code("ukr") == "uk");
+    assert(!ReaderBuiltinHyphPatterns("ru").valid() && !ReaderBuiltinHyphPatterns("uk").valid());
     assert(Code("ja") == "" && Code("th") == "" && Code("zh-Hans") == "" && Code("") == "" && Code("x") == "");
     assert(!ReaderBuiltinHyphPatterns("de").valid());  // German is an SD-card file, not built in
 
