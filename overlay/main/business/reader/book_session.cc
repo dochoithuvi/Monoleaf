@@ -926,8 +926,20 @@ static void PersistProgressWrite(BookSessionProgressWrite& job) {
                 stage = "prepare";
                 temporary_path = job.path + ".tmp";
                 stage = "write";
+                const int64_t write_started_us = esp_timer_get_time();
                 const bool committed =
                     WriteFileAtomic(job.path.c_str(), reinterpret_cast<const uint8_t*>(&job.blob), sizeof(job.blob));
+                const int64_t write_duration_us = esp_timer_get_time() - write_started_us;
+                if (write_duration_us >= 100000) {
+                    static std::atomic<int64_t> last_slow_us{0};
+                    const int64_t now = esp_timer_get_time();
+                    auto previous = last_slow_us.load();
+                    if ((previous == 0 || now - previous >= 5000000) &&
+                        last_slow_us.compare_exchange_strong(previous, now)) {
+                        ESP_LOGW(TAG, "operation=save_progress stage=write result=slow duration_ms=%lld",
+                                 static_cast<long long>(write_duration_us / 1000));
+                    }
+                }
                 if (!committed && !HasRecoverableProgressWrite(job, temporary_path.c_str())) {
                     return;
                 }
@@ -997,6 +1009,10 @@ static bool QueueProgressWrite(const std::string& path, const std::string& book,
     job->book = book;
     job->blob = blob;
     std::lock_guard<std::mutex> lock(progress_write_mu);
+    if (progress_inflight && progress_inflight->path == path &&
+        std::memcmp(&progress_inflight->blob, &blob, sizeof(blob)) == 0) {
+        return true;
+    }
     bool merged = false;
     for (auto& queued : progress_writes) {
         if (queued->path == path) {

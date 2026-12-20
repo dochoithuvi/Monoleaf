@@ -484,25 +484,37 @@ static void LoadVisibleCovers() {
                 info.path=paths[i];info.title=TitleFromPath(info.path.c_str());
                 info.format=DetectFormatByPath(info.path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
+                bool metadata_loaded=false;
                 if(!group_covers){
                     result->title=info.title;
                     std::string title,author;
-                    if(MetaLookup(info.path,info.file_size,title,author)){
+                    metadata_loaded=MetaLookup(info.path,info.file_size,title,author);
+                    if(metadata_loaded){
                         if(!title.empty())result->title=title;
                         result->author=author;
-                    }else if(info.format==BookFormat::kEpub){
-                        EpubDocument epub;
-                        if(epub.Open(info.path.c_str(),false)){
-                            if(!epub.Title().empty())result->title=epub.Title();
-                            result->author=epub.Author();epub.Close();
-                        }
-                        MetaStore(info.path,info.file_size,result->title,result->author);
                     }
                 }
                 if(epoch!=s_cover_epoch.load()) return;
                 if(!GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image)) {
                     if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty())
                         CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                }
+                if(!group_covers){
+                    // The cover loader also reads EPUB title/author when it opens the document.
+                    if(!info.title.empty())result->title=info.title;
+                    if(!info.author.empty())result->author=info.author;
+                    if(!metadata_loaded&&info.format==BookFormat::kEpub){
+                        const bool cover_metadata_loaded = !info.author.empty() ||
+                            info.title != TitleFromPath(info.path.c_str());
+                        if(!cover_metadata_loaded){
+                            EpubDocument epub;
+                            if(epub.Open(info.path.c_str(),false)){
+                                if(!epub.Title().empty())result->title=epub.Title();
+                                result->author=epub.Author();epub.Close();
+                            }
+                        }
+                        MetaStore(info.path,info.file_size,result->title,result->author);
+                    }
                 }
             }
             if(epoch!=s_cover_epoch.load()) return;
