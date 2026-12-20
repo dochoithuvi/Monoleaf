@@ -355,7 +355,7 @@ async function run(action){
       log("PASS: MD5 verified for all written sections.");
       opStatus("Written and verified. Restarting…");
       await restartReader(loader);
-      opStatus("Installation complete. If the reader has not restarted within 10 seconds, unplug USB and press the power button.");
+      opStatus("Installation complete. Unplug the USB cable, then press and hold the Power button for 5–10 seconds to start the reader.");
     }
   }catch(e){
     if(attempted&&!verified&&operationId)report("failed",releaseTag,selectedMode,operationId);
@@ -363,7 +363,7 @@ async function run(action){
     $("#technical").open=true;
     if(backup)opStatus(verified?"Backup verified and ready to save, but restart failed. Restart the reader manually.":"Backup failed; no new verified backup created. No flash written: "+(e.message||e));
     else if(restore)opStatus(verified?"Restore verified, but restart failed. Restart the reader manually.":wrote?"Restore incomplete or verification failed. Enter BOOT mode and retry using the original backup.":"Restore stopped. No flash written: "+(e.message||e));
-    else opStatus(verified?"Flash verified successfully, but automatic restart failed. Try restarting with the power button.":wrote?"Erase/write incomplete or verification failed. Installation is not successful. Keep connected, enter BOOT mode and reinstall a Full BIN using a computer if needed.":"No flash written: "+(e.message||e));
+    else opStatus(verified?"Flash verified successfully, but automatic restart failed. Unplug the USB cable, then press and hold the Power button for 5–10 seconds to start the reader.":wrote?"Erase/write incomplete or verification failed. Installation is not successful. Keep connected, enter BOOT mode and reinstall a Full BIN using a computer if needed.":"No flash written: "+(e.message||e));
   }finally{
     // Transport.disconnect waits indefinitely for locked writers on failed writes.
     // For WebUSB close the device directly to cancel outstanding transfers.
