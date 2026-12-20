@@ -7,6 +7,7 @@
 #include "src/draw/sw/blend/lv_draw_sw_blend_to_l8.h"
 #include "src/misc/lv_area_private.h"
 #include "epd_content_policy.h"
+#include "epd_dither.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "infra/monoleaf_status_prefs.h"
 
@@ -30,6 +31,22 @@ static bool GrayRole(EpdContentRole role) {
             return false;
         default:
             return true;
+    }
+}
+
+// Monoleaf: photographic content is dithered to the panel's grey levels (epd_dither.h). Reading text, UI text and
+// application images keep plain rounding, which is what keeps their edges clean.
+static bool DitherRole(EpdContentRole role) {
+    switch (role) {
+        case EpdContentRole::Cover:
+        case EpdContentRole::Illustration:
+        case EpdContentRole::WallpaperThumbnail:
+        case EpdContentRole::WallpaperPreview:
+        case EpdContentRole::Photo:
+        case EpdContentRole::AssistantImage:
+            return true;
+        default:
+            return false;
     }
 }
 
@@ -280,6 +297,31 @@ static void Blend(lv_draw_task_t* task, const lv_draw_sw_blend_dsc_t* dsc) {
         image.mask_buf = mask;
         image.mask_stride = mask_stride;
         blend_image();
+        // Monoleaf: the picture is now in the 8-bit screen buffer. Settle every pixel on one of the two panel
+        // levels around it, by screen position, before the flush rounds it. Only pictures drawn straight into the
+        // screen buffer: 1-bit and intermediate ARGB layers are left as they are. Where a mask (rounded corners,
+        // a scaled edge) keeps the picture off a pixel, the background there is not touched.
+        if (!binary && !argb && task->type == LV_DRAW_TASK_TYPE_IMAGE && DitherRole(role) && MonoleafImageDither()) {
+            for (int y = 0; y < height; ++y) {
+                uint8_t* line = dest + size_t(y) * dest_stride;
+                const uint8_t* covered = mask ? mask + size_t(y) * mask_stride : nullptr;
+                for (int x = 0; x < width;) {
+                    int end = x;
+                    if (!covered) {
+                        end = width;
+                    } else if (covered[x] == 0) {
+                        ++x;
+                        continue;
+                    } else {
+                        while (end < width && covered[end] != 0) {
+                            ++end;
+                        }
+                    }
+                    EpdDitherL8Row(line + x, end - x, area.x1 + x, area.y1 + y);
+                    x = end;
+                }
+            }
+        }
         return;
     }
 

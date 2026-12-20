@@ -79,3 +79,7 @@ Candidate branch `release/atelier-1.0.8-rc` builds validated CI artifacts only. 
 ## 1.0.9 Atelier — public hardware-test prerelease (internal build 1.0.28)
 
 At the owner’s request, skip publishing 1.0.8 and offer its validated candidate changes as 1.0.9 on the existing Atelier prerelease channel. Compare the host word-wrap gate against the last published 1.0.7 (build 1.0.26), not unpublished build 1.0.27. Repeat all 1.0.8 hardware qualification checks on the exact 1.0.9 image; CI does not establish device stability. Stable promotion remains blocked. Preserve OTA compatibility checks for both data partitions, image validation and SHA-256; use the full USB installer if the installed data partitions do not match, after a verified backup.
+
+## Image rendering quality candidate (on 1.5.3)
+
+Area-averaged image scaling in every decoder and blue-noise dithering of pictures to the panel's 16 greys (Settings → Display → Smooth image tones, on by default). Host tests and the firmware build pass. On hardware there has been one visual check of an earlier build on one device, with the test book written by `tools/build_render_test_epub.py`; nothing was measured and that is not a qualification. The changes and the hardware checks required before any release claim are in [RENDER_QUALITY.md](RENDER_QUALITY.md). Waveforms, refresh routing, refresh intervals, anti-aliasing defaults and the partition layout are unchanged; no device speed-up is claimed.

@@ -565,6 +565,12 @@ static void DisplayUiAntialias(lv_event_t* e){
     lv_obj_invalidate(lv_screen_active());
     lv_obj_invalidate(lv_layer_top());
 }
+static void DisplayImageDither(lv_event_t* e){
+    MonoleafSetImageDither(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED));
+    // Pictures on this screen and the ones below it are redrawn with the new setting.
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+}
 static void DisplayImages(lv_event_t* e){
     BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
 }
@@ -635,9 +641,11 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     lv_obj_set_state(sharp,LV_STATE_CHECKED,MonoleafUiAntialias());
     auto* toggle=SettingsCreateToggle(images,"EPUB images",DisplayImages);
     lv_obj_set_state(toggle,LV_STATE_CHECKED,BookReaderPrefsInlineImages()!=0);
+    auto* tones=SettingsCreateToggle(images,"Smooth image tones",DisplayImageDither);
+    lv_obj_set_state(tones,LV_STATE_CHECKED,MonoleafImageDither());
     auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
-    SettingsCreateSectionHint(page,"Clear keeps the sharpest detail. Binary changes still use DU; grey text edges and images use a grey waveform when needed. Sharp UI text preserves smooth menu, status and icon edges. Text weight adjusts reading text.");
+    SettingsCreateSectionHint(page,"Clear keeps the sharpest detail. Binary changes still use DU; grey text edges and images use a grey waveform when needed. Sharp UI text preserves smooth menu, status and icon edges. Smooth image tones dithers covers, illustrations and wallpapers to the screen's 16 greys, so gradients do not band and dark areas keep their detail; text is never dithered. Text weight adjusts reading text.");
 }
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=6)return;
