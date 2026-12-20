@@ -14,6 +14,7 @@
 #include "infra/monoleaf_status_prefs.h"
 #include "infra/storage/settings.h"
 #include "business/reader/book_reader_prefs.h"
+#include "business/reader/text_aa_tone.h"
 #include "sysmgmt/tasks/task_executor.h"
 
 static constexpr const char* TAG = "BookPrefs";
@@ -117,7 +118,7 @@ static constexpr int kTextMax[] = {BOARD_READER_PARA_GAP_MAX,
                                    BOARD_READER_MARGIN_MAX,
                                    3,
                                    12,
-                                   2,
+                                   text_aa_tone::kStrengthMax,
                                    BOARD_READER_MARGIN_MAX,
                                    BOARD_READER_MARGIN_MAX,
                                    BOARD_READER_MARGIN_MAX,

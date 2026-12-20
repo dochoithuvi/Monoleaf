@@ -57,6 +57,7 @@
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
+#include "business/reader/text_aa_tone.h"
 
 #define TAG "SettingsScreen"
 LV_FONT_DECLARE(font_awesome_30_1);
@@ -538,8 +539,8 @@ static void DisplayFullRefreshChoice(lv_event_t* e){
 static void DisplayStrength(lv_event_t* e){
     auto* slider=lv_event_get_current_target_obj(e);
     const int value=lv_slider_get_value(slider);
-    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)"};
-    lv_label_set_text(lv_obj_get_child(lv_obj_get_parent(slider),0),names[std::clamp(value,0,2)]);
+    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)","Sharp (crisp edges)"};
+    lv_label_set_text(lv_obj_get_child(lv_obj_get_parent(slider),0),names[text_aa_tone::ClampStrength(value)]);
     if(lv_event_get_code(e)==LV_EVENT_RELEASED||lv_event_get_code(e)==LV_EVENT_PRESS_LOST){
         BookReaderPrefsSetAntialias(1);
         BookReaderPrefsSetTextValue(BookTextOption::AaStrength,value);
@@ -607,11 +608,11 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     auto* line=MlLabel(preview,"Read clearly.\nRead at your own pace.",MlText::Body,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(line,MlD(12),MlD(41));
     auto* strength=SettingsCreateSection(page,"Text weight");
     auto* slider_row=MlColumn(strength,6);lv_obj_set_width(slider_row,LV_PCT(100));
-    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)"};
-    const int value=std::clamp(BookReaderPrefsTextValue(BookTextOption::AaStrength),0,2);
+    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)","Sharp (crisp edges)"};
+    const int value=text_aa_tone::ClampStrength(BookReaderPrefsTextValue(BookTextOption::AaStrength));
     MlLabel(slider_row,names[value],MlText::Body);
     auto* slider=lv_slider_create(slider_row);lv_obj_set_size(slider,LV_PCT(100),MlD(6));
-    lv_slider_set_range(slider,0,2);lv_slider_set_value(slider,value,LV_ANIM_OFF);
+    lv_slider_set_range(slider,0,text_aa_tone::kStrengthMax);lv_slider_set_value(slider,value,LV_ANIM_OFF);
     lv_obj_set_style_bg_color(slider,lv_color_hex(0xbcbcbc),LV_PART_MAIN);
     lv_obj_set_style_bg_color(slider,UiColorForeground(),LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(slider,UiColorBackground(),LV_PART_KNOB);

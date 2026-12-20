@@ -9,6 +9,7 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include "page_text_raster.h"
+#include "text_aa_tone.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "reader_page_render.h"
 #include "text_encoding.h"
@@ -92,11 +93,14 @@ static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a
     }
 }
 
-// 字形重叠合成后统一加深灰边；整块黑白像素无需重写。
+// 字形重叠合成后统一调整灰边（Low/Medium 加深，Sharp 收窄）；整块黑白像素无需重写。
 static bool FinishTextRaster(RasterImage& image, bool antialias, int strength,
                              const std::atomic<bool>* cancelled) {
-    const int darken = (2 - std::clamp(strength, 0, 2)) * 2;
-    if (antialias && darken != 0) {
+    if (antialias && text_aa_tone::Changes(strength)) {
+        uint8_t lut[256];
+        for (int i = 0; i < 256; ++i) {
+            lut[i] = text_aa_tone::Map(static_cast<uint8_t>(i), strength);
+        }
         for (int y = 0; y < image.height; ++y) {
             if (RasterCancelled(cancelled)) {
                 image.Reset();
@@ -113,16 +117,12 @@ static bool FinishTextRaster(RasterImage& image, bool antialias, int strength,
                 }
                 for (unsigned byte = 0; byte < sizeof(pixels); ++byte) {
                     auto& pixel = image.pixels[offset + byte];
-                    if (pixel != 0 && pixel != 255) {
-                        pixel -= pixel * darken / 5;
-                    }
+                    pixel = lut[pixel];
                 }
             }
             for (; offset < end; ++offset) {
                 auto& pixel = image.pixels[offset];
-                if (pixel != 0 && pixel != 255) {
-                    pixel -= pixel * darken / 5;
-                }
+                pixel = lut[pixel];
             }
         }
     }

@@ -43,6 +43,7 @@ jobs:
           python3 tools/test_kosync_reconnect.py
           python3 tools/test_image_resample.py
           python3 tools/test_image_dither.py
+          python3 tools/test_text_aa_tone.py
           sh tools/run_opds_tests.sh
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
       - name: Compare reader performance with previous published Atelier release

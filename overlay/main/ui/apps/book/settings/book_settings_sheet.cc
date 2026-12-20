@@ -70,6 +70,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_scrollbar.h"
 #include "infra/monoleaf_status_prefs.h"
+#include "business/reader/text_aa_tone.h"
 
 static void OnSheetFooterLayout(lv_event_t* event);
 static void OnReadingPreset(lv_event_t* event);
@@ -77,6 +78,8 @@ static int ReadingPreset();
 static void ApplyInformationGeometry(const lv_area_t& previous_area);
 static void SetLiveSheetButton(lv_obj_t* button, bool active);
 
+// Monoleaf 1.5.5: narrow grey edge ramp (English-only UI, no translation entry).
+static constexpr const char* kAaSharpLabel = "Sharp";
 static constexpr int kDurationTab = 4;
 static constexpr int kReadingCardSideInset = 4;    // 主卡片左右内收的物理像素
 static constexpr int kReadingCardBorderWidth = 2;  // 顶部及导航横向分隔线宽度
@@ -1265,7 +1268,11 @@ static void BuildFooterCustom(lv_obj_t* body, int width) {
 // Do not repaginate or reload a font continuously as the user's finger moves.
 static void AtelierFormatValue(char* buf,size_t len,int option,int value){
     if(option==kAtelierMarginSlider){int left=0;BookReaderPrefsMarginBox(value,&left,nullptr,nullptr,nullptr);std::snprintf(buf,len,"%d",left);}
-    else if(option==static_cast<int>(BookTextOption::AaStrength))std::snprintf(buf,len,"%d",std::clamp(value,0,2)+1);
+    else if(option==static_cast<int>(BookTextOption::AaStrength)){
+        const int s=text_aa_tone::ClampStrength(value);
+        if(s==text_aa_tone::kStrengthSharp)std::snprintf(buf,len,"%s",kAaSharpLabel);
+        else std::snprintf(buf,len,"%d",s+1);
+    }
     else std::snprintf(buf,len,"%d",value);
 }
 // Monoleaf: one commit path for the slider and its - / + buttons.
@@ -1427,7 +1434,7 @@ static void AtelierQuickSettings(lv_obj_t* body){
     AtelierSlider(body,LangString_BOOK_MARGIN,kAtelierMarginSlider,BookReaderPrefsMarginPreset(),0,
                   kBookReaderMarginPresetCount-1,true,true);
     AtelierSlider(body,LangString_BOOK_AA_STRENGTH,static_cast<int>(BookTextOption::AaStrength),
-                  TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0,true);
+                  TextValue(BookTextOption::AaStrength),0,text_aa_tone::kStrengthMax,BookReaderPrefsAntialias()!=0,true);
     // "Info bar": one-tap reading information without opening More settings.
     // Off = Immersive, Minimal = pages + %, Full = chapter title + page in chapter + overall %.
     const int row_h=AtelierStackControlHeight(),caption_h=AtelierStackCaptionHeight();
@@ -1500,7 +1507,8 @@ static void BuildSheetSettings(lv_obj_t* body) {
             BookReaderPrefsWritingMode() ? LangString_BOOK_WRITING_VERTICAL : LangString_BOOK_WRITING_HORIZONTAL,
             BookReaderPrefsAntialias() ? (TextValue(BookTextOption::AaStrength) == 0   ? LangString_BOOK_AA_LOW
                                           : TextValue(BookTextOption::AaStrength) == 1 ? LangString_BOOK_AA_MEDIUM
-                                                                                       : LangString_BOOK_AA_HIGH)
+                                          : TextValue(BookTextOption::AaStrength) == 2 ? LangString_BOOK_AA_HIGH
+                                                                                       : kAaSharpLabel)
                                        : LangString_COMMON_OFF,
             LangString_BOOK_CUSTOM,
             BookReaderPrefsUnderlineMode() == 0   ? LangString_BOOK_TAP_ZONE_NONE
@@ -1598,9 +1606,11 @@ static void BuildSheetSettings(lv_obj_t* body) {
     } else if (page == kSettingsAntialias) {
         const int column = SettingsColumn(body, {LangString_BOOK_ANTIALIAS, LangString_BOOK_AA_STRENGTH});
         AddSwitchRow(body, LangString_BOOK_ANTIALIAS, SheetAntialias, column);
-        const char* strengths[] = {LangString_BOOK_AA_LOW, LangString_BOOK_AA_MEDIUM, LangString_BOOK_AA_HIGH};
-        const int levels[] = {10, 11, 12};
-        SettingsRow(body, LangString_BOOK_AA_STRENGTH, 3, strengths, TextChoice, levels,
+        const char* strengths[] = {LangString_BOOK_AA_LOW, LangString_BOOK_AA_MEDIUM, LangString_BOOK_AA_HIGH,
+                                   kAaSharpLabel};
+        const int levels[] = {10, 11, 12, 13};
+        static_assert(sizeof(levels) / sizeof(levels[0]) == text_aa_tone::kStrengthMax + 1);
+        SettingsRow(body, LangString_BOOK_AA_STRENGTH, 4, strengths, TextChoice, levels,
                     10 + TextValue(BookTextOption::AaStrength), false, 0, column);
     } else if (page == kSettingsSpacing) {
         const int row_height = SettingsRowHeight();
