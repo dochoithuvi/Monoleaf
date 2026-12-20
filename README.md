@@ -175,6 +175,7 @@ Thank you to everyone who helps improve monoleaf.
 | Contributor | Contribution |
 | --- | --- |
 | [<img src="https://avatars.githubusercontent.com/u/1392107?v=4" width="40" height="40" alt="nabobalis">](https://github.com/nabobalis) [@nabobalis](https://github.com/nabobalis) | Submitted [PR #4](https://github.com/dochoithuvi/Monoleaf/pull/4): area-averaged image scaling, 16-level grayscale dithering, host-side render tests and an EPUB render-test generator. Integrated in [Monoleaf 1.5.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.4). |
+| [<img src="https://avatars.githubusercontent.com/u/3692969?v=4" width="40" height="40" alt="sobakaio">](https://github.com/sobakaio) [@sobakaio](https://github.com/sobakaio) | Submitted [PR #5](https://github.com/dochoithuvi/Monoleaf/pull/5): book titles use the selected system UI font at their existing sizes, with the built-in font kept as fallback. Merged into `feat/atelier-1.0` for the next release. |
 
 ## Credits and license
 
