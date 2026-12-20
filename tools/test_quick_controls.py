@@ -3,6 +3,13 @@ root = Path(__file__).resolve().parents[1] / "overlay/main"
 panel = (root / "ui/common/widgets/screen_frontlight.cc").read_text()
 touch = (root / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy_touch.cc").read_text()
 sheet = (root / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
+home = (root / "ui/home/home_screen.cc").read_text()
+frontlight_header = (root / "ui/common/widgets/screen_frontlight.h").read_text()
+assert "ScreenIsHome()" not in panel
+assert "s_home_settings" not in panel
+assert "ScreenFrontlightSetHomeSettingsAction" not in panel+home+frontlight_header
+assert "UiOpenApp(UiAppId::Settings)" in panel
+assert "const bool settings_entry=LV_VER_RES>LV_HOR_RES;" in panel
 for token in ("ScreenCreateStatusBar(root, true)", "NetworkWifiToggle()", "BlePageTurnerSetEnabled", "light.target_brightness()", "light.warmth()", "LV_SLIDER_ORIENTATION_HORIZONTAL", "EpdSetRefreshProfile", "EpdSetFullRefreshCount", "SaveLight()", "s_window_modal.Bind", "ScreenFrontlightOwnsDrag"):
     assert token in panel, token
 assert "kQuickCatPawImage" not in panel

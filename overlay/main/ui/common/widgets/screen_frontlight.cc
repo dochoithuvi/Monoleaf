@@ -11,6 +11,7 @@
 #include "src/misc/cache/instance/lv_image_header_cache.h"
 #include "ui/common/runtime/input/input_dispatch.h"
 #include "ui/common/widgets/screen_frontlight.h"
+#include "ui/application_ui.h"
 #include "boards/common/board/dual_network_board.h"
 #include "boards/common/display/frontlight.h"
 #include "ui/common/widgets/screen_common.h"
@@ -34,8 +35,6 @@
 #define TAG "QuickControls"
 
 static void (*s_changed)() = nullptr;
-static void (*s_home_settings)() = nullptr;
-void ScreenFrontlightSetHomeSettingsAction(void (*action)()){s_home_settings=action;}
 static bool (*s_reader_font_gesture)(bool) = nullptr;
 void ScreenSetReaderFontGesture(bool (*handler)(bool)) { s_reader_font_gesture=handler; }
 bool ScreenReaderFontGesture(bool open) { return s_reader_font_gesture && s_reader_font_gesture(open); }
@@ -405,8 +404,8 @@ void ScreenFrontlightShow() {
     const int seg_h=std::max<int>(44,UiSy(40));
     const int handle_h=std::max<int>(18,UiSy(18));
     const int top=status_h+gap;
-    const bool home_settings=s_home_settings&&ScreenIsHome()&&LV_VER_RES>LV_HOR_RES;
-    const int settings_h=home_settings?seg_h+gap:0;
+    const bool settings_entry=LV_VER_RES>LV_HOR_RES;
+    const int settings_h=settings_entry?seg_h+gap:0;
     const int height=top+tile_h+gap+rows*(row_h+gap)+gap+seg_h+settings_h+handle_h+gap;
     auto* panel=Box(root,0,0,width,height);
     lv_obj_set_style_bg_color(panel,UiColorBackground(),0);
@@ -504,10 +503,10 @@ void ScreenFrontlightShow() {
         s_ui.profiles[i]=seg;
     }
     y+=seg_h;
-    if(home_settings){
+    if(settings_entry){
         y+=gap;
         auto* settings=Tile(panel,margin,y,width-2*margin,seg_h,[](lv_event_t*){
-            lv_async_call([](void*){if(!ScreenIsHome()||!s_home_settings)return;ScreenFrontlightHide();s_home_settings();},nullptr);
+            lv_async_call([](void*){ScreenFrontlightHide();UiOpenApp(UiAppId::Settings);},nullptr);
         });
         auto* label=Label(settings,"Settings  >");
         lv_obj_set_style_text_font(label,UiFont(UiFontRole::CaptionEmphasis),0);lv_obj_center(label);
