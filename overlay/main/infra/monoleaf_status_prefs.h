@@ -13,8 +13,10 @@ namespace monoleaf_status_detail {
 // -1 = not read yet. One instance program-wide (inline variable); read once, then served from memory.
 inline std::atomic<int> battery_percent{-1};
 inline std::atomic<int> ui_antialias{-1};
+inline std::atomic<int> image_dither{-1};
 inline constexpr const char* kBatteryPercentKey = "bat_pct";
 inline constexpr const char* kUiAntialiasKey = "ui_aa";
+inline constexpr const char* kImageDitherKey = "img_dither";
 }  // namespace monoleaf_status_detail
 
 /** Battery percentage next to the battery icon. Off by default: less to look at while reading. */
@@ -57,6 +59,30 @@ inline void MonoleafSetUiAntialias(bool on) {
     ui_antialias.store(on ? 1 : 0, std::memory_order_relaxed);
     Settings settings("monoleaf", true);
     settings.SetInt(kUiAntialiasKey, on ? 1 : 0);
+}
+
+/**
+ * Smooth image tones: covers, illustrations, photos and wallpapers are dithered to the panel's 16 grey levels
+ * instead of being rounded to the nearest one, so gradients do not band and dark areas keep their detail
+ * (see epd_dither.h). Text and UI are never dithered. On by default; read on every image draw, so it is served
+ * from memory after the first call.
+ */
+inline bool MonoleafImageDither() {
+    using namespace monoleaf_status_detail;
+    int value = image_dither.load(std::memory_order_relaxed);
+    if (value < 0) {
+        Settings settings("monoleaf");
+        value = settings.GetInt(kImageDitherKey, 1) != 0 ? 1 : 0;
+        image_dither.store(value, std::memory_order_relaxed);
+    }
+    return value != 0;
+}
+
+inline void MonoleafSetImageDither(bool on) {
+    using namespace monoleaf_status_detail;
+    image_dither.store(on ? 1 : 0, std::memory_order_relaxed);
+    Settings settings("monoleaf", true);
+    settings.SetInt(kImageDitherKey, on ? 1 : 0);
 }
 
 /**

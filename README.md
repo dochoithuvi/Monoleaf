@@ -133,6 +133,7 @@ Since 1.1.0, the device and VERSION use the same version. Release tags use vX.Y.
 | Reader and pagination | `main/ui/apps/book/`, `main/business/reader/` |
 | Settings and Sync | `main/ui/apps/settings/` |
 | Sleep | `main/ui/apps/standby/` |
+| Image decoding, scaling and dithering | `main/infra/image/`, `main/ui/common/drawing/rendering/` |
 | Local file manager | `main/ui/apps/cloud/ap/fileman.html` |
 | Update checks and OTA | `main/sysmgmt/update/`, `main/infra/ota/` |
 

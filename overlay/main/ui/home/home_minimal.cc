@@ -29,6 +29,7 @@
 #include "business/reader/book_session.h"
 #include "business/reader/list_thumbnail_cache.h"
 #include "business/reader/monoleaf_epub_import.h"
+#include "infra/image/image_decode.h"
 #include "infra/image/raster_image.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/application_ui.h"
@@ -163,14 +164,23 @@ static void FreeCoverImage(lv_event_t* e) {
 }
 static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>& cached,int max_w,int max_h) {
     if(!parent||!cached||max_w<=0||max_h<=0||cached->width<=0||cached->height<=0)return false;
-    auto* hold=new(std::nothrow) std::shared_ptr<RasterImage>(cached);
-    if(!hold)return false;
-    const auto& image=**hold;
     // The current book must fill its available frame even when an EPUB embeds
     // a small cover or the shared hero was warmed at a smaller resolution.
     // Keep the previous no-upscale policy for recent/standby/power-off covers.
     const int scale_limit=parent==s.cover?4096:256;
-    const int scale=std::max(1,std::min({scale_limit,max_w*256/image.width,max_h*256/image.height}));
+    int scale=std::max(1,std::min({scale_limit,max_w*256/cached->width,max_h*256/cached->height}));
+    // LVGL scales an image by picking single source pixels (image anti-aliasing is off at this colour depth).
+    // A cover that has to shrink is averaged down once instead; one that has to grow is interpolated below.
+    std::shared_ptr<RasterImage> shown=cached;
+    if(scale<256){
+        try{
+            auto reduced=std::make_shared<RasterImage>();
+            if(ScaleRasterToFit(*cached,max_w,max_h,*reduced)&&!reduced->empty()){shown=std::move(reduced);scale=256;}
+        }catch(const std::bad_alloc&){}
+    }
+    auto* hold=new(std::nothrow) std::shared_ptr<RasterImage>(std::move(shown));
+    if(!hold)return false;
+    const auto& image=**hold;
     if (parent==s.cover && image.width>=96 && image.height>=96) {
         const int w=image.width*scale/256, h=image.height*scale/256;
         // Flat bands below the book instead of a blurred full-area shadow.
@@ -187,6 +197,7 @@ static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>&
     lv_image_set_src(obj,&image.dsc);
     lv_obj_add_event_cb(obj,FreeCoverImage,LV_EVENT_DELETE,hold);
     lv_image_set_scale(obj,scale);
+    lv_image_set_antialias(obj,scale!=256);
     EpdSetContentRole(obj,EpdContentRole::Cover);
     lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(obj);

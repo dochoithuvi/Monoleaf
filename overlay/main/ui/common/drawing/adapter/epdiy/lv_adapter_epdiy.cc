@@ -57,6 +57,7 @@ void MonoleafPoweredOff_BuildUi(lv_obj_t* root);
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
+#include "ui/common/drawing/rendering/epd_dither.h"
 #include "ui/common/drawing/rendering/epd_prepare.h"
 #include "ui/common/drawing/rendering/wallpaper_frame.h"
 #include "ui/common/runtime/input/boot_key_handler.h"
@@ -423,6 +424,9 @@ static bool BlitL8ToEpdFullScreen(const RasterImage& img) {
              static_cast<unsigned>(img.width), static_cast<unsigned>(img.height), draw_w, draw_h, left, top);
     const int fb_w = epd_width();
     const int fb_h = epd_height();
+    // Monoleaf: the sleep and power-off picture is a photograph more often than not; dither it to the panel's grey
+    // levels like other pictures (Settings -> Display -> Smooth image tones).
+    const bool dither = MonoleafImageDither();
     for (int ly = 0; ly < draw_h; ++ly) {
         const int px = ly + top;
         if (px < 0 || px >= fb_w) {
@@ -434,7 +438,12 @@ static bool BlitL8ToEpdFullScreen(const RasterImage& img) {
             if (py < 0 || py >= fb_h) {
                 continue;
             }
-            FbPutNative(fb, px, py, row[lx * img.width / draw_w], fb_w);
+            uint8_t value = row[lx * img.width / draw_w];
+            if (dither) {
+                value = kEpdLevelL8[EpdDitherLevel(value, static_cast<unsigned>(lx + left),
+                                                   static_cast<unsigned>(ly + top))];
+            }
+            FbPutNative(fb, px, py, value, fb_w);
         }
         if ((ly & 63) == 0) {
             taskYIELD();
