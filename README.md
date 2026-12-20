@@ -8,6 +8,13 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 
 > **Monoleaf 1.4.0 · First stable release** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
+> [!IMPORTANT]
+> **Upgrading to [Monoleaf 1.5.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.3) from 1.5.2: USB installation required once.** This release changes the font partition to add multilingual UI glyphs. The Wi-Fi OTA app alone cannot update that partition; older installations with incompatible font or resource data also require USB.
+>
+> Connect your Metalio E-Ink 4 Plus (`470-global`) to a computer with a USB-C data cable. Use the [Web Installer](https://dochoithuvi.github.io/Monoleaf/) and select 1.5.3, or download [`monoleaf-full-v1.5.3.bin`](https://github.com/dochoithuvi/Monoleaf/releases/download/v1.5.3/monoleaf-full-v1.5.3.bin) for the installer's local-file option. Back up your books, reading progress and device settings first. A full flash can reset settings; choose **Keep settings** only if the installer explicitly confirms compatibility. Do not force OTA or flash the OTA BIN as a full image.
+>
+> **Future updates:** Once compatible font and resource partitions are installed, use **Settings → Software update** over Wi-Fi for app-only releases. USB is only required again when a later release changes the installed data partitions or needs recovery.
+
 ## On the device
 
 <p align="center">
