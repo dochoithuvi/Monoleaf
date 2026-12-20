@@ -48,11 +48,14 @@ assert "std::fill_n(font.metrics, kMetricCount, TtfRuntimeMetric{})" in add and 
 assert "reader_sources[kReaderSources]" in face and "last_reader_source" not in face
 
 # Every place that opens the reading TTF attaches the fallbacks before the font is used.
-assert book_font.count("TtfRuntimeOpen(") == 3
-assert book_font.count("MlAttachReaderFallbacks(") == 3
+# Initial loading uses the background reload worker; the open worker waits for its result.
+assert book_font.count("TtfRuntimeOpen(") == 2
+assert book_font.count("MlAttachReaderFallbacks(") == 2
 assert "MlAttachReaderFallbacks(job.ttf, job.path)" in book_font
-assert "MlAttachReaderFallbacks(s_ttf_font, path)" in book_font
 assert "MlAttachReaderFallbacks(prepared, path)" in book_font
+ensure = book_font.split("void EnsureBookFont()", 1)[1].split("bool PrepareBookFont", 1)[0]
+assert "StartBookFontReload();" in ensure
+assert "TtfRuntimeOpen(" not in ensure and "epdfont_open(" not in ensure
 
 # Selection: card fonts in fonts_ttf (macOS "._" files skipped), Thai built in, Japanese only from the card.
 assert "opendir(SD_PATH_FONT_SRC)" in fallback and "name[0] == '.'" in fallback

@@ -852,6 +852,9 @@ void PollReaderPageWork() {
     const bool apply_font = st.reader.content && st.reader.session && !st.reader.standby_paused &&
                             !st.reader.deferred_cleanup && !st.reader.layout_again;
     const auto font_result = PollBookFontReload(apply_font);
+    if (font_result != BookFontReloadResult::kPending) {
+        StartOpenWorkerWhenFontReady();
+    }
     if (font_result == BookFontReloadResult::kApplied) {
         ApplyReaderLayoutLive(false);
     } else if (font_result == BookFontReloadResult::kFailed) {

@@ -38,6 +38,9 @@ constexpr uint32_t kLayoutDebounceMs = 300;         // 抬起且停顿后再排�
 constexpr uint32_t kLayoutHintTickMs = 2000;        // 分阶段编排结果发布与提示到期检查
 constexpr int64_t kLayoutHintDoneUs = 1500 * 1000;  // 「完成」显示时长
 
+// Start the book-open worker once the initial font request has finished.
+void StartOpenWorkerWhenFontReady();
+
 struct ReadFontEntry {
     std::string file;
     int size_px = 0;

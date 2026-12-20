@@ -142,6 +142,9 @@ static void AsyncOpenDone(void* user_data) {
     const bool show_settings = st.reader.settings_resume_after_open;
     st.reader.settings_resume_after_open = false;
     st.reader.read_chrome = BookUiState::ReadChrome::kReading;
+    if (st.reader.session) {
+        st.reader.session->SetFont(BookLayoutFont(), BookFont());
+    }
     RenderReaderPage();
     if (show_settings) {
         ShowReadSettingsSheet(false);
@@ -377,6 +380,16 @@ void StartOpenWorker(int book_index) try {
     Book_State().reader.opening.store(false);
     ESP_LOGE(TAG, "operation=open_book stage=submit result=no_memory");
     Book_ShowMessage(Book_State().reader.content, LangString_BOOK_OPEN_FAILED_TASK);
+}
+
+void StartOpenWorkerWhenFontReady() {
+    auto& st = Book_State();
+    if (!st.reader.content || !st.reader.session || st.reader.session->IsOpen() || st.reader.opening.load() ||
+        st.reader.deferred_cleanup || st.reader.standby_paused || BookFontReloadBusy()) {
+        return;
+    }
+    st.reader.session->SetFont(BookLayoutFont(), BookFont());
+    StartOpenWorker(st.shelf.selected);
 }
 
 void StartReadAsync(void* user_data) {
