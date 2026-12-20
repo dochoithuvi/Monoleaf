@@ -602,7 +602,6 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     auto* preview=MlBox(page,false);
     lv_obj_set_size(preview,LV_PCT(100),MlD(112));lv_obj_set_style_radius(preview,MlD(7),0);
     lv_obj_set_style_border_width(preview,1,0);lv_obj_set_style_border_color(preview,UiColorForeground(),0);
-    MlAtelierArt(preview,true,0);
     auto* sample=MlLabel(preview,"A moment of stillness",MlText::Title,MlD(255));lv_obj_set_pos(sample,MlD(12),MlD(12));
     auto* line=MlLabel(preview,"Read clearly.\nRead at your own pace.",MlText::Body,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(line,MlD(12),MlD(41));
     auto* strength=SettingsCreateSection(page,"Text weight");

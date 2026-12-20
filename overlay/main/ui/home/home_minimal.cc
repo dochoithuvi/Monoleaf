@@ -798,7 +798,6 @@ lv_obj_t* HomeMinimal_CreateKeySettings() {
     auto* root=MlColumn(scr,6); lv_obj_set_pos(root,MlD(18),status.height+MlD(8));
     lv_obj_add_flag(root,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_scroll_dir(root,LV_DIR_VER);
     lv_obj_set_size(root,LV_HOR_RES-2*MlD(18),LV_VER_RES-status.height-MlD(20));
-    MlAtelierArt(root,true,0);
     MlLabel(root,"Button mapping",MlText::Hero);
     MlLabel(root,"Choose what the front keys do on Home.",MlText::Meta,MlD(320),LV_LABEL_LONG_WRAP);
     MlLabel(root,"FRONT BUTTONS",MlText::Caps);
