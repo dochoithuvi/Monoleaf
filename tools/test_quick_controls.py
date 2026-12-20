@@ -45,10 +45,19 @@ assert "UiLayoutCount(list_height, minimum_row, 0, 40)" in sheet
 
 # Physical 1.0.11 photographs exposed reversed upstream asset names, a
 # duplicate size row and overlaid arrows. Guard the corrected layout wiring.
-assert "FONT_AWESOME_BLUETOOTH" in panel and "FONT_AWESOME_MOON" in panel
-# 1.0.14: the FA sun looked like a gear on the panel; the sun is vector-drawn.
-assert "SunIcon(" in panel and "SetSunColor(s_ui.light_icon" in panel
-assert "QuickGlyph(row" in panel and "LV_ALIGN_RIGHT_MID,0,0" in panel
+# Native-resolution paths shared between tiles and slider icons.
+for glyph in ("Wifi","Signal","Bluetooth","Sun","Refresh","Lock","Moon"):
+    assert f"Glyph::{glyph}" in panel
+assert "quick_action_glyphs::Rasterize(glyph,size,stride,asset->pixels)" in panel
+assert "LV_COLOR_FORMAT_A8" in panel and "transform_scale" not in panel
+assert "font_awesome" not in panel
+assert "QuickIconColor(s_ui.light_icon" in panel and "QuickIconColor(s_ui.pager_icon" in panel
+assert "QuickIcon(row" in panel and "LV_ALIGN_RIGHT_MID,0,0" in panel
+assert "static lv_color_t QuickTile() { return UiColorBackground(); }" in panel
+assert "s_ui.light_value[i]!=values[i]" in panel
+assert "s_ui.refresh_count!=count" in panel
+assert "s_ui.wifi_enabled==static_cast<int>(enabled)" in panel
+assert "light_status" not in panel and "wifi_status" not in panel
 # 1.0.13 device photos: light-grey fills vanished. The panel must be tagged
 # grey-capable and every grey control must carry a dark edge as a fallback.
 # 1.4.5: black/white Quick Control, fast DU updates while dragging.
@@ -118,3 +127,16 @@ for w,h in ((680,1212),(1212,680)):
         track=usable-(sx(36)+sx(8))-sx(55)-sx(8)-sx(36)-sx(8)
         assert track>0
 print("PASS reserved compact bottom-sheet geometry at portrait/landscape sizes")
+
+
+# Execute real native-resolution rasterizer with padded rows, both panel sizes,
+# and a monochrome threshold. Require solid cores, transparent background,
+# coverage AA edges, and no clipping or writes outside the destination.
+import subprocess
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    exe = Path(tmp) / "quick-icons-test"
+    subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror",
+                    "-I",str(root / "ui/common/drawing/rendering"),
+                    str(Path(__file__).with_name("test_quick_icons.cc")),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)

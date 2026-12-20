@@ -31,7 +31,7 @@ assert "(s_footer_mask&~(info|kBookReaderFooterTitle))==0" in prefs
 assert "else if (TouchLockIsOn())" in touch and "s_touch_region = EpdTouchRegion::kIgnored;" in touch
 assert 'TouchLockIsOn() && std::strcmp(s_vk_hold_name, "vk_home") == 0' in touch
 assert "ScreenLvAsync(ShowLockNotice" in touch  # never touch LVGL from the sampling task
-assert "TouchLockSet(true)" in quick and "FONT_AWESOME_LOCK" in quick
+assert "TouchLockSet(true)" in quick and "Glyph::Lock" in quick
 assert "(width-2*margin-4*gap)/5" in quick
 print("PASS kosync filename matching, info bar shortcut, touch lock")
 

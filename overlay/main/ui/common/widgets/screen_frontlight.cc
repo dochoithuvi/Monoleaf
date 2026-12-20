@@ -2,13 +2,13 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <array>
+#include <memory>
+#include <new>
 #include "boards/common/bluetooth/ble_page_turner.h"
 #include <esp_log.h>
 #include <esp_wifi.h>
 #include <wifi_station.h>
-#include <font_awesome.h>
-#include "assets/lang_config.h"
-#include "assets/lang_screen.h"
 #include "ui/common/runtime/input/input_dispatch.h"
 #include "ui/common/widgets/screen_frontlight.h"
 #include "boards/common/board/dual_network_board.h"
@@ -21,15 +21,14 @@
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
-#include "ui/common/drawing/rendering/quick_control_icons.h"
+#include "ui/common/drawing/rendering/home_icon_source.h"
+#include "ui/common/drawing/rendering/quick_action_glyphs.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_scale.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/runtime/input/touch_lock.h"
 #include "infra/monoleaf_status_prefs.h"
-
-LV_FONT_DECLARE(font_awesome_30_1);
 
 #define TAG "QuickControls"
 
@@ -65,7 +64,6 @@ struct ScreenFrontlightPanelUi {
     lv_obj_t* wifi = nullptr;                                                   // Wi-Fi 用户开关
     lv_obj_t* wifi_icon = nullptr;                                              // Wi-Fi 图标
     lv_obj_t* wifi_title = nullptr;                                             // Wi-Fi 标题
-    lv_obj_t* wifi_status = nullptr;                                            // 网络状态
     lv_obj_t* pager = nullptr;
     lv_obj_t* pager_label = nullptr;
     lv_obj_t* pager_icon = nullptr;
@@ -75,13 +73,15 @@ struct ScreenFrontlightPanelUi {
     int active_profile = -1;
     lv_obj_t* light_switch = nullptr;                                           // 前光开关
     lv_obj_t* light_title = nullptr;                                            // 前光标题
-    lv_obj_t* light_status = nullptr;                                           // 前光开关状态
     lv_obj_t* light_icon = nullptr;                                             // 前光开关图标
     lv_obj_t* brightness = nullptr;                                             // 亮度滑条
     lv_obj_t* warmth = nullptr;                                                 // 色温滑条
     lv_obj_t* refresh_interval = nullptr;  // 当前全刷间隔
     lv_timer_t* timer = nullptr;                                                // 网络状态刷新
     ScreenFrontlightWifiState wifi_state = ScreenFrontlightWifiState::Unknown;  // 已绘制的网络状态
+    int wifi_enabled = -1;
+    int light_value[2] = {-1,-1};
+    int refresh_count = -1;
     int light_state = -1;                                                       // 已绘制的前光开关状态
 };
 
@@ -94,56 +94,70 @@ static void SaveLight() {
     }
 }
 
-// E-Ink palette for Quick Control. The panel subtree is tagged as an
-// application image so these greys survive; QuickEdge stays dark enough to
-// read as a line if a refresh mode ever quantizes the panel to 1 bit.
-// Monoleaf 1.4.5: black/white only, so dragging a slider uses the fast DU waveform.
-static lv_color_t QuickTile() { return lv_color_hex(0xffffff); }
-static lv_color_t QuickTrack() { return lv_color_hex(0xffffff); }
-static lv_color_t QuickEdge() { return lv_color_hex(0x6a6a6a); }
+// High contrast in both light and dark themes, including monochrome DU.
+static lv_color_t QuickTile() { return UiColorBackground(); }
+static lv_color_t QuickTrack() { return UiColorBackground(); }
+static lv_color_t QuickEdge() { return UiColorForeground(); }
 
-// Vector sun (disc + 8 rays). The Font Awesome sun renders like a gear at
-// this size on the panel, so draw it from primitives instead.
-static void SetSunColor(lv_obj_t* sun, lv_color_t color) {
-    if(!sun) return;
-    for(uint32_t i=0;i<lv_obj_get_child_count(sun);++i){
-        auto* child=lv_obj_get_child(sun,i);
-        if(lv_obj_check_type(child,&lv_line_class)) lv_obj_set_style_line_color(child,color,0);
-        else lv_obj_set_style_border_color(child,color,0);
+using quick_action_glyphs::Glyph;
+struct QuickIconAsset {
+    lv_image_dsc_t image{};
+    uint8_t* pixels = nullptr;
+    ~QuickIconAsset() {
+        if(pixels) {
+            lv_image_cache_drop(&image);
+            lv_image_header_cache_drop(&image);
+            lv_free(pixels);
+        }
     }
+};
+using QuickIconPtr = std::shared_ptr<QuickIconAsset>;
+// Keep one native-size mask per glyph, plus a separate slider sun size.
+// Widgets retain their own reference across a layout/size change.
+static std::array<QuickIconPtr,8> s_icon_cache;
+
+static QuickIconPtr GetQuickIcon(Glyph glyph, int size, bool slider_sun) {
+    auto& cached=s_icon_cache[slider_sun?7u:static_cast<size_t>(glyph)];
+    if(cached && cached->image.header.w==size) return cached;
+    auto asset=std::make_shared<QuickIconAsset>();
+    const uint32_t stride=lv_draw_buf_width_to_stride(size,LV_COLOR_FORMAT_A8);
+    const size_t bytes=size_t(stride)*size;
+    asset->pixels=static_cast<uint8_t*>(lv_malloc(bytes));
+    if(!asset->pixels) return {};
+    quick_action_glyphs::Rasterize(glyph,size,stride,asset->pixels);
+    auto& image=asset->image;
+    image.header.magic=LV_IMAGE_HEADER_MAGIC;
+    image.header.cf=LV_COLOR_FORMAT_A8;
+    image.header.w=size; image.header.h=size; image.header.stride=stride;
+    image.data_size=bytes; image.data=asset->pixels;
+    cached=asset;
+    return asset;
 }
-static lv_obj_t* SunIcon(lv_obj_t* parent, int size) {
-    size=std::max(16,size);
-    auto* sun=lv_obj_create(parent);
-    lv_obj_remove_style_all(sun);
-    lv_obj_set_size(sun,size,size);
-    lv_obj_clear_flag(sun,LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_clear_flag(sun,LV_OBJ_FLAG_SCROLLABLE);
-    const int stroke=std::max(2,size/11), disc=size*9/20;
-    auto* core=lv_obj_create(sun);
-    lv_obj_remove_style_all(core);
-    lv_obj_set_size(core,disc,disc);
-    lv_obj_set_style_radius(core,LV_RADIUS_CIRCLE,0);
-    lv_obj_set_style_border_width(core,stroke,0);
-    lv_obj_clear_flag(core,LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_center(core);
-    // 8 rays: inner radius just outside the disc, outer radius at the edge.
-    const float c=size/2.0f, r0=disc/2.0f+stroke+1, r1=size/2.0f-stroke/2.0f;
-    static const float dx[8]={1,0.7071f,0,-0.7071f,-1,-0.7071f,0,0.7071f};
-    static const float dy[8]={0,0.7071f,1,0.7071f,0,-0.7071f,-1,-0.7071f};
-    for(int i=0;i<8;++i){
-        auto* line=lv_line_create(sun);
-        auto* pts=static_cast<lv_point_precise_t*>(lv_malloc(sizeof(lv_point_precise_t)*2));
-        auto v=[](float f){return static_cast<lv_value_precise_t>(f);};
-        pts[0].x=v(c+dx[i]*r0);pts[0].y=v(c+dy[i]*r0);pts[1].x=v(c+dx[i]*r1);pts[1].y=v(c+dy[i]*r1);
-        lv_line_set_points(line,pts,2);
-        lv_obj_add_event_cb(line,[](lv_event_t* e){lv_free(lv_event_get_user_data(e));},LV_EVENT_DELETE,pts);
-        lv_obj_set_style_line_width(line,stroke,0);
-        lv_obj_set_style_line_rounded(line,true,0);
-        lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
-    }
-    SetSunColor(sun,UiColorForeground());
-    return sun;
+static void QuickIconColor(lv_obj_t* icon,lv_color_t color) {
+    if(!icon) return;
+    lv_obj_set_style_image_recolor(icon,color,0);
+    lv_obj_set_style_image_recolor_opa(icon,LV_OPA_COVER,0);
+}
+static lv_obj_t* QuickIcon(lv_obj_t* parent,Glyph glyph,int x,int y,int w,int h,int desired,bool slider_sun=false) {
+    const int size=std::max(1,std::min({desired,w,h}));
+    auto asset=GetQuickIcon(glyph,size,slider_sun);
+    if(!asset) return nullptr;
+    auto* owner=new(std::nothrow) QuickIconPtr(std::move(asset));
+    if(!owner) return nullptr;
+    auto* icon=lv_image_create(parent);
+    lv_obj_remove_style_all(icon);
+    lv_obj_set_size(icon,size,size);
+    lv_image_set_src(icon,&(*owner)->image);
+    lv_image_set_inner_align(icon,LV_IMAGE_ALIGN_CENTER);
+    lv_image_set_antialias(icon,true);
+    lv_obj_clear_flag(icon,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(icon,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(icon,x+(w-size)/2,y+(h-size)/2);
+    QuickIconColor(icon,UiColorForeground());
+    lv_obj_add_event_cb(icon,[](lv_event_t* e){
+        delete static_cast<QuickIconPtr*>(lv_event_get_user_data(e));
+    },LV_EVENT_DELETE,owner);
+    return icon;
 }
 
 static bool LightIsOn() {
@@ -153,8 +167,13 @@ static bool LightIsOn() {
 
 static void RefreshLightValues() {
     auto& light = Frontlight::GetInstance();
-    if(s_ui.light_values[0]) lv_label_set_text_fmt(s_ui.light_values[0], "%u%%", unsigned(light.target_brightness()));
-    if(s_ui.light_values[1]) lv_label_set_text_fmt(s_ui.light_values[1], "%u%%", unsigned(light.warmth()));
+    const int values[]={light.target_brightness(),light.warmth()};
+    for(int i=0;i<2;++i) {
+        if(s_ui.light_values[i] && s_ui.light_value[i]!=values[i]) {
+            s_ui.light_value[i]=values[i];
+            lv_label_set_text_fmt(s_ui.light_values[i],"%d%%",values[i]);
+        }
+    }
 }
 static void RefreshLightSwitch() {
     RefreshLightValues();
@@ -165,11 +184,9 @@ static void RefreshLightSwitch() {
     }
     s_ui.light_state = static_cast<int>(on);
     lv_obj_set_style_bg_color(s_ui.light_switch, on ? UiColorForeground() : QuickTile(), 0);
-    for (auto* label : {s_ui.light_title, s_ui.light_status}) {
-        lv_obj_set_style_text_color(label, on ? UiColorBackground() : UiColorForeground(), 0);
-    }
-    lv_label_set_text(s_ui.light_status, on ? "On" : "Off");
-    SetSunColor(s_ui.light_icon,on?UiColorBackground():UiColorForeground());
+    const auto fg=on?UiColorBackground():UiColorForeground();
+    lv_obj_set_style_text_color(s_ui.light_title,fg,0);
+    QuickIconColor(s_ui.light_icon,fg);
 }
 
 static void LightChanged(lv_event_t* event) {
@@ -218,7 +235,7 @@ static void RefreshPager() {
     s_ui.pager_enabled=enabled;
     lv_obj_set_style_bg_color(s_ui.pager,enabled?UiColorForeground():QuickTile(),0);
     lv_obj_set_style_text_color(s_ui.pager_label,enabled?UiColorBackground():UiColorForeground(),0);
-    lv_obj_set_style_text_color(s_ui.pager_icon,enabled?UiColorBackground():UiColorForeground(),0);
+    QuickIconColor(s_ui.pager_icon,enabled?UiColorBackground():UiColorForeground());
 }
 static void TogglePager(lv_event_t*) {
     if(!BlePageTurnerSetEnabled(!BlePageTurnerGetSnapshot().enabled)) ScreenShowToast("Pager unavailable");
@@ -261,20 +278,18 @@ static void RefreshWifi(lv_timer_t*) {
         }
     }
     // 网络状态不变时不改对象，避免周期性触发墨水屏刷新。
-    if (state == s_ui.wifi_state) {
+    if (state == s_ui.wifi_state && s_ui.wifi_enabled==static_cast<int>(enabled)) {
         return;
     }
     s_ui.wifi_state = state;
-    const char* status[] = {LangString_QUICK_SWITCHING,   LangString_QUICK_FAILED,    LangString_QUICK_DISABLED,
-                            LangString_QUICK_ENABLED,     LangString_QUICK_CONNECTED, LangString_QUICK_CONNECTING,
-                            LangString_QUICK_DISCONNECTED};
-    lv_label_set_text(s_ui.wifi_status, status[static_cast<int>(state)]);
-    // Fixed status lane: text changes must never move or overlap the icon.
+    s_ui.wifi_enabled=enabled;
+    // Expose transient failures instead of updating an invisible status label.
+    lv_label_set_text(s_ui.wifi_title,state==ScreenFrontlightWifiState::Failed?"Failed":
+        state==ScreenFrontlightWifiState::Switching?"Switching":cellular?"Mobile":"Wi-Fi");
     const auto foreground = enabled ? UiColorBackground() : UiColorForeground();
     lv_obj_set_style_bg_color(s_ui.wifi, enabled ? UiColorForeground() : QuickTile(), 0);
-    for (auto* label : {s_ui.wifi_icon, s_ui.wifi_title, s_ui.wifi_status}) {
-        lv_obj_set_style_text_color(label, foreground, 0);
-    }
+    lv_obj_set_style_text_color(s_ui.wifi_title,foreground,0);
+    QuickIconColor(s_ui.wifi_icon,foreground);
 
     lv_obj_set_state(s_ui.wifi, LV_STATE_DISABLED, !cellular && NetworkSwitchBusy(switch_state));
 }
@@ -318,7 +333,11 @@ static void RefreshScreenControls() {
             lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
         }
     }
-    lv_label_set_text_fmt(s_ui.refresh_interval,"Every %d",EpdGetFullRefreshCount());
+    const int count=EpdGetFullRefreshCount();
+    if(s_ui.refresh_count!=count) {
+        s_ui.refresh_count=count;
+        lv_label_set_text_fmt(s_ui.refresh_interval,"Every %d",count);
+    }
 }
 static void SelectProfile(lv_event_t* e) {
     if(!EpdSetRefreshProfile(static_cast<EpdRefreshProfile>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)))))
@@ -348,21 +367,6 @@ static lv_obj_t* Tile(lv_obj_t* parent,int x,int y,int w,int h,lv_event_cb_t cb,
     HapticAttachClick(obj);
     lv_obj_add_event_cb(obj,cb,LV_EVENT_CLICKED,reinterpret_cast<void*>(value));
     return obj;
-}
-// All four glyphs exist in the bundled Font Awesome font. Use the same
-// measured font and a dedicated icon/status lane, not differently sized masks.
-static lv_obj_t* QuickGlyph(lv_obj_t* parent,const char* glyph,int x,int y,int w,int h){
-    auto* slot=Box(parent,x,y,w,h);
-    lv_obj_clear_flag(slot,LV_OBJ_FLAG_CLICKABLE);
-    auto* icon=Label(slot,glyph);
-    lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
-    lv_obj_set_style_text_color(icon,UiColorForeground(),0);
-    const int scale=std::clamp<int>(std::min(w,h)*256/54,256,384);
-    lv_obj_set_style_transform_pivot_x(icon,LV_PCT(50),0);
-    lv_obj_set_style_transform_pivot_y(icon,LV_PCT(50),0);
-    lv_obj_set_style_transform_scale(icon,scale,0);
-    lv_obj_center(icon);
-    return icon;
 }
 // Caption lane at the bottom of a tile; the icon lane keeps a fixed height so
 // a caption can never push or overlap the icon.
@@ -488,31 +492,26 @@ void ScreenFrontlightShow() {
     const auto* caption=UiFont(UiFontRole::CaptionEmphasis);
     const int caption_lane=caption->line_height+UiSy(8);
     const int icon_lane=std::max(1,tile_h-caption_lane);
-    const int icon_px=std::min<int>(icon_lane*3/5,UiSx(26));
+    const int icon_px=std::max<int>(1,std::min<int>({icon_lane-UiSy(5),w-8,UiSx(30)}));
     s_ui.wifi=Tile(panel,x(0),top,w,tile_h,ToggleWifi);
-    s_ui.wifi_icon=QuickGlyph(s_ui.wifi,WifiNetworkSelected()?FONT_AWESOME_WIFI:FONT_AWESOME_SIGNAL,0,UiSy(4),w,icon_lane);
+    s_ui.wifi_icon=QuickIcon(s_ui.wifi,WifiNetworkSelected()?Glyph::Wifi:Glyph::Signal,0,0,w,icon_lane,icon_px);
     s_ui.wifi_title=TileCaption(s_ui.wifi,WifiNetworkSelected()?"Wi-Fi":"Mobile",w,caption_lane);
-    s_ui.wifi_status=Label(s_ui.wifi,"");
-    lv_obj_add_flag(s_ui.wifi_status,LV_OBJ_FLAG_HIDDEN);  // state is shown by the fill
     s_ui.pager=Tile(panel,x(1),top,w,tile_h,TogglePager);
-    s_ui.pager_icon=QuickGlyph(s_ui.pager,FONT_AWESOME_BLUETOOTH,0,UiSy(4),w,icon_lane);
+    s_ui.pager_icon=QuickIcon(s_ui.pager,Glyph::Bluetooth,0,0,w,icon_lane,icon_px);
     s_ui.pager_label=TileCaption(s_ui.pager,"Remote",w,caption_lane);
     if(BOARD_HAS_FRONTLIGHT){
         s_ui.light_switch=Tile(panel,x(2),top,w,tile_h,ToggleLight);
-        s_ui.light_icon=SunIcon(s_ui.light_switch,icon_px);
-        lv_obj_align(s_ui.light_icon,LV_ALIGN_TOP_MID,0,UiSy(4)+(icon_lane-icon_px)/2);
+        s_ui.light_icon=QuickIcon(s_ui.light_switch,Glyph::Sun,0,0,w,icon_lane,icon_px);
         s_ui.light_title=TileCaption(s_ui.light_switch,"Light",w,caption_lane);
-        s_ui.light_status=Label(s_ui.light_switch,"");
-        lv_obj_add_flag(s_ui.light_status,LV_OBJ_FLAG_HIDDEN);
     }
     auto* interval=Tile(panel,x(3),top,w,tile_h,CycleInterval);
-    QuickGlyph(interval,FONT_AWESOME_ARROWS_ROTATE,0,UiSy(4),w,icon_lane);
+    QuickIcon(interval,Glyph::Refresh,0,0,w,icon_lane,icon_px);
     s_ui.refresh_interval=TileCaption(interval,"",w,caption_lane);
     // 1.0.16 touch lock: closes the panel; hold the Home key to unlock.
     auto* lock=Tile(panel,x(4),top,w,tile_h,[](lv_event_t*){
         lv_async_call([](void*){ScreenFrontlightHide();TouchLockSet(true);},nullptr);
     });
-    QuickGlyph(lock,FONT_AWESOME_LOCK,0,UiSy(4),w,icon_lane);
+    QuickIcon(lock,Glyph::Lock,0,0,w,icon_lane,icon_px);
     TileCaption(lock,"Touch",w,caption_lane);
 
     // Rows 2-3: brightness and warmth, icon | slider | value on one baseline.
@@ -528,12 +527,8 @@ void ScreenFrontlightShow() {
         for(int i=0;i<2;++i,y+=row_h+gap){
             auto* row=Box(panel,margin,y,content_w,row_h);
             lv_obj_clear_flag(row,LV_OBJ_FLAG_CLICKABLE);
-            if(i){
-                QuickGlyph(row,FONT_AWESOME_MOON,0,0,icon_w,row_h);
-            }else{
-                auto* sun=SunIcon(row,std::min<int>(row_h*3/5,UiSx(22)));
-                lv_obj_align(sun,LV_ALIGN_LEFT_MID,(icon_w-lv_obj_get_style_width(sun,LV_PART_MAIN))/2,0);
-            }
+            QuickIcon(row,i?Glyph::Moon:Glyph::Sun,0,0,icon_w,row_h,
+                      std::min<int>(row_h*3/5,UiSx(24)),!i);
             auto* slider=Slider(row,slider_x,(row_h-track_h)/2,slider_w,track_h,
                                 i?light.warmth():light.target_brightness(),i!=0);
             if(i)s_ui.warmth=slider;else s_ui.brightness=slider;
