@@ -908,7 +908,6 @@ lv_obj_t* MonoleafLibrary_Create() {
     lv_obj_set_style_pad_hor(root, MlD(16), 0);
     lv_obj_set_style_pad_row(root, MlD(6), 0);
 
-    MlAtelierArt(root,true,0);
     // Editorial header.
     auto* header = MlRow(root, 0);
     lv_obj_set_size(header, LV_PCT(100), MlD(50));
