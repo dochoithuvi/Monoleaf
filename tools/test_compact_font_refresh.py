@@ -30,7 +30,7 @@ assert re.search(r"BOARD_READER_AA_DEFAULT\s+1\b", board)
 assert re.search(r"BOARD_READER_AA_STRENGTH_DEFAULT\s+2\b", board)
 assert "d153q_refresh" in refresh
 assert "MonoleafRestoreUiQuality();" in refresh
-assert "page_refresh_due || partials_before >= refresh_limit" in refresh
+assert "page_refresh_due || (!typing && partials_before >= refresh_limit)" in refresh  # 1.5.6: postponed while typing
 assert "epd_refresh_route::Select(promote || reset_gray, analysis.writes_gray" in refresh
 assert "Drive::Gc ? MODE_GC16" in refresh and "Drive::Gl ? MODE_GL16 : MODE_DU" in refresh
 assert "my_waveform_fast_du()" in refresh
