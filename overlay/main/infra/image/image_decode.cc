@@ -12,6 +12,7 @@
 #include "image_decode.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "infra/image/image_geometry.h"
+#include "infra/image/image_resample.h"
 #include "image_stream.h"
 
 #ifndef CONFIG_IDF_TARGET_ESP32
@@ -60,6 +61,26 @@ static bool DecodeA2i1ToL8(const uint8_t* data, size_t len, int max_w, int max_h
     out.pixels.assign(static_cast<size_t>(dst_w) * dst_h, 0xFF);
     out.width = static_cast<uint16_t>(dst_w);
     out.height = static_cast<uint16_t>(dst_h);
+    // Monoleaf: a shrunk 1-bit image becomes the average of the bits under each pixel instead of one picked bit.
+    if (dst_w != src_w || dst_h != src_h) {
+        uint8_t ink[2];
+        for (int white = 0; white < 2; ++white) {
+            const uint8_t* palette = data + 12 + white * 4;
+            const unsigned gray = (palette[1] * 30 + palette[2] * 59 + palette[3] * 11) / 100;
+            ink[white] = static_cast<uint8_t>((gray * palette[0] + 255 * (255 - palette[0]) + 127) / 255);
+        }
+        std::unique_ptr<uint8_t[]> line(new (std::nothrow) uint8_t[src_w]);
+        if (line && ImageDownscaleAreaRows(src_w, src_h, out.pixels.data(), dst_w, dst_h, [&](int y) {
+                const uint8_t* row = bits + static_cast<size_t>(y) * stride;
+                for (int x = 0; x < src_w; ++x) {
+                    line[x] = ink[(row[x >> 3] >> (7 - (x & 7))) & 1];
+                }
+                return static_cast<const uint8_t*>(line.get());
+            })) {
+            out.BindDsc();
+            return true;
+        }
+    }
     for (int y = 0; y < dst_h; ++y) {
         const int sy = int64_t(y) * src_h / dst_h;
         const uint8_t* row = bits + static_cast<size_t>(sy) * stride;
@@ -103,6 +124,12 @@ static bool DecodeEbgrToL8(const uint8_t* data, size_t len, int max_w, int max_h
     out.width = static_cast<uint16_t>(dst_w);
     out.height = static_cast<uint16_t>(dst_h);
     const uint8_t* gray = data + 8;
+    // Monoleaf: area-averaged shrink; nearest neighbour below only when working memory is short.
+    if ((dst_w != src_w || dst_h != src_h) &&
+        ImageDownscaleAreaL8(gray, src_w, src_h, static_cast<size_t>(src_w), out.pixels.data(), dst_w, dst_h)) {
+        out.BindDsc();
+        return true;
+    }
     for (int y = 0; y < dst_h; ++y) {
         const int sy = int64_t(y) * src_h / dst_h;
         for (int x = 0; x < dst_w; ++x) {
@@ -135,6 +162,24 @@ static void Rgb565ToL8Scaled(const uint8_t* rgb565, int src_w, int src_h, size_t
     out.width = static_cast<uint16_t>(dst_w);
     out.height = static_cast<uint16_t>(dst_h);
 
+    // Monoleaf: when the decoder could not reach the target size itself, average instead of dropping pixels.
+    if (dst_w != src_w || dst_h != src_h) {
+        std::unique_ptr<uint8_t[]> line(new (std::nothrow) uint8_t[src_w]);
+        if (line && ImageDownscaleAreaRows(src_w, src_h, out.pixels.data(), dst_w, dst_h, [&](int y) {
+                const uint8_t* row = rgb565 + static_cast<size_t>(y) * stride;
+                for (int x = 0; x < src_w; ++x) {
+                    const unsigned pix = row[x * 2] | (unsigned(row[x * 2 + 1]) << 8);
+                    const unsigned r = ((pix >> 11) & 0x1F) * 255 / 31;
+                    const unsigned g = ((pix >> 5) & 0x3F) * 255 / 63;
+                    const unsigned b = (pix & 0x1F) * 255 / 31;
+                    line[x] = static_cast<uint8_t>((r * 30 + g * 59 + b * 11) / 100);
+                }
+                return static_cast<const uint8_t*>(line.get());
+            })) {
+            out.BindDsc();
+            return;
+        }
+    }
     for (int y = 0; y < dst_h; ++y) {
         const int sy = int64_t(y) * src_h / dst_h;
         const uint8_t* row = rgb565 + static_cast<size_t>(sy) * stride;
@@ -203,6 +248,12 @@ bool DecodeImageToL8(const uint8_t* data, size_t len, int max_w, int max_h, Rast
         out.width = std::max(1, int(width * scale));
         out.height = std::max(1, int(height * scale));
         out.pixels.resize(size_t(out.width) * out.height);
+        // Monoleaf: area-averaged shrink; nearest neighbour below only when working memory is short.
+        if ((out.width != width || out.height != height) &&
+            ImageDownscaleAreaL8(data + 8, width, height, size_t(width), out.pixels.data(), out.width, out.height)) {
+            out.BindDsc();
+            return finish(true);
+        }
         for (int y = 0; y < out.height; ++y) {
             for (int x = 0; x < out.width; ++x) {
                 out.pixels[size_t(y) * out.width + x] =
@@ -603,6 +654,14 @@ bool ScaleRasterToFit(const RasterImage& src, int max_w, int max_h, RasterImage&
     tmp.pixels.assign(static_cast<size_t>(dst_w) * static_cast<size_t>(dst_h), 0xFF);
     tmp.width = static_cast<uint16_t>(dst_w);
     tmp.height = static_cast<uint16_t>(dst_h);
+    // Monoleaf: thumbnails are the average of the pixels they cover (FitImageSize never enlarges), so small cover
+    // lettering stays readable; nearest neighbour below only when working memory is short.
+    if (src.pixels.size() >= static_cast<size_t>(src.width) * src.height &&
+        ImageDownscaleAreaL8(src.pixels.data(), src.width, src.height, src.width, tmp.pixels.data(), dst_w, dst_h)) {
+        out = std::move(tmp);
+        out.BindDsc();
+        return !out.empty();
+    }
     for (int y = 0; y < dst_h; ++y) {
         const int sy = int64_t(y) * src.height / dst_h;
         for (int x = 0; x < dst_w; ++x) {

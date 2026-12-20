@@ -2,8 +2,39 @@
 #include <cassert>
 #include <climits>
 #include <cstring>
+#include <memory>
+#include <new>
+#include "infra/image/image_resample.h"
 #include "stb_jpeg_core.h"
 #include "progressive_jpeg_priv.h"
+
+// Monoleaf: working memory for area-averaged output. One row of luma blocks is rendered into `band` and its eight
+// lines are fed to the scaler in order; `line` receives each finished destination row. Owned by
+// JpegDecodePagedProgressive, because JpegProgressiveState lives in the decode arena and is cleared with memset.
+struct JpegProgressiveAreaOutput {
+    ImageAreaScaler scaler;           // source rows in, destination rows out
+    std::unique_ptr<uint8_t[]> band;  // stride x 8 grey values, one row of luma blocks
+    std::unique_ptr<uint8_t[]> line;  // one destination row
+    unsigned stride = 0;              // block columns * 8, at least the source width
+    bool active = false;              // false: keep the per-block nearest-neighbour sampling
+
+    /** @brief Start (or restart) a picture; false leaves the decoder on its previous sampling. */
+    bool Start(unsigned source_w, unsigned source_h, unsigned target_w, unsigned target_h) {
+        active = false;
+        if (target_w == source_w && target_h == source_h) {
+            return false;
+        }
+        stride = (source_w + 7) / 8 * 8;
+        band.reset(new (std::nothrow) uint8_t[size_t(stride) * 8]);
+        line.reset(new (std::nothrow) uint8_t[target_w]);
+        active = band && line && scaler.Begin(int(source_w), int(source_h), int(target_w), int(target_h));
+        if (!active) {
+            band.reset();
+            line.reset();
+        }
+        return active;
+    }
+};
 
 struct JpegProgressiveState {
     JpegCoreDecoder decoder;                     // 上游熵解码与 IDCT 状态
@@ -34,6 +65,7 @@ struct JpegProgressiveState {
     uint32_t band_length[4];                     // 各区域当前条带长度
     stbi__uint16 final_quantization[4][64];      // 完整标记流解析后的反量化表
     int final_transform;                         // 完整标记流解析后的颜色变换
+    JpegProgressiveAreaOutput* area;             // Monoleaf: borrowed area-average output, may be inactive
 };
 
 #include "progressive_entropy.h"
@@ -458,12 +490,54 @@ static bool Finish(JpegProgressiveState& state) {
             return false;
         }
         state.output_begun = true;
+        if (state.area) {
+            state.area->Start(state.input.img_x, state.input.img_y, target_w, target_h);
+        }
     }
     const unsigned source_w = state.input.img_x, source_h = state.input.img_y;
     const auto& plane = decoder.img_comp[0];
     const unsigned columns = (source_w + 7) / 8, rows = (source_h + 7) / 8;
     const unsigned first = state.banded ? state.band_first * plane.v : 0;
     const unsigned end = state.banded ? std::min(rows, state.band_end * plane.v) : rows;
+    // Monoleaf: average every source pixel into the destination instead of picking one per destination pixel.
+    // Block rows arrive top to bottom, in one call (paged) or one call per band; anything else keeps the old path.
+    if (state.area && state.area->active && state.area->scaler.rows_in() == int(first * 8)) {
+        auto& area = *state.area;
+        for (unsigned y = first; y < end; ++y) {
+            for (unsigned x = 0; x < columns; ++x) {
+                if ((state.block_checks++ & 31) == 0 && state.context->Cancelled()) {
+                    return false;
+                }
+                uint32_t offset;
+                if (!SelectedOffset(state, x, y, offset)) {
+                    return false;
+                }
+                const short* coefficients = Coefficients(state, 3, offset);
+                if (!coefficients) {
+                    return false;
+                }
+                RenderBlock(state, coefficients, decoder.dequant[plane.tq]);
+                for (unsigned line = 0; line < 8; ++line) {
+                    std::memcpy(area.band.get() + line * area.stride + x * 8, state.tile + line * 8, 8);
+                }
+            }
+            const unsigned lines = std::min(8u, source_h - y * 8);
+            for (unsigned line = 0; line < lines; ++line) {
+                const unsigned row = unsigned(area.scaler.rows_out());
+                if (area.scaler.Push(area.band.get() + line * area.stride, area.line.get()) &&
+                    !state.context->Output(row * target_w, area.line.get(), target_w)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    if (state.area && state.area->active) {
+        if (first != 0) {
+            return false;  // averaged rows were already written and the sequence broke: never mix the two samplings
+        }
+        state.area->active = false;  // restarted from the top without a new Start: sample the whole picture as before
+    }
     for (unsigned y = first; y < end; ++y) {
         const unsigned top = (y * 8 * target_h + source_h - 1) / source_h;
         const unsigned bottom = std::min(target_h, ((y + 1) * 8 * target_h + source_h - 1) / source_h);
@@ -819,7 +893,9 @@ bool JpegDecodePagedProgressive(JpegDecodeContext& context) {
     if (state == nullptr) {
         return false;
     }
+    JpegProgressiveAreaOutput area;  // Monoleaf: outlives both attempts, re-attached after each Initialize
     Initialize(*state, context);
+    state->area = &area;
     const ProgressiveJpegPagedBandResult result = DecodeBanded(*state);
     if (result == ProgressiveJpegPagedBandResult::kDone) {
         return true;
@@ -832,6 +908,7 @@ bool JpegDecodePagedProgressive(JpegDecodeContext& context) {
         std::memset(context.work_cache, 0, context.work_cache_size);
     }
     Initialize(*state, context);
+    state->area = &area;
     const bool ok = DecodePaged(*state);
     if (!ok) {
         context.Fail(ImageDecodeError::kInvalidData);

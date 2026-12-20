@@ -19,6 +19,7 @@
 #include "image_stream.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "image_geometry.h"
+#include "image_resample.h"
 
 static constexpr const char* TAG = "ImgStream";
 static constexpr size_t kChunkIo = 8 * 1024;
@@ -109,7 +110,23 @@ struct ImageStreamJpegCtx {
     int dec_h = 0;
     int out_w = 0;
     int out_h = 0;
+    // Monoleaf: area-averaged output. tjpgd hands over one MCU at a time, so the grey pixels of the current MCU row
+    // are collected in `band` and go through the scaler when the next MCU row starts.
+    ImageAreaScaler scaler;
+    uint8_t* band = nullptr;  // dec_w x kJpegBandRows grey values; null keeps the previous nearest sampling
+    int band_top = -1;        // first decoded row held in band
+    int band_rows = 0;        // decoded rows held in band
 };
+
+static constexpr int kJpegBandRows = 16;  // tallest MCU tjpgd produces (2x2 blocks of 8 rows), before its own scaling
+
+static void JpegFlushBand(ImageStreamJpegCtx& ctx) {
+    for (int row = 0; row < ctx.band_rows; ++row) {
+        ctx.scaler.Push(ctx.band + size_t(row) * ctx.dec_w,
+                        ctx.out->pixels.data() + size_t(ctx.scaler.rows_out()) * ctx.out_w);
+    }
+    ctx.band_rows = 0;
+}
 
 static bool JpegCancelled(const ImageStreamJpegCtx& ctx) {
     return ctx.cancelled && ctx.cancelled(ctx.user);
@@ -132,6 +149,24 @@ static UINT JpegOutFunc(JDEC* jd, void* bitmap, JRECT* rect) {
     }
     const BYTE* src = static_cast<const BYTE*>(bitmap);
     const int rw = rect->right - rect->left + 1;
+    if (ctx->band) {
+        const int rows = std::min(rect->bottom - rect->top + 1, kJpegBandRows);
+        const int columns = std::min<int>(rw, ctx->dec_w - rect->left);
+        if (rect->top != ctx->band_top) {
+            JpegFlushBand(*ctx);
+            ctx->band_top = rect->top;
+            ctx->band_rows = std::max(0, rows);
+            std::memset(ctx->band, 0xFF, size_t(ctx->band_rows) * ctx->dec_w);
+        }
+        for (int y = 0; y < std::min(rows, ctx->band_rows); ++y) {
+            const BYTE* pixel = src + size_t(y) * rw * 3;
+            uint8_t* target = ctx->band + size_t(y) * ctx->dec_w + rect->left;
+            for (int x = 0; x < columns; ++x, pixel += 3) {
+                target[x] = static_cast<uint8_t>((pixel[0] * 30 + pixel[1] * 59 + pixel[2] * 11) / 100);
+            }
+        }
+        return 1;
+    }
     if (ctx->file) {
         const int top = (int64_t(rect->top) * ctx->out_h + ctx->dec_h - 1) / ctx->dec_h;
         const int bottom =
@@ -291,9 +326,24 @@ static bool DecodeJpegInput(ImageStreamJpegCtx& ctx, int max_w, int max_h, Raste
         return false;
     }
 
-    ESP_LOGI(TAG, "decode=stream jpeg %dx%d scale=1/%d -> %dx%d", ctx.src_w, ctx.src_h, 1 << scale, ctx.out_w,
-             ctx.out_h);
+    // Monoleaf: tjpgd only halves, quarters or eighths (averaging as it goes); the remaining step down to the
+    // target used to pick one pixel per destination pixel. It is now an area average too. Without the band
+    // buffer the previous sampling is kept.
+    std::unique_ptr<uint8_t, decltype(&heap_caps_free)> band(nullptr, heap_caps_free);
+    if ((ctx.out_w != ctx.dec_w || ctx.out_h != ctx.dec_h) &&
+        ctx.scaler.Begin(ctx.dec_w, ctx.dec_h, ctx.out_w, ctx.out_h)) {
+        band.reset(static_cast<uint8_t*>(
+            heap_caps_malloc(size_t(ctx.dec_w) * kJpegBandRows, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
+        ctx.band = band.get();
+    }
+
+    ESP_LOGI(TAG, "decode=stream jpeg %dx%d scale=1/%d -> %dx%d%s", ctx.src_w, ctx.src_h, 1 << scale, ctx.out_w,
+             ctx.out_h, ctx.band ? " area" : "");
     jr = jd_decomp(&jdec, JpegOutFunc, static_cast<BYTE>(scale));
+    if (jr == JDR_OK && ctx.band) {
+        JpegFlushBand(ctx);
+    }
+    ctx.band = nullptr;
     heap_caps_free(pool);
     if (jr != JDR_OK) {
         if (ctx.error) {
@@ -338,6 +388,9 @@ struct ImageStreamPngStream {
     ImageDecodeError* error = nullptr;      // 调用方接收的失败原因
     uint32_t row_index = 0;
     size_t row_fill = 0;
+    // Monoleaf: area-averaged output. Every source row is converted to grey and pushed through the scaler.
+    ImageAreaScaler scaler;
+    uint8_t* gray = nullptr;  // one source row as grey over white (width bytes); null keeps nearest sampling
 };
 
 static void PngStreamFree(ImageStreamPngStream& s) {
@@ -345,7 +398,7 @@ static void PngStreamFree(ImageStreamPngStream& s) {
         inflateEnd(&s.z);
         s.z_init = false;
     }
-    s.prev = s.cur = s.pal = nullptr;
+    s.prev = s.cur = s.pal = s.gray = nullptr;
 }
 
 static uint8_t Paeth(uint8_t a, uint8_t b, uint8_t c) {
@@ -405,7 +458,88 @@ static bool PngCancelled(const ImageStreamPngStream& s) {
     return s.cancelled != nullptr && s.cancelled(s.cancel_context);
 }
 
-static bool SamplePngRowToL8(const ImageStreamPngStream& s, const uint8_t* row_data, int src_y, RasterImage& out) {
+// Monoleaf: one whole source row as grey composited over white, for the area-averaged scaler. The arithmetic per
+// pixel is the same as in SamplePngRowToL8 below; the colour type is tested once per row instead of once per pixel.
+static bool PngRowToGray(const ImageStreamPngStream& s, const uint8_t* p, uint8_t* gray) {
+    const int width = static_cast<int>(s.width);
+    const auto over_white = [](unsigned value, unsigned alpha) {
+        return static_cast<uint8_t>((value * alpha + 255 * (255 - alpha) + 127) / 255);
+    };
+    if (s.color_type == 3) {
+        if (s.pal == nullptr) {
+            return false;
+        }
+        for (int x = 0; x < width; ++x) {
+            const unsigned index = p[x];
+            if (index >= unsigned(s.pal_n)) {
+                return false;
+            }
+            const uint8_t* color = s.pal + index * 4;
+            gray[x] = over_white((color[0] * 30 + color[1] * 59 + color[2] * 11) / 100, color[3]);
+        }
+        return true;
+    }
+    if (s.bit_depth == 8) {
+        switch (s.color_type) {
+            case 0:
+                for (int x = 0; x < width; ++x) {
+                    gray[x] = s.has_transparent && p[x] == s.transparent[0] ? 255 : p[x];
+                }
+                return true;
+            case 4:
+                for (int x = 0; x < width; ++x, p += 2) {
+                    gray[x] = over_white(p[0], p[1]);
+                }
+                return true;
+            case 2:
+                for (int x = 0; x < width; ++x, p += 3) {
+                    const bool clear = s.has_transparent && p[0] == s.transparent[0] && p[1] == s.transparent[1] &&
+                                       p[2] == s.transparent[2];
+                    gray[x] = clear ? 255 : static_cast<uint8_t>((p[0] * 30 + p[1] * 59 + p[2] * 11) / 100);
+                }
+                return true;
+            default:
+                for (int x = 0; x < width; ++x, p += 4) {
+                    gray[x] = over_white((p[0] * 30 + p[1] * 59 + p[2] * 11) / 100, p[3]);
+                }
+                return true;
+        }
+    }
+    // 16 bits per channel: reduced to 8 bits exactly as the sampled path does.
+    const int channels = s.bpp / 2;
+    for (int x = 0; x < width; ++x, p += s.bpp) {
+        const auto raw = [p](int channel) { return (unsigned(p[channel * 2]) << 8) | p[channel * 2 + 1]; };
+        const auto sample = [&raw](int channel) { return (raw(channel) + 128) / 257; };
+        unsigned value, alpha = 255;
+        if (channels <= 2) {
+            value = sample(0);
+            if (channels == 2) {
+                alpha = sample(1);
+            } else if (s.has_transparent && raw(0) == s.transparent[0]) {
+                alpha = 0;
+            }
+        } else {
+            value = (sample(0) * 30 + sample(1) * 59 + sample(2) * 11) / 100;
+            if (channels == 4) {
+                alpha = sample(3);
+            } else if (s.has_transparent && raw(0) == s.transparent[0] && raw(1) == s.transparent[1] &&
+                       raw(2) == s.transparent[2]) {
+                alpha = 0;
+            }
+        }
+        gray[x] = over_white(value, alpha);
+    }
+    return true;
+}
+
+static bool SamplePngRowToL8(ImageStreamPngStream& s, const uint8_t* row_data, int src_y, RasterImage& out) {
+    if (s.gray) {
+        if (!PngRowToGray(s, row_data, s.gray)) {
+            return false;
+        }
+        s.scaler.Push(s.gray, out.pixels.data() + size_t(s.scaler.rows_out()) * out.width);
+        return true;
+    }
     // 最近邻只选定一条源行，避免高度增加时反复覆盖同一目标行。
     const int dy = static_cast<int>((int64_t(src_y) * out.height + s.height - 1) / s.height);
     if (dy >= out.height || int64_t(dy) * s.height / out.height != src_y) {
@@ -774,7 +908,8 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
             const size_t output_bytes = size_t(dst_w) * dst_h;
             const bool size_rejected = dst_w <= 0 || dst_h <= 0 || dst_w > UINT16_MAX || dst_h > UINT16_MAX ||
                                        (!original_size && output_bytes > kMaxPngOutput);
-            const size_t row_storage_bytes = row_bytes * 2 + 1;
+            // Monoleaf: plus one grey row for the area-averaged scaler.
+            const size_t row_storage_bytes = row_bytes * 2 + 1 + s.width;
             const size_t planes = alpha ? 2 : 1;
             if (size_rejected || output_bytes > (SIZE_MAX - row_storage_bytes) / planes) {
                 if (error) {
@@ -794,7 +929,7 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
                 break;
             }
             row_buffer.reset(
-                static_cast<uint8_t*>(heap_caps_malloc(row_bytes * 2 + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
+                static_cast<uint8_t*>(heap_caps_malloc(row_storage_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
             if (!row_buffer) {
                 if (error) {
                     *error = ImageDecodeError::kNoMemory;
@@ -816,6 +951,13 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
                 break;
             }
             got_ihdr = true;
+            // Monoleaf: shrunk pictures are averaged. Overlays keep their separate alpha plane and the sampled
+            // path, as does anything the scaler cannot take (too tall, or no working memory).
+            if (!alpha && (dst_w != static_cast<int>(s.width) || dst_h != static_cast<int>(s.height)) &&
+                s.height <= UINT16_MAX &&
+                s.scaler.Begin(static_cast<int>(s.width), static_cast<int>(s.height), dst_w, dst_h)) {
+                s.gray = row_buffer.get() + row_bytes * 2 + 1;
+            }
             if (alpha && (s.color_type == 4 || s.color_type == 6)) {
                 alpha->assign(output_bytes, 255);
             }

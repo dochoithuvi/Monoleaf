@@ -12,6 +12,7 @@
 #include <freertos/task.h>
 #include "progressive_jpeg.h"
 #include "progressive_jpeg_priv.h"
+#include "infra/image/image_resample.h"
 
 static constexpr size_t kDecodeBudget = kJpegDecodeBudget;  // 单次渐进式解码预算
 static constexpr size_t kPsramReserve = kJpegPsramReserve;  // 显示及其他业务预留
@@ -374,7 +375,20 @@ bool DecodeProgressiveJpeg(const uint8_t* data, size_t len, int max_w, int max_h
                 ctx.failed = true;
                 ctx.no_memory = true;
             }
-            for (int y = 0; y < h && !Cancelled(ctx); ++y) {
+            // Monoleaf: the full-size greyscale is averaged down. Picking one pixel per destination pixel dropped
+            // whole rows and columns, which is what made progressive covers look jagged.
+            const bool averaged =
+                !ctx.failed && (w != width || h != height) &&
+                ImageDownscaleAreaRows(width, height, out.pixels.data(), w, h, [&](int y) -> const uint8_t* {
+                    if ((y & 63) == 63) {
+                        if (Cancelled(ctx)) {
+                            return nullptr;
+                        }
+                        vTaskDelay(1);
+                    }
+                    return gray + static_cast<size_t>(y) * width;
+                });
+            for (int y = 0; !averaged && y < h && !Cancelled(ctx); ++y) {
                 for (int x = 0; x < w; ++x) {
                     out.pixels[static_cast<size_t>(y) * w + x] =
                         gray[static_cast<size_t>(int64_t(y) * height / h) * width + int64_t(x) * width / w];
