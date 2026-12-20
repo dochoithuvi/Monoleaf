@@ -9,7 +9,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 > **[Monoleaf 1.4.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) · First stable release** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
 > [!IMPORTANT]
-> **Updating to Monoleaf 1.5.4:** Devices running 1.5.3 with matching font and resource partitions can update through **Settings → Software update** over Wi-Fi. The 1.5.4 build retains 1.5.3's font and resource data.
+> **Updating to [Monoleaf 1.5.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5):** Devices running 1.5.3 or 1.5.4 with matching font and resource partitions can update through **Settings → Software update** over Wi-Fi. The 1.5.5 build retains the font and resource data of 1.5.3 and 1.5.4.
 >
 > If coming from 1.5.2 or another installation with incompatible data, install the latest compatible Full BIN through the [Web Installer](https://dochoithuvi.github.io/Monoleaf/) over USB. Back up books, progress and device settings first. A full flash can reset settings; use **Keep settings** only if the installer confirms compatibility. Never force an incompatible OTA or flash an OTA app BIN as a full image.
 >
@@ -107,6 +107,7 @@ From **1.1.0**, Monoleaf uses one version number everywhere: on the device, on G
 
 | Version | Highlights |
 | --- | --- |
+| [**1.5.5**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5) | Less ghosting on Balanced and Fast page turns (stronger white drive, 34 instead of 30 phases, still faster than Clear); book titles use the selected system UI font. |
 | [**1.4.0**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) | First stable release. Faster seeking in long audiobooks, improved recovery after interrupted reads, and removal of the default ManyBooks catalog. |
 | 1.3.0 | Built on Cloud Zao v2.0.93: battery % from the fuel-gauge chip, faster grey drawing and deeper greys, no lost wake key press, Wi-Fi/transfer/sleep fixes; unused stock apps removed (app ~350 KB smaller). |
 | 1.2.0 | OPDS catalogs in Library › Import: saved servers (optional sign-in, plain HTTP on the LAN), browse, search, download into the Library; same file name replaces the old copy. |
@@ -175,7 +176,7 @@ Thank you to everyone who helps improve monoleaf.
 | Contributor | Contribution |
 | --- | --- |
 | [<img src="https://avatars.githubusercontent.com/u/1392107?v=4" width="40" height="40" alt="nabobalis">](https://github.com/nabobalis) [@nabobalis](https://github.com/nabobalis) | Submitted [PR #4](https://github.com/dochoithuvi/Monoleaf/pull/4): area-averaged image scaling, 16-level grayscale dithering, host-side render tests and an EPUB render-test generator. Integrated in [Monoleaf 1.5.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.4). |
-| [<img src="https://avatars.githubusercontent.com/u/3692969?v=4" width="40" height="40" alt="sobakaio">](https://github.com/sobakaio) [@sobakaio](https://github.com/sobakaio) | Submitted [PR #5](https://github.com/dochoithuvi/Monoleaf/pull/5): book titles use the selected system UI font at their existing sizes, with the built-in font kept as fallback. Merged into `feat/atelier-1.0` for the next release. |
+| [<img src="https://avatars.githubusercontent.com/u/3692969?v=4" width="40" height="40" alt="sobakaio">](https://github.com/sobakaio) [@sobakaio](https://github.com/sobakaio) | Submitted [PR #5](https://github.com/dochoithuvi/Monoleaf/pull/5): book titles use the selected system UI font at their existing sizes, with the built-in font kept as fallback. Integrated in [Monoleaf 1.5.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5). |
 
 ## Credits and license
 
