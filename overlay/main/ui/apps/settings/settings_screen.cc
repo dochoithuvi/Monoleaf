@@ -538,7 +538,7 @@ static void DisplayFullRefreshChoice(lv_event_t* e){
 static void DisplayStrength(lv_event_t* e){
     auto* slider=lv_event_get_current_target_obj(e);
     const int value=lv_slider_get_value(slider);
-    const char* names[]={"Strong","Medium","Light"};
+    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)"};
     lv_label_set_text(lv_obj_get_child(lv_obj_get_parent(slider),0),names[std::clamp(value,0,2)]);
     if(lv_event_get_code(e)==LV_EVENT_RELEASED||lv_event_get_code(e)==LV_EVENT_PRESS_LOST){
         BookReaderPrefsSetAntialias(1);
@@ -601,7 +601,7 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     auto* line=MlLabel(preview,"Read clearly.\nRead at your own pace.",MlText::Body,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(line,MlD(12),MlD(41));
     auto* strength=SettingsCreateSection(page,"Text weight");
     auto* slider_row=MlColumn(strength,6);lv_obj_set_width(slider_row,LV_PCT(100));
-    const char* names[]={"Strong","Medium","Light"};
+    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)"};
     const int value=std::clamp(BookReaderPrefsTextValue(BookTextOption::AaStrength),0,2);
     MlLabel(slider_row,names[value],MlText::Body);
     auto* slider=lv_slider_create(slider_row);lv_obj_set_size(slider,LV_PCT(100),MlD(6));

@@ -27,7 +27,7 @@ assert "BuildAtelierFontFamilies(body)" in sheet
 assert "kAtelierMarginSlider" in sheet
 assert "BookmarkDeleteOne" in sheet
 # 1.4.2: only the font tab is a half sheet; contents, bookmarks and settings fill the screen.
-assert "if(standard) desired=st.settings.reader_tab==1?LV_VER_RES*(LV_HOR_RES>LV_VER_RES?72:37)/100:LV_VER_RES;" in sheet
+assert "if(standard) desired=st.settings.reader_tab==1?LV_VER_RES*(LV_HOR_RES>LV_VER_RES?72:50)/100:LV_VER_RES;" in sheet
 assert "atelier_quick" not in sheet
 # 1.4.2: settings detail pages go back to More settings, and "Advanced settings" is gone.
 assert "bool ReadingSettingsPageBack()" in sheet and '"Advanced settings"' not in sheet
@@ -104,7 +104,10 @@ for width, height in ((684,1216),(1216,684)):
     assert track > 0
 print("PASS corrected physical-layout source checks and geometry arithmetic")
 
-assert "72:37" in sheet
+assert 'pages[i] == kSettingsTurning ? width : card_w' in sheet
+assert '"Page turn"' in (root/"assets/lang_home.cc").read_text()
+assert "landscape ? 4 : 2" in sheet
+assert "active_family->members.size()==1" in sheet
 assert "if(!st.settings.font_multi){BuildAtelierFontFamilies(body);return;}" in sheet
 assert "BookReaderPrefsSetMarginPreset(value)" in sheet
 assert "kBookmarkRemoveOne" in sheet
@@ -127,17 +130,19 @@ for w,h in ((680,1212),(1212,680)):
     sy=lambda n:(n*1212+400)//800
     nav=min(sy(48),h//7)+4
     header=sy(30)
-    sheet_h=h*(37 if w<h else 72)//100
+    sheet_h=h*(50 if w<h else 72)//100
     body=sheet_h-nav-header-2*sy(4)-4
     for caption_height in (24,30,36):
-        row=max(sy(38),caption_height+sy(8))
-        size=max(sy(43),caption_height+sy(12))
-        pager=max(sy(24),caption_height+4)
-        list_h=body-row-size-pager-sy(6)
-        assert list_h>=row,(w,h,caption_height,list_h,row)
-        assert 4*size<=body,(w,h,caption_height,body,size)
+        row=max(sy(40),caption_height+sy(12))
+        size=max(sy(56),caption_height+sy(20))
+        pager=max(sy(34),caption_height+sy(6))
+        gap=sx(8)
+        list_h=body-row-size-pager-3*sy(8 if w<h else 3)
+        rows=3 if w<h else 2
+        card=(list_h+gap)//rows-gap
+        assert card>=row and rows*card+(rows-1)*gap<=list_h
         usable=w-8-2*sx(16)
-        track=usable-(sx(36)+sx(8))-sx(55)-sx(8)-sx(36)-sx(8)
+        track=usable-2*min(sx(60),size)-sx(48)-3*sx(12)
         assert track>0
 print("PASS reserved compact bottom-sheet geometry at portrait/landscape sizes")
 

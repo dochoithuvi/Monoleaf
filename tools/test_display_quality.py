@@ -127,6 +127,8 @@ int main(){
         alignas(4) uint8_t old[9]={},now[9]={};
         for(unsigned i=offset;i<offset+8;++i){old[i]=a|(a<<4);now[i]=b|(b<<4);}
         auto d=EpdAnalyzeChanges(old+offset,now+offset,8);
+        auto route=Classify(old+offset,now+offset,8,EpdAnalyzeChanges);
+        assert(route.changed==(d.changed!=0) && route.binary==d.binary && route.writes_gray==d.writes_gray);
         assert(d.changed==(a==b?0:16));
         assert(d.writes_gray==(a!=b&&b!=0&&b!=15));
         assert(Select(false,d.writes_gray)==(d.writes_gray?Drive::Gl:Drive::Du));
@@ -138,6 +140,29 @@ int main(){
     now[3]=0x07;
     assert(Select(false,EpdAnalyzeChanges(old,now,4).writes_gray)==Drive::Gl);
     assert(Select(true,false)==Drive::Gc); // clear even without grey delta
+    // Changes before, on and after block boundaries, including an odd final byte.
+    std::vector<uint8_t> a(412080,255),b=a;
+    for(size_t n:{0u,1u,4095u,4096u,4097u,8193u,412080u}){
+        for(size_t i:{0u,4095u,4096u,8192u,412079u}){
+            for(unsigned v:{0xff,0xf0,0x34}){
+                b[i]=v;
+                auto ref=EpdAnalyzeChanges(a.data(),b.data(),n);
+                size_t scanned=0;
+                auto flags=Classify(a.data(),b.data(),n,[&](auto x,auto y,size_t count){
+                    scanned+=count;
+                    return EpdAnalyzeChanges(x,y,count);
+                });
+                assert(flags.changed==(ref.changed!=0) && flags.binary==ref.binary && flags.writes_gray==ref.writes_gray);
+                assert(scanned==(ref.writes_gray?std::min(n,(i/4096+1)*4096):n));
+                b[i]=255;
+            }
+        }
+    }
+    a[0]=b[0]=0x73; b[4096]=0; b.back()=0x60;
+    assert(Classify(a.data(),b.data(),a.size(),EpdAnalyzeChanges).writes_gray);
+    b.back()=255;
+    auto mixed=Classify(a.data(),b.data(),a.size(),EpdAnalyzeChanges);
+    assert(!mixed.binary && mixed.changed && !mixed.writes_gray);
     // Render real native A8 paths through the production L8->4bpp blitter.
     // Verify light/dark UI contrast, the intermediate grey levels, and guard bytes.
     constexpr int w=42,hgt=42;

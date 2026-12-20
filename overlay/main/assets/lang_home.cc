@@ -228,7 +228,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(BOOK_TEXT_LEFT_TO_RIGHT, "从左往右", "Left to right")                                                                                                                                \
     X(BOOK_TEXT_RIGHT_TO_LEFT, "从右往左", "Right to left")                                                                                                                                \
     X(BOOK_TURN_PUSH, "推白翻页", "Wipe")                                                                                                                                                  \
-    X(BOOK_TURN_TITLE, "翻页设置", "Page turn settings")                                                                                                                                   \
+    X(BOOK_TURN_TITLE, "翻页设置", "Page turn")                                                                                                                                   \
     X(BOOK_SHAKE_TURN, "晃动翻页", "Shake to turn")                                                                                                                                        \
     X(BOOK_SHAKE_LEVEL, "灵敏度", "Sensitivity")                                                                                                                                           \
     X(BOOK_AUTO_TURN, "定时翻页", "Auto turn")                                                                                                                                             \

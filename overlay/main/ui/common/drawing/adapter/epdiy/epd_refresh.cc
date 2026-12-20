@@ -685,7 +685,7 @@ static void Worker(void*) {
             const bool clean_reveal = (full_gc || startup_frame) &&
                                       screen_effect.load() == static_cast<int>(EpdEffect::Wipe);
             const auto preparation = clean_reveal ? FullRefreshBeforeFrame(hl) : EPD_DRAW_SUCCESS;
-            const auto analysis = EpdAnalyzeChanges(hl->back_fb, hl->front_fb, fb_bytes);
+            const auto analysis = epd_refresh_route::Classify(hl->back_fb, hl->front_fb, fb_bytes, EpdAnalyzeChanges);
             const int changed = analysis.changed;
             const bool binary_pages = analysis.binary;
             const int partials_before = partials.load();
@@ -763,7 +763,7 @@ static void Worker(void*) {
             if (updates.load() != draws_before || result != EPD_DRAW_SUCCESS) {
                 ESP_LOGD(TAG,
                          "route seq=%u merged=%u screen=%d full_gc=%d turn=%d stream=%d scroll=%d settle=%d "
-                         "changed=%d binary=%d writes_gray=%d promote=%d combined=%d equalize=%d partials=%d",
+                         "has_change=%d binary=%d writes_gray=%d promote=%d combined=%d equalize=%d partials=%d",
                          (unsigned)sequence, (unsigned)(sequence - consumed - 1), screen_change, full_gc, turn, stream,
                          scrolling, scroll_settle, changed, binary_pages, analysis.writes_gray, promote, combined,
                          equalize_black, partials_before);
