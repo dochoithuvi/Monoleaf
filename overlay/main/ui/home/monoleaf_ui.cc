@@ -296,6 +296,8 @@ static lv_obj_t* CreateTransferLanding() {
     auto* root=MlBox(scr,false);
     lv_obj_set_pos(root,0,status.height);
     lv_obj_set_size(root,LV_HOR_RES,LV_VER_RES-status.height);
+    MlAtelierArt(root,true,0);
+    MlAtelierArt(root,false,LV_VER_RES-status.height-260);
     auto* col=MlColumn(root,16);
     lv_obj_set_pos(col,MlD(18),MlD(18));
     lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
