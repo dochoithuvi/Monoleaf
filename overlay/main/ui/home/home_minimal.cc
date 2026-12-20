@@ -89,6 +89,7 @@ struct HomeUi {
     std::string recent_paths[3];
     lv_obj_t* recent_covers[3] = {};
     lv_obj_t* recent_fallbacks[3] = {};
+    int recent_cover_w = 0, recent_cover_h = 0;
     int shown_x10 = -2;
     uint32_t shown_minutes = UINT32_MAX;
     lv_timer_t* timer = nullptr;
@@ -98,6 +99,9 @@ struct HomeUi {
 
 static HomeUi s;
 static std::atomic<uint32_t> s_recent_epoch{0};
+static std::atomic<uint32_t> s_recent_pending_mask{0};
+static std::atomic<int64_t> s_recent_retry_us{0};
+static void LoadRecentCovers(int w, int h);
 bool HomeMinimal_IsClassic(){return BookHomeSnapshotClassicHome();}
 static std::atomic<bool> s_loading{false};
 static std::atomic<int64_t> s_retry_at{0};
@@ -560,6 +564,7 @@ static void OnTimer(lv_timer_t*) {
     RefreshProgress();
     RefreshStreak();
     if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
+    if(s_recent_retry_us.load()&&esp_timer_get_time()>=s_recent_retry_us.load())LoadRecentCovers(s.recent_cover_w,s.recent_cover_h);
 }
 
 /* ---------- Dựng giao diện ---------- */
@@ -637,6 +642,7 @@ struct RecentCoverResult {
 static void ApplyRecentCover(void* arg){
     std::unique_ptr<RecentCoverResult> result(static_cast<RecentCoverResult*>(arg));
     const int i=result->slot;
+    if(result->epoch==s_recent_epoch.load())s_recent_pending_mask.fetch_and(~(1u<<i));
     if(result->epoch!=s_recent_epoch.load()||result->mount!=SdAccessMountGeneration()||
        !s.root||!s.minimal||i<0||i>=3||!s.recent_covers[i]||result->image.empty())return;
     auto* cover=s.recent_covers[i];
@@ -647,12 +653,29 @@ static void ApplyRecentCover(void* arg){
     }catch(const std::bad_alloc&){}
 }
 static void LoadRecentCovers(int w,int h){
+    const auto retry_us=s_recent_retry_us.load();
+    if(retry_us&&esp_timer_get_time()<retry_us)return;
+    s_recent_retry_us.store(0);
     const auto epoch=s_recent_epoch.load();
     const auto mount=SdAccessMountGeneration();
     for(int i=0;i<3;++i){
         const auto path=s.recent_paths[i];
         if(path.empty())continue;
-        TaskExecutor::Schedule([epoch,mount,i,path,w,h]{
+        const uint32_t bit=1u<<i;
+        if(s_recent_pending_mask.load()&bit)continue;
+        s_recent_pending_mask.fetch_or(bit);
+        const bool scheduled=TaskExecutor::Schedule([epoch,mount,i,path,w,h]{
+            struct Guard {
+                uint32_t epoch;
+                int slot;
+                bool handed_off = false;
+                ~Guard() {
+                    if(!handed_off&&epoch==s_recent_epoch.load()){
+                        s_recent_pending_mask.fetch_and(~(1u<<slot));
+                        s_recent_retry_us.store(esp_timer_get_time()+1000000);
+                    }
+                }
+            } guard{epoch,i};
             if(epoch!=s_recent_epoch.load()||mount!=SdAccessMountGeneration())return;
             auto result=std::unique_ptr<RecentCoverResult>(new(std::nothrow) RecentCoverResult);
             if(!result)return;
@@ -674,8 +697,15 @@ static void LoadRecentCovers(int w,int h){
                 }
             }
             if(epoch!=s_recent_epoch.load())return;
-            auto* raw=result.release();if(!ScreenLvAsync(ApplyRecentCover,raw))delete raw;
+            auto* raw=result.release();
+            if(!ScreenLvAsync(ApplyRecentCover,raw))delete raw;
+            else guard.handed_off=true;
         },TaskDomain::Storage);
+        if(!scheduled){
+            s_recent_pending_mask.fetch_and(~bit);
+            s_recent_retry_us.store(esp_timer_get_time()+1000000);
+            ESP_LOGW(kTag,"recent cover task scheduling failed slot=%d",i);
+        }
     }
 }
 static void OnRecentClicked(lv_event_t* e){
@@ -747,6 +777,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(card);
         lv_obj_add_event_cb(card,OnRecentClicked,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
     }
+    s.recent_cover_w=X(140);s.recent_cover_h=Y(200);
     if(!n){
         auto* empty=MlLabel(root,"Your recently opened books will appear here.",MlText::Meta,X(612),LV_LABEL_LONG_WRAP);
         pos(empty,36,937);center(empty);
@@ -754,7 +785,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
             auto* add=MlPillButton(root,"Import books",false,40,[](lv_event_t*){MlOpenTab(MlTab::Transfer);});
             lv_obj_set_width(add,X(280));pos(add,202,1020);
         }
-    }else LoadRecentCovers(X(140),Y(200));
+    }else LoadRecentCovers(s.recent_cover_w,s.recent_cover_h);
 }
 static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& cover_w,int& cover_h) {
     const auto X=[width](int v){return static_cast<lv_coord_t>(v*width/684);};
@@ -988,6 +1019,8 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
 
 void HomeMinimal_Stop() {
     s_recent_epoch.fetch_add(1);
+    s_recent_pending_mask.store(0);
+    s_recent_retry_us.store(0);
     BindingDispatchSetHomeShortcutHandler(nullptr);
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
