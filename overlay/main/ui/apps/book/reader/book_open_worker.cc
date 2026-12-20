@@ -24,6 +24,8 @@
 #include "boards/common/storage/sd_access.h"
 #include "infra/storage/sd_paths.h"
 #include "business/reader/book_cover_sidecar.h"
+#include "business/reader/monoleaf_epub_jobs.h"
+#include "sysmgmt/tasks/task_executor.h"
 #include "business/reader/reader.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/apps/book/book_font_runtime.h"
@@ -140,6 +142,9 @@ static void AsyncOpenDone(void* user_data) {
     const bool show_settings = st.reader.settings_resume_after_open;
     st.reader.settings_resume_after_open = false;
     st.reader.read_chrome = BookUiState::ReadChrome::kReading;
+    if (st.reader.session) {
+        st.reader.session->SetFont(BookLayoutFont(), BookFont());
+    }
     RenderReaderPage();
     if (show_settings) {
         ShowReadSettingsSheet(false);
@@ -190,7 +195,15 @@ void OpenBookWorker(void* arg) {
                     (ctx->info.format == BookFormat::kEbook || ctx->info.format == BookFormat::kEpub)) {
                     char sidecar[SD_FILE_PATH_CAPACITY];
                     if (BookCoverSidecarPath(ctx->info.path.c_str(), sidecar, sizeof(sidecar)) && access(sidecar, R_OK) != 0) {
-                        SaveBookCoverSidecar(ctx->info.path.c_str());
+                        const std::string book_path = ctx->info.path;
+                        const bool epub = ctx->info.format == BookFormat::kEpub;
+                        TaskExecutor::Schedule([book_path, epub] {
+                            if (epub) {
+                                MonoleafSaveEpubCoverSidecar(book_path.c_str());
+                            } else {
+                                SaveBookCoverSidecar(book_path.c_str());
+                            }
+                        }, TaskDomain::Storage);
                     }
                 }
             }
@@ -367,6 +380,16 @@ void StartOpenWorker(int book_index) try {
     Book_State().reader.opening.store(false);
     ESP_LOGE(TAG, "operation=open_book stage=submit result=no_memory");
     Book_ShowMessage(Book_State().reader.content, LangString_BOOK_OPEN_FAILED_TASK);
+}
+
+void StartOpenWorkerWhenFontReady() {
+    auto& st = Book_State();
+    if (!st.reader.content || !st.reader.session || st.reader.session->IsOpen() || st.reader.opening.load() ||
+        st.reader.deferred_cleanup || st.reader.standby_paused || BookFontReloadBusy()) {
+        return;
+    }
+    st.reader.session->SetFont(BookLayoutFont(), BookFont());
+    StartOpenWorker(st.shelf.selected);
 }
 
 void StartReadAsync(void* user_data) {

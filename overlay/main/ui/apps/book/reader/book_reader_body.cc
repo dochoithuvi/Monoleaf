@@ -173,6 +173,8 @@ lv_obj_t* CreateReaderScreen(const BookInfo& info) {
             return BookScreen::Create();
         }
     }
+    // A new reader must not reuse a raster prepared for the previous session/font/viewport.
+    CancelReaderPageWork();
     s_reader_first_paint = true;
     StopReaderAutoOrient();
     DisplayUiSetOrient(ReaderDisplayOrient());
@@ -308,7 +310,7 @@ lv_obj_t* CreateReaderScreen(const BookInfo& info) {
     ScreenSetIsHome(false);
     // factory=ResumeReader：进百问压栈后返回依 .pos 续读；短按 HOME 回详情
     VkKey_AttachScreen(scr, kScreenRead, BookAiLongPressDesc(ResumeReaderScreen));
-    StartOpenWorker(st.shelf.selected);
+    StartOpenWorkerWhenFontReady();
     return scr;
 }
 
@@ -384,6 +386,7 @@ void RenderReaderPage() {
         s_reader_first_paint = false;
         return;
     }
+    UpdateReadFooter();
     // Loading/errors/TOC stay binary; opt into text gray only when a page exists.
     // Monoleaf 1.5.0: with Sharp UI text on, the TOC and messages keep their grey edges too.
     EpdSetContentRole(st.reader.content,
@@ -560,7 +563,20 @@ void RenderReaderPage() {
     };
 
     // 正文位图和异步插图共用布局坐标。
-    if (!page_images && book_font != nullptr && content_h > 40 && max_w > 40 && !prepared->raster.empty()) {
+    const bool raster_candidate = !page_images && book_font != nullptr && content_h > 40 && max_w > 40 &&
+                                  !prepared->raster.empty();
+    if (raster_candidate) {
+        const lv_coord_t raster_col_w = prepared->column_width;
+        const lv_coord_t raster_col_x = content_area.x1 + (max_w - raster_col_w) / 2;
+        if (raster_col_w <= 0 || prepared->raster.width != raster_col_w || raster_col_x < content_area.x1 ||
+            raster_col_x + raster_col_w > content_area.x2 + 1) {
+            ESP_LOGW(TAG, "discarding stale page raster column=%d raster=%d viewport=%d",
+                     static_cast<int>(raster_col_w), static_cast<int>(prepared->raster.width), static_cast<int>(max_w));
+            prepared->raster.Reset();
+            prepared->image_tops.clear();
+        }
+    }
+    if (raster_candidate && !prepared->raster.empty()) {
         const lv_coord_t col_w = prepared->column_width;
         const lv_coord_t col_x = content_area.x1 + (max_w - col_w) / 2;
         const int ink_h = prepared->ink_height;

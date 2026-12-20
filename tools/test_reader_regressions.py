@@ -15,7 +15,14 @@ ui = (root / "overlay/main/ui/home/monoleaf_ui.cc").read_text()
 firmware_art = ui[ui.index("void MlAtelierFirmwareArt("):ui.index("// Explicit L8 sun")]
 art_loop = firmware_art[firmware_art.index("        const auto smooth="):firmware_art.index("        art.BindDsc();")]
 settings = (root / "overlay/main/ui/apps/settings/settings_screen.cc").read_text()
-assert "MlAtelierFirmwareArt(banner);" in settings and "MlAtelierArt(header,true,0);" not in settings
+assert "MlAtelierFirmwareArt(banner);" not in settings
+assert "MlAtelierArt(preview,true,0);" not in settings
+opds = (root / "overlay/main/ui/home/monoleaf_opds_ui.cc").read_text()
+library = (root / "overlay/main/ui/home/monoleaf_library.cc").read_text()
+assert "MlAtelierArt(root, true, 0);" not in opds
+assert "MlAtelierArt(root,true,0);" not in library
+assert "MlAtelierArt(root,true,0);" not in ui
+assert "MlAtelierArt(root,false,LV_VER_RES-status.height-260);" not in ui
 fallback = (root / "overlay/main/ui/apps/book/reader/book_reader_body.cc").read_text()
 assert "ReaderAlignedUnderlineTop(" in raster and "ReaderAlignedUnderlineTop(" in fallback
 snapshot = (root / "overlay/main/business/reader/book_home_snapshot.cc").read_text()

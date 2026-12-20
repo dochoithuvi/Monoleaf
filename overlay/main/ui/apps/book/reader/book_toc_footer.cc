@@ -42,12 +42,9 @@ struct BookInformationText {
 static BookInformationText ReadBookInformationText(int mask) {
     BookInformationText result;
     auto& session = Book_State().reader.session;
-    if (session->StructurePending() && session->Info().format != BookFormat::kTxt) {
-        std::memcpy(result.values[kBookInformationPercent], "--%", 4);
-    } else {
-        const int percent = session->ReadingProgressX10();
-        std::snprintf(result.values[kBookInformationPercent], sizeof(result.values[0]), "%d.%d%%", percent / 10, percent % 10);
-    }
+    // While source preview is pending, ReadingProgressX10 returns the last saved value.
+    const int percent = session->ReadingProgressX10();
+    std::snprintf(result.values[kBookInformationPercent], sizeof(result.values[0]), "%d.%d%%", percent / 10, percent % 10);
     if ((session->Info().format == BookFormat::kTxt && session->TocCount() == 0) || session->PageCountsEstimated()) {
         std::memcpy(result.values[kBookInformationPages], "--/--", 6);
     } else {

@@ -330,9 +330,9 @@ int BookReaderPrefsHyphenation();
 void BookReaderPrefsSetHyphenation(int value);
 
 // Monoleaf: language of the hyphenation patterns. 0 = the book's own language (EPUB dc:language), else an index
-// into a short list of built-in languages (English, Italian, French, Spanish, Portuguese), used for TXT files and
-// books with missing or wrong language metadata.
-constexpr int kBookHyphLangCount = 6;
+// into a short list of languages (English, Italian, French, Spanish, Portuguese, Russian, Ukrainian), used for TXT
+// files and books with missing or wrong language metadata. Russian and Ukrainian require their SD-card tries.
+constexpr int kBookHyphLangCount = 8;
 int BookReaderPrefsHyphenationLanguage();
 void BookReaderPrefsSetHyphenationLanguage(int index);
 /** @brief Two-letter code for a language index ("" for 0 = book language). */

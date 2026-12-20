@@ -497,7 +497,10 @@ bool fontpack_lv_ensure_ready(void) {
         return false;
     }
 
-    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(10000)) != pdTRUE) {
+        ESP_LOGW(TAG, "operation=font_map stage=lock result=timeout");
+        return false;
+    }
     if (s_flash_tried) {
         const bool ok = s_flash_ok;
         xSemaphoreGive(s_lock);
