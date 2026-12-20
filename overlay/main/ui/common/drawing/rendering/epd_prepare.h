@@ -119,8 +119,21 @@ inline constexpr auto kEpdOutputL8 = [] {
     return table;
 }();
 
+// Monoleaf: tone curve and rounding to a panel level in one lookup. Opaque pixels (every screen flush) take it;
+// the values are computed with the same expression as the blended path below.
+inline constexpr auto kEpdL8Level = [] {
+    std::array<uint8_t, 256> table{};
+    for (size_t i = 0; i < table.size(); ++i) {
+        table[i] = static_cast<uint8_t>((kEpdOutputL8[i] * 15 + 127) / 255);
+    }
+    return table;
+}();
+
 static inline __attribute__((always_inline)) unsigned EpdL8Gray(uint8_t pixel, unsigned opacity = 255,
                                                                unsigned background = 0) {
+    if (opacity == 255) {
+        return kEpdL8Level[pixel];
+    }
     unsigned value = kEpdOutputL8[pixel];
     // 透明壁纸的底图已是校正后的 4 位面板灰度，只对新像素应用输出曲线。
     if (opacity != 255) {
