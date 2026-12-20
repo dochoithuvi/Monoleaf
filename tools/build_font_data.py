@@ -48,7 +48,7 @@ def load_pack(path: Path):
     return items
 
 
-def render(face_path: Path, size: int, bpp: int, codepoints, key_size: int):
+def render(face_path: Path, size: int, bpp: int, codepoints, key_size: int, preserve_zero: bool = False):
     import freetype
     face = freetype.Face(str(face_path))
     face.set_pixel_sizes(0, size)
@@ -80,7 +80,7 @@ def render(face_path: Path, size: int, bpp: int, codepoints, key_size: int):
             bits = bytes(data)
         else:
             w = h = ox = oy = 0
-        meta = struct.pack("<HHhhH", w, h, ox, oy, max(adv, 1))
+        meta = struct.pack("<HHhhH", w, h, ox, oy, max(adv, 0 if preserve_zero else 1))
         out[(cp << 32) | (key_size << 16) | bpp] = meta + bits
     return out
 

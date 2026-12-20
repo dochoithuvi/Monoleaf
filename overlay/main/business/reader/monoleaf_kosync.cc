@@ -304,7 +304,8 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
                     if (ok) {
                         cJSON* root = cJSON_Parse(body.c_str());
                         const cJSON* pct = root ? cJSON_GetObjectItemCaseSensitive(root, "percentage") : nullptr;
-                        if (cJSON_IsNumber(pct)) {
+                        if (cJSON_IsNumber(pct) && std::isfinite(pct->valuedouble) &&
+                            pct->valuedouble >= 0.0 && pct->valuedouble <= 1.0) {
                             remote.found = true;
                             remote.permille = std::clamp(static_cast<int>(std::lround(pct->valuedouble * 1000.0)), 0, 1000);
                             const cJSON* device = cJSON_GetObjectItemCaseSensitive(root, "device");

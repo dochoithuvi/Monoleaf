@@ -706,6 +706,7 @@ bool RequestReaderNavigation(BookNavKind kind, int value) {
         (pending || ready || (page_work_busy && !prefetching && page_work_generation == generation))) {
         return true;
     }
+    if (kind != BookNavKind::kRefresh) MonoleafKosyncOnReaderNavigation();
     pending_kind = kind;
     pending_value = relative ? std::clamp(value, -128, 128) : value;
     if (!relative && kind != BookNavKind::kRefresh) {

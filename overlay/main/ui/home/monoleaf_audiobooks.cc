@@ -194,9 +194,10 @@ void VolumeLabel(){
 void Tick(lv_timer_t*){
     if(!player.screen||player.screen!=lv_screen_active())return;
     const auto now=esp_timer_get_time();
-    if(player.audio&&(SdAccessIsQuiescing()||player.mount!=SdAccessMountGeneration())){
-        Stop();UpdateText(player.status,"Storage changed. Reopen chapter.");ButtonText(player.play,"Play");return;
-    }
+    // Standby/USB handover may temporarily quiesce or remount the same SD.
+    // Do not destroy the paused session and its position solely for a new mount
+    // generation. The audio worker validates the actual file on reopen.
+    if(SdAccessIsQuiescing())return;
     if(player.stop_at&&now>=player.stop_at){
         Stop();player.timer_minutes=0;ButtonText(player.timer_text,"Timer off");
         UpdateText(player.status,"Sleep timer ended");ButtonText(player.play,"Play");return;
@@ -232,14 +233,28 @@ void Tick(lv_timer_t*){
     }
 }
 void Play(lv_event_t*){
-    if(!MlAudioIsPath(player.path)||SdAccessIsQuiescing()||player.mount!=SdAccessMountGeneration()){
-        UpdateText(player.status,"Storage unavailable. Reopen chapter.");return;
-    }
     if(player.audio&&AppAudioBusy(player.audio)){
+        xz_app_audio_status_t state{};state.struct_size=sizeof(state);
+        if(AppAudioGetStatus(player.audio,&state)==XZ_APP_OK &&
+           (state.state==XZ_APP_AUDIO_ERROR||state.state==XZ_APP_AUDIO_ENDED||state.state==XZ_APP_AUDIO_STOPPED)){
+            UpdateText(player.status,"Audio releasing. Tap Play again.");return;
+        }
         const bool pause=!player.paused;
-        if(AppAudioPause(player.audio,pause)==XZ_APP_OK){player.paused=pause;ButtonText(player.play,pause?"Play":"Pause");}
+        if(!pause&&(SdAccessIsQuiescing()||SdAccessStatus())){
+            UpdateText(player.status,"Storage unavailable. Tap Play to retry.");return;
+        }
+        if(AppAudioPause(player.audio,pause)==XZ_APP_OK){
+            player.paused=pause;
+            if(pause){SaveProgress();UpdateText(player.status,"Paused");}
+            else {player.mount=SdAccessMountGeneration();UpdateText(player.status,"Resuming…");}
+            ButtonText(player.play,pause?"Play":"Pause");
+        }
         return;
     }
+    if(!MlAudioIsPath(player.path)||SdAccessIsQuiescing()||SdAccessStatus()){
+        UpdateText(player.status,"Storage unavailable. Tap Play to retry.");return;
+    }
+    player.mount=SdAccessMountGeneration();
     if(AppAudioBusy(retiring)){UpdateText(player.status,"Audio releasing. Tap Play again.");return;}
     retiring.reset();
     try {

@@ -27,7 +27,7 @@ generated = (ROOT / "ui/home/monoleaf_thai_font.cc").read_text()
 assert generated == build_fallback_font.render_source(font), "run: python3 tools/build_fallback_font.py source"
 assert hashlib.sha256(font).hexdigest() in generated
 assert (REPO / "fonts/fallback/NotoSerifThai-OFL.txt").read_text().startswith("Copyright 2022 The Noto Project")
-assert "fallback" not in (REPO / "tools/build_atelier_fonts.py").read_text()  # font_data stays unchanged
+assert "NotoSans-UI-30.ef" in (REPO / "tools/build_atelier_fonts.py").read_text()  # independent UI bitmap bank
 
 # The runtime searches the main face first, then each fallback; the face travels in the cached glyph value.
 assert "kMaxFallbacks = 3" in runtime and "kFaceShift = 24" in runtime

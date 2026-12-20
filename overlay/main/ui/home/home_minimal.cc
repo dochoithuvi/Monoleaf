@@ -98,18 +98,8 @@ static unsigned s_pending_mount=0;
 static int64_t s_pending_until=0;
 static unsigned s_fonts_checked_generation = 0;
 
-const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh) {
-    const char* lang = LangCurrent();
-    if (lang != nullptr && std::strcmp(lang, "zh-CN") == 0) {
-        return zh;
-    }
-#if METALIO_MINIMAL_UI_VIETNAMESE
-    (void)en;
-    return vi;
-#else
-    (void)vi;
+const char* HomeMinimal_Text(const char* /*vi*/, const char* en, const char* /*zh*/) {
     return en;
-#endif
 }
 
 bool HomeMinimal_AppAllowed(int ui_app_id) {

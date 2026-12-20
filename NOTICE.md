@@ -24,3 +24,6 @@ Italian, French, Spanish, Portuguese and Latin) uses the pattern automata of **h
 patterns of the hyph-utf8 project. Each language's own licence and copyright notice is listed in `hyphenation/NOTICE`.
 Only languages under MIT, BSD-3-Clause or all-permissive terms are built into the firmware; the other files can be
 copied to the microSD card (`metalio/e-ink/hyphenation/`) by the user.
+
+## Multilingual interface glyph bank (1.5.3)
+`fonts/fallback/NotoSans-UI-30.ef` is generated from Noto Sans Thai Regular and Noto Sans CJK JP Regular (SIL Open Font License 1.1). The distributed bitmap fragment is a derived font resource, not a bundled full TTC/TTF. Source attribution and license terms are in the accompanying `NotoSansThai-license.txt` and `NotoSansCJK-JP-license.txt`. Rebuild with `tools/build_ui_fallback.py`.

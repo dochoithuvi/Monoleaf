@@ -28,7 +28,7 @@ bool HomeMinimal_OnPageKey(const char* key, bool long_press);
 /** @brief Ứng dụng được phép mở trong bản tối giản. */
 bool HomeMinimal_AppAllowed(int ui_app_id);
 
-/** @brief Chuỗi giao diện theo ngôn ngữ hệ thống: zh-CN → tiếng Trung, còn lại → tiếng Anh (hoặc Việt). */
+/** @brief English-only UI: keep the legacy call signature for existing call sites. */
 const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh);
 
 // Home short-click actions share the same map as the on-screen icons.

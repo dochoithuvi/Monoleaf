@@ -86,7 +86,7 @@ SD scanning also imports supported EPUB and TTF/OTF files from eligible folders.
 
 Go to **Settings → Sync** and configure a KOReader progress-sync account. Create the account in KOReader first if necessary. The default service is `https://sync.koreader.rocks`; a compatible self-hosted server is also supported.
 
-Progress can be uploaded when closing a book, and a newer remote position can be offered on reopening. Cross-device positions may be approximate due to different pagination. This synchronizes reading progress, not book files or all device settings.
+From 1.5.3, enabled sync automatically pulls a remote position when opening a book without a Jump/Stay dialog and uploads changed progress when closing. If you have already navigated while the network request was pending, your local action wins. Cross-device positions may be approximate due to different pagination. This synchronizes reading progress, not book files or all device settings.
 
 ## Release history
 

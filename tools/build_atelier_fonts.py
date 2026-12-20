@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
+from build_ui_fallback import cjk, UI_FALLBACK_KEY
 from build_font_data import (load_pack, write_pack, render, LATIN, BOLD,
     REGULAR_SIZES, BOLD_SIZES, EMPHASIS_SIZES, DIGIT_SIZES,
     FONTPACK_MAX, PARTITION_SIZE, RES_MAGIC)
@@ -41,6 +42,14 @@ def main():
     a=p.parse_args()
     old=a.base.read_bytes()
     items=load_pack(a.base)
+    # Replace duplicate old bitmap CJK banks with one scalable JP bank.
+    # Keep unrelated stock symbols/Latin glyphs and any unsupported old glyphs.
+    ui_bank=load_pack(a.fonts.parent/"fallback"/"NotoSans-UI-30.ef")
+    supported={key>>32 for key in ui_bank}
+    items={k:v for k,v in items.items() if not (
+        k>>32 in supported and ((k>>16)&0xffff) != UI_FALLBACK_KEY and
+        (cjk(k>>32) or 0x0e00 <= k>>32 <= 0x0e7f))}
+    items.update(ui_bank)
     cps=sorted({c for lo,hi in LATIN for c in range(lo,hi+1)})
     vi=set(range(0x1EA0,0x1EFA))|{0x102,0x103,0x110,0x111,0x1a0,0x1a1,0x1af,0x1b0}
     with tempfile.TemporaryDirectory() as td:

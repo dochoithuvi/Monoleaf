@@ -523,13 +523,17 @@ static int AppAudioCopy(void* target, uint32_t capacity, const void* source, siz
 }
 
 static bool AppAudioWaitForeground(AppAudioPlayer& player, AppAudioSource& file, AppAudioOutput& output) {
+    bool suspended = false;
     while (!player.cancelled.load() && !output.Failed()) {
         if (AppAudioSeekPending(player)) return false;
         if (AppAudioWanted(player)) return true;
-        output.Release();
-        file.Close();
-        AppAudioState(player, XZ_APP_AUDIO_PAUSED);
-        vTaskDelay(pdMS_TO_TICKS(20));
+        if (!suspended) {
+            output.Release();
+            file.Close();
+            AppAudioState(player, XZ_APP_AUDIO_PAUSED);
+            suspended = true;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
     return false;
 }
