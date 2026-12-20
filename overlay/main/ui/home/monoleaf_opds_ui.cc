@@ -78,6 +78,7 @@ struct Ui {
     Mode mode = Mode::Catalogs;
     std::vector<OpdsCatalog> catalogs;
     bool catalogs_loaded = false;
+    bool catalogs_loading = false;
     int catalog = -1;
     int catalog_page = 0;
     std::vector<Level> stack;
@@ -107,6 +108,7 @@ struct Ui {
 
 Ui s;
 std::atomic<uint32_t> s_generation{0};
+uint32_t s_catalog_load_serial = 0; // UI thread only; invalidates stale catalog loads
 
 // Download state outlives the screen: leaving and coming back shows the progress.
 std::string s_download_href;
@@ -131,6 +133,7 @@ std::string s_failed_reason;
 void Render();
 void RenderEntryRow(RowUi& row, const ml_opds::Entry& e);
 void ShowCatalogs();
+void OpenCatalog(int index);
 
 /* ---------- small widgets ---------- */
 
@@ -238,14 +241,74 @@ struct FeedDone {
     }
 };
 
-struct CatalogSaveResult {
+struct CatalogLoadResult : ScreenUiCompletion {
+    uint32_t serial;
+    bool ok;
+    std::vector<OpdsCatalog> catalogs;
+
+    CatalogLoadResult(uint32_t serial, bool ok, std::vector<OpdsCatalog> catalogs)
+        : serial(serial), ok(ok), catalogs(std::move(catalogs)) {}
+};
+
+void ApplyCatalogLoad(ScreenUiCompletion* completion) {
+    std::unique_ptr<CatalogLoadResult> result(static_cast<CatalogLoadResult*>(completion));
+    if (s.screen == nullptr || result->serial != s_catalog_load_serial) return;
+    s.catalogs_loading = false;
+    if (!result->ok) {
+        s.catalogs_loaded = false;
+        s.error = "Could not load catalogs";
+        Render();
+        return;
+    }
+    s.catalogs = std::move(result->catalogs);
+    s.catalogs_loaded = true;
+    s.error.clear();
+    if (s.mode == Mode::Catalogs) {
+        if (s.catalogs.size() == 1) OpenCatalog(0);
+        else Render();
+    }
+}
+
+void LoadCatalogsAsync() {
+    if (s.catalogs_loaded || s.catalogs_loading) return;
+    s.catalogs_loading = true;
+    const uint32_t serial = ++s_catalog_load_serial;
+    auto* result = new (std::nothrow) CatalogLoadResult{serial, true, {}};
+    if (result == nullptr) {
+        s.catalogs_loading = false;
+        s.error = "Could not load catalogs";
+        Render();
+        return;
+    }
+    result->apply = [](ScreenUiCompletion* completion) { ApplyCatalogLoad(completion); };
+    const bool scheduled = TaskExecutor::Schedule([result]() mutable {
+        try {
+            result->catalogs = OpdsLoadCatalogs();
+        } catch (const std::bad_alloc&) {
+            result->ok = false;
+            result->catalogs.clear();
+        }
+        ScreenCompleteWork(result, true);
+    }, TaskDomain::Storage);
+    if (!scheduled) {
+        delete result;
+        s.catalogs_loading = false;
+        s.error = "Could not load catalogs";
+        Render();
+    }
+}
+
+struct CatalogSaveResult : ScreenUiCompletion {
     uint32_t generation;
     bool saved;
     bool removed;
+
+    CatalogSaveResult(uint32_t generation, bool saved, bool removed)
+        : generation(generation), saved(saved), removed(removed) {}
 };
 
-void ApplyCatalogSave(void* data) {
-    std::unique_ptr<CatalogSaveResult> result(static_cast<CatalogSaveResult*>(data));
+void ApplyCatalogSave(ScreenUiCompletion* completion) {
+    std::unique_ptr<CatalogSaveResult> result(static_cast<CatalogSaveResult*>(completion));
     if (s.screen == nullptr || result->generation != s_generation.load()) return;
     if (!result->saved) {
         ScreenShowToast("Could not save the catalog");
@@ -255,11 +318,16 @@ void ApplyCatalogSave(void* data) {
 }
 
 bool SaveCatalogsAsync(std::vector<OpdsCatalog> catalogs, bool removed = false) {
+    ++s_catalog_load_serial;
+    s.catalogs_loading = false;
     const uint32_t generation = s_generation.load();
     return TaskExecutor::Schedule([catalogs = std::move(catalogs), generation, removed]() mutable {
         const bool saved = OpdsSaveCatalogs(catalogs);
-        auto* result = new (std::nothrow) CatalogSaveResult{generation, saved, removed};
-        if (result != nullptr && !ScreenLvAsync(ApplyCatalogSave, result)) delete result;
+        auto* result = new (std::nothrow) CatalogSaveResult(generation, saved, removed);
+        if (result != nullptr) {
+            result->apply = [](ScreenUiCompletion* completion) { ApplyCatalogSave(completion); };
+            ScreenCompleteWork(result, true);
+        }
     }, TaskDomain::Storage);
 }
 
@@ -495,8 +563,12 @@ void Render() {
     // Header.
     if (!browse) {
         lv_label_set_text(s.title, "OPDS");
-        lv_label_set_text(s.subtitle, s.catalogs.empty() ? "Browse a book server and download to Library" :
-                                                           "Your catalogs");
+        if (s.catalogs_loading) {
+            lv_label_set_text(s.subtitle, "Loading catalogs…");
+        } else {
+            lv_label_set_text(s.subtitle, s.catalogs.empty() ? "Browse a book server and download to Library" :
+                                                               "Your catalogs");
+        }
     } else {
         std::string title = !s.stack.empty() && !s.stack.back().feed.title.empty() ? s.stack.back().feed.title :
                             catalog != nullptr ? OpdsCatalogLabel(*catalog) : "Catalog";
@@ -523,6 +595,10 @@ void Render() {
         status = "Loading…";
     } else if (browse && !s.error.empty()) {
         status = s.error;
+    } else if (!browse && s.catalogs_loading) {
+        status = "Loading…";
+    } else if (!browse && !s.error.empty()) {
+        status = s.error;
     } else if (browse && !s.stack.empty() && s.stack.back().feed.entries.empty()) {
         status = "Nothing here.";
     } else if (!browse && s.catalogs.empty()) {
@@ -531,10 +607,11 @@ void Render() {
     }
     lv_label_set_text(s.status, status.c_str());
     lv_obj_set_flag(s.status, LV_OBJ_FLAG_HIDDEN, status.empty());
-    lv_obj_set_flag(s.retry, LV_OBJ_FLAG_HIDDEN, !(browse && !s.loading && !s.error.empty()));
+    const bool catalog_retry = !browse && !s.catalogs_loaded && !s.catalogs_loading && !s.error.empty();
+    lv_obj_set_flag(s.retry, LV_OBJ_FLAG_HIDDEN, !(catalog_retry || (browse && !s.loading && !s.error.empty())));
 
     // Rows.
-    const bool rows_visible = !browse || (!s.loading && s.error.empty());
+    const bool rows_visible = browse ? (!s.loading && s.error.empty()) : (!s.catalogs_loading && s.error.empty());
     int& page = CurrentPage();
     page = std::clamp(page, 0, PageCount() - 1);
     const int per = static_cast<int>(s.rows.size());
@@ -622,10 +699,7 @@ void ShowCatalogs() {
     s.error.clear();
     s.stack.clear();
     s.catalog = -1;
-    if (!s.catalogs_loaded) {
-        s.catalogs = OpdsLoadCatalogs();
-        s.catalogs_loaded = true;
-    }
+    if (!s.catalogs_loaded) LoadCatalogsAsync();
     Render();
 }
 
@@ -1062,8 +1136,6 @@ bool OnPageKey(const char* key, bool long_press) {
 lv_obj_t* MonoleafOpds_Create() {
     s_generation.fetch_add(1);
     s = Ui{};
-    s.catalogs = OpdsLoadCatalogs();
-    s.catalogs_loaded = true;
 
     lv_obj_t* scr = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
@@ -1158,7 +1230,9 @@ lv_obj_t* MonoleafOpds_Create() {
     s.retry = MlPillButton(s.list, "Try again", false, 36, [](lv_event_t*) {
         lv_async_call(
             [](void*) {
-                if (!s.retry_terms.empty()) {
+                if (!s.catalogs_loaded && s.mode == Mode::Catalogs) {
+                    ShowCatalogs();
+                } else if (!s.retry_terms.empty()) {
                     RunSearch(s.retry_terms);
                 } else if (!s.retry_url.empty()) {
                     Load(s.retry_url, s.retry_next);
@@ -1180,11 +1254,7 @@ lv_obj_t* MonoleafOpds_Create() {
     desc.on_page_key = OnPageKey;
     VkKey_AttachScreen(scr, kScreenName, desc);
 
-    ESP_LOGI(kTag, "open catalogs=%u", static_cast<unsigned>(s.catalogs.size()));
-    if (s.catalogs.size() == 1) {
-        OpenCatalog(0);  // one server: skip the list (Back still shows it)
-    } else {
-        Render();
-    }
+    LoadCatalogsAsync();
+    Render();
     return scr;
 }
