@@ -61,7 +61,11 @@ assert "st.reader.open_token.load()!=s_open.token || s_revision!=s_open.revision
 kosync=(root/"business/reader/monoleaf_kosync.cc").read_text()
 assert "&remote.network_unavailable" in kosync
 assert "if(network_unavailable) *network_unavailable=true;" in kosync
-assert "if(network_view.Online()) MonoleafKosyncOnNetworkReady();" in (root/"ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
+adapter=(root/"ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
+assert "monoleaf_network::NotifyOnline(network_view);" in adapter
+assert 'ui/apps/book/reader/monoleaf_kosync_reader.h' not in adapter
+assert "SetOnlineObserver(MonoleafKosyncOnNetworkReady)" in sync
+assert "SetOnlineObserver(nullptr)" in sync
 assert "MonoleafKosyncOnReaderNavigation();" in (root/"ui/apps/book/book_nav.cc").read_text()
 print("PASS UI bank: JIS coverage & Thai marks; audio remount/idle, English-only, automatic sync source regressions")
 

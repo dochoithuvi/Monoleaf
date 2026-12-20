@@ -29,7 +29,6 @@
 #include "boards/common/input/input.h"
 #include "ui/common/runtime/input/input_dispatch.h"
 #include "ui/common/drawing/rendering/monoleaf_network_view_live.h"
-#include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "boards/common/display/epdiy/epdiy.h"
 #include "ui/common/drawing/font/epd_font24/epd_font24.h"  // EPD_LOGICAL_W/H、epd_logical_to_physical
 #include "lv_adapter_epdiy.h"
@@ -1049,7 +1048,7 @@ void LvAdapterEpdiy::UpdateStatusBar(bool update_all) {
         }
     }
     ScreenFrontlightApplyNetworkView(network_view);
-    if(network_view.Online()) MonoleafKosyncOnNetworkReady();
+    monoleaf_network::NotifyOnline(network_view);
     int level = 0;
     bool charging = false;
     bool discharging = false;

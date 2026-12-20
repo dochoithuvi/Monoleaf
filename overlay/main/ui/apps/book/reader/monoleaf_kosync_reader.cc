@@ -14,6 +14,7 @@
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/drawing/rendering/monoleaf_network_view.h"
 
 static constexpr const char* kTag = "KosyncReader";
 
@@ -100,6 +101,7 @@ void MonoleafKosyncOnBookOpened() {
     s_open = {path, token, revision, st.reader.session->ReadingProgressX10()};
     s_last_pushed_path.clear();
     s_last_pushed_permille = -1;
+    monoleaf_network::SetOnlineObserver(MonoleafKosyncOnNetworkReady);
     SchedulePull(path,token,revision);
 }
 
@@ -118,6 +120,7 @@ void MonoleafKosyncOnNetworkReady() {
 }
 
 void MonoleafKosyncOnBookClosing() {
+    monoleaf_network::SetOnlineObserver(nullptr);
     s_open.closing=true;
     s_open.retry_pending=false;
     auto& st = Book_State();

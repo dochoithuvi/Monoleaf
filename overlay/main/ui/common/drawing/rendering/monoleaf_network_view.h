@@ -48,6 +48,14 @@ inline View Resolve(const Inputs& in) {
     }
     return v;
 }
+// Optional consumer of network readiness, registered by the active UI session.
+// All registration and notifications take place under the LVGL lock.
+using OnlineObserver = void (*)();
+inline OnlineObserver online_observer = nullptr;
+inline void SetOnlineObserver(OnlineObserver observer) { online_observer = observer; }
+inline void NotifyOnline(const View& v) {
+    if (v.Online() && online_observer) online_observer();
+}
 inline const char* Caption(const View& v) {
     switch(v.phase) {
         case Phase::Off: return "Off";

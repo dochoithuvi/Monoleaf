@@ -109,6 +109,9 @@ jobs:
           # esp_mmap_assets cần các gói Python này để đóng gói ảnh (.spng/.qoi)
           python -m pip install -q qoi-conv pillow numpy
           cd fw
+          # Check architecture with real board-specific include paths before compiling.
+          python tools/firmware/build_board.py "$PROFILE" reconfigure || exit $?
+          python tools/checks/check_dependencies.py --root . --compile-commands "build/$PROFILE/compile_commands.json" || exit $?
           python tools/firmware/build_board.py "$PROFILE" 2>&1 | tee ../build.log
           test "${PIPESTATUS[0]}" -eq 0
 

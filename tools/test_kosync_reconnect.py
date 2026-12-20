@@ -65,6 +65,7 @@ inline bool ScreenLvAsync(void(*fn)(void*),void* data){ fn(data); return true; }
     test=tmp/"test.cc"
     test.write_text(r'''
 #include "fakes.h"
+#include "ui/common/drawing/rendering/monoleaf_network_view.h"
 #include <cassert>
 #include <cstdio>
 void Open() {
@@ -80,20 +81,31 @@ void Remote(int position) {
     auto reply=std::move(pending);
     KosyncRemote r{};r.found=true;r.permille=position;reply(true,r);
 }
+void NetworkReady() {
+    monoleaf_network::Inputs inputs{};
+    inputs.enabled=true;
+    inputs.connected=true;
+    monoleaf_network::NotifyOnline(monoleaf_network::Resolve(inputs));
+}
 int main(){
+    NetworkReady();assert(pulls==0);
     Open(); assert(pulls==1);Offline();
-    MonoleafKosyncOnNetworkReady();assert(pulls==2);
-    MonoleafKosyncOnNetworkReady();assert(pulls==2);
+    monoleaf_network::Inputs offline{};
+    offline.enabled=true;
+    monoleaf_network::NotifyOnline(monoleaf_network::Resolve(offline));
+    assert(pulls==1);
+    NetworkReady();assert(pulls==2);
+    NetworkReady();assert(pulls==2);
     Remote(750);assert(jumps==1 && state.reader.session->progress==750);
-    MonoleafKosyncOnBookClosing();assert(pushes==0);
+    MonoleafKosyncOnBookClosing();assert(pushes==0 && monoleaf_network::online_observer==nullptr);
     Open();Offline();MonoleafKosyncOnReaderNavigation();
-    MonoleafKosyncOnNetworkReady();assert(pulls==3);
+    NetworkReady();assert(pulls==3);
     Open();Offline();MonoleafKosyncOnBookClosing();
-    MonoleafKosyncOnNetworkReady();assert(pulls==4);
+    NetworkReady();assert(pulls==4);
     Open(); { auto reply=std::move(pending); reply(false,{}); }
-    MonoleafKosyncOnNetworkReady();assert(pulls==5);
-    Open();Offline();MonoleafKosyncOnNetworkReady();assert(pulls==7);
-    Offline();MonoleafKosyncOnNetworkReady();assert(pulls==7);
+    NetworkReady();assert(pulls==5);
+    Open();Offline();NetworkReady();assert(pulls==7);
+    Offline();NetworkReady();assert(pulls==7);
     Open();auto stale=std::move(pending);
     Open();KosyncRemote r{};r.found=true;r.permille=999;stale(true,r);
     assert(jumps==1 && state.reader.session->progress==100);
