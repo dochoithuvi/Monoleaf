@@ -683,7 +683,6 @@ static void ShowHome(){
     AtelierTitle("Settings");
     auto* banner=MlBox(s_ui.content_page,false);
     lv_obj_set_size(banner,LV_PCT(100),MlD(86));
-    MlAtelierFirmwareArt(banner);
     auto* brand=MlLabel(banner,kMlWordmark,MlText::Hero);
     lv_obj_set_pos(brand,MlD(12),MlD(10));
     char edition[64];
