@@ -168,6 +168,14 @@ monoleaf. is free and built in spare time: designing, testing on real devices, a
 
 Not able to donate? Starring the repository, reporting bugs with photos, and sharing monoleaf. with other Metalio owners help just as much.
 
+## Contributors
+
+Thank you to everyone who helps improve monoleaf.
+
+| Contributor | Contribution |
+| --- | --- |
+| [<img src="https://avatars.githubusercontent.com/u/1392107?v=4" width="40" height="40" alt="nabobalis">](https://github.com/nabobalis) [@nabobalis](https://github.com/nabobalis) | Submitted [PR #4](https://github.com/dochoithuvi/Monoleaf/pull/4): area-averaged image scaling, 16-level grayscale dithering, host-side render tests and an EPUB render-test generator. Integrated in [Monoleaf 1.5.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.4). |
+
 ## Credits and license
 
 monoleaf. is an independent modification of [Cloud Zao's Metalio E-Ink4-Plus firmware](https://github.com/CloudZao/Metalio-E-INK4-Plus), released under the MIT license. See [NOTICE.md](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/NOTICE.md). Monoleaf's own contributions are GPL-3.0; see [LICENSE](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/LICENSE).
