@@ -44,6 +44,8 @@
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
+
+static constexpr const char* TAG = "MonoleafLibrary";
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/screen_common_nav.h"
