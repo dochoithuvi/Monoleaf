@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Build Monoleaf locally with the same ESP-IDF image and upstream firmware as CI.
+# Build Monoleaf locally using a clean vendor checkout and a separate build copy.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKSPACE="${MONOLEAF_BUILD_ROOT:-$HOME/Documents/Projects/monoleaf-local-build}"
 mkdir -p "$WORKSPACE"
 WORKSPACE="$(cd "$WORKSPACE" && pwd)"
+VENDOR_FW="${MONOLEAF_VENDOR_FW:-$HOME/Documents/Projects/Metalio-E-INK4-Plus}"
 FW="$WORKSPACE/fw"
 OUT="$WORKSPACE/out"
-UPSTREAM_REPO="https://github.com/CloudZao/Metalio-E-INK4-Plus"
-UPSTREAM_COMMIT="72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d"
+DESIRED_REV="${MONOLEAF_UPSTREAM_COMMIT:-}"
 PROFILE="470-global"
 IDF_IMAGE="espressif/idf:v6.1"
 BUILD_ID="$(git -C "$ROOT" rev-parse --short HEAD)"
@@ -26,14 +26,31 @@ if ! docker image inspect "$IDF_IMAGE" >/dev/null 2>&1; then
 fi
 
 mkdir -p "$WORKSPACE" "$OUT"
-if [[ ! -d "$FW/.git" ]]; then
-  git init -q "$FW"
-  git -C "$FW" remote add origin "$UPSTREAM_REPO"
+if [[ ! -d "$VENDOR_FW/.git" ]]; then
+  echo "Vendor repository not found at $VENDOR_FW" >&2
+  exit 1
 fi
-if [[ "$(git -C "$FW" rev-parse HEAD 2>/dev/null || true)" != "$UPSTREAM_COMMIT" ]]; then
-  git -C "$FW" fetch -q --depth 1 origin "$UPSTREAM_COMMIT"
-  git -C "$FW" checkout -q FETCH_HEAD
+if [[ -n "$(git -C "$VENDOR_FW" status --porcelain)" ]]; then
+  echo "Vendor repository has uncommitted changes; commit or stash them first." >&2
+  exit 1
 fi
+
+SOURCE_REV="$DESIRED_REV"
+if [[ -z "$SOURCE_REV" ]]; then
+  SOURCE_REV="$(git -C "$VENDOR_FW" rev-parse HEAD)"
+fi
+REV_FILE="$WORKSPACE/.source-revision"
+if [[ ! -d "$FW/.git" || "$(cat "$REV_FILE" 2>/dev/null || true)" != "$SOURCE_REV" ]]; then
+  if [[ "$FW" != "$WORKSPACE/fw" ]]; then
+    echo "Refusing unsafe build path: $FW" >&2
+    exit 1
+  fi
+  rm -rf "$FW"
+  git clone -q --shared "$VENDOR_FW" "$FW"
+  git -C "$FW" checkout -q --force "$SOURCE_REV"
+  printf '%s\n' "$SOURCE_REV" > "$REV_FILE"
+fi
+git -C "$FW" reset -q --hard "$SOURCE_REV"
 
 # Match CI: copy the contents of overlay/ into the firmware root.
 cp -a "$ROOT/overlay/." "$FW/"

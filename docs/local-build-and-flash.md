@@ -6,6 +6,7 @@
 - Git, Python 3, and a C++ compiler for the host tests.
 - `uvx` for `esptool` when flashing.
 - A verified full-flash backup and a USB data cable.
+- A clean vendor checkout at `$HOME/Documents/Projects/Metalio-E-INK4-Plus` (override with `MONOLEAF_VENDOR_FW`).
 
 ## Build locally
 
@@ -15,9 +16,15 @@ Run from the branch root:
 ./tools/build_local.sh
 ```
 
-The script uses the same ESP-IDF image, upstream firmware commit, and board profile as CI. It runs the hyphenation and font-fallback host tests, builds the fonts and firmware, and merges the full image.
+The script uses the same ESP-IDF image and board profile as CI. By default it builds the vendor checkout's current `main`; set `MONOLEAF_UPSTREAM_COMMIT` to a commit such as `72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d` for a CI-pinned build. It runs the hyphenation and font-fallback host tests, builds the fonts and firmware, and merges the full image.
 
-The default workspace is `$HOME/Documents/Projects/monoleaf-local-build`. Set `MONOLEAF_BUILD_ROOT` to an absolute path to use another workspace. The first run may pull the Docker image and clone the upstream firmware. Later runs reuse the image, checkout, Docker layers, and ccache.
+The default build workspace is `$HOME/Documents/Projects/monoleaf-local-build`. Set `MONOLEAF_BUILD_ROOT` to an absolute path to use another workspace. The vendor repository remains separate and must stay clean. Pull upstream changes with:
+
+```bash
+git -C "$HOME/Documents/Projects/Metalio-E-INK4-Plus" pull
+```
+
+By default, the next build uses the new vendor revision; a pinned `MONOLEAF_UPSTREAM_COMMIT` remains fixed. The first run may pull the Docker image and create a separate build copy under the workspace. Later runs reuse the image, build copy, Docker layers, and ccache; changing the vendor revision recreates that build copy.
 
 Build products are written to the workspace's `out` directory (by default `$HOME/Documents/Projects/monoleaf-local-build/out`), including:
 
