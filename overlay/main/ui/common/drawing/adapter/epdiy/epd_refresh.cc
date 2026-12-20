@@ -34,10 +34,10 @@
 #include "ui/common/drawing/rendering/epd_reader_aa.h"
 #include "sysmgmt/update/update_presentation.h"
 #include "config.h"
+#include "epd_text_entry.h"
 
 extern "C" {
 #include "boards/common/display/epdiy/output_lcd/lcd_driver.h"
-#include "epd_text_entry.h"
 }
 #if defined(CONFIG_IDF_TARGET_ESP32S31)
 extern "C" bool epd_pixel_order_selftest(void);
