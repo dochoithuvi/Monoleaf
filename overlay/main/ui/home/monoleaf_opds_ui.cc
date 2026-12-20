@@ -23,6 +23,7 @@
 #include <esp_log.h>
 
 #include "business/reader/monoleaf_opds.h"
+#include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -76,6 +77,7 @@ struct Ui {
     std::vector<RowUi> rows;
     Mode mode = Mode::Catalogs;
     std::vector<OpdsCatalog> catalogs;
+    bool catalogs_loaded = false;
     int catalog = -1;
     int catalog_page = 0;
     std::vector<Level> stack;
@@ -235,6 +237,26 @@ struct FeedDone {
         PostFeed(generation, via_next, std::move(page));
     }
 };
+
+struct CatalogSaveResult {
+    uint32_t generation;
+    bool saved;
+};
+
+void ApplyCatalogSave(void* data) {
+    std::unique_ptr<CatalogSaveResult> result(static_cast<CatalogSaveResult*>(data));
+    if (s.screen == nullptr || result->generation != s_generation.load()) return;
+    ScreenShowToast(result->saved ? "Catalog saved" : "Could not save the catalog");
+}
+
+bool SaveCatalogsAsync(std::vector<OpdsCatalog> catalogs) {
+    const uint32_t generation = s_generation.load();
+    return TaskExecutor::Schedule([catalogs = std::move(catalogs), generation]() mutable {
+        const bool saved = OpdsSaveCatalogs(catalogs);
+        auto* result = new (std::nothrow) CatalogSaveResult{generation, saved};
+        if (result != nullptr && !ScreenLvAsync(ApplyCatalogSave, result)) delete result;
+    }, TaskDomain::Storage);
+}
 
 void Load(const std::string& url, bool via_next) {
     const OpdsCatalog* catalog = Catalog();
@@ -595,7 +617,10 @@ void ShowCatalogs() {
     s.error.clear();
     s.stack.clear();
     s.catalog = -1;
-    s.catalogs = OpdsLoadCatalogs();
+    if (!s.catalogs_loaded) {
+        s.catalogs = OpdsLoadCatalogs();
+        s.catalogs_loaded = true;
+    }
     Render();
 }
 
@@ -755,27 +780,32 @@ void SaveEditor() {
         SelectField(kAddress);
         return;
     }
-    auto catalogs = OpdsLoadCatalogs();
+    auto catalogs = s.catalogs;
     if (s.edit_index >= 0 && s.edit_index < static_cast<int>(catalogs.size())) {
         catalogs[s.edit_index] = s.draft;
     } else if (catalogs.size() < kOpdsMaxCatalogs) {
         catalogs.push_back(s.draft);
     }
-    const bool saved = OpdsSaveCatalogs(catalogs);
+    s.catalogs = std::move(catalogs);
+    s.catalogs_loaded = true;
     CloseEditor();
     ShowCatalogs();
-    ScreenShowToast(saved ? "Catalog saved" : "Could not save the catalog");
+    if (!SaveCatalogsAsync(s.catalogs)) ScreenShowToast("Could not save the catalog");
 }
 
 void DeleteFromEditor() {
-    auto catalogs = OpdsLoadCatalogs();
-    if (s.edit_index >= 0 && s.edit_index < static_cast<int>(catalogs.size())) {
+    if (s.edit_index >= 0 && s.edit_index < static_cast<int>(s.catalogs.size())) {
+        auto catalogs = s.catalogs;
         catalogs.erase(catalogs.begin() + s.edit_index);
-        OpdsSaveCatalogs(catalogs);
+        s.catalogs = std::move(catalogs);
+        s.catalogs_loaded = true;
+        CloseEditor();
+        ShowCatalogs();
+        if (!SaveCatalogsAsync(s.catalogs)) ScreenShowToast("Could not save the catalog");
+    } else {
+        CloseEditor();
+        ShowCatalogs();
     }
-    CloseEditor();
-    ShowCatalogs();
-    ScreenShowToast("Catalog removed");
 }
 
 void OnFieldClicked(lv_event_t* e) {
@@ -1028,6 +1058,7 @@ lv_obj_t* MonoleafOpds_Create() {
     s_generation.fetch_add(1);
     s = Ui{};
     s.catalogs = OpdsLoadCatalogs();
+    s.catalogs_loaded = true;
 
     lv_obj_t* scr = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);

@@ -24,6 +24,7 @@
 #include "boards/common/storage/sd_access.h"
 #include "infra/storage/sd_paths.h"
 #include "business/reader/book_cover_sidecar.h"
+#include "sysmgmt/tasks/task_executor.h"
 #include "business/reader/reader.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/apps/book/book_font_runtime.h"
@@ -190,7 +191,10 @@ void OpenBookWorker(void* arg) {
                     (ctx->info.format == BookFormat::kEbook || ctx->info.format == BookFormat::kEpub)) {
                     char sidecar[SD_FILE_PATH_CAPACITY];
                     if (BookCoverSidecarPath(ctx->info.path.c_str(), sidecar, sizeof(sidecar)) && access(sidecar, R_OK) != 0) {
-                        SaveBookCoverSidecar(ctx->info.path.c_str());
+                        const std::string book_path = ctx->info.path;
+                        TaskExecutor::Schedule([book_path] {
+                            SaveBookCoverSidecar(book_path.c_str());
+                        }, TaskDomain::Storage);
                     }
                 }
             }

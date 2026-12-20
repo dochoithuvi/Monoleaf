@@ -37,6 +37,7 @@
 #include "business/reader/book_progress_cache.h"
 #include "business/reader/book_session.h"
 #include "infra/storage/sd_paths.h"
+#include "infra/storage/file_write.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/common/drawing/font/font_awesome.h"
@@ -85,7 +86,7 @@ struct LibraryUi {
     lv_obj_t* page_label = nullptr;
     lv_obj_t* empty = nullptr;
     RowUi rows[kPerPage];
-    std::vector<Book> books;
+    std::vector<Book*> books;
     std::vector<Book> all;
     std::string query, draft;
     lv_obj_t* tabs[3] = {};
@@ -125,7 +126,6 @@ std::mutex s_meta_mutex;
 std::unordered_map<std::string, MetaEntry> s_meta;
 bool s_meta_loaded = false, s_meta_dirty = false;
 constexpr const char* kMetaFile = SD_PATH_BOOK_CACHE "/ml_library_meta.tsv";
-constexpr const char* kMetaTemp = SD_PATH_BOOK_CACHE "/ml_library_meta.tmp";
 std::string MetaField(std::string text) {
     for (char& c : text) if (c == '\t' || c == '\n' || c == '\r') c = ' ';
     return text;
@@ -134,9 +134,9 @@ std::string MetaField(std::string text) {
 static void MetaLoad() {
     std::lock_guard<std::mutex> lock(s_meta_mutex);
     if (s_meta_loaded) return;
-    s_meta_loaded = true;
     FILE* f = std::fopen(kMetaFile, "r");
     if (!f) return;
+    s_meta.clear();
     std::string line;
     char buf[512];
     while (std::fgets(buf, sizeof(buf), f)) {
@@ -158,6 +158,7 @@ static void MetaLoad() {
         if (s_meta.size() >= static_cast<size_t>(kMaxBooks) * 2) break;
     }
     std::fclose(f);
+    s_meta_loaded = true;
 }
 static bool MetaLookup(const std::string& path, size_t size, std::string& title, std::string& author) {
     std::lock_guard<std::mutex> lock(s_meta_mutex);
@@ -177,20 +178,21 @@ static void MetaStore(const std::string& path, size_t size, const std::string& t
 static void MetaSave() {
     std::lock_guard<std::mutex> lock(s_meta_mutex);
     if (!s_meta_dirty) return;
-    FILE* f = std::fopen(kMetaTemp, "w");
-    if (!f) return;
-    bool ok = true;
+    std::string contents;
     for (const auto& [path, e] : s_meta) {
-        if (std::fprintf(f, "%u\t%s\t%s\t%s\n", static_cast<unsigned>(e.size), MetaField(path).c_str(), e.title.c_str(),
-                         e.author.c_str()) < 0) { ok = false; break; }
+        contents += std::to_string(e.size);
+        contents += '\t';
+        contents += MetaField(path);
+        contents += '\t';
+        contents += e.title;
+        contents += '\t';
+        contents += e.author;
+        contents += '\n';
     }
-    ok = std::fclose(f) == 0 && ok;
-    if (ok) {
-        std::remove(kMetaFile);
-        ok = std::rename(kMetaTemp, kMetaFile) == 0;
+    if (contents.empty()) contents = "\n";
+    if (WriteFileAtomic(kMetaFile, reinterpret_cast<const uint8_t*>(contents.data()), contents.size())) {
+        s_meta_dirty = false;
     }
-    if (ok) s_meta_dirty = false;
-    else std::remove(kMetaTemp);
 }
 static std::atomic<uint32_t> s_cover_epoch{0};
 static std::atomic<bool> s_progress_loading{false};
@@ -382,19 +384,12 @@ static void RefreshProgress() {
     for (int i = 0; i < kPerPage; ++i) {
         const int index = s.page * kPerPage + i;
         if (index >= static_cast<int>(s.books.size()) || !s.rows[i].row) continue;
-        auto& book = s.books[index];
+        auto& book = *s.books[index];
         BookSession::ProgressPeek peek;
         if (BookProgressCacheTryGet(book.path.c_str(), peek)) {
             if (book.progress_x10 != peek.progress_x10) {
                 s.reading_count += int(IsReading(peek.progress_x10)) - int(IsReading(book.progress_x10));
                 book.progress_x10 = peek.progress_x10;
-                // Preserve the known progress when search/sort rebuilds the list.
-                for (auto& entry : s.all) {
-                    if (entry.path == book.path) {
-                        entry.progress_x10 = book.progress_x10;
-                        break;
-                    }
-                }
             }
         }
         if (book.progress_x10 == -2) {
@@ -441,13 +436,9 @@ static void ApplyLibraryCover(void* data) {
         // Only replace the thumbnail, never the group name or book count.
     } else {
         if(GroupList() || idx>=s.books.size())return;
-        if(!r->title.empty()){lv_label_set_text(row.title,r->title.c_str());s.books[idx].title=r->title;}
-        if(!r->author.empty()){lv_label_set_text(row.author,r->author.c_str());s.books[idx].author=r->author;}
-        for(auto& book:s.all)if(book.path==s.books[idx].path){
-            if(!r->title.empty())book.title=r->title;
-            if(!r->author.empty())book.author=r->author;
-            break;
-        }
+        auto& book = *s.books[idx];
+        if(!r->title.empty()){lv_label_set_text(row.title,r->title.c_str());book.title=r->title;}
+        if(!r->author.empty()){lv_label_set_text(row.author,r->author.c_str());book.author=r->author;}
     }
     if(r->image.empty() || !row.cover) return;
     auto* img=new(std::nothrow) RasterImage(std::move(r->image));
@@ -473,7 +464,7 @@ static void LoadVisibleCovers() {
             paths.push_back(s.groups[idx].cover_path);
         } else {
             if(idx>=s.books.size())break;
-            paths.push_back(s.books[idx].path);
+            paths.push_back(s.books[idx]->path);
         }
     }
     if(std::none_of(paths.begin(),paths.end(),[](const std::string& path){return !path.empty();})) return;
@@ -562,8 +553,8 @@ static void ShowPage() {
         lv_obj_clean(row.cover);
         auto* placeholder=MlLabel(row.cover,"EPUB",MlText::MetaBold);
         lv_obj_center(placeholder);
-        lv_label_set_text(row.author, s.books[index].author.c_str());
-        lv_label_set_text(row.title, s.books[index].title.c_str());
+        lv_label_set_text(row.author, s.books[index]->author.c_str());
+        lv_label_set_text(row.title, s.books[index]->title.c_str());
         lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(row.status, LV_OBJ_FLAG_HIDDEN);
         row.shown = -3;
@@ -625,17 +616,29 @@ static void ApplyFilter(){
     const bool group_list=GroupList();
     const bool pending=GroupsPending();
     const std::string query=SearchKey(s.query);
-    for(auto& b:s.all) {
-        if(!query.empty()&&SearchKey(b.title).find(query)==std::string::npos&&
-           SearchKey(b.author).find(query)==std::string::npos&&SearchKey(b.path).find(query)==std::string::npos)
-            continue;
+    std::vector<std::string> title_keys;
+    if(!query.empty() || s.filter!=0) {
+        title_keys.resize(s.all.size());
+        for(size_t i=0;i<s.all.size();++i) title_keys[i]=SearchKey(s.all[i].title);
+    }
+    std::vector<size_t> filtered_indices;
+    filtered_indices.reserve(s.all.size());
+    for(size_t i=0;i<s.all.size();++i) {
+        auto& b=s.all[i];
+        if(!query.empty()) {
+            const auto author_key=SearchKey(b.author);
+            const auto path_key=SearchKey(b.path);
+            if(title_keys[i].find(query)==std::string::npos &&
+               author_key.find(query)==std::string::npos && path_key.find(query)==std::string::npos)
+                continue;
+        }
         if(s.filter!=0){
-            if(pending)continue; // Never classify unindexed EPUBs as unknown.
+            if(pending)continue;
             auto group=GroupFor(b);
             if(group_list){
                 if(DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){
                     group.cover_path=b.path;
-                    group.cover_sort_key=SearchKey(b.title);
+                    group.cover_sort_key=title_keys[i];
                 }
                 ml_library::AddGroup(s.groups,std::move(group));continue;
             }
@@ -644,12 +647,19 @@ static void ApplyFilter(){
         BookSession::ProgressPeek peek;
         if(BookProgressCacheTryGet(b.path.c_str(),peek)) b.progress_x10=peek.progress_x10;
         if(IsReading(b.progress_x10)) ++s.reading_count;
-        s.books.push_back(b);
+        s.books.push_back(&b);
+        filtered_indices.push_back(i);
     }
     if(group_list)ml_library::SortGroups(s.groups);
-    else if(s.filter!=0)std::stable_sort(s.books.begin(),s.books.end(),[](const Book& a,const Book& b){
-        return SearchKey(a.title)<SearchKey(b.title);
-    });
+    else if(s.filter!=0) {
+        std::stable_sort(filtered_indices.begin(),filtered_indices.end(),[&](size_t a,size_t b){
+            return title_keys[a]<title_keys[b];
+        });
+        std::vector<Book*> sorted;
+        sorted.reserve(s.books.size());
+        for(size_t index:filtered_indices) sorted.push_back(&s.all[index]);
+        s.books=std::move(sorted);
+    }
     for(int i=0;i<3;++i)if(s.tabs[i]){
         lv_obj_set_style_border_width(s.tabs[i],i==s.filter?3:0,0);
         lv_obj_set_style_border_side(s.tabs[i],LV_BORDER_SIDE_BOTTOM,0);
@@ -797,7 +807,7 @@ static void OnRowClicked(lv_event_t* e) {
     if (index < 0 || index >= static_cast<int>(s.books.size())) {
         return;
     }
-    s_pending_open = s.books[index].path;
+    s_pending_open = s.books[index]->path;
     if (lv_async_call(OpenPendingAsync, nullptr) != LV_RESULT_OK) {
         s_pending_open.clear();
     }
