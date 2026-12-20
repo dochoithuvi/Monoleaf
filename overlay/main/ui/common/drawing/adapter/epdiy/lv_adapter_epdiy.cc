@@ -1107,9 +1107,8 @@ void LvAdapterEpdiy::BindStatusBar(lv_obj_t* status_label, lv_obj_t* notificatio
     battery_label_ = battery_label;
     battery_pct_label_ = battery_pct_label;
     mute_label_ = mute_label;
-    // Clock, battery and connection indicators never need a grey waveform.
-    for(auto* label:{status_label_,notification_label_,network_label_,battery_label_,battery_pct_label_,mute_label_})
-        if(label) EpdSetContentRole(label,EpdContentRole::FastMonochrome);
+    // Status labels inherit the UI AA policy. Do not quantize their small glyphs
+    // to binary just to select a waveform: actual changed pixels decide that.
     RestoreStatusWidgetsLocked();
 }
 

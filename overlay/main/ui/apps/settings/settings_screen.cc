@@ -637,7 +637,7 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     lv_obj_set_state(toggle,LV_STATE_CHECKED,BookReaderPrefsInlineImages()!=0);
     auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
-    SettingsCreateSectionHint(page,"Text weight affects antialiased reading text. Clear refresh leaves the least ghosting; Fast and Balanced turn pages sooner. Sharp UI text keeps smooth grey edges on menus and panels; turn it off for faster black-and-white menus. Battery percentage shows the number next to the battery icon in the status bar.");
+    SettingsCreateSectionHint(page,"Clear keeps the sharpest detail. Binary changes still use DU; grey text edges and images use a grey waveform when needed. Sharp UI text preserves smooth menu, status and icon edges. Text weight adjusts reading text.");
 }
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=6)return;

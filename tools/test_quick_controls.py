@@ -73,10 +73,10 @@ assert "light_status" not in panel and "wifi_status" not in panel
 # 1.0.13 device photos: light-grey fills vanished. The panel must be tagged
 # grey-capable and every grey control must carry a dark edge as a fallback.
 # 1.4.5: black/white Quick Control, fast DU updates while dragging.
-# 1.5.0: Sharp UI text keeps the panel anti-aliased; off, it is fast black/white again.
-assert "EpdSetContentRole(panel, EpdContentRole::FastMonochrome)" in panel and "0xe2e2e2" not in panel
+# Sharp UI text is inherited by the panel; do not force a monochrome subtree.
+assert "EpdContentRole::FastMonochrome" not in panel and "0xe2e2e2" not in panel
 assert "RequestFullOnNextCommit()" not in panel
-assert "EpdSetContentRole(label,EpdContentRole::FastMonochrome)" in adapter
+assert "EpdContentRole::FastMonochrome" not in adapter
 assert "QuickMuted" not in panel
 assert "lv_obj_set_style_border_color(obj,QuickEdge(),0)" in panel
 assert "lv_obj_set_style_border_color(slider,QuickEdge(),LV_PART_MAIN)" in panel
@@ -112,7 +112,7 @@ assert "lv_obj_set_style_bg_color(row,current?AtelierMuted()" in sheet
 # 1.0.14 reader sheet: grey-capable, clean tab switch, vector icons, compact pagers.
 # 1.4.5: the whole reader panel updates with the fast black/white waveform.
 assert ("EpdSetContentRole(sheet, MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : "
-        "EpdContentRole::FastMonochrome)") in sheet
+        "EpdContentRole::Monochrome)") in sheet
 assert "static lv_color_t AtelierMuted(){return lv_color_hex(0xffffff);}" in sheet
 assert "display->RequestFullOnNextCommit();" not in sheet.split("void SelectReadingSheetTab",1)[1].split("bool CancelBookmarkMultiSelection",1)[0]
 assert "More settings" in sheet and '"..."' not in sheet

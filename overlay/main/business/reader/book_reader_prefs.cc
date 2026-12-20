@@ -258,13 +258,17 @@ static void LoadFromNvs() {
         const int value = settings.GetInt(kTextKeys[i], kTextDefaults[i]);
         s_text_values[i] = value == kTextDefaults[i] ? value : std::clamp(value, kTextMin[i], kTextMax[i]);
     }
-    if (MonoleafFirstRun("d153_reader_aa")) {
-        // Prefer direct binary page turns, preserving optional AA strength and later choices.
-        s_aa = 0;
+    if (MonoleafDefaultsPending("d153q_rnvs")) {
+        // Restore smooth text and direct turns once, even when the SD is absent.
+        s_aa = BOARD_READER_AA_DEFAULT;
+        s_text_values[static_cast<int>(BookTextOption::AaStrength)] = BOARD_READER_AA_STRENGTH_DEFAULT;
         s_page_turn = BOARD_READER_PAGE_TURN_DEFAULT;
         Settings writer(kNvsNs, true);
-        writer.SetInt(kNvsAaKey, s_aa);
-        writer.SetInt("page_turn", s_page_turn);
+        if (writer.SetInt(kNvsAaKey, s_aa) &&
+            writer.SetInt("aa_strength", BOARD_READER_AA_STRENGTH_DEFAULT) &&
+            writer.SetInt("page_turn", s_page_turn) && writer.Commit()) {
+            MonoleafMarkDefaultsApplied("d153q_rnvs");
+        }
     }
     s_ready = true;
     ESP_LOGI(TAG,

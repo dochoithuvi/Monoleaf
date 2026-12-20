@@ -530,15 +530,14 @@ static bool PutField(cJSON* root, const ConfigField& field, cJSON* value) {
 }
 
 /**
- * Monoleaf 1.5.3: migrate the speed-oriented DU defaults in the settings file
- * once before import; otherwise the previous SD preferences overwrite NVS on boot.
+ * Monoleaf: restore the quality-oriented display defaults in the settings file
+ * once before import; otherwise an older SD copy would restore binary text/Fast mode.
  */
+static const char* MonoleafDisplayDefaultsKey(bool reading) {
+    return reading ? "d153q_read" : "d153q_screen";
+}
+
 static bool ApplyMonoleafDefaults(cJSON* root, bool reading) {
-    if (!MonoleafFirstRun(reading ? "d153_readdu" : "d153_scrdu")) {
-        return false;
-    }
-    bool changed = false;
-    if(!reading) MonoleafSetUiAntialias(false);
     for (const auto& field : kFields) {
         if (IsReading(field) != reading) {
             continue;
@@ -546,6 +545,8 @@ static bool ApplyMonoleafDefaults(cJSON* root, bool reading) {
         int value = -1;
         if (!std::strcmp(field.ns, "reader") && HasKey(field, "aa")) {
             value = BOARD_READER_AA_DEFAULT;
+        } else if (!std::strcmp(field.ns, "reader") && HasKey(field, "aa_strength")) {
+            value = BOARD_READER_AA_STRENGTH_DEFAULT;
         } else if (!std::strcmp(field.ns, "reader") && HasKey(field, "page_turn")) {
             value = BOARD_READER_PAGE_TURN_DEFAULT;
         } else if (!std::strcmp(field.ns, "screen") && HasKey(field, "refresh_profile")) {
@@ -553,12 +554,11 @@ static bool ApplyMonoleafDefaults(cJSON* root, bool reading) {
         } else if (!std::strcmp(field.ns, "screen") && HasKey(field, "page_effect")) {
             value = 0;
         }
-        if (value >= 0 && PutField(root, field, cJSON_CreateNumber(value))) {
-            changed = true;
+        if (value >= 0 && !PutField(root, field, cJSON_CreateNumber(value))) {
+            return false;
         }
     }
-    ESP_LOGI(TAG, "operation=monoleaf_defaults file=%s changed=%d", reading ? "reader_data" : "sys_config", changed);
-    return changed;
+    return true;
 }
 
 static cJSON* NvsValue(const ConfigField& field, ConfigNvsBatch& batch) {
@@ -1099,8 +1099,12 @@ static bool SyncFile(bool reading) {
             write = true;
         }
     }
-    const bool monoleaf_defaults =
-        (fresh || created) && !restoring && !defaults && ApplyMonoleafDefaults(root.get(), reading);
+    const bool monoleaf_defaults = (fresh || created) && !restoring && !defaults &&
+                                   MonoleafDefaultsPending(MonoleafDisplayDefaultsKey(reading));
+    if (monoleaf_defaults && !ApplyMonoleafDefaults(root.get(), reading)) {
+        s_failure_stage = "display_defaults";
+        return false;
+    }
     write |= monoleaf_defaults;
     if ((fresh || created) && !restoring && !ImportJson(root.get(), reading, defaults)) {
         return false;
@@ -1108,10 +1112,18 @@ static bool SyncFile(bool reading) {
     if (monoleaf_defaults && reading) {
         // The reader may already hold the old values in memory: apply them now, not only after a restart.
         BookReaderPrefsSetAntialias(BOARD_READER_AA_DEFAULT);
+        BookReaderPrefsSetTextValue(BookTextOption::AaStrength, BOARD_READER_AA_STRENGTH_DEFAULT);
         BookReaderPrefsSetPageTurn(BOARD_READER_PAGE_TURN_DEFAULT);
     }
     if (write && !WriteJson(reading, root.get(), invalid_file)) {
         return false;
+    }
+    if (monoleaf_defaults) {
+        if (!MonoleafMarkDefaultsApplied(MonoleafDisplayDefaultsKey(reading))) {
+            s_failure_stage = "display_defaults_marker";
+            return false;
+        }
+        ESP_LOGI(TAG, "operation=monoleaf_defaults file=%s", reading ? "reader_data" : "sys_config");
     }
     if (restoring && !StoreResetPending(s_reset_pending & ~(1u << reading))) {
         s_failure_stage = "reset_state";

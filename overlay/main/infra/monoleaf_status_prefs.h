@@ -38,7 +38,7 @@ inline void MonoleafSetShowBatteryPercent(bool show) {
 
 /**
  * Sharp UI text: menus, lists and panels keep their anti-aliased grey edges instead of being cut to pure black and
- * white. Off by default for Monoleaf 1.5.3; the optional grey mode needs longer refreshes.
+ * white. Enabled by default; per-pixel refresh routing still uses DU for binary updates.
  * Read on every draw task, so it is served from memory after the first call.
  */
 inline bool MonoleafUiAntialias() {
@@ -46,7 +46,7 @@ inline bool MonoleafUiAntialias() {
     int value = ui_antialias.load(std::memory_order_relaxed);
     if (value < 0) {
         Settings settings("monoleaf");
-        value = settings.GetInt(kUiAntialiasKey, 0) != 0 ? 1 : 0;
+        value = settings.GetInt(kUiAntialiasKey, 1) != 0 ? 1 : 0;
         ui_antialias.store(value, std::memory_order_relaxed);
     }
     return value != 0;
@@ -70,4 +70,29 @@ inline bool MonoleafFirstRun(const char* key) {
     }
     settings.SetInt(key, 1);
     return true;
+}
+
+// For display migrations, mark completion only after the values have been
+// durably saved. A failed SD/NVS write must not lock in old binary preferences.
+inline bool MonoleafDefaultsPending(const char* key) {
+    Settings settings("monoleaf");
+    return settings.GetInt(key, 0) == 0;
+}
+
+inline bool MonoleafMarkDefaultsApplied(const char* key) {
+    Settings settings("monoleaf", true);
+    return settings.SetInt(key, 1) && settings.Commit();
+}
+
+/** One-time correction for upgrades from the binary-UI test build. */
+inline void MonoleafRestoreUiQuality() {
+    if (!MonoleafDefaultsPending("d153q_uiaa")) {
+        return;
+    }
+    using namespace monoleaf_status_detail;
+    ui_antialias.store(1, std::memory_order_relaxed);
+    Settings settings("monoleaf", true);
+    if (settings.SetInt(kUiAntialiasKey, 1) && settings.Commit()) {
+        MonoleafMarkDefaultsApplied("d153q_uiaa");
+    }
 }

@@ -30,6 +30,7 @@
 #include "ui/common/drawing/font/font_loader.h"
 #include "ui/common/drawing/rendering/epd_page_transition.h"
 #include "ui/common/drawing/rendering/epd_prepare.h"
+#include "ui/common/drawing/rendering/epd_refresh_route.h"
 #include "ui/common/drawing/rendering/epd_reader_aa.h"
 #include "sysmgmt/update/update_presentation.h"
 #include "config.h"
@@ -269,8 +270,9 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
         ESP_LOGW(TAG, "wipe LUT unavailable; use full GC");
         return EPD_DRAW_FAILED_ALLOC;
     }
-    // The existing 30-phase optical 8-gray table is sufficient for A2 text edges.
-    // Reuse it unchanged for reading (including intermediate frames); cleaning stays GC16.
+    // Clear keeps the calibrated DU (20 phases) and full GL16 grey table.
+    // Shortened DU is reserved for explicitly selected Fast or OTA; do not
+    // weaken thin strokes or grey edges just to reduce phase count.
     const bool ota_progress = OtaUpgradeScreen::IsActive() && !cleanup && page == EpdRefreshPageDraw::None;
     const EpdWaveform* ordinary = (profile >= 2 || ota_progress) && mode == MODE_DU
                                       ? (profile == 2 && !ota_progress ? my_waveform_fast_du() : my_waveform_short_du())
@@ -725,14 +727,16 @@ static void Worker(void*) {
             // A failed intermediate frame invalidates the physical baseline.
             promote |= state_unknown;
             const bool quality_turn = turn && page_effect == EpdEffect::Page;
-            // 普通差分只按变化像素是否写入灰阶选波形，动画与滚动收尾独立处理。
-            int mode = promote ? MODE_GC16
-                               : ((analysis.writes_gray ||
-                                   (!scrolling && (quality_turn || gray_page_turn)))
-                                      ? MODE_GL16
-                                      : MODE_DU);
             const bool reset_gray =
                 !full_gc && gray_on_panel && (pattern != static_cast<int>(EpdPattern::Gray) || promote || turn);
+            // Clear is a quality profile, not an instruction to flash on every tap.
+            // Route by actual destination pixels; preserved AA/artwork does not
+            // force GL unless grey pixels change. A physical reset must redraw
+            // all greys, even those identical in the previous logical frame.
+            const auto drive = epd_refresh_route::Select(promote || reset_gray, analysis.writes_gray,
+                                                        !scrolling && (quality_turn || gray_page_turn));
+            const int mode = drive == epd_refresh_route::Drive::Gc ? MODE_GC16
+                           : drive == epd_refresh_route::Drive::Gl ? MODE_GL16 : MODE_DU;
             bool deferred = false;
             const bool can_defer = details && !screen_change && !full && !full_gc && !startup_frame && !light &&
                                    !turn && !scrolling && !scroll_settle && !equalize_black && !state_unknown &&
@@ -740,7 +744,7 @@ static void Worker(void*) {
             const auto result = preparation != EPD_DRAW_SUCCESS
                                     ? preparation
                                     : (!combined && (changed || promote || reset_gray || screen_change || turn ||
-                                                     scroll_settle || equalize_black)
+                                                     equalize_black)
                                            ? Draw(hl, mode, promote, reset_gray, false, EpdRefreshPageDraw::None,
                                                   orient, {reader_aa, updates.load() == draws_before,
                                                            can_defer ? &deferred : nullptr, navigation_at_dequeue})
@@ -843,6 +847,8 @@ bool EpdRefreshInit() {
     if (worker) {
         return true;
     }
+    // UI AA is stored in NVS, separately from the SD screen preferences.
+    MonoleafRestoreUiQuality();
     {
         Settings settings("screen");
         int saved = settings.GetInt("refresh_profile", -1);
@@ -859,19 +865,22 @@ bool EpdRefreshInit() {
         if (saved >= 1 && !my_waveform_fast()) {
             saved = 0;
         }
-        const bool du_defaults=MonoleafFirstRun("d153_refresh");
-        if (du_defaults) {
-            // Migrate once; keep the periodic clean and respect later user choices.
-            saved = my_waveform_fast()?BOARD_REFRESH_PROFILE_DEFAULT:static_cast<int>(EpdRefreshProfile::Clear);
+        const bool quality_defaults = MonoleafDefaultsPending("d153q_refresh");
+        if (quality_defaults) {
+            // Restore Clear and direct refresh once. Keep the user's cleaning interval.
+            saved = static_cast<int>(EpdRefreshProfile::Clear);
             Settings writer("screen", true);
-            writer.SetInt("refresh_profile", saved);
-            writer.SetInt("page_effect", static_cast<int>(EpdEffect::None));
+            if (writer.SetInt("refresh_profile", saved) &&
+                writer.SetInt("page_effect", static_cast<int>(EpdEffect::None)) && writer.Commit()) {
+                MonoleafMarkDefaultsApplied("d153q_refresh");
+            }
         }
         refresh_profile.store(saved);
         const int count = settings.GetInt("full_refresh_n", BOARD_DISPLAY_PARTIALS_PER_FULL);
         full_refresh_count.store(EpdFullRefreshCountSupported(count)
                                      ? count : BOARD_DISPLAY_PARTIALS_PER_FULL);
-        const int page_effect = du_defaults?static_cast<int>(EpdEffect::None):settings.GetInt("page_effect", static_cast<int>(EpdEffect::None));
+        const int page_effect = quality_defaults ? static_cast<int>(EpdEffect::None)
+                                                 : settings.GetInt("page_effect", static_cast<int>(EpdEffect::None));
         screen_effect.store(page_effect == static_cast<int>(EpdEffect::Wipe)
                                 ? page_effect : static_cast<int>(EpdEffect::None));
         const int depth = settings.GetInt("black_depth", 0);

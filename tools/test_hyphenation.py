@@ -182,9 +182,10 @@ print("PASS zero-width marks wired into layout/raster, ruby text skipped, layout
 
 # 1.5.1: the display defaults go into the microSD settings file (imported over NVS at every mount), not only NVS.
 config = (root / "overlay/main/sysmgmt/storage/user_config.cc").read_text()
-assert "ApplyMonoleafDefaults(root.get(), reading)" in config and '"d153_readdu"' in config
+assert "ApplyMonoleafDefaults(root.get(), reading)" in config and '"d153q_read"' in config
 assert 'HasKey(field, "aa")' in config and 'HasKey(field, "refresh_profile")' in config
 assert "BookReaderPrefsSetAntialias(BOARD_READER_AA_DEFAULT);" in config
-assert "MonoleafSetUiAntialias(false)" in config
+assert "MonoleafSetUiAntialias(false)" not in config
+assert "BookReaderPrefsSetTextValue(BookTextOption::AaStrength, BOARD_READER_AA_STRENGTH_DEFAULT);" in config
 assert "BookReaderPrefsSetPageTurn(BOARD_READER_PAGE_TURN_DEFAULT);" in config
-print("PASS 1.5.3 DU display defaults applied to the settings file")
+print("PASS 1.5.3 Clear and AA defaults applied to the settings file")

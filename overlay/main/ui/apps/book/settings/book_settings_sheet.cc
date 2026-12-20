@@ -2758,8 +2758,8 @@ static void BuildReadingBottomSheet() {
         Book_DisableScroll(sheet);
         lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
     }
-    // Monoleaf 1.5.0: Sharp UI text keeps the panel anti-aliased; off, the whole panel updates in fast black/white.
-    EpdSetContentRole(sheet, MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : EpdContentRole::FastMonochrome);
+    // Match the UI AA preference without overriding explicit image/icon roles in child widgets.
+    EpdSetContentRole(sheet, MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : EpdContentRole::Monochrome);
     s_sheet_bindings.reserve(40);
     st.settings.reader_sheet_cover.Reset();
     ResizeReadingBottomSheet();

@@ -24,13 +24,16 @@ assert "for(int count:kEpdFullRefreshOptions)" in settings
 assert "EpdSetFullRefreshCount(value)" in settings
 print("PASS refresh option/default/persistence wiring and compact font-grid source checks")
 
-# Speed defaults and migration keep periodic GC and physical error recovery.
-assert re.search(r"BOARD_REFRESH_PROFILE_DEFAULT\s+2\b", board)
-assert re.search(r"BOARD_READER_AA_DEFAULT\s+0\b", board)
-assert "d153_refresh" in refresh
+# Quality defaults retain periodic GC and physical error recovery.
+assert re.search(r"BOARD_REFRESH_PROFILE_DEFAULT\s+0\b", board)
+assert re.search(r"BOARD_READER_AA_DEFAULT\s+1\b", board)
+assert re.search(r"BOARD_READER_AA_STRENGTH_DEFAULT\s+2\b", board)
+assert "d153q_refresh" in refresh
+assert "MonoleafRestoreUiQuality();" in refresh
 assert "page_refresh_due || partials_before >= refresh_limit" in refresh
-assert "int mode = promote ? MODE_GC16" in refresh
+assert "epd_refresh_route::Select(promote || reset_gray, analysis.writes_gray" in refresh
+assert "Drive::Gc ? MODE_GC16" in refresh and "Drive::Gl ? MODE_GL16 : MODE_DU" in refresh
 assert "my_waveform_fast_du()" in refresh
-assert "analysis.writes_gray || scroll_settle" not in refresh
+assert "profile >= 2 || ota_progress" in refresh
 assert "state_unknown" in refresh
-print("PASS routine DU defaults with periodic GC and recovery preserved")
+print("PASS Clear with AA, pixel-aware DU/GL, periodic GC and recovery preserved")
