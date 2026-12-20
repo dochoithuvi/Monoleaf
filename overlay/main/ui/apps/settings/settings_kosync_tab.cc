@@ -394,6 +394,7 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
 
     auto* hero=MlBox(page,false);
     lv_obj_set_size(hero,LV_PCT(100),MlD(106));
+    MlAtelierArt(hero,true,0);
     auto* brand=MlLabel(hero,"monoleaf. sync",MlText::Title);lv_obj_set_pos(brand,MlD(10),MlD(14));
     auto* intro=MlLabel(hero,"Keep your reading position across devices.",MlText::Key,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(intro,MlD(10),MlD(38));
     s_ui.book_path=BookHomeSnapshotLoadLatestAbsPath();
