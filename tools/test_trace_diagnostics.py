@@ -109,3 +109,17 @@ with tempfile.TemporaryDirectory() as work:
     assert "window=35s" in lines[0], output
     assert lines[1].endswith("page total=1/300/300/0"), output
 print("trace diagnostics ok")
+
+# Patch 2: at book open, the first page job starts in AsyncOpenDone and the cover prewarm waits for that page.
+worker = read("ui/apps/book/reader/book_open_worker.cc")
+done = worker[worker.index("static void AsyncOpenDone(void* user_data) {"):worker.index("void BookRunPostOpenWork() {")]
+assert done.index("RenderReaderPage();") < done.index("PollReaderPageWork();") < done.index("ShowReadSettingsSheet(false);")
+assert "s_post_open.pending = true;" in done
+assert "lv_timer_set_repeat_count(s_post_open.fallback, 1);" in done, "the deferred work runs within 3 s anyway"
+assert "MonoleafKosyncOnBookOpened();" in done, "KOReader sync keeps its place (its revision guard)"
+post = worker[worker.index("void BookRunPostOpenWork() {"):worker.index("static void ApplyOpenCompletion(")]
+assert "s_post_open.token != st.reader.open_token.load()" in post, "a stale open never prewarms"
+assert "HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);" in post
+publish = nav[nav.index("static void PublishReaderPage("):nav.index("void PollReaderPageWork() {")]
+assert "BookRunPostOpenWork();" in publish
+print("open first page ok")

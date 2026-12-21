@@ -819,6 +819,8 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
         }
     }
     const auto now = esp_timer_get_time();
+    // Monoleaf 1.5.8: background work from the book open waits for this first publish, whatever its outcome.
+    BookRunPostOpenWork();
     if (ready) {
         // Monoleaf 1.5.8 trace: every published page, not only the ones over 500 ms.
         mlperf::Record(mlperf::Stat::PageQueue, ready->queue_us);

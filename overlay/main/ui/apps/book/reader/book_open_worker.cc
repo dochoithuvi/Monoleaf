@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <string>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -61,6 +62,18 @@ struct OpenWorkerArg : ScreenUiCompletion {
 static std::unique_ptr<OpenWorkerArg> s_deferred_open; // 仅在UI任务持有，待机后恢复呈现
 
 static void AsyncOpenDone(void* user_data);
+
+// Monoleaf 1.5.8: at book open the first page goes before background work. The page job starts in the same UI
+// callback (it used to wait for the next UI poll), and the Home cover prewarm, which reads the card and decodes an
+// image, waits until that page is published (or 3 s at most).
+static constexpr bool kOpenFastFirstPage = true;
+struct PostOpenWork {
+    bool pending = false;
+    uint32_t token = 0;
+    std::string path, title, author;
+    lv_timer_t* fallback = nullptr;
+};
+static PostOpenWork s_post_open;  // UI task only
 
 static UiModal s_window_modal;
 
@@ -141,12 +154,49 @@ static void AsyncOpenDone(void* user_data) {
     st.reader.settings_resume_after_open = false;
     st.reader.read_chrome = BookUiState::ReadChrome::kReading;
     RenderReaderPage();
+    if (kOpenFastFirstPage) {
+        // Create the first page job now instead of on the next UI poll; gates inside still apply.
+        PollReaderPageWork();
+    }
     if (show_settings) {
         ShowReadSettingsSheet(false);
     }
     BeginReadingTimeTracking();
-    HomeMinimal_PrewarmCover(st.reader.session->Info().path,st.reader.session->Title(),st.reader.session->Author());
+    if (kOpenFastFirstPage) {
+        s_post_open.pending = true;
+        s_post_open.token = st.reader.open_token.load();
+        s_post_open.path = st.reader.session->Info().path;
+        s_post_open.title = st.reader.session->Title();
+        s_post_open.author = st.reader.session->Author();
+        if (s_post_open.fallback == nullptr) {
+            s_post_open.fallback = lv_timer_create([](lv_timer_t*) {
+                s_post_open.fallback = nullptr;  // one-shot: LVGL deletes it after this run
+                BookRunPostOpenWork();
+            }, 3000, nullptr);
+            if (s_post_open.fallback) {
+                lv_timer_set_repeat_count(s_post_open.fallback, 1);
+            }
+        }
+    } else {
+        HomeMinimal_PrewarmCover(st.reader.session->Info().path,st.reader.session->Title(),st.reader.session->Author());
+    }
     MonoleafKosyncOnBookOpened();  // Monoleaf: KOReader sync
+}
+
+void BookRunPostOpenWork() {
+    if (!s_post_open.pending) {
+        return;
+    }
+    s_post_open.pending = false;
+    if (s_post_open.fallback) {
+        lv_timer_delete(s_post_open.fallback);
+        s_post_open.fallback = nullptr;
+    }
+    const auto& st = Book_State();
+    if (s_post_open.token != st.reader.open_token.load() || !st.reader.session || !st.reader.session->IsOpen()) {
+        return;
+    }
+    HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);
 }
 
 static void ApplyOpenCompletion(ScreenUiCompletion* completion) {

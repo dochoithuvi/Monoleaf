@@ -292,3 +292,6 @@ inline int CoverFrameInner(lv_coord_t outer) {
     const lv_coord_t inset = 2 * kCoverFrameBorder;
     return static_cast<int>(outer > inset ? outer - inset : 1);
 }
+
+/** @brief Monoleaf 1.5.8: run the book-open work deferred until the first page is shown (UI task). */
+void BookRunPostOpenWork();
