@@ -209,7 +209,12 @@ void PanelCalibrationStorageOnUartData(const std::vector<uint8_t>& data) {
                 s_waiting = false;
             } else if (s_waiting && s_length > 0) {
                 ++s_other_lines;
-                CopyCommandName(s_last_other, sizeof(s_last_other), s_line);
+                // A short status line (such as an error word) is logged whole; longer lines only by command name.
+                if (s_length < sizeof(s_last_other)) {
+                    snprintf(s_last_other, sizeof(s_last_other), "%s", s_line);
+                } else {
+                    CopyCommandName(s_last_other, sizeof(s_last_other), s_line);
+                }
             }
             s_length = 0;
             s_overflow = false;

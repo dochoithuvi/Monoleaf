@@ -21,11 +21,15 @@ assert "mlperf::Record(mlperf::Stat::UiCallbackRun, finished - started);" in dis
 
 adapter = read("ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc")
 for line in ("mlperf::Record(mlperf::Stat::UiLockWait,", "mlperf::Record(mlperf::Stat::UiRound, round_us);",
-             "mlperf::Record(mlperf::Stat::UiTimers, dt);", "mlperf::ReportIfDue();"):
+             "mlperf::Record(mlperf::Stat::UiTimers, dt);", "if (mlperf::ReportDue() && EpdTryBeginUiRender()) {",
+             "mlperf::ReportIfDue(Display::IsPanelBusy());"):
     assert line in adapter, line
 # The summary is printed outside the display lock.
 tick = adapter[adapter.index("void LvAdapterEpdiy::Tick()"):adapter.index("void LvAdapterEpdiy::SetSystemReady()")]
-assert tick.index("Unlock();") < tick.index("mlperf::ReportIfDue();")
+assert tick.index("Unlock();") < tick.index("mlperf::ReportIfDue(")
+# 1.5.8 test build: the report ran during a scan and caused "line buffer underrun" (double flash). Never again:
+assert "now - start < kWindowUs || panel_busy" in perf
+assert "heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)" not in perf, "no PSRAM heap walk"
 
 refresh = read("ui/common/drawing/adapter/epdiy/epd_refresh.cc")
 draw = refresh[refresh.index("static EpdDrawError Draw("):refresh.index("static EpdDrawError FullRefreshBeforeFrame(")]
@@ -49,7 +53,7 @@ assert "esp_app_get_elf_sha256(elf, sizeof(elf));" in application
 storage = read("boards/common/display/panel_calibration_storage.cc")
 assert 'ESP_LOGW("PanelVcomDiag", "timeout cmd=%s' in storage
 assert "CopyCommandName(command_name, sizeof(command_name), command);" in storage
-assert "CopyCommandName(s_last_other, sizeof(s_last_other), s_line);" in storage, "only the command name is logged"
+assert "CopyCommandName(s_last_other, sizeof(s_last_other), s_line);" in storage, "long lines: command name only"
 vcom = read("business/diagnostics/panel_vcom.cc")
 diag = vcom[vcom.index("Monoleaf diagnostic (log only)"):vcom.index("char input[384]")]
 assert "PanelCalibrationStorageRead()" in diag
@@ -85,12 +89,13 @@ int main() {
     assert(mlperf::FormatGroup(out, sizeof(out), Stat::EpdGuardWait, Stat::EpdTotal));
     assert(std::strcmp(out, "scan=1/1200/1200/1") == 0);
     // The first call opens the window; nothing is printed before 30 s have passed.
-    mlperf::ReportIfDue();
+    mlperf::ReportIfDue(false);
     mlperf::Record(Stat::PageTotal, 300000);
     g_now_us += 10'000'000;
-    mlperf::ReportIfDue();
+    mlperf::ReportIfDue(false);
     g_now_us += 25'000'000;
-    mlperf::ReportIfDue();
+    mlperf::ReportIfDue(true);   // due, but the panel is scanning: nothing is printed
+    mlperf::ReportIfDue(false);
     return 0;
 }
 '''

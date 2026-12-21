@@ -22,6 +22,7 @@
 #include <zlib.h>
 #include <font_awesome.h>
 #include "infra/monoleaf_perf.h"
+#include "ui/common/drawing/display.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "infra/tasks/task_create.h"
 #include "business/conversation/conversation_presentation.h"
@@ -820,7 +821,11 @@ void LvAdapterEpdiy::Tick() {
         Unlock();
         mlperf::Record(mlperf::Stat::UiRound, round_us);
         mlperf::Record(mlperf::Stat::UiTimers, dt);
-        mlperf::ReportIfDue();
+        // Hold the UI render guard while reporting, so the panel worker cannot start a scan meanwhile.
+        if (mlperf::ReportDue() && EpdTryBeginUiRender()) {
+            mlperf::ReportIfDue(Display::IsPanelBusy());
+            EpdEndUiRender();
+        }
         if (round_us > 200 * 1000) {
             static int64_t last_log_us = 0;
             static unsigned suppressed = 0;

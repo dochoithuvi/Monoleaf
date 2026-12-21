@@ -96,16 +96,25 @@ inline bool FormatGroup(char* out, size_t capacity, Stat first, Stat last, uint3
     return any;
 }
 
+inline constexpr int64_t kWindowUs = 30 * 1000 * 1000;
+
+// True when a summary is due (cheap; lets the caller take the panel render guard only when needed).
+inline bool ReportDue() {
+    const int64_t start = g_window_start_us.load(std::memory_order_relaxed);
+    return start == 0 || esp_timer_get_time() - start >= kWindowUs;
+}
+
 // Call from one task only (the LVGL tick). Prints at most once per 30 s, and only after activity.
-inline void ReportIfDue() {
-    constexpr int64_t kWindowUs = 30 * 1000 * 1000;
+// Never while the panel is scanning: walking the heaps and writing the log then starved the LCD line feed
+// (1.5.8 test build: "line buffer underrun" -> clear + GC16, seen as a double flash). The report waits for idle.
+inline void ReportIfDue(bool panel_busy) {
     const int64_t now = esp_timer_get_time();
     int64_t start = g_window_start_us.load(std::memory_order_relaxed);
     if (start == 0) {
         g_window_start_us.store(now, std::memory_order_relaxed);
         return;
     }
-    if (now - start < kWindowUs) {
+    if (now - start < kWindowUs || panel_busy) {
         return;
     }
     g_window_start_us.store(now, std::memory_order_relaxed);
@@ -129,13 +138,14 @@ inline void ReportIfDue() {
     if (has_epd) {
         ESP_LOGI("MlPerf", "epd %s", epd);
     }
-    ESP_LOGI("MlPerf", "mem dma free=%uK min=%uK largest=%uK internal free=%uK psram free=%uK largest=%uK",
+    // Only the small internal heaps are walked for a largest block; PSRAM reports free/min, as the system monitor.
+    ESP_LOGI("MlPerf", "mem dma free=%uK min=%uK largest=%uK internal free=%uK psram free=%uK min=%uK",
              static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL) / 1024),
              static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL) / 1024),
              static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL) / 1024),
              static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
              static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
-             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024));
+             static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM) / 1024));
 }
 
 }  // namespace mlperf
