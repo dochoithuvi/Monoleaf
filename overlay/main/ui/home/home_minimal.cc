@@ -269,7 +269,12 @@ static void ApplyCover(void* user_data) {
     std::unique_ptr<CoverResult> result(static_cast<CoverResult*>(user_data));
     if(result->gen!=s_cover_gen.load())return;
     s_pending_hero.clear();
-    if(result->mount!=SdAccessMountGeneration())return;
+    if(result->mount!=SdAccessMountGeneration()){
+        // The card was (re)mounted while this cover was decoding, as at power-on: ask again now
+        // instead of waiting for the next timer retry.
+        if(s.root&&result->path==s.path&&!s.cover_ready)s.cover_retry_us=0;
+        return;
+    }
     const bool current=s.root&&result->path==s.path;
     if(current){
         s.cover_retry_us=esp_timer_get_time()+10*1000000LL;
@@ -294,15 +299,23 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
     if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until)return;
     const auto gen=s_cover_gen.fetch_add(1)+1;
     s_pending_hero=path;s_pending_mount=mount;s_pending_until=now+30*1000000LL;
-    const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h,mount,title,author]{
+    // Image domain, as the stock reading home does for its covers: the Storage queue is busy at power-on
+    // (font install, card scan, library index), which left Home without its cover until the reader warmed it.
+    const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h,mount,title,author,queued=now]{
         if(gen!=s_cover_gen.load())return;
+        const int64_t started=esp_timer_get_time();
+        const char* outcome="no_cover";
         auto result=std::unique_ptr<CoverResult>(new(std::nothrow) CoverResult);
         if(!result)return;
         result->gen=gen;result->path=path;result->mount=mount;
         {
             SdAccessTransaction transaction;
             struct stat st{};
-            if(transaction&&!SdAccessIsQuiescing()&&mount==SdAccessMountGeneration()&&stat(path.c_str(),&st)==0){
+            if(!transaction)outcome="card_unavailable";
+            else if(SdAccessIsQuiescing())outcome="card_quiescing";
+            else if(mount!=SdAccessMountGeneration())outcome="card_remounted";
+            else if(stat(path.c_str(),&st)!=0)outcome="book_missing";
+            else{
                 if(MlAudioIsPath(path)){
                     result->title=MlAudioTitle(path);result->author=MlAudioSubtitle(path);
                     MlAudioDecodeCover(path,max_w,max_h,result->image);
@@ -313,26 +326,34 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
                 result->title=info.title;result->author=info.author;
                 GetListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
-                if(result->image.empty()&&info.format!=BookFormat::kEpub&&BookCoverSidecarAdequate(path.c_str(),max_w,max_h))
+                bool tried_saved=false;
+                if(result->image.empty()&&BookCoverSidecarAdequate(path.c_str(),max_w,max_h)){
+                    tried_saved=true;
                     BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
+                }
                 if(info.format==BookFormat::kEpub&&(result->image.empty()||author.empty())){
                     RasterImage* cover = result->image.empty() ? &result->image : nullptr;
                     MonoleafLoadEpubMetadataAndCover(info,max_w,max_h,cover);
                     if(!info.title.empty())result->title=info.title;
                     if(!info.author.empty())result->author=info.author;
                 }
-                if(result->image.empty()&&info.format!=BookFormat::kEpub)
+                // Last resort for every format, EPUB included: the saved cover beside the book, even when it is
+                // smaller than the frame (Home scales it up) or the book itself could not be decoded just now.
+                if(result->image.empty()&&(!tried_saved||info.format!=BookFormat::kEpub))
                     BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
                 if(!result->image.empty()&&gen==s_cover_gen.load())
                     CacheListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
                 }
             }
         }
+        if(!result->image.empty())outcome="ok";
+        ESP_LOGI(kTag,"hero cover %s %dx%d wait=%lldms decode=%lldms",outcome,result->image.width,result->image.height,
+                 static_cast<long long>((started-queued)/1000),static_cast<long long>((esp_timer_get_time()-started)/1000));
         if(gen!=s_cover_gen.load())return;
         auto& cover=result->image;
         AtelierBindCover(cover.pixels.data(),cover.pixels.size(),cover.width,cover.height);
         auto* raw=result.release();if(!ScreenLvAsync(ApplyCover,raw))delete raw;
-    },TaskDomain::Storage);
+    },TaskDomain::Image);
     if(!scheduled){s_pending_hero.clear();s_pending_until=0;}
 }
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author){

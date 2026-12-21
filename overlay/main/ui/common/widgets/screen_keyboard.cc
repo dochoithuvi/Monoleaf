@@ -12,6 +12,9 @@
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/modal.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
+#include "ui/common/drawing/adapter/epdiy/epd_text_entry.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
+#include "ui/common/drawing/rendering/epd_content_role_extra.h"
 
 struct ScreenKeyboardSession {
     lv_obj_t* root = nullptr; // 会话所属的键盘卡片
@@ -25,6 +28,7 @@ struct ScreenKeyboardSession {
     UiModal modal; // 返回及离页事件的所有权
     ScreenKeyboardSession* next = nullptr; // UI 任务内维护的会话链表
     bool active = false; // 当前是否处于编辑状态
+    bool input_binary = false; // Monoleaf: input shown black/white while typing (role set by the keyboard)
 };
 
 static ScreenKeyboardSession* s_keyboard_sessions = nullptr;
@@ -69,9 +73,20 @@ static void KeyboardSetActive(ScreenKeyboardSession* session, bool active) {
     session->active = active;
     KeyboardFitContent(session);
     if (!session->input) {
+        session->input_binary = false;
         return;
     }
     auto* input = session->input;
+    // Monoleaf 1.5.6: while typing, the text being entered is drawn black/white, so a key press needs only the
+    // fast black/white waveform instead of the slower grey one. Smooth text returns when the keyboard closes.
+    // Inputs that already carry their own display role are left alone.
+    if (active && !session->input_binary && !EpdHasContentRole(input)) {
+        EpdSetContentRole(input, EpdContentRole::FastMonochrome);
+        session->input_binary = true;
+    } else if (!active && session->input_binary) {
+        EpdClearContentRole(input);
+        session->input_binary = false;
+    }
     lv_textarea_set_placeholder_text(input, active ? "" : session->hint.c_str());
     lv_obj_set_state(input, LV_STATE_FOCUSED, active);
     // 显式指定光标边框透明度，避免清除主题后只设置宽度仍不可见。
@@ -568,6 +583,7 @@ static void LightKey(lv_event_t* e) {
     if (btn == nullptr) {
         return;
     }
+    EpdNoteTextEntry();  // Monoleaf 1.5.6: no periodic cleaning flash in the middle of typing
     PaintKey(btn, true);
     lv_timer_t* timer = lv_timer_create(UnlightKey, 260, btn);
     if (timer != nullptr) {
@@ -588,6 +604,8 @@ void ScreenKeyboardKeyboard::Rebuild() {
 
     ScreenKeyboardKbKeyDesc layout[kKbKeysCap];
     Fill(layout);
+    // Monoleaf 1.5.6: keys are black/white, so a key highlight and its release use the fast waveform.
+    EpdSetContentRole(root, EpdContentRole::FastMonochrome);
 
     const lv_font_t* font = UiFont(UiFontRole::Large);
     for (int i = 0; i < kKbKeysCap; ++i) {
@@ -604,6 +622,8 @@ void ScreenKeyboardKeyboard::Rebuild() {
         lv_obj_set_style_border_width(btn, 1, 0);
         lv_obj_set_style_radius(btn, UiSx(7), 0);
         lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
+        // Monoleaf 1.5.6: each key also answers in half of the gap around it, so a tap between keys is not lost.
+        lv_obj_set_ext_click_area(btn, (kKbGap + 1) / 2);
         HapticAttachClick(btn);
         lv_obj_add_event_cb(btn, LightKey, LV_EVENT_PRESSED, nullptr);  // Monoleaf: highlight the pressed key
         lv_obj_set_user_data(btn, reinterpret_cast<void*>(static_cast<uintptr_t>(d.action)));

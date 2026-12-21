@@ -34,6 +34,7 @@
 #include "ui/common/drawing/rendering/epd_reader_aa.h"
 #include "sysmgmt/update/update_presentation.h"
 #include "config.h"
+#include "epd_text_entry.h"
 
 extern "C" {
 #include "boards/common/display/epdiy/output_lcd/lcd_driver.h"
@@ -75,6 +76,9 @@ static std::atomic<uint32_t> navigation_generation{0}; // 每次提交导航意�
 static bool panel_powered = false;  // Worker-owned; retained only across a page animation.
 static bool pending_scroll = false, pending_scroll_settle = false;
 static std::atomic<bool> ui_scrolling{false}, next_scroll_settle{false};
+// Monoleaf 1.5.6: time of the last on-screen keyboard press (epd_text_entry.h).
+static std::atomic<int64_t> text_entry_us{0};
+static constexpr int64_t kTextEntryHoldUs = 3 * 1000 * 1000;
 static int pending_turn;
 // Worker-owned count of successfully displayed page turns since a full refresh.
 static int reader_turns_since_full = 0;
@@ -692,11 +696,15 @@ static void Worker(void*) {
             const int refresh_limit = full_refresh_count.load();
             // A turn counts on the frame that is physically displayed, not on a key press.
             const bool page_refresh_due = turn && reader_turns_since_full >= refresh_limit - 1;
+            // Typing: key highlights must not trigger the periodic cleaning; it waits for the first change after
+            // the keyboard has been idle (partials keep counting, so nothing is skipped for good).
+            const int64_t typed_at = text_entry_us.load();
+            const bool typing = typed_at != 0 && esp_timer_get_time() - typed_at < kTextEntryHoldUs;
             // 推白模式先清理再显现；直接模式将开关机及待机目标一次上屏。
             // 小范围状态更新同样累计局刷次数，避免长期刷新却无法触发清屏。
             bool promote = !clean_reveal && (profile_full || full || state_unknown ||
                                              (pattern < 0 && !stream && !scrolling && !scroll_settle && changed > 0 &&
-                                              (page_refresh_due || partials_before >= refresh_limit)));
+                                              (page_refresh_due || (!typing && partials_before >= refresh_limit))));
             const auto page_effect = static_cast<EpdEffect>(
                 screen_change ? screen_effect.load() : (pattern < 0 ? reader_effect.load() : effect.load()));
             const bool gray_page_turn = turn && page_effect != EpdEffect::None && !binary_pages;
@@ -1081,6 +1089,10 @@ void EpdSetUiScrolling(bool scrolling) {
     if (scrolling) {
         next_scroll_settle.store(false);
     }
+}
+
+void EpdNoteTextEntry() {
+    text_entry_us.store(esp_timer_get_time());
 }
 
 void EpdRequestUiScrollSettle() {

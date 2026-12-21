@@ -7,6 +7,7 @@
 #include "src/draw/sw/blend/lv_draw_sw_blend_to_l8.h"
 #include "src/misc/lv_area_private.h"
 #include "epd_content_policy.h"
+#include "epd_content_role_extra.h"
 #include "epd_dither.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "infra/monoleaf_status_prefs.h"
@@ -434,6 +435,22 @@ void EpdSetContentRole(lv_obj_t* object, EpdContentRole role) {
     }
     entries.push_back({object, role, GrayRole(role) && ImageHasGray(object)});
     lv_obj_add_event_cb(object, Deleted, LV_EVENT_DELETE, nullptr);
+    lv_obj_invalidate(object);
+}
+
+bool EpdHasContentRole(lv_obj_t* object) {
+    return object && std::any_of(entries.begin(), entries.end(),
+                                 [object](const EpdContentPolicyEntry& e) { return e.object == object; });
+}
+
+void EpdClearContentRole(lv_obj_t* object) {
+    if (!object || !EpdHasContentRole(object)) {
+        return;
+    }
+    entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                 [object](const EpdContentPolicyEntry& e) { return e.object == object; }),
+                  entries.end());
+    lv_obj_remove_event_cb(object, Deleted);
     lv_obj_invalidate(object);
 }
 
