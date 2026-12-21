@@ -82,7 +82,8 @@ struct TtfRuntimeRequest {
     bool ok = false;                               // 操作结果
 };
 
-// Queue entries own every pointer they use. The caller and worker each hold a
+// Queue entries own copied request storage. Flash-backed fallback font data is
+// borrowed and must outlive the runtime. The caller and worker each hold a
 // reference; state arbitration lets a timed-out caller leave without invalidating
 // the worker's request or output buffers.
 struct TtfRuntimeQueuedRequest {
@@ -694,7 +695,10 @@ static bool Send(TtfRuntime& font, TtfRuntimeRequest& request, bool wait_forever
             queued->path_storage = request.path;
             queued->request.path = queued->path_storage.c_str();
         }
-        if (request.data && request.data_size) {
+        // kAddFallback uses flash-backed data whose lifetime is the face lifetime.
+        // FT_New_Memory_Face keeps the original pointer, so do not copy it here.
+        if (request.data && request.data_size &&
+            request.operation != TtfRuntimeOperation::kAddFallback) {
             queued->data_storage.assign(request.data, request.data + request.data_size);
             queued->request.data = queued->data_storage.data();
             queued->request.data_size = queued->data_storage.size();

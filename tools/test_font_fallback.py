@@ -37,6 +37,9 @@ assert "FindGlyph(font, codepoint)" in runtime.split("static TtfRuntimeMetric* L
 assert "metric.glyph = FindGlyph(font, codepoint);" in runtime
 assert "font.face->glyph" not in runtime  # every glyph slot is read from the glyph's own face
 assert "FT_New_Memory_Face(font.library, request.data" in runtime
+# Flash-backed fallback data keeps the caller's pointer for the face lifetime.
+send = runtime.split("static bool Send(", 1)[1].split("static bool GetMetrics", 1)[0]
+assert re.search(r"request\.operation != TtfRuntimeOperation::kAddFallback", send)
 assert "FT_Set_Pixel_Sizes(face, 0, font.size_px)" in runtime
 assert "FT_Done_Face(font.fallbacks[i])" in runtime.split("TtfRuntimeOperation::kClose", 1)[1]
 assert "TtfRuntimeAddFallback(TtfRuntime* font, const char* path)" in header
