@@ -40,6 +40,7 @@
 #include "infra/storage/sd_paths.h"
 #include "business/reader/book_library.h"
 #include "sysmgmt/power/policy/power_policy.h"
+#include "drop_notice.h"
 
 static constexpr const char* TAG = "ApTransfer";
 static_assert(sizeof(BOARD_AP_SSID_PREFIX) - 1 + 5 <= 32, "AP SSID prefix must leave room for the MAC suffix");
@@ -647,6 +648,93 @@ static constexpr uint32_t kUploadMemoryCaps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BI
 static constexpr uint32_t kUploadMemoryCaps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 #endif
 
+// Monoleaf Drop: the reader used to sit at 53 MHz with no sign on screen while
+// a book arrived. Keep the CPU in its active state while frames come in,
+// count each file as user activity (idle standby timer restarts), and show
+// one coalesced "Received" toast on the reader after a file or a batch.
+static int64_t s_drop_cpu_kick_us = 0;
+static void DropKeepAwake(bool user) {
+    const int64_t now = esp_timer_get_time();
+    if (user) {
+        PowerPolicy::GetInstance().NotifyUserActivity();
+        s_drop_cpu_kick_us = now;
+        return;
+    }
+    if (now - s_drop_cpu_kick_us >= 500000) {
+        s_drop_cpu_kick_us = now;
+        PowerPolicy::GetInstance().NotifyCpuActivity();
+    }
+}
+
+static portMUX_TYPE s_drop_notice_mux = portMUX_INITIALIZER_UNLOCKED;
+static char s_drop_notice_name[64] = {};
+static int s_drop_notice_count = 0;
+static esp_timer_handle_t s_drop_notice_timer = nullptr;
+static std::atomic<ApTransferReceivedHook> s_drop_notice_hook{nullptr};
+
+void ApTransferSetReceivedHook(ApTransferReceivedHook hook) {
+    s_drop_notice_hook.store(hook);
+}
+
+static void DropNoticeTimer(void*) {
+    char name[sizeof(s_drop_notice_name)];
+    int count;
+    portENTER_CRITICAL(&s_drop_notice_mux);
+    std::memcpy(name, s_drop_notice_name, sizeof(name));
+    count = s_drop_notice_count;
+    s_drop_notice_count = 0;
+    portEXIT_CRITICAL(&s_drop_notice_mux);
+    if (count <= 0) {
+        return;
+    }
+    char text[96];
+    if (count == 1) {
+        std::snprintf(text, sizeof(text), "Received: %s", name);
+    } else {
+        std::snprintf(text, sizeof(text), "Received %d files", count);
+    }
+    ESP_LOGI(TAG, "drop notice files=%d", count);
+    if (const auto hook = s_drop_notice_hook.load()) {
+        hook(text);
+    }
+}
+
+static void DropQueueNotice(const char* path) {
+    const char* base = path != nullptr ? std::strrchr(path, '/') : nullptr;
+    base = base != nullptr ? base + 1 : (path != nullptr ? path : "");
+    char name[sizeof(s_drop_notice_name)];
+    size_t len = std::strlen(base);
+    if (len >= sizeof(name)) {
+        len = sizeof(name) - 1;
+        // Never cut a UTF-8 character in half.
+        while (len > 0 && (static_cast<unsigned char>(base[len]) & 0xC0) == 0x80) {
+            --len;
+        }
+    }
+    std::memcpy(name, base, len);
+    name[len] = '\0';
+    portENTER_CRITICAL(&s_drop_notice_mux);
+    std::memcpy(s_drop_notice_name, name, sizeof(name));
+    ++s_drop_notice_count;
+    portEXIT_CRITICAL(&s_drop_notice_mux);
+    if (s_drop_notice_timer == nullptr) {
+        const esp_timer_create_args_t args = {
+            .callback = DropNoticeTimer,
+            .arg = nullptr,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "drop_notice",
+            .skip_unhandled_events = true,
+        };
+        if (esp_timer_create(&args, &s_drop_notice_timer) != ESP_OK) {
+            s_drop_notice_timer = nullptr;
+            return;
+        }
+    }
+    // Wait 1.5 s after the last file so a batch gives one panel update, not one per file.
+    esp_timer_stop(s_drop_notice_timer);
+    esp_timer_start_once(s_drop_notice_timer, 1500000);
+}
+
 struct ApTransferUploadSession {
     int64_t started_us = 0, last_frame_us = 0;
     int64_t receive_us = 0, write_us = 0, between_us = 0;
@@ -955,6 +1043,7 @@ static esp_err_t StartUpload(httpd_req_t* req, ApTransferUploadSession* session,
     session->receive_us=session->write_us=session->between_us=0;
     session->frames=0;
     session->started_us=esp_timer_get_time();
+    DropKeepAwake(true);
     const auto result=PushUpload(req,"ready");
     session->last_frame_us=esp_timer_get_time();
     return result;
@@ -1031,6 +1120,8 @@ static esp_err_t FinishUpload(httpd_req_t* req, ApTransferUploadSession* session
     xSemaphoreGive(s_upload_lock);
     if (error == nullptr) {
         InvalidateBookLibraryCache();
+        DropKeepAwake(true);
+        DropQueueNotice(session->path);
     }
     // One aggregate log per file; no UART logging on the hot path.
     const int64_t finished=esp_timer_get_time();
@@ -1081,6 +1172,7 @@ static esp_err_t ProcessUploadRequest(httpd_req_t* req) {
             return ESP_FAIL;
         }
         ++session->frames;
+        DropKeepAwake(false);
         session->receive_us+=esp_timer_get_time()-receive_started;
         session->between_us+=receive_started-session->last_frame_us;
         int result = Z_DATA_ERROR;
