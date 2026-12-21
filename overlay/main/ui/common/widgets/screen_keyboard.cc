@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <cstdlib>
 #include <algorithm>
 #include <new>
 #include <string>
@@ -571,10 +572,56 @@ static void PaintKey(lv_obj_t* btn, bool lit) {
     }
 }
 
-static void UnlightKey(lv_timer_t* timer) {
-    auto* btn = static_cast<lv_obj_t*>(lv_timer_get_user_data(timer));
-    if (btn != nullptr && lv_obj_is_valid(btn)) {
-        PaintKey(btn, false);
+/* Monoleaf 1.5.8: one panel update per key while typing. The lit key used to switch back on its own 260 ms timer,
+ * which cost a second panel update per key and kept the panel busy while the next key waited. Now the previous key
+ * goes back to white in the same update that lights the new key (and shows its character); only the last key of a
+ * burst switches back alone, once typing has paused. */
+static constexpr uint32_t kKeyLitIdleMs = 600;
+static lv_obj_t* s_lit_key = nullptr;          // UI task only
+static lv_timer_t* s_unlight_timer = nullptr;  // UI task only
+
+static void UnlightLitKey(lv_timer_t*) {
+    s_unlight_timer = nullptr;  // one-shot: LVGL deletes it after this run
+    if (s_lit_key != nullptr && lv_obj_is_valid(s_lit_key)) {
+        PaintKey(s_lit_key, false);
+    }
+    s_lit_key = nullptr;
+}
+
+static void ForgetLitKey(lv_event_t* e) {
+    if (lv_event_get_current_target(e) == s_lit_key) {
+        s_lit_key = nullptr;
+    }
+}
+
+/* Monoleaf 1.5.8 diagnostic: where taps land relative to the key centre, summed over 20 taps, to calibrate the hit
+ * area from real use (a steady vertical offset shows as mean_dy). Log only. */
+static void NoteKeyTap(lv_obj_t* btn) {
+    static int taps = 0, edge = 0;
+    static long sum_dx = 0, sum_dy = 0;
+    lv_indev_t* indev = lv_indev_active();
+    if (indev == nullptr || lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) {
+        return;
+    }
+    lv_point_t point{};
+    lv_indev_get_point(indev, &point);
+    lv_area_t area{};
+    lv_obj_get_coords(btn, &area);
+    const int w = lv_area_get_width(&area), h = lv_area_get_height(&area);
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    const int dx = point.x - (area.x1 + w / 2), dy = point.y - (area.y1 + h / 2);
+    sum_dx += dx;
+    sum_dy += dy;
+    if (std::abs(dx) * 100 > w * 35 || std::abs(dy) * 100 > h * 35) {
+        ++edge;
+    }
+    if (++taps >= 20) {
+        ESP_LOGI("Kbd", "taps=%d mean_dx=%ld mean_dy=%ld near_edge=%d key=%dx%d", taps, sum_dx / taps,
+                 sum_dy / taps, edge, w, h);
+        taps = edge = 0;
+        sum_dx = sum_dy = 0;
     }
 }
 
@@ -584,12 +631,22 @@ static void LightKey(lv_event_t* e) {
         return;
     }
     EpdNoteTextEntry();  // Monoleaf 1.5.6: no periodic cleaning flash in the middle of typing
+    NoteKeyTap(btn);
+    if (s_lit_key != nullptr && s_lit_key != btn && lv_obj_is_valid(s_lit_key)) {
+        PaintKey(s_lit_key, false);  // same update as the new key
+    }
+    s_lit_key = btn;
     PaintKey(btn, true);
-    lv_timer_t* timer = lv_timer_create(UnlightKey, 260, btn);
-    if (timer != nullptr) {
-        lv_timer_set_repeat_count(timer, 1);  // runs once, then LVGL deletes it
+    if (s_unlight_timer != nullptr) {
+        lv_timer_delete(s_unlight_timer);
+        s_unlight_timer = nullptr;
+    }
+    s_unlight_timer = lv_timer_create(UnlightLitKey, kKeyLitIdleMs, nullptr);
+    if (s_unlight_timer != nullptr) {
+        lv_timer_set_repeat_count(s_unlight_timer, 1);  // runs once, then LVGL deletes it
     } else {
         PaintKey(btn, false);
+        s_lit_key = nullptr;
     }
 }
 
@@ -626,6 +683,7 @@ void ScreenKeyboardKeyboard::Rebuild() {
         lv_obj_set_ext_click_area(btn, (kKbGap + 1) / 2);
         HapticAttachClick(btn);
         lv_obj_add_event_cb(btn, LightKey, LV_EVENT_PRESSED, nullptr);  // Monoleaf: highlight the pressed key
+        lv_obj_add_event_cb(btn, ForgetLitKey, LV_EVENT_DELETE, nullptr);
         lv_obj_set_user_data(btn, reinterpret_cast<void*>(static_cast<uintptr_t>(d.action)));
         // 输入键按下即上屏；切 英/符/大小写 仍 CLICKED，防止重建时销毁按中的键
         if (d.action == ScreenKeyboardKbAction::kChar || d.action == ScreenKeyboardKbAction::kSpace ||
