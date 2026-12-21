@@ -9,7 +9,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 > **[Monoleaf 1.4.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) · First stable release** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.5.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.6):** Devices running 1.5.3, 1.5.4 or 1.5.5 with matching font and resource partitions can update through **Settings → Software update** over Wi-Fi. The 1.5.6 build retains the font and resource data of 1.5.3–1.5.5.
+> **Updating to [Monoleaf 1.5.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.7):** Devices running 1.5.3, 1.5.4, 1.5.5 or 1.5.6 with matching font and resource partitions can update through **Settings → Software update** over Wi-Fi. The 1.5.7 build retains the font and resource data of 1.5.3–1.5.6.
 >
 > If coming from 1.5.2 or another installation with incompatible data, install the latest compatible Full BIN through the [Web Installer](https://dochoithuvi.github.io/Monoleaf/) over USB. Back up books, progress and device settings first. A full flash can reset settings; use **Keep settings** only if the installer confirms compatibility. Never force an incompatible OTA or flash an OTA app BIN as a full image.
 >
@@ -107,6 +107,7 @@ From **1.1.0**, Monoleaf uses one version number everywhere: on the device, on G
 
 | Version | Highlights |
 | --- | --- |
+| [**1.5.7**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.7) | Book cover shows on Home and the standby screen right after power-on (it loads beside start-up work, with the saved cover as fallback); each cover load is noted in the runtime log on the card. |
 | [**1.5.6**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.6) | On-screen keyboard: no cleaning flash while typing (it waits until typing pauses), quicker black/white key response, and taps between keys reach the nearer key. |
 | [**1.5.5**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5) | Less ghosting on Balanced and Fast page turns (stronger white drive, 34 instead of 30 phases, still faster than Clear); book titles use the selected system UI font. |
 | [**1.4.0**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) | First stable release. Faster seeking in long audiobooks, improved recovery after interrupted reads, and removal of the default ManyBooks catalog. |
