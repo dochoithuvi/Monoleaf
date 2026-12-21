@@ -6,6 +6,14 @@ ROOT = Path(__file__).resolve().parents[1] / "overlay/main"
 home = (ROOT / "ui/home/home_minimal.cc").read_text()
 
 request = home[home.index("static void RequestHero("):home.index("void HomeMinimal_PrewarmCover(")]
+jobs = (ROOT / "business/reader/monoleaf_epub_jobs.cc").read_text()
+library = (ROOT / "ui/home/monoleaf_library.cc").read_text()
+assert "cover_options.generation = &s_cover_gen" in request
+assert "cover_options.expected_generation = gen" in request
+assert "cover_options.decode_at_requested_size = true" in request
+assert "cover_options.generation = &s_cover_epoch" in library
+assert "EpubCoverGenerationChanged(options)" in jobs
+assert jobs.rindex("EpubCoverGenerationChanged(options)") < jobs.index("SaveBookCoverSidecarFromL8")
 assert "},TaskDomain::Image);" in request, "hero cover runs beside the boot-time storage jobs"
 assert "TaskDomain::Storage" not in request
 # Every early exit before the decode is named in the log line.

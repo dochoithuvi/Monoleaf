@@ -333,7 +333,11 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                 }
                 if(info.format==BookFormat::kEpub&&(result->image.empty()||author.empty())){
                     RasterImage* cover = result->image.empty() ? &result->image : nullptr;
-                    MonoleafLoadEpubMetadataAndCover(info,max_w,max_h,cover);
+                    MonoleafEpubCoverOptions cover_options;
+                    cover_options.generation = &s_cover_gen;
+                    cover_options.expected_generation = gen;
+                    cover_options.decode_at_requested_size = true;
+                    MonoleafLoadEpubMetadataAndCover(info,max_w,max_h,cover,cover_options);
                     if(!info.title.empty())result->title=info.title;
                     if(!info.author.empty())result->author=info.author;
                 }

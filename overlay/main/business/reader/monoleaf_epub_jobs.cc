@@ -1,5 +1,6 @@
 #include "monoleaf_epub_jobs.h"
 
+#include <utility>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include "epub_document.h"
@@ -9,7 +10,15 @@
 
 static constexpr const char* TAG = "MonoleafEpubJobs";
 
-MonoleafEpubJobResult MonoleafLoadEpubMetadataAndCover(BookInfo& info, int max_w, int max_h, RasterImage* out) {
+namespace {
+bool EpubCoverGenerationChanged(const MonoleafEpubCoverOptions& options) {
+    return options.generation && options.generation->load() != options.expected_generation;
+}
+}  // namespace
+
+MonoleafEpubJobResult MonoleafLoadEpubMetadataAndCover(
+    BookInfo& info, int max_w, int max_h, RasterImage* out,
+    const MonoleafEpubCoverOptions& options) {
     MonoleafEpubJobResult result;
     struct TimingGuard {
         const MonoleafEpubJobResult* result;
@@ -46,21 +55,34 @@ MonoleafEpubJobResult MonoleafLoadEpubMetadataAndCover(BookInfo& info, int max_w
             BookCoverSidecarPath(info.path.c_str(), sidecar, sizeof(sidecar)) &&
             DecodeImageFileToL8(sidecar, max_w, max_h, *out) && !out->empty()) {
             doc.Close();
+            if (EpubCoverGenerationChanged(options)) {
+                out->Reset();
+                return result;
+            }
             result.cover_ready = true;
             return result;
         }
         out->Reset();
 
         RasterImage auth;
-        const bool decoded = doc.DecodeCoverImageToL8(kCoverSidecarTargetW, kCoverSidecarTargetH, auth);
+        const int decode_w = options.decode_at_requested_size ? max_w : kCoverSidecarTargetW;
+        const int decode_h = options.decode_at_requested_size ? max_h : kCoverSidecarTargetH;
+        const bool decoded = doc.DecodeCoverImageToL8(decode_w, decode_h, auth);
         doc.Close();
         if (!decoded || auth.empty()) {
             return result;
         }
+        if (EpubCoverGenerationChanged(options)) {
+            out->Reset();
+            return result;
+        }
         SaveBookCoverSidecarFromL8(info.path.c_str(), auth);
-        if (!ScaleRasterToFit(auth, max_w, max_h, *out)) {
+        if (options.decode_at_requested_size) {
+            *out = std::move(auth);
+        } else if (!ScaleRasterToFit(auth, max_w, max_h, *out)) {
             out->Reset();
         }
+        out->BindDsc();
         result.cover_ready = !out->empty();
     } else {
         doc.Close();

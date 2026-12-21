@@ -529,9 +529,12 @@ static void LoadVisibleCovers() {
                 }
                 if(epoch!=s_cover_epoch.load()) return;
                 const bool thumbnail_loaded = GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                MonoleafEpubCoverOptions cover_options;
+                cover_options.generation = &s_cover_epoch;
+                cover_options.expected_generation = epoch;
                 if(!thumbnail_loaded) {
                     if(!group_covers && !metadata_loaded && info.format==BookFormat::kEpub) {
-                        const auto job = MonoleafLoadEpubMetadataAndCover(info,w,h,&result->image);
+                        const auto job = MonoleafLoadEpubMetadataAndCover(info,w,h,&result->image,cover_options);
                         if(job.cover_ready && !result->image.empty()) {
                             CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
                         } else if(!job.opened && BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain) &&
@@ -543,7 +546,7 @@ static void LoadVisibleCovers() {
                         CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
                     }
                 } else if(!group_covers && !metadata_loaded && info.format==BookFormat::kEpub) {
-                    MonoleafLoadEpubMetadataAndCover(info,w,h,nullptr);
+                    MonoleafLoadEpubMetadataAndCover(info,w,h,nullptr,cover_options);
                 }
                 if(!group_covers){
                     if(!info.title.empty())result->title=info.title;
