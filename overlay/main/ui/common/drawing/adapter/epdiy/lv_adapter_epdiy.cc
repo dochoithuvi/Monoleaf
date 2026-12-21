@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <zlib.h>
 #include <font_awesome.h>
+#include "infra/monoleaf_perf.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "infra/tasks/task_create.h"
 #include "business/conversation/conversation_presentation.h"
@@ -778,7 +779,9 @@ void LvAdapterEpdiy::Tick() {
     if (finish_boot) {
         Board::GetInstance();
     }
+    const int64_t lock_begin = esp_timer_get_time();
     if (Lock(50)) {
+        mlperf::Record(mlperf::Stat::UiLockWait, esp_timer_get_time() - lock_begin);
         // 只消费本轮已在锁外等待过的通知；抢锁失败或稍后到达的通知留给下一轮。
         if (finish_boot && system_ready_pending_.exchange(false, std::memory_order_acq_rel)) {
             if (boot_resume_factory_) {
@@ -815,6 +818,9 @@ void LvAdapterEpdiy::Tick() {
         const int64_t dt = esp_timer_get_time() - t0;
         const int64_t round_us = esp_timer_get_time() - round_start;
         Unlock();
+        mlperf::Record(mlperf::Stat::UiRound, round_us);
+        mlperf::Record(mlperf::Stat::UiTimers, dt);
+        mlperf::ReportIfDue();
         if (round_us > 200 * 1000) {
             static int64_t last_log_us = 0;
             static unsigned suppressed = 0;

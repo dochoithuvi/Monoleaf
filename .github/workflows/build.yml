@@ -46,6 +46,7 @@ jobs:
           python3 tools/test_gray8_white_push.py
           python3 tools/test_keyboard_text_entry.py
           python3 tools/test_home_cover_boot.py
+          python3 tools/test_trace_diagnostics.py
           sh tools/run_opds_tests.sh
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
       - name: Compare reader performance with previous published Atelier release

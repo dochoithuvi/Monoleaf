@@ -35,6 +35,7 @@
 #include "sysmgmt/update/update_presentation.h"
 #include "config.h"
 #include "epd_text_entry.h"
+#include "infra/monoleaf_perf.h"
 
 extern "C" {
 #include "boards/common/display/epdiy/output_lcd/lcd_driver.h"
@@ -299,6 +300,8 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
     KeepWhiteBorder(hl->front_fb);
     // Serialize the complete waveform (including recovery clears) with OTA flash
     // writes; holding only the log storage lock does not protect against OTA.
+    // Monoleaf 1.5.8 trace: time spent waiting for the UI render guard and the flash gate.
+    const int64_t guard_begin = esp_timer_get_time();
     EpdRefreshPanelRenderGuard render_guard;
     FlashCacheGuard flash_guard;
 
@@ -334,12 +337,16 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
         ++errors;
         return EPD_DRAW_CPU_FREQ_FAILED;
     }
+    mlperf::Record(mlperf::Stat::EpdGuardWait, start - guard_begin);
     Display::SetPanelBusy(true);
     touch_input_set_feed_paused(true);
     if (!panel_powered) {
+        const int64_t power_up_begin = esp_timer_get_time();
         epd_poweron();
         panel_powered = true;
+        mlperf::Record(mlperf::Stat::EpdPowerUp, esp_timer_get_time() - power_up_begin);
     }
+    const int64_t scan_begin = esp_timer_get_time();
     if (startup_frame) {
         assert(epd_lcd_white_border_pixels() == DISPLAY_WHITE_BORDER_PIXELS);
         epd_lcd_prime_white_border(true);
@@ -415,10 +422,13 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
             startup_frame = false;
         }
     }
+    mlperf::Record(mlperf::Stat::EpdScan, esp_timer_get_time() - scan_begin);
     touch_input_set_feed_paused(true);
     if (!keep_power || result != EPD_DRAW_SUCCESS) {
+        const int64_t power_down_begin = esp_timer_get_time();
         epd_poweroff();
         panel_powered = false;
+        mlperf::Record(mlperf::Stat::EpdPowerDown, esp_timer_get_time() - power_down_begin);
     }
     touch_input_set_feed_paused(false);
     Display::SetPanelBusy(panel_powered);
@@ -429,6 +439,7 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
     last_error.store(result);
     last_mode.store(mode);
     const auto elapsed = esp_timer_get_time() - start;
+    mlperf::Record(mlperf::Stat::EpdTotal, esp_timer_get_time() - guard_begin);
     last_ms.store(elapsed / 1000);
     ++updates;
     if (result != EPD_DRAW_SUCCESS) {
