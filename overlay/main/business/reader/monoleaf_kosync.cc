@@ -218,9 +218,13 @@ static std::string TrimServer(std::string server) {
 
 /** @return HTTP status, 0 when the request could not be made. */
 static int Request(const KosyncConfig& config, const char* method, const std::string& path, std::string body,
-                   std::string* response) {
-    PowerNeedHold network_hold(PowerNeed::OtaDownload);
+                   std::string* response, bool only_if_connected = false) {
     auto& board = Board::GetInstance();
+    if (only_if_connected && (board.IsWifiConfigMode() || !board.IsNetworkReady())) {
+        ESP_LOGI(kTag, "operation=request method=%s result=skipped_offline", method);
+        return 0;
+    }
+    PowerNeedHold network_hold(PowerNeed::OtaDownload);
     if (board.IsWifiConfigMode() || !board.EnsureNetworkReady(kNetworkWaitMs)) {
         ESP_LOGW(kTag, "operation=request result=no_network");
         return 0;
@@ -312,22 +316,29 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
         TaskDomain::Storage);
 }
 
-bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index) {
+bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
+                       std::function<void(bool ok)> done, bool only_if_connected) {
     const KosyncConfig config = KosyncLoadConfig();
     if (!KosyncReady(config) || book_path.empty()) {
         return false;
     }
     permille = std::clamp(permille, 0, 1000);
     return TaskExecutor::Schedule(
-        [config, book_path, permille, chapter_index]() {
+        [config, book_path, permille, chapter_index, done = std::move(done), only_if_connected]() {
             const std::string hash = PartialMd5(book_path);
             if (hash.empty()) {
+                if (done) {
+                    done(false);
+                }
                 return;
             }
-            TaskExecutor::Schedule(
-                [config, hash, permille, chapter_index]() {
+            const bool scheduled = TaskExecutor::Schedule(
+                [config, hash, permille, chapter_index, done, only_if_connected]() {
                     cJSON* root = cJSON_CreateObject();
                     if (root == nullptr) {
+                        if (done) {
+                            done(false);
+                        }
                         return;
                     }
                     char progress[64];
@@ -344,13 +355,23 @@ bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_i
                     char* json = cJSON_PrintUnformatted(root);
                     cJSON_Delete(root);
                     if (json == nullptr) {
+                        if (done) {
+                            done(false);
+                        }
                         return;
                     }
                     std::string body(json);
                     cJSON_free(json);
-                    Request(config, "PUT", "/syncs/progress", std::move(body), nullptr);
+                    const int status =
+                        Request(config, "PUT", "/syncs/progress", std::move(body), nullptr, only_if_connected);
+                    if (done) {
+                        done(status >= 200 && status < 300);
+                    }
                 },
                 TaskDomain::Network);
+            if (!scheduled && done) {
+                done(false);
+            }
         },
         TaskDomain::Storage);
 }

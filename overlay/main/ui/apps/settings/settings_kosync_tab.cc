@@ -315,7 +315,8 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     auto* toggle_group = SettingsCreateListGroup(toggle_section);
     s_ui.toggle = SettingsCreateToggle(toggle_group, "Đồng bộ tiến độ đọc", OnToggle);
     SettingsCreateSectionHint(toggle_section,
-                              "Lưu trang đang đọc khi đóng sách, và hỏi nhảy tới chỗ máy khác đã đọc xa hơn. "
+                              "Tự lưu trang đang đọc (khi đóng sách và vài phút một lần lúc đang đọc). Mở sách sẽ tự nhảy "
+                              "tới chỗ máy khác đã đọc xa hơn. "
                               "Dùng được với KOReader và các máy Monoleaf khác.");
 
     auto* account = SettingsCreateSection(page, "Tài khoản");

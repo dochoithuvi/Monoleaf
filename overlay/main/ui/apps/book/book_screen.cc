@@ -21,6 +21,7 @@
 #include "ui/apps/book/book_text_util.h"
 #include "ui/apps/book/book_vk.h"
 #include "ui/apps/book/reader/book_layout_debounce.h"
+#include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_reader_orient.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
@@ -246,6 +247,7 @@ bool BookScreen::PreparePowerOff() {
     if (st.reader.read_scr && st.reader.read_scr == lv_screen_active() && !st.reader.deferred_cleanup &&
         st.reader.session && st.reader.session->IsOpen()) {
         EndReadingTimeTracking();
+        MonoleafKosyncOnPowerOff();  // Monoleaf: KOReader sync, only when Wi-Fi is still connected
         if (!st.reader.session->SaveProgress()) {
             ESP_LOGE("BookBoot", "shutdown progress enqueue failed; retaining last saved position");
         }

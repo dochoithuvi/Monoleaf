@@ -44,7 +44,10 @@ struct KosyncRemote {
 bool KosyncRequestPull(const std::string& book_path, std::function<void(bool ok, const KosyncRemote& remote)> done);
 
 /**
- * @brief Upload the position of a book (fire and forget).
+ * @brief Upload the position of a book in the background.
  * @param chapter_index 0-based spine index of the current chapter (for the KOReader XPointer); -1 if unknown.
+ * @param done optional, called on a worker thread with true when the server stored the position.
+ * @param only_if_connected skip (done(false)) instead of waking the network when it is not up right now.
  */
-bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index);
+bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
+                       std::function<void(bool ok)> done = nullptr, bool only_if_connected = false);
