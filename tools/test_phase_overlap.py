@@ -1,4 +1,4 @@
-"""Faster page turns (test build): the panel loop prepares phase k+1 while phase k
+"""Monoleaf 1.6.0 faster page turns: the panel loop prepares phase k+1 while phase k
 is scanned, skips leading phases that drive no pixel, and keeps a 12 ms floor per
 phase. Static checks of the overlay copy of render_lcd.c; the threaded behaviour is
 covered by tools/epd_phase_sim (run in the firmware build job)."""
@@ -28,7 +28,7 @@ assert loop.index("if (!s_overlap && k+1<ctx->cycle_frames) {") > done, "one-slo
 # Underrun recovery is unchanged: cancel, wait for both feeders, reset the queues.
 failed = loop[loop.index("failed:"):loop.index("finished:")]
 assert "cancel_scan(ctx);" in failed and "wait_feeders(ctx,&active)" in failed and "lq_reset" in failed
-assert 'ESP_LOGI("EpdTiming","turn phases=%d skipped=%d' in loop
+assert 'ESP_LOGD("EpdTiming","turn phases=%d skipped=%d' in loop, "release builds keep the timing line at debug level"
 
 feeder = src[src.index("lcd_calculate_frame(RenderContext_t* ctx, int thread_id) {"):]
 assert "if (!wait_frame_slot(ctx, line_frame, thread_id)) return;" in feeder

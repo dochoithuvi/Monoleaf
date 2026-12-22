@@ -431,9 +431,9 @@ finished:
         __atomic_store_n(&last_phase_minimum,period_min,__ATOMIC_RELAXED);
         __atomic_store_n(&last_phase_maximum,period_max,__ATOMIC_RELAXED);
     }
-    // One line per refresh for the page-turn test build: how long the phases
-    // took, the idle time between two scans and the work before the first one.
-    ESP_LOGI("EpdTiming","turn phases=%d skipped=%d done=%d overlap=%d cycle_ms=%d setup_us=%d "
+    // One line per refresh (debug level): how long the phases took, the idle
+    // time between two scans and the work before the first one.
+    ESP_LOGD("EpdTiming","turn phases=%d skipped=%d done=%d overlap=%d cycle_ms=%d setup_us=%d "
         "period_us=%d/%d/%d scan_us=%d/%d/%d idle_us=%d/%d eof_gap_max=%d eof_work_max=%d",
         ctx->cycle_frames,first,completed_frames,s_overlap,
         (int)((esp_timer_get_time()-cycle_start)/1000),(int)setup_us,
