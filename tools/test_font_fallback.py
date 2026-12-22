@@ -40,6 +40,10 @@ assert "FT_New_Memory_Face(font.library, request.data" in runtime
 # Flash-backed fallback data keeps the caller's pointer for the face lifetime.
 send = runtime.split("static bool Send(", 1)[1].split("static bool GetMetrics", 1)[0]
 assert re.search(r"request\.operation != TtfRuntimeOperation::kAddFallback", send)
+assert "kSlowFontRequestTimeoutUs" in send
+assert "request.operation == TtfRuntimeOperation::kOpen ||" in send
+assert "request.operation == TtfRuntimeOperation::kAddFallback;" in send
+assert "esp_timer_get_time() - started_us >= timeout_us" in send
 assert "FT_Set_Pixel_Sizes(face, 0, font.size_px)" in runtime
 assert "FT_Done_Face(font.fallbacks[i])" in runtime.split("TtfRuntimeOperation::kClose", 1)[1]
 assert "TtfRuntimeAddFallback(TtfRuntime* font, const char* path)" in header
@@ -59,6 +63,10 @@ assert "MlAttachReaderFallbacks(prepared, path)" in book_font
 ensure = book_font.split("void EnsureBookFont()", 1)[1].split("bool PrepareBookFont", 1)[0]
 assert "StartBookFontReload();" in ensure
 assert "TtfRuntimeOpen(" not in ensure and "epdfont_open(" not in ensure
+vector_load = book_font.split("} else if (job.size > 0) {", 1)[1].split("} else {", 1)[0]
+assert "job.initial" in vector_load
+assert "epdfont_open(kBookFontPath)" in vector_load
+assert "epdfont_open(kBookFontPathAlt)" in vector_load
 
 # Selection: card fonts in fonts_ttf (macOS "._" files skipped), Thai built in, Japanese only from the card.
 assert "opendir(SD_PATH_FONT_SRC)" in fallback and "name[0] == '.'" in fallback

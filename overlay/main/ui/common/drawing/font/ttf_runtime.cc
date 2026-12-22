@@ -37,6 +37,8 @@ static constexpr size_t kCacheWays = 4;
 static constexpr size_t kPrewarmBatch = 32;
 static constexpr uint32_t kWorkerStack = 48 * 1024;
 static constexpr int64_t kErrorLogIntervalUs = 5 * 1000 * 1000;
+static constexpr int64_t kRequestTimeoutUs = 5 * 1000 * 1000;
+static constexpr int64_t kSlowFontRequestTimeoutUs = 30 * 1000 * 1000;
 // Monoleaf: fallback faces. A cached glyph value carries its face in the top byte (0 = main font), so the metric,
 // advance and bitmap caches work unchanged; glyph value 0 still means "no face has this character".
 static constexpr size_t kMaxFallbacks = 3;
@@ -739,6 +741,10 @@ static bool Send(TtfRuntime& font, TtfRuntimeRequest& request, bool wait_forever
     }
 
     const int64_t started_us = esp_timer_get_time();
+    const bool extended_font_request =
+        request.operation == TtfRuntimeOperation::kOpen ||
+        request.operation == TtfRuntimeOperation::kAddFallback;
+    const int64_t timeout_us = extended_font_request ? kSlowFontRequestTimeoutUs : kRequestTimeoutUs;
     for (;;) {
         if (request.cancelled && request.cancelled->load()) {
             queued->cancel_requested.store(true);
@@ -747,7 +753,7 @@ static bool Send(TtfRuntime& font, TtfRuntimeRequest& request, bool wait_forever
         if (xSemaphoreTake(queued->done, wait) == pdTRUE) {
             break;
         }
-        if (!wait_forever && esp_timer_get_time() - started_us >= 5000000) {
+        if (!wait_forever && esp_timer_get_time() - started_us >= timeout_us) {
             queued->cancel_requested.store(true);
             int expected = 0;
             if (queued->state.compare_exchange_strong(expected, 2)) {

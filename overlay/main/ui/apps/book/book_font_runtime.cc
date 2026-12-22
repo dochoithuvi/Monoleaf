@@ -76,9 +76,19 @@ static void LoadFont(void* data) {
                     if (job.unchanged) {
                         job.ok = true;
                     } else if (job.size > 0) {
-                        job.ok = (job.ttf = TtfRuntimeOpen(job.path, job.size)) != nullptr;
+                        job.ttf = TtfRuntimeOpen(job.path, job.size);
                         if (job.ttf) {
                             MlAttachReaderFallbacks(job.ttf, job.path);  // Monoleaf: Thai, Japanese, Latin
+                            job.ok = true;
+                        } else if (job.initial) {
+                            // Keep the bitmap fallback when the preferred TTF is unavailable on initial load.
+                            job.ef = epdfont_open(kBookFontPath);
+                            if (!job.ef) {
+                                job.ef = epdfont_open(kBookFontPathAlt);
+                            }
+                            job.ok = job.ef != nullptr || Book_ItemFont() != nullptr;
+                        } else {
+                            job.ok = false;
                         }
                     } else {
                         job.ef = epdfont_open(job.path);

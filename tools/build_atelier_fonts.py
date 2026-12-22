@@ -13,9 +13,6 @@ from build_font_data import (load_pack, write_pack, render, LATIN, BOLD,
     REGULAR_SIZES, BOLD_SIZES, EMPHASIS_SIZES, DIGIT_SIZES,
     FONTPACK_MAX, PARTITION_SIZE, RES_MAGIC)
 
-# Manrope covers Russian and Ukrainian as well as Latin and Vietnamese.
-CYRILLIC = [(0x400, 0x45F), (0x490, 0x491)]
-
 def resources(blob):
     table = blob[FONTPACK_MAX:]
     magic, version, count = struct.unpack_from("<4sHH", table)
@@ -53,7 +50,7 @@ def main():
         k>>32 in supported and ((k>>16)&0xffff) != UI_FALLBACK_KEY and
         (cjk(k>>32) or 0x0e00 <= k>>32 <= 0x0e7f))}
     items.update(ui_bank)
-    cps=sorted({c for lo,hi in LATIN+CYRILLIC for c in range(lo,hi+1)})
+    cps=sorted({c for lo,hi in LATIN for c in range(lo,hi+1)})
     vi=set(range(0x1EA0,0x1EFA))|{0x102,0x103,0x110,0x111,0x1a0,0x1a1,0x1af,0x1b0}
     with tempfile.TemporaryDirectory() as td:
         faces={}
