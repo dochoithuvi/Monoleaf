@@ -5,6 +5,20 @@
 #include <cstdint>
 #include "config.h"
 
+// Preserve GCC's target optimizations and compile-time tables, while allowing
+// Clang host builds to initialize the same tables at runtime.
+#if defined(__GNUC__) && !defined(__clang__)
+#define MONOLEAF_EPD_NOINLINE_O3 __attribute__((noinline, optimize("O3")))
+#define MONOLEAF_EPD_NOINLINE_OS __attribute__((noinline, optimize("Os")))
+#define MONOLEAF_EPD_NOINLINE_NOCLONE_OS __attribute__((noinline, noclone, optimize("Os")))
+#define MONOLEAF_EPD_TABLE_QUALIFIER constexpr
+#else
+#define MONOLEAF_EPD_NOINLINE_O3 __attribute__((noinline))
+#define MONOLEAF_EPD_NOINLINE_OS __attribute__((noinline))
+#define MONOLEAF_EPD_NOINLINE_NOCLONE_OS __attribute__((noinline))
+#define MONOLEAF_EPD_TABLE_QUALIFIER const
+#endif
+
 struct EpdChangeAnalysis {
     int changed;              // 变化像素数
     bool binary;              // 前后帧均为黑白，供动画路径判断
@@ -18,7 +32,7 @@ static inline __attribute__((always_inline)) uint32_t EpdGrayNibbles(uint32_t va
 }
 // 每四字节包含八个像素，每个变化的半字节只计数一次。
 // 尚未确定灰度状态时，相同的数据字仍需检查是否含灰度。
-[[maybe_unused]] static __attribute__((noinline, optimize("O3"))) EpdChangeAnalysis
+[[maybe_unused]] static MONOLEAF_EPD_NOINLINE_O3 EpdChangeAnalysis
 EpdAnalyzeChanges(const uint8_t* old, const uint8_t* target, size_t bytes) {
     EpdChangeAnalysis result{0, true, false};
     size_t i = 0;
@@ -64,7 +78,7 @@ static inline __attribute__((always_inline)) uint8_t EpdRevealPixel(unsigned old
     return ((old == 15 && target == 15 ? 15 : band) << 4) | (old == 15 ? 1 : 0) | (target == 0 ? 2 : 0);
 }
 // 分带循环复用同一像素内核，避免优化器在多个方向路径重复展开。
-[[maybe_unused]] static __attribute__((noinline, optimize("Os"))) void EpdRevealSpan(
+[[maybe_unused]] static MONOLEAF_EPD_NOINLINE_OS void EpdRevealSpan(
     uint8_t* out, const uint8_t* old, const uint8_t* target, int first, int end, int band) {
     if (first >= end) {
         return;
@@ -82,7 +96,7 @@ static inline __attribute__((always_inline)) uint8_t EpdRevealPixel(unsigned old
         out[first] = EpdRevealPixel(old[first / 2] & 15, target[first / 2] & 15, band);
     }
 }
-[[maybe_unused]] static __attribute__((noinline, optimize("Os"))) void EpdPackBinaryReveal(
+[[maybe_unused]] static MONOLEAF_EPD_NOINLINE_OS void EpdPackBinaryReveal(
     uint8_t* out, const uint8_t* old, const uint8_t* target, int width, int height, int orient) {
     for (int y = 0; y < height; ++y) {
         auto* dst = out + y * width;
@@ -99,7 +113,7 @@ static inline __attribute__((always_inline)) uint8_t EpdRevealPixel(unsigned old
         }
     }
 }
-[[maybe_unused]] static __attribute__((noinline, optimize("O3"))) void EpdPackDifference(uint8_t* out,
+[[maybe_unused]] static MONOLEAF_EPD_NOINLINE_O3 void EpdPackDifference(uint8_t* out,
                                                                                          const uint8_t* old,
                                                                                          const uint8_t* target,
                                                                                          size_t bytes) {
@@ -111,7 +125,7 @@ static inline __attribute__((always_inline)) uint8_t EpdRevealPixel(unsigned old
 }
 
 static_assert(BOARD_DISPLAY_GRAY_GAMMA > 0);
-inline constexpr auto kEpdOutputL8 = [] {
+inline MONOLEAF_EPD_TABLE_QUALIFIER auto kEpdOutputL8 = [] {
     std::array<uint8_t, 256> table{};
     for (size_t i = 0; i < table.size(); ++i) {
         table[i] = static_cast<uint8_t>(std::pow(i / 255.0, BOARD_DISPLAY_GRAY_GAMMA) * 255.0 + 0.5);
@@ -121,7 +135,7 @@ inline constexpr auto kEpdOutputL8 = [] {
 
 // Monoleaf: tone curve and rounding to a panel level in one lookup. Opaque pixels (every screen flush) take it;
 // the values are computed with the same expression as the blended path below.
-inline constexpr auto kEpdL8Level = [] {
+inline MONOLEAF_EPD_TABLE_QUALIFIER auto kEpdL8Level = [] {
     std::array<uint8_t, 256> table{};
     for (size_t i = 0; i < table.size(); ++i) {
         table[i] = static_cast<uint8_t>((kEpdOutputL8[i] * 15 + 127) / 255);
@@ -143,7 +157,7 @@ static inline __attribute__((always_inline)) unsigned EpdL8Gray(uint8_t pixel, u
 }
 
 // 通用回退共用像素内核，常用横竖屏路径保留成对写入。
-[[maybe_unused]] static __attribute__((noinline, noclone, optimize("Os"))) void EpdBlitScalar(
+[[maybe_unused]] static MONOLEAF_EPD_NOINLINE_NOCLONE_OS void EpdBlitScalar(
     uint8_t* fb, const uint8_t* pixels, int stride, int origin_x, int origin_y, int x1, int y1, int x2, int y2,
     int panel_w, int panel_h, int base_px, int base_py, int dx_px, int dx_py, int dy_px, int dy_py, bool binary) {
     for (int ty = y1; ty <= y2; ty += 16) {
@@ -170,7 +184,7 @@ static inline __attribute__((always_inline)) unsigned EpdL8Gray(uint8_t pixel, u
 }
 
 // 沿面板 X 轴成对量化并写满一个字节；奇数边缘保留相邻半字节。
-[[maybe_unused]] static __attribute__((noinline, optimize("O3"))) void EpdBlitL8(
+[[maybe_unused]] static MONOLEAF_EPD_NOINLINE_O3 void EpdBlitL8(
     uint8_t* fb, const uint8_t* pixels, int stride, int origin_x, int origin_y, int x1, int y1, int x2, int y2,
     int panel_w, int panel_h, int base_px, int base_py, int dx_px, int dx_py, int dy_px, int dy_py) {
     const bool portrait = dx_px == 0 && dy_py == 0 && (dx_py == 1 || dx_py == -1) && (dy_px == 1 || dy_px == -1);
@@ -262,7 +276,7 @@ static inline __attribute__((always_inline)) void EpdWriteBinaryPixel(uint8_t* f
 }
 // 沿映射到面板 X 轴的逻辑方向成对写入，完整字节无需先读取 PSRAM。
 // 奇数边缘和裁剪边界保留相邻半字节。
-[[maybe_unused]] static __attribute__((noinline, optimize("O3"))) void EpdBlitI1(
+[[maybe_unused]] static MONOLEAF_EPD_NOINLINE_O3 void EpdBlitI1(
     uint8_t* fb, const uint8_t* bits, int stride, int origin_x, int origin_y, int x1, int y1, int x2, int y2,
     int panel_w, int panel_h, int base_px, int base_py, int dx_px, int dx_py, int dy_px, int dy_py) {
     const bool portrait = dx_px == 0 && dy_py == 0 && (dx_py == 1 || dx_py == -1) && (dy_px == 1 || dy_px == -1);
