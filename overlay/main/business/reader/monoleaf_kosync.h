@@ -52,9 +52,10 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool ok,
 /**
  * @brief Upload the position of a book (fire and forget).
  * @param chapter_index 0-based spine index of the current chapter (for the KOReader XPointer); -1 if unknown.
+ * @param only_if_connected do not wake the network: skip with done(false) unless it is connected right now.
  */
 bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
-                       std::function<void(bool)> done = {});
+                       std::function<void(bool)> done = {}, bool only_if_connected = false);
 
 // Last acknowledged upload for this book in the current boot session.
 int64_t KosyncLastPushTime(const std::string& book_path);

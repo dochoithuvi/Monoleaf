@@ -13,6 +13,8 @@ with tempfile.TemporaryDirectory() as tmp:
         "ui/apps/book/book_screen_priv.h": '#pragma once\n#include "fakes.h"\n',
         "ui/apps/book/reader/book_reader_overlay.h": '#pragma once\n#include "fakes.h"\n',
         "ui/common/runtime/lvgl/ui_dispatch.h": '#pragma once\n#include "fakes.h"\n',
+        "ui/common/widgets/screen_common.h": '#pragma once\n#include "fakes.h"\n',
+        "lvgl.h": '#pragma once\n#include "fakes.h"\n',
         "fakes.h": r'''#pragma once
 #include <atomic>
 #include <string>
@@ -42,13 +44,21 @@ struct State {
 };
 inline State state;
 inline State& Book_State(){ return state; }
-inline int jumps=0,pushes=0,pulls=0;
+inline int jumps=0,pushes=0,pulls=0,toasts=0,offline_skips=0;
+inline bool connected=true,push_ok=true;
+struct lv_timer_t { void(*cb)(lv_timer_t*); };
+inline lv_timer_t* live_timer=nullptr;
+inline lv_timer_t* lv_timer_create(void(*cb)(lv_timer_t*),unsigned,void*) { live_timer=new lv_timer_t{cb}; return live_timer; }
+inline void lv_timer_delete(lv_timer_t* t) { if(t==live_timer) live_timer=nullptr; delete t; }
+inline void Tick() { if(live_timer) live_timer->cb(live_timer); }
+inline void ScreenShowToast(const char*) { ++toasts; }
 inline std::function<void(bool,const KosyncRemote&)> pending;
 inline bool KosyncRequestPull(const std::string&,std::function<void(bool,const KosyncRemote&)> f) {
     ++pulls; pending=std::move(f); return true;
 }
-inline bool KosyncRequestPush(const std::string&,int,int,std::function<void(bool)>) {
-    ++pushes; return true;
+inline bool KosyncRequestPush(const std::string&,int,int,std::function<void(bool)> done,bool only_if_connected) {
+    if(only_if_connected && !connected){ ++offline_skips; if(done) done(false); return true; }
+    ++pushes; if(done) done(push_ok); return true;
 }
 inline bool RequestReaderNavigation(BookSession::NavigationKind,int target) {
     ++jumps; state.reader.session->progress=target; MonoleafKosyncOnReaderNavigation(); return true;
@@ -110,7 +120,28 @@ int main(){
     Open();KosyncRemote r{};r.found=true;r.permille=999;stale(true,r);
     assert(jumps==1 && state.reader.session->progress==100);
     MonoleafKosyncOnReaderNavigation();Remote(222);assert(jumps==1);
-    std::puts("PASS real KoSync reader controller: reconnect once, local navigation wins, no stale jump/push or auth retry");
+    assert(toasts==1);
+    // Background push while reading: nothing before a page turn, then once per changed position.
+    MonoleafKosyncOnBookClosing();assert(live_timer==nullptr);
+    int before=pushes;
+    Open();assert(live_timer!=nullptr);Remote(100);Tick();assert(pushes==before);
+    state.reader.session->progress=120;MonoleafKosyncOnReaderNavigation();
+    Tick();assert(pushes==before+1);Tick();assert(pushes==before+1);
+    state.reader.standby_paused=true;state.reader.session->progress=130;Tick();assert(pushes==before+1);
+    state.reader.standby_paused=false;Tick();assert(pushes==before+2);
+    MonoleafKosyncOnBookClosing();assert(pushes==before+2 && live_timer==nullptr);
+    // A failed background push pauses background pushes, but closing still uploads.
+    Open();Remote(100);state.reader.session->progress=150;MonoleafKosyncOnReaderNavigation();
+    push_ok=false;Tick();assert(pushes==before+3);
+    push_ok=true;state.reader.session->progress=160;Tick();assert(pushes==before+3);
+    MonoleafKosyncOnBookClosing();assert(pushes==before+4);
+    // Power-off uploads only when the network is already connected.
+    Open();Remote(100);state.reader.session->progress=170;MonoleafKosyncOnReaderNavigation();
+    connected=false;MonoleafKosyncOnPowerOff();assert(pushes==before+4 && offline_skips==1 && live_timer==nullptr);
+    Open();Remote(100);state.reader.session->progress=180;MonoleafKosyncOnReaderNavigation();
+    connected=true;MonoleafKosyncOnPowerOff();assert(pushes==before+5);
+    std::puts("PASS real KoSync reader controller: reconnect once, local navigation wins, no stale jump/push or auth retry; "
+              "background push while reading, paused after a failure; power-off push only when connected");
 }
 ''')
     exe=tmp/"test"
