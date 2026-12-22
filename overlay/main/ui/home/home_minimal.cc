@@ -652,6 +652,21 @@ static void ApplyRecentCover(void* arg){
             lv_obj_add_flag(s.recent_fallbacks[i],LV_OBJ_FLAG_HIDDEN);
     }catch(const std::bad_alloc&){}
 }
+static bool LoadRecentCoverFromMemo(const std::string& path, const struct stat& st, int w, int h,
+                                    RasterImage& out) {
+    MlCoverMemoEntry memo;
+    if (!MlCoverMemoFind(path, static_cast<uint64_t>(st.st_size), st.st_mtime, memo)) return false;
+    if (memo.kind == 'n' || MlCoverMemoSkipDecode(memo)) {
+        LoadSavedCover(path, w, h, out);
+        return true;
+    }
+    if (memo.kind == 's') {
+        return BookCoverSidecarAdequate(path.c_str(), std::min(w, memo.w), std::min(h, memo.h)) &&
+               LoadSavedCover(path, w, h, out);
+    }
+    return false;
+}
+
 static void LoadRecentCovers(int w,int h){
     const auto retry_us=s_recent_retry_us.load();
     if(retry_us&&esp_timer_get_time()<retry_us)return;
@@ -690,9 +705,12 @@ static void LoadRecentCovers(int w,int h){
                 BookInfo info;info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
                 if(!GetListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image)){
-                    // The shared loader skips books whose cover is remembered as missing or already saved in full.
-                    if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty()&&epoch==s_recent_epoch.load())
+                    if(LoadRecentCoverFromMemo(path,st,w,h,result->image)){
+                        if(!result->image.empty()&&epoch==s_recent_epoch.load())
+                            CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                    }else if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty()&&epoch==s_recent_epoch.load()){
                         CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                    }
                 }
                 }
             }

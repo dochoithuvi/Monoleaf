@@ -35,6 +35,13 @@ known = memo_src[memo_src.index("bool MlCoverMemoKnownMissing("):]
 assert "std::try_to_lock" in known, "the UI thread never waits on the memo file"
 assert "heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < kDefiniteFreePsram" in memo_src
 
+# Recent covers use the saved-cover memo path before the shared decoder, and retain retry handling.
+recent_memo = home[home.index("static bool LoadRecentCoverFromMemo"):home.index("static void LoadRecentCovers(int w,int h){")]
+assert "MlCoverMemoFind" in recent_memo and "LoadSavedCover" in recent_memo
+recent_load = home[home.index("static void LoadRecentCovers(int w,int h){"):home.index("static void OnRecentClicked")]
+assert recent_load.index("LoadRecentCoverFromMemo") < recent_load.index("BookCoverLoader_LoadBookDetailCover")
+assert "s_recent_pending_mask" in home and "s_recent_retry_us" in home
+
 # The shared loader (library, shelf, recent covers) uses the memo before opening the book.
 loader_src = (ROOT / "business/reader/book_cover_sidecar.cc").read_text()
 loader = loader_src[loader_src.index("bool BookCoverLoader_LoadBookDetailCover("):]
