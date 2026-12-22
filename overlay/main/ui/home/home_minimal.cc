@@ -641,7 +641,7 @@ struct RecentCoverResult {
     RasterImage image;
 };
 static void ScheduleRecentCoverRetry(const RecentCoverResult& result) {
-    if (result->epoch != s_recent_epoch.load() || !s.root || !s.minimal || result->definitely_missing) return;
+    if (result.epoch != s_recent_epoch.load() || !s.root || !s.minimal || result.definitely_missing) return;
     s_recent_retry_us.store(esp_timer_get_time()+1000000);
 }
 static void ApplyRecentCover(void* arg){
@@ -727,10 +727,10 @@ static void LoadRecentCovers(int w,int h){
                     }
                 }
                 }
+                result->definitely_missing = result->image.empty() &&
+                    (result->definitely_missing ||
+                     ListThumbnailUnavailable(path.c_str(),static_cast<size_t>(st.st_size),st.st_mtime));
             }
-            result->definitely_missing = result->image.empty() &&
-                (result->definitely_missing ||
-                 ListThumbnailUnavailable(path.c_str(),static_cast<size_t>(st.st_size),st.st_mtime));
             if(epoch!=s_recent_epoch.load())return;
             auto* raw=result.release();
             if(!ScreenLvAsync(ApplyRecentCover,raw))delete raw;
