@@ -1,5 +1,8 @@
 """Home cover after power-on (1.5.7, 1.5.8): the cover loads off the busy storage queue, falls back to the saved cover, and
 asks again at once when the card was mounted while it was decoding."""
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "overlay/main"
@@ -18,20 +21,39 @@ assert "LoadSavedCover(path,max_w,max_h,result->image)" in last.split("}else{", 
 assert request.count("DecodeCoverImageToL8(") == 1 and request.count("BookCoverLoader_LoadBookDetailCover(") == 1
 
 # 1.5.8: a cover the book does not have, or a small one already saved at its own size, is not decoded again.
-assert 'SD_PATH_BOOK_CACHE "/ml_cover_memo.tsv"' in home
-assert "FindCoverMemo(path,st,mount,memo)" in request
+memo_src = (ROOT / "business/reader/monoleaf_cover_memo.cc").read_text()
+assert 'SD_PATH_BOOK_CACHE "/ml_cover_memo.tsv"' in memo_src
+assert "MlCoverMemoFind(path,static_cast<uint64_t>(st.st_size),st.st_mtime,memo)" in request
 decode_at = request.index("epub.DecodeCoverImageToL8(")
 assert request.rindex("&&!known_missing){", 0, decode_at) > request.index("bool known_missing="), "known missing skips decode"
-assert "PutCoverMemo(path,st,mount,'n',0,0);" in request and "small?'s':0" in request
-assert "CoverFailureIsDefinite()" in request  # running out of memory is not taken as "no cover"
+assert "MlCoverMemoNoteFailed(" in request and "MlCoverMemoNoteDecoded(" in request
 assert "result->final=true;" in request
-recent = home[home.index("static void LoadRecentCovers("):home.index("static void OnRecentClicked(")]
-assert recent.index("LoadCoverFromMemo(") < recent.index("BookCoverLoader_LoadBookDetailCover(")
 loads = home[home.index("static void LoadCovers("):]
 loads = loads[:loads.index("\n}\n")]
-assert loads.index("CoverKnownMissing(s.path)") < loads.index("RequestHero(")
-known = home[home.index("static bool CoverKnownMissing("):]
-assert "std::try_to_lock" in known[:known.index("\n}\n")], "the UI thread never waits on the memo file"
+assert loads.index("MlCoverMemoKnownMissing(s.path)") < loads.index("RequestHero(")
+known = memo_src[memo_src.index("bool MlCoverMemoKnownMissing("):]
+assert "std::try_to_lock" in known, "the UI thread never waits on the memo file"
+assert "heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < kDefiniteFreePsram" in memo_src
+
+# The shared loader (library, shelf, recent covers) uses the memo before opening the book.
+loader_src = (ROOT / "business/reader/book_cover_sidecar.cc").read_text()
+loader = loader_src[loader_src.index("bool BookCoverLoader_LoadBookDetailCover("):]
+assert loader.index("MlCoverMemoFind(info.path") < loader.index("LoadCoverFromDocument(info, auth")
+assert "!skip_document && LoadCoverFromDocument(info, auth, unavailable, abort)" in loader
+assert "MlCoverMemoNoteFailed(info.path, info.file_size, info.mtime, unavailable)" in loader
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp) / "card"
+    (root / "cache").mkdir(parents=True)
+    binary = os.path.join(tmp, "test_cover_memo")
+    repo = ROOT.parents[1]
+    subprocess.run(["c++", "-std=c++17", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=address,undefined", "-fno-omit-frame-pointer", f'-DTEST_ROOT="{root}"',
+                    "-I", str(repo / "tools/stubs_font_fallback"), "-I", str(ROOT),
+                    str(repo / "tools/test_cover_memo.cc"), str(ROOT / "business/reader/monoleaf_cover_memo.cc"),
+                    "-o", binary], check=True)
+    for phase in ("first", "remount"):
+        subprocess.run([binary, phase], check=True)
 
 apply = home[home.index("static void ApplyCover("):home.index("static void RequestHero(")]
 remount = apply[apply.index("if(result->mount!=SdAccessMountGeneration()){"):]
