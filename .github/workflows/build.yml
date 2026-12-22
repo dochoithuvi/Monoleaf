@@ -48,6 +48,7 @@ jobs:
           python3 tools/test_home_cover_boot.py
           python3 tools/test_power_log_wifi.py
           python3 tools/test_trace_diagnostics.py
+          python3 tools/test_wifi_scan_drop.py
           sh tools/run_opds_tests.sh
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
       - name: Compare reader performance with previous published Atelier release

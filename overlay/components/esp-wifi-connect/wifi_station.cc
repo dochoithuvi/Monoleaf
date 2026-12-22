@@ -6,6 +6,7 @@
 #include <memory>
 #include <cstdlib>
 #include <new>
+#include <atomic>
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
@@ -24,6 +25,32 @@
 #define MAX_RECONNECT_COUNT 5
 // esp_timer 单位为微秒；扫不到已存 AP 时隔多久再扫（勿写成 10*1000=10ms）
 constexpr uint64_t kScanRetryUs = 10ULL * 1000 * 1000;
+// Monoleaf: a saved network that is out of range used to be scanned for every
+// 10 s for as long as the station stayed up (the status bar showed "scanning"
+// and redrew each time). Back off 10 -> 20 -> 40 s and stop after four misses;
+// the next caller that waits for the network (WaitForConnected) or a station
+// resume starts a fresh round.
+constexpr int kScanGiveUpMisses = 4;
+static std::atomic<int> s_scan_misses{0};
+static std::atomic<bool> s_scan_gave_up{false};
+
+static void ResetBackgroundScan() {
+    s_scan_misses.store(0);
+    s_scan_gave_up.store(false);
+}
+
+// Returns the delay before the next background scan, or 0 to stop scanning.
+static uint64_t NextBackgroundScanUs() {
+    const int misses = s_scan_misses.fetch_add(1) + 1;
+    if (misses >= kScanGiveUpMisses) {
+        s_scan_gave_up.store(true);
+        ESP_LOGI("WifiStation", "background scan stopped after %d misses; resumes when a feature waits for Wi-Fi", misses);
+        return 0;
+    }
+    const uint64_t delay = kScanRetryUs << (misses - 1);
+    ESP_LOGI("WifiStation", "background scan miss=%d next_s=%u", misses, static_cast<unsigned>(delay / 1000000ULL));
+    return delay;
+}
 // Boot Start and policy Pause run on different tasks. Never stop the driver
 // halfway through netif/driver/event/timer initialization.
 static std::recursive_mutex s_lifecycle_mu;
@@ -203,6 +230,7 @@ esp_err_t WifiStation::ResumeFromLp() {
         return ESP_ERR_INVALID_STATE;
     }
     reconnect_count_ = 0;
+    ResetBackgroundScan();
     // 须先清 pause：esp_wifi_start 可能同步抛 STA_START，否则扫网被丢掉
     lp_paused_ = false;
     fast_reconnect_on_start_ = !ssid_.empty();
@@ -286,7 +314,9 @@ esp_err_t WifiStation::Start() {
             }
             self->scanning_ = true;
             esp_wifi_scan_start(nullptr, false);
-            if (self->on_scan_begin_) {
+            // Retries keep the same status; redrawing the status bar every
+            // retry made the e-ink panel refresh while reading.
+            if (self->on_scan_begin_ && s_scan_misses.load() == 0) {
                 self->on_scan_begin_();
             }
         },
@@ -297,6 +327,7 @@ esp_err_t WifiStation::Start() {
     };
     configured=esp_timer_create(&timer_args,&timer_handle_);
     if(configured!=ESP_OK) return fail(configured);
+    ResetBackgroundScan();
     lp_paused_=false;
     configured=esp_wifi_start();
     if(configured!=ESP_OK) return fail(configured);
@@ -305,6 +336,16 @@ esp_err_t WifiStation::Start() {
 
 bool WifiStation::WaitForConnected(int timeout_ms) {
     if (!IsUserEnabled()) return false;
+    // Someone needs the network now: start a new scan round if the background
+    // retries had stopped.
+    bool gave_up = true;
+    if (!lp_paused_ && timer_handle_ != nullptr && !IsConnected() &&
+        s_scan_gave_up.compare_exchange_strong(gave_up, false)) {
+        s_scan_misses.store(0);
+        ESP_LOGI(TAG, "background scan restarted for a network request");
+        esp_timer_stop(timer_handle_);
+        esp_timer_start_once(timer_handle_, 1000);
+    }
     auto bits = xEventGroupWaitBits(event_group_, WIFI_EVENT_CONNECTED, pdFALSE, pdFALSE, timeout_ms / portTICK_PERIOD_MS);
     return IsUserEnabled() && !lp_paused_ && (bits & WIFI_EVENT_CONNECTED) != 0;
 }
@@ -314,7 +355,11 @@ void WifiStation::HandleScanResult() {
     const auto retry=[this](){
         connect_queue_.clear();
         esp_wifi_clear_ap_list();
-        if(timer_handle_ && IsUserEnabled() && !lp_paused_)esp_timer_start_once(timer_handle_,kScanRetryUs);
+        if(timer_handle_ && IsUserEnabled() && !lp_paused_){
+            const uint64_t next=NextBackgroundScanUs();
+            if(next) esp_timer_start_once(timer_handle_,next);
+            else if(on_scan_begin_) on_scan_begin_();
+        }
     };
     uint16_t ap_num=0;
     if(esp_wifi_scan_get_ap_num(&ap_num)!=ESP_OK || ap_num==0){retry();return;}
@@ -359,7 +404,12 @@ void WifiStation::HandleScanResult() {
 
     if (connect_queue_.empty()) {
         if (timer_handle_ != nullptr && !lp_paused_) {
-            esp_timer_start_once(timer_handle_, kScanRetryUs);
+            const uint64_t next = NextBackgroundScanUs();
+            if (next) {
+                esp_timer_start_once(timer_handle_, next);
+            } else if (on_scan_begin_) {
+                on_scan_begin_();  // status bar: drop the scanning state
+            }
         }
         return;
     }
@@ -434,7 +484,7 @@ bool WifiStation::IsConnected() {
 }
 
 bool WifiStation::IsLinkInProgress() {
-    if (!IsUserEnabled() || lp_paused_ || station_netif_ == nullptr) {
+    if (!IsUserEnabled() || lp_paused_ || station_netif_ == nullptr || s_scan_gave_up.load()) {
         return false;
     }
     return !IsConnected();
@@ -511,7 +561,12 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t /*event_base*/, i
         
         ESP_LOGI(TAG, "No more AP to connect, wait for next scan");
         if (this_->timer_handle_ != nullptr && !this_->lp_paused_) {
-            esp_timer_start_once(this_->timer_handle_, kScanRetryUs);
+            const uint64_t next = NextBackgroundScanUs();
+            if (next) {
+                esp_timer_start_once(this_->timer_handle_, next);
+            } else if (this_->on_scan_begin_) {
+                this_->on_scan_begin_();
+            }
         }
     }
 }
@@ -533,4 +588,5 @@ void WifiStation::IpEventHandler(void* arg, esp_event_base_t /*event_base*/, int
     }
     this_->connect_queue_.clear();
     this_->reconnect_count_ = 0;
+    ResetBackgroundScan();
 }

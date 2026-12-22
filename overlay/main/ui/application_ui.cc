@@ -38,6 +38,11 @@
 #include "ui/apps/telephony/phone_screen.h"
 #include "ui/apps/sms/sms_incoming_notify.h"
 #include "ui/apps/wallpaper/wallpaper_screen.h"
+#include "business/transfer/drop_notice.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/widgets/screen_common.h"
+#include <cstring>
+#include <freertos/FreeRTOS.h>
 #include "business/sms/sms_modem.h"
 #include "ui/home/home_screen.h"
 #include "ui/home/home_minimal.h"
@@ -217,7 +222,31 @@ static void OnIncomingCall() {
 }
 #endif
 
+// Monoleaf Drop: show "Received: ..." on the reader once a book has been saved.
+static portMUX_TYPE s_drop_notice_mux = portMUX_INITIALIZER_UNLOCKED;
+static char s_drop_notice_text[96] = {};
+
+static void ShowDropNotice(void*) {
+    char text[sizeof(s_drop_notice_text)];
+    portENTER_CRITICAL(&s_drop_notice_mux);
+    std::memcpy(text, s_drop_notice_text, sizeof(text));
+    portEXIT_CRITICAL(&s_drop_notice_mux);
+    ScreenShowToast(text);
+}
+
+static void QueueDropNotice(const char* text) {
+    char copy[sizeof(s_drop_notice_text)] = {};
+    std::strncpy(copy, text != nullptr ? text : "", sizeof(copy) - 1);
+    portENTER_CRITICAL(&s_drop_notice_mux);
+    std::memcpy(s_drop_notice_text, copy, sizeof(copy));
+    portEXIT_CRITICAL(&s_drop_notice_mux);
+    if (!ScreenLvAsync(ShowDropNotice, nullptr, true)) {
+        ESP_LOGW("ApplicationUi", "drop notice skipped: UI queue full");
+    }
+}
+
 void UiInitializeApplications() {
+    ApTransferSetReceivedHook(QueueDropNotice);
     BookInstallMissingFontHint();
     ScreenSetReaderFontGesture(BookScreen::FontEdgeGesture);
     DisplayUiConfigure({CreateStartupPage, BookScreen::PreparePowerOff, IsPageWaveVisible});
