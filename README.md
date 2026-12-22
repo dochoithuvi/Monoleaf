@@ -9,7 +9,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 > **[Monoleaf 1.4.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) · First stable release** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.5.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.7):** Devices running 1.5.3, 1.5.4, 1.5.5 or 1.5.6 with matching font and resource partitions can update through **Settings → Software update** over Wi-Fi. The 1.5.7 build retains the font and resource data of 1.5.3–1.5.6.
+> **Updating to [Monoleaf 1.5.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.9):** Devices running 1.5.4, 1.5.5, 1.5.6, 1.5.7 or 1.5.8 with matching font and resource partitions can update through **Settings → Software update** over Wi-Fi. The 1.5.9 build retains the font and resource data of 1.5.4–1.5.8.
 >
 > If coming from 1.5.2 or another installation with incompatible data, install the latest compatible Full BIN through the [Web Installer](https://dochoithuvi.github.io/Monoleaf/) over USB. Back up books, progress and device settings first. A full flash can reset settings; use **Keep settings** only if the installer confirms compatibility. Never force an incompatible OTA or flash an OTA app BIN as a full image.
 >
@@ -99,7 +99,7 @@ SD scanning also imports supported EPUB and TTF/OTF files from eligible folders.
 
 Go to **Settings → Sync** and configure a KOReader progress-sync account. Create the account in KOReader first if necessary. The default service is `https://sync.koreader.rocks`; a compatible self-hosted server is also supported.
 
-Progress can be uploaded when closing a book, and a newer remote position can be offered on reopening. Cross-device positions may be approximate due to different pagination. This synchronizes reading progress, not book files or all device settings.
+Opening a book moves to the position another device saved, with a short note, unless you have already turned pages. While a book is open, a changed position is uploaded in the background: whenever Wi-Fi is already connected, and otherwise Wi-Fi is turned on for it at most once every 15 minutes of reading. Leaving a book uploads its position too. Cross-device positions may be approximate due to different pagination. This synchronizes reading progress, not book files or all device settings.
 
 ## Release history
 
@@ -107,6 +107,8 @@ From **1.1.0**, Monoleaf uses one version number everywhere: on the device, on G
 
 | Version | Highlights |
 | --- | --- |
+| [**1.5.9**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.9) | Sync saves the reading position while reading, so standby and the automatic power-off no longer lose it: free when Wi-Fi is already on, otherwise Wi-Fi is woken at most every 15 minutes. A short note after an automatic jump to another device's position. |
+| [**1.5.8**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.8) | Faster book open, covers not decoded again, quieter charger and logs, Wi-Fi stops scanning endlessly, Monoleaf Drop keeps the reader awake. |
 | [**1.5.7**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.7) | Book cover shows on Home and the standby screen right after power-on (it loads beside start-up work, with the saved cover as fallback); each cover load is noted in the runtime log on the card. |
 | [**1.5.6**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.6) | On-screen keyboard: no cleaning flash while typing (it waits until typing pauses), quicker black/white key response, and taps between keys reach the nearer key. |
 | [**1.5.5**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5) | Less ghosting on Balanced and Fast page turns (stronger white drive, 34 instead of 30 phases, still faster than Clear); book titles use the selected system UI font. |
@@ -178,7 +180,7 @@ Thank you to everyone who helps improve monoleaf.
 | Contributor | Contribution |
 | --- | --- |
 | [<img src="https://avatars.githubusercontent.com/u/1392107?v=4" width="40" height="40" alt="nabobalis">](https://github.com/nabobalis) [@nabobalis](https://github.com/nabobalis) | Submitted [PR #4](https://github.com/dochoithuvi/Monoleaf/pull/4): area-averaged image scaling, 16-level grayscale dithering, host-side render tests and an EPUB render-test generator. Integrated in [Monoleaf 1.5.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.4). |
-| [<img src="https://avatars.githubusercontent.com/u/3692969?v=4" width="40" height="40" alt="sobakaio">](https://github.com/sobakaio) [@sobakaio](https://github.com/sobakaio) | Submitted [PR #5](https://github.com/dochoithuvi/Monoleaf/pull/5): book titles use the selected system UI font at their existing sizes, with the built-in font kept as fallback. Integrated in [Monoleaf 1.5.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5).<br>Submitted [PR #11](https://github.com/dochoithuvi/Monoleaf/pull/11): the image scaling and dithering tests now also build with Clang, so they can run on a Mac. Merged into the development branch. |
+| [<img src="https://avatars.githubusercontent.com/u/3692969?v=4" width="40" height="40" alt="sobakaio">](https://github.com/sobakaio) [@sobakaio](https://github.com/sobakaio) | Submitted [PR #5](https://github.com/dochoithuvi/Monoleaf/pull/5): book titles use the selected system UI font at their existing sizes, with the built-in font kept as fallback. Integrated in [Monoleaf 1.5.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5).<br>Submitted [PR #11](https://github.com/dochoithuvi/Monoleaf/pull/11): the image scaling and dithering tests now also build with Clang, so they can run on a Mac. Integrated in [Monoleaf 1.5.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.8). |
 
 ## Credits and license
 
