@@ -1,5 +1,20 @@
 [
   {
+    "tag_name": "v1.5.9",
+    "published_at": "2026-12-22T08:01:32Z",
+    "prerelease": false,
+    "draft": false,
+    "assets": [
+      {
+        "name": "monoleaf-full-v1.5.9.bin",
+        "state": "uploaded",
+        "size": 16621589,
+        "digest": "sha256:b0a37523ec54a7207f17df7b4a72bc4f6dd1ca07a373252ddf6bbecdf34b30b5",
+        "browser_download_url": "https://github.com/dochoithuvi/Monoleaf/releases/download/v1.5.9/monoleaf-full-v1.5.9.bin"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.5.8",
     "published_at": "2026-12-22T06:13:16Z",
     "prerelease": false,
