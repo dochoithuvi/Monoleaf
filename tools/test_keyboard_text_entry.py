@@ -34,4 +34,13 @@ assert "!EpdHasContentRole(input)" in active
 assert "EpdSetContentRole(input, EpdContentRole::FastMonochrome);" in active
 assert "EpdClearContentRole(input);" in active
 assert "session->input_binary = false;" in active
+# 1.5.8: one panel update per key. The previous key is restored in the same update that lights the next one, and
+# only the last key of a burst switches back alone after a pause; a deleted key is forgotten.
+assert "lv_timer_create(UnlightKey, 260" not in kb
+assert "kKeyLitIdleMs = 600" in kb
+assert light.index("PaintKey(s_lit_key, false);") < light.index("PaintKey(btn, true);")
+assert "lv_obj_add_event_cb(btn, ForgetLitKey, LV_EVENT_DELETE, nullptr);" in kb
+assert "lv_timer_set_repeat_count(s_unlight_timer, 1);" in light
+# Tap offsets are summed and logged every 20 taps (diagnostic for the hit area).
+assert 'ESP_LOGI("Kbd", "taps=%d mean_dx=%ld mean_dy=%ld' in kb
 print("keyboard text entry ok")

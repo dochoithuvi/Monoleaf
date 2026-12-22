@@ -10,6 +10,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lvgl.h>
+#include "infra/monoleaf_perf.h"
 #include "business/conversation/conversation_presentation.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_nav.h"
@@ -818,6 +819,14 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
         }
     }
     const auto now = esp_timer_get_time();
+    // Monoleaf 1.5.8: background work from the book open waits for this first publish, whatever its outcome.
+    BookRunPostOpenWork();
+    if (ready) {
+        // Monoleaf 1.5.8 trace: every published page, not only the ones over 500 ms.
+        mlperf::Record(mlperf::Stat::PageQueue, ready->queue_us);
+        mlperf::Record(mlperf::Stat::PageWork, ready->navigation_us + ready->raster_us);
+        mlperf::Record(mlperf::Stat::PageTotal, now - ready->started_us);
+    }
     if (ready && now - ready->started_us > 500000) {
         static int64_t last_log = 0;
         static unsigned suppressed = 0;

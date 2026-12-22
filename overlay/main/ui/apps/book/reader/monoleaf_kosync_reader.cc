@@ -1,22 +1,36 @@
 /**
  * @file monoleaf_kosync_reader.cc
- * @brief Monoleaf: automatic KOReader pull on book open; push changed positions on close.
+ * @brief Monoleaf: automatic KOReader pull on book open; push changed positions while reading and on close.
+ *
+ * Standby turns Wi-Fi off as soon as its screen shows, so a push at standby cannot reach the server. Instead a
+ * changed position is pushed in the background while a book is open, spending as little battery as possible:
+ *  - whenever Wi-Fi is already connected (for something else), at most once a minute: costs no extra radio time;
+ *  - otherwise Wi-Fi is woken for it at most once every 15 minutes of reading, and only if pages were turned.
+ * This also covers the automatic power-off after standby. A failed background push stops background pushes
+ * until the next open; closing the book still pushes.
  */
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 
+#include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <new>
 #include <string>
 #include <esp_log.h>
+#include <lvgl.h>
 #include "business/reader/monoleaf_kosync.h"
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/drawing/rendering/monoleaf_network_view.h"
+#include "ui/common/widgets/screen_common.h"
 
 static constexpr const char* kTag = "KosyncReader";
+static constexpr uint32_t kCheckMs = 60u * 1000u;             // background push check while reading
+static constexpr uint32_t kOnlinePushGapMs = 60u * 1000u;     // Wi-Fi already on: at most once a minute
+static constexpr uint32_t kWakePushGapMs = 15u * 60u * 1000u; // waking Wi-Fi: at most once every 15 minutes
 
 namespace {
 
@@ -33,6 +47,11 @@ OpenSync s_open;
 uint32_t s_revision = 0;
 std::string s_last_pushed_path;
 int s_last_pushed_permille = -1;
+lv_timer_t* s_periodic_timer = nullptr;
+uint32_t s_last_push_ms = 0;              // lv_tick of the last push attempt, or of the open
+bool s_periodic_paused = false;           // a background push failed: wait for the next open (spares Wi-Fi)
+std::atomic<bool> s_push_failed{false};   // set by the network worker, read on the UI thread
+char s_note[96];
 
 struct PullResult {
     std::string path;
@@ -73,12 +92,72 @@ void ApplyPull(void* data) {
         s_open.baseline = result->remote.permille;
         HideReadChrome();
         RequestRenderReaderPage();
+        const char* from = result->remote.device.empty() ? "another device" : result->remote.device.c_str();
+        std::snprintf(s_note, sizeof(s_note), "Synced to %d.%d%% from %s", result->remote.permille / 10,
+                      result->remote.permille % 10, from);
+        ScreenShowToast(s_note);
         ESP_LOGI(kTag, "operation=auto_pull result=applied permille=%d", result->remote.permille);
     }
 }
 
-void SchedulePull(const std::string& path,uint32_t token,uint32_t revision) {
-    KosyncRequestPull(path, [path, token, revision](bool ok, const KosyncRemote& remote) {
+void StopPeriodicPush() {
+    if (s_periodic_timer != nullptr) {
+        lv_timer_delete(s_periodic_timer);
+        s_periodic_timer = nullptr;
+    }
+}
+
+/** A failed push must not count as sent, and background pushes stop until the next open. */
+void TakePushFailure() {
+    if (s_push_failed.exchange(false)) {
+        s_last_pushed_permille = -1;
+        s_periodic_paused = true;
+        ESP_LOGI(kTag, "operation=push result=failed periodic=paused");
+    }
+}
+
+/** @return true when the open book's position differs from what the server got from this open. */
+bool PositionChanged() {
+    auto& st = Book_State();
+    if (!st.reader.session || !st.reader.session->IsOpen()) return false;
+    const std::string& path = st.reader.session->Info().path;
+    const int permille = st.reader.session->ReadingProgressX10();
+    if (path.empty() || permille < 0 || (path == s_last_pushed_path && permille == s_last_pushed_permille)) return false;
+    // An unchanged open must not overwrite the remote position, especially
+    // when closing before the GET finishes or after an automatic jump.
+    return !(path == s_open.path && (s_open.revision == s_revision || permille == s_open.baseline));
+}
+
+void PushCurrent(const char* reason, bool only_if_connected) {
+    (void)reason;  // log label only
+    TakePushFailure();
+    if (!PositionChanged()) return;
+    auto& st = Book_State();
+    const std::string path = st.reader.session->Info().path;
+    const int permille = st.reader.session->ReadingProgressX10();
+    const int chapter = st.reader.session->Info().format == BookFormat::kEpub ? st.reader.session->ChapterIndex() : -1;
+    s_last_push_ms = lv_tick_get();
+    if (KosyncRequestPush(path, permille, chapter, [](bool ok) { if (!ok) s_push_failed.store(true); },
+                          only_if_connected)) {
+        s_last_pushed_path = path;
+        s_last_pushed_permille = permille;
+        ESP_LOGI(kTag, "operation=push reason=%s permille=%d", reason, permille);
+    }
+}
+
+void OnPeriodicPush(lv_timer_t*) {
+    TakePushFailure();
+    if (s_periodic_paused || s_open.closing || !ReaderReady() || !PositionChanged()) return;
+    const uint32_t since = lv_tick_elaps(s_last_push_ms);
+    if (KosyncNetworkConnected()) {
+        if (since >= kOnlinePushGapMs) PushCurrent("online", true);
+    } else if (since >= kWakePushGapMs) {
+        PushCurrent("wake", false);
+    }
+}
+
+bool SchedulePull(const std::string& path,uint32_t token,uint32_t revision) {
+    return KosyncRequestPull(path, [path, token, revision](bool ok, const KosyncRemote& remote) {
         auto result = std::unique_ptr<PullResult>(new(std::nothrow) PullResult{path, token, revision, ok, remote});
         if (!result) return;
         auto* raw = result.release();
@@ -101,8 +180,14 @@ void MonoleafKosyncOnBookOpened() {
     s_open = {path, token, revision, st.reader.session->ReadingProgressX10()};
     s_last_pushed_path.clear();
     s_last_pushed_permille = -1;
+    s_periodic_paused = false;
+    s_push_failed.store(false);
+    StopPeriodicPush();
     monoleaf_network::SetOnlineObserver(MonoleafKosyncOnNetworkReady);
-    SchedulePull(path,token,revision);
+    if (SchedulePull(path,token,revision)) {  // sync is on and set up
+        s_last_push_ms = lv_tick_get();
+        s_periodic_timer = lv_timer_create(OnPeriodicPush, kCheckMs, nullptr);
+    }
 }
 
 void MonoleafKosyncOnNetworkReady() {
@@ -121,19 +206,13 @@ void MonoleafKosyncOnNetworkReady() {
 
 void MonoleafKosyncOnBookClosing() {
     monoleaf_network::SetOnlineObserver(nullptr);
+    StopPeriodicPush();
     s_open.closing=true;
     s_open.retry_pending=false;
-    auto& st = Book_State();
-    if (!st.reader.session || !st.reader.session->IsOpen()) return;
-    const std::string path = st.reader.session->Info().path;
-    const int permille = st.reader.session->ReadingProgressX10();
-    if (path.empty() || permille < 0 || (path == s_last_pushed_path && permille == s_last_pushed_permille)) return;
-    // An unchanged open must not overwrite the remote position, especially
-    // when closing before the GET finishes or after an automatic jump.
-    if (path == s_open.path && (s_open.revision == s_revision || permille == s_open.baseline)) return;
-    const int chapter = st.reader.session->Info().format == BookFormat::kEpub ? st.reader.session->ChapterIndex() : -1;
-    if (KosyncRequestPush(path, permille, chapter)) {
-        s_last_pushed_path = path;
-        s_last_pushed_permille = permille;
-    }
+    PushCurrent("close", false);
+}
+
+void MonoleafKosyncOnPowerOff() {
+    StopPeriodicPush();
+    PushCurrent("power_off", true);
 }

@@ -421,7 +421,7 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     UpdateLastSync();
     s_ui.toggle = SettingsCreateToggle(toggle_group, "Automatic sync", OnToggle);
     s_ui.sync_button=MlPillButton(page,"Sync now",true,44,OnSyncNow);
-    s_ui.status=SettingsCreateSectionHint(page,"Pulls progress when opening a book; saves changed progress when closing.");
+    s_ui.status=SettingsCreateSectionHint(page,"Pulls progress when opening a book; saves changed progress while reading (Wi-Fi woken at most every 15 min) and when closing.");
     auto* account = SettingsCreateSection(page, "Account");
     auto* group = SettingsCreateListGroup(account);
     s_ui.server_row = SettingsCreateListRow(group, "Server", "...", OnFieldClicked,

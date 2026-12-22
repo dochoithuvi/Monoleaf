@@ -18,6 +18,13 @@
 #include <memory>
 #include <new>
 
+// Clang does not support GCC's optimize attribute in host builds.
+#if defined(__GNUC__) && !defined(__clang__)
+#define MONOLEAF_RESAMPLE_OPTIMIZE_O3 __attribute__((optimize("O3")))
+#else
+#define MONOLEAF_RESAMPLE_OPTIMIZE_O3
+#endif
+
 /**
  * @brief Exact unsigned division by a divisor chosen at run time, using one multiplication per division.
  * Valid for numerators below 2^29 and divisors from 1 to 2^20 (Granlund and Montgomery, round-up method).
@@ -88,7 +95,7 @@ public:
      * @return true when `out` (dst_w bytes) received the next destination row. A downscale completes at most one
      * destination row per source row.
      */
-    __attribute__((optimize("O3"))) bool Push(const uint8_t* source, uint8_t* out) {
+    MONOLEAF_RESAMPLE_OPTIMIZE_O3 bool Push(const uint8_t* source, uint8_t* out) {
         if (!ready_ || rows_in_ >= src_h_ || rows_out_ >= dst_h_) {
             return false;
         }

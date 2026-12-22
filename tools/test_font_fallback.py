@@ -86,4 +86,30 @@ with tempfile.TemporaryDirectory() as tmp:
                     str(REPO / "tools/test_font_fallback.cc"), "-o", binary], check=True)
     subprocess.run([binary, str(REPO)], check=True)
 
+# 1.5.8: the choice is kept in the book cache and refreshed on the storage worker, not listed on every open.
+assert 'SD_PATH_BOOK_CACHE "/ml_font_fallback.tsv"' in fallback
+assert "FindPickLocked(BaseName(primary_path), info)" in fallback
+assert "TaskDomain::Storage" in fallback and "ScheduleRefresh(primary_path, kRefreshDelayUs)" in fallback
+refresh = fallback.split("void RefreshPick(", 1)[1].split("\nvoid QueueRefreshNow", 1)[0]
+scan_at = refresh.index("ScanFonts(table")
+assert refresh.rindex("std::lock_guard<std::mutex> lock(s_mutex);", 0, scan_at) < refresh.rindex("table = s_scanned;", 0, scan_at)
+assert "MlPrewarmReaderFallbacks(reading_path.c_str())" in (ROOT / "ui/home/home_minimal.cc").read_text()
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp) / "card"
+    (root / "fonts_ttf").mkdir(parents=True)
+    (root / "cache").mkdir()
+    (root / "fonts_ttf/Bookerly-Regular.ttf").write_bytes(bytes([1]))   # Latin only
+    (root / "fonts_ttf/MiSans-Normal.ttf").write_bytes(bytes([5]))      # Latin + Japanese
+    (root / "fonts_ttf/._MiSans-Normal.ttf").write_bytes(bytes([7]))    # macOS side file, skipped
+    binary = os.path.join(tmp, "test_font_fallback_cache")
+    subprocess.run(["c++", "-std=c++17", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+                    f'-DTEST_ROOT="{root}"', "-I", str(REPO / "tools/stubs_font_fallback"), "-I", str(ROOT),
+                    str(REPO / "tools/test_font_fallback_cache.cc"), str(ROOT / "ui/home/monoleaf_font_fallback.cc"),
+                    "-o", binary], check=True)
+    for phase in ("first", "restart"):
+        subprocess.run([binary, phase], check=True)
+    (root / "cache/ml_font_fallback.tsv").unlink()
+    subprocess.run([binary, "prewarm"], check=True)
+
 print("PASS 1.5.2 automatic Thai and Japanese fallback fonts")

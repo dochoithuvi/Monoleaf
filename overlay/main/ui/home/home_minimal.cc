@@ -6,12 +6,16 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <memory>
 #include <new>
 #include <string>
 #include <vector>
+#include <esp_heap_caps.h>
+#include <unistd.h>
+#include <mutex>
 #include "ui/common/widgets/screen_frontlight.h"
 #include <sys/stat.h>
 #include <esp_log.h>
@@ -19,7 +23,7 @@
 #include "assets/lang_config.h"
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/book_cover_sidecar.h"
-#include "business/reader/monoleaf_epub_jobs.h"
+#include "business/reader/monoleaf_cover_memo.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
 #include "business/reader/epub_document.h"
@@ -44,6 +48,9 @@
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/home/monoleaf_fonts.h"
+#include "ui/home/monoleaf_font_fallback.h"
+#include "business/reader/book_reader_prefs.h"
+#include "infra/storage/sd_paths.h"
 #include "ui/home/monoleaf_ui.h"
 #include "ui/home/monoleaf_audiobooks.h"
 #include "business/reader/monoleaf_audio.h"
@@ -146,6 +153,7 @@ struct CoverResult {
     RasterImage image;
     std::string title, author, path;
     unsigned mount = 0;
+    bool final = false;  // Monoleaf 1.5.8: a cover, or a book known to have none; no retry needed
 };
 
 // One shared hero-sized image, owned only by UI callbacks. No LVGL calls
@@ -156,6 +164,16 @@ struct HeroCache {
     std::shared_ptr<RasterImage> image;
 };
 static HeroCache s_hero;
+
+// The saved cover file beside the book, decoded at the frame size. Never opens the book itself.
+static bool LoadSavedCover(const std::string& path, int max_w, int max_h, RasterImage& out) {
+    char sidecar[SD_FILE_PATH_CAPACITY];
+    if (!BookCoverSidecarPath(path.c_str(), sidecar, sizeof(sidecar)) || access(sidecar, R_OK) != 0) return false;
+    if (DecodeImageFileToL8(sidecar, max_w, max_h, out) && !out.empty()) return true;
+    out.Reset();
+    return false;
+}
+
 struct CoverPin {
     std::string path;
     std::shared_ptr<RasterImage> image;
@@ -277,7 +295,8 @@ static void ApplyCover(void* user_data) {
     }
     const bool current=s.root&&result->path==s.path;
     if(current){
-        s.cover_retry_us=esp_timer_get_time()+10*1000000LL;
+        // A book known to have no readable cover is not asked for again while this Home is shown.
+        s.cover_retry_us=result->final?INT64_MAX:esp_timer_get_time()+10*1000000LL;
         if(s.title&&!result->title.empty())SetHomeTitle(result->title);
         if(s.author&&!result->author.empty())lv_label_set_text(s.author,result->author.c_str());
     }
@@ -326,31 +345,66 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
                 result->title=info.title;result->author=info.author;
                 GetListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
-                bool tried_saved=false;
-                if(result->image.empty()&&BookCoverSidecarAdequate(path.c_str(),max_w,max_h)){
-                    tried_saved=true;
-                    BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
+                // Monoleaf 1.5.8: a cover this book does not have, or one already saved at its full size, is not
+                // decoded again (it was decoded at every start, twice when it failed).
+                MlCoverMemoEntry memo;
+                const bool remembered=result->image.empty()&&
+                    MlCoverMemoFind(path,static_cast<uint64_t>(st.st_size),st.st_mtime,memo);
+                bool known_missing=(remembered&&MlCoverMemoSkipDecode(memo))||
+                    (result->image.empty()&&ListThumbnailUnavailable(path.c_str(),info.file_size,info.mtime));
+                if(result->image.empty()&&!known_missing&&
+                   (BookCoverSidecarAdequate(path.c_str(),max_w,max_h)||
+                    (remembered&&memo.kind=='s'&&
+                     BookCoverSidecarAdequate(path.c_str(),std::min(max_w,memo.w),std::min(max_h,memo.h))))){
+                    if(LoadSavedCover(path,max_w,max_h,result->image))outcome="saved";
                 }
+                bool decoded=false;
                 if(info.format==BookFormat::kEpub&&(result->image.empty()||author.empty())){
-                    RasterImage* cover = result->image.empty() ? &result->image : nullptr;
-                    MonoleafEpubCoverOptions cover_options;
-                    cover_options.generation = &s_cover_gen;
-                    cover_options.expected_generation = gen;
-                    cover_options.decode_at_requested_size = true;
-                    MonoleafLoadEpubMetadataAndCover(info,max_w,max_h,cover,cover_options);
-                    if(!info.title.empty())result->title=info.title;
-                    if(!info.author.empty())result->author=info.author;
+                    EpubDocument epub;
+                    if(epub.Open(path.c_str(),false)){
+                        if(!epub.Title().empty())result->title=epub.Title();
+                        if(!epub.Author().empty())result->author=epub.Author();
+                        if(result->image.empty()&&!known_missing){
+                            decoded=true;
+                            epub.DecodeCoverImageToL8(max_w,max_h,result->image);
+                            if(!result->image.empty()){
+                                if(gen==s_cover_gen.load())SaveBookCoverSidecarFromL8(path.c_str(),result->image);
+                                MlCoverMemoNoteDecoded(path,static_cast<uint64_t>(st.st_size),st.st_mtime,
+                                                       result->image.width,result->image.height,max_w,max_h);
+                            }else{
+                                MlCoverMemoNoteFailed(path,static_cast<uint64_t>(st.st_size),st.st_mtime,
+                                                      epub.CoverHref().empty());
+                                known_missing=MlCoverMemoFind(path,static_cast<uint64_t>(st.st_size),st.st_mtime,memo)&&
+                                              MlCoverMemoSkipDecode(memo);
+                            }
+                        }
+                        epub.Close();
+                    }
                 }
-                // Last resort for every format, EPUB included: the saved cover beside the book, even when it is
-                // smaller than the frame (Home scales it up) or the book itself could not be decoded just now.
-                if(result->image.empty()&&(!tried_saved||info.format!=BookFormat::kEpub))
-                    BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
+                if(result->image.empty()){
+                    if(decoded||known_missing||info.format==BookFormat::kEpub){
+                        // The saved cover beside the book, even when smaller than the frame (Home scales it up),
+                        // without opening the book a second time.
+                        if(LoadSavedCover(path,max_w,max_h,result->image))outcome="saved";
+                    }else{
+                        // The shared loader keeps the memo for other formats itself.
+                        BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
+                        if(result->image.empty())
+                            known_missing=ListThumbnailUnavailable(path.c_str(),info.file_size,info.mtime)||
+                                (MlCoverMemoFind(path,static_cast<uint64_t>(st.st_size),st.st_mtime,memo)&&
+                                 MlCoverMemoSkipDecode(memo));
+                    }
+                }
+                if(known_missing&&result->image.empty()){
+                    outcome="no_cover_known";
+                    result->final=true;
+                }
                 if(!result->image.empty()&&gen==s_cover_gen.load())
                     CacheListThumbnail(path.c_str(),max_w,max_h,info.file_size,info.mtime,result->image);
                 }
             }
         }
-        if(!result->image.empty())outcome="ok";
+        if(!result->image.empty()){if(std::strcmp(outcome,"saved")!=0)outcome="ok";result->final=true;}
         ESP_LOGI(kTag,"hero cover %s %dx%d wait=%lldms decode=%lldms",outcome,result->image.width,result->image.height,
                  static_cast<long long>((started-queued)/1000),static_cast<long long>((esp_timer_get_time()-started)/1000));
         if(gen!=s_cover_gen.load())return;
@@ -365,6 +419,7 @@ void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,c
 }
 static void LoadCovers(int max_w,int max_h){
     if(s.path.empty()||ShowCachedHero()||esp_timer_get_time()<s.cover_retry_us)return;
+    if(MlCoverMemoKnownMissing(s.path)){s.cover_retry_us=INT64_MAX;return;}  // Monoleaf 1.5.8: shows the title card
     s.cover_retry_us=esp_timer_get_time()+5*1000000LL;
     RequestHero(s.path,max_w,max_h);
 }
@@ -635,6 +690,7 @@ static void LoadRecentCovers(int w,int h){
                 BookInfo info;info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
                 if(!GetListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image)){
+                    // The shared loader skips books whose cover is remembered as missing or already saved in full.
                     if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty()&&epoch==s_recent_epoch.load())
                         CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
                 }
@@ -896,7 +952,21 @@ static void InstallFontsOnce() {
         return;
     }
     s_fonts_checked_generation = generation;
-    if (!TaskExecutor::Schedule([] { MlInstallBundledFonts(); }, TaskDomain::Storage)) {
+    // Monoleaf 1.5.8: also choose the reading font's fallbacks here, off the UI thread, so the first book open
+    // after start-up does not list fonts_ttf and read font tables while the reader waits.
+    char reading_font[SD_FILE_PATH_CAPACITY] = {};
+    if (BookReaderPrefsFontSize() <= 0 || !BookReaderPrefsFontFullPath(reading_font, sizeof(reading_font))) {
+        reading_font[0] = '\0';
+    }
+    const std::string reading_path = reading_font;
+    if (!TaskExecutor::Schedule(
+            [reading_path] {
+                MlInstallBundledFonts();
+                if (!reading_path.empty()) {
+                    MlPrewarmReaderFallbacks(reading_path.c_str());
+                }
+            },
+            TaskDomain::Storage)) {
         s_fonts_checked_generation = 0;
     }
 }

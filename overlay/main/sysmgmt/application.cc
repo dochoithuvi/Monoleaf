@@ -1,6 +1,7 @@
 #include "infra/monoleaf_config.h"
 #include <new>
 #include <esp_log.h>
+#include <esp_app_desc.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <ssid_manager.h>
@@ -265,6 +266,12 @@ bool Application::Start() try {
     // Core readiness must not wait for optional weather/checklist HTTP requests.
     SystemState::GetInstance().MarkReady();
     ESP_LOGI(TAG, "Boot core ready; activation polling and PTT enabled");
+    {
+        // Monoleaf 1.5.8 trace: tie each runtime log to the exact image (needed to decode callback addresses).
+        char elf[17]{};
+        esp_app_get_elf_sha256(elf, sizeof(elf));
+        ESP_LOGI(TAG, "Monoleaf build version=%s elf=%s", esp_app_get_description()->version, elf);
+    }
     FirmwareMemoryCheckpoint("boot-complete");
 #if METALIO_MINIMAL_UI
     (void)conversation;  // không chuẩn bị giọng nói: tiết kiệm pin
