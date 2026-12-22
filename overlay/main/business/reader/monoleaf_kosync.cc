@@ -237,7 +237,7 @@ static int Request(const KosyncConfig& config, const char* method, const std::st
     auto& board = Board::GetInstance();
     if (only_if_connected && (board.IsWifiConfigMode() || !board.IsNetworkReady())) {
         if(network_unavailable) *network_unavailable=true;
-        ESP_LOGI(kTag, "operation=request method=%s result=skipped_offline", method);
+        ESP_LOGD(kTag, "operation=request method=%s result=skipped_offline", method);
         return 0;
     }
     PowerNeedHold network_hold(PowerNeed::OtaDownload);
@@ -275,6 +275,11 @@ static int Request(const KosyncConfig& config, const char* method, const std::st
     http->Close();
     ESP_LOGI(kTag, "operation=request method=%s path=%s status=%d", method, path.c_str(), status);
     return status;
+}
+
+bool KosyncNetworkConnected() {
+    auto& board = Board::GetInstance();
+    return !board.IsWifiConfigMode() && board.IsNetworkReady();
 }
 
 bool KosyncRequestAuth(const KosyncConfig& config, std::function<void(bool ok, int status)> done) {

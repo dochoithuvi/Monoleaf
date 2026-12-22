@@ -50,7 +50,11 @@ struct lv_timer_t { void(*cb)(lv_timer_t*); };
 inline lv_timer_t* live_timer=nullptr;
 inline lv_timer_t* lv_timer_create(void(*cb)(lv_timer_t*),unsigned,void*) { live_timer=new lv_timer_t{cb}; return live_timer; }
 inline void lv_timer_delete(lv_timer_t* t) { if(t==live_timer) live_timer=nullptr; delete t; }
-inline void Tick() { if(live_timer) live_timer->cb(live_timer); }
+inline unsigned now_ms=1000;
+inline unsigned lv_tick_get() { return now_ms; }
+inline unsigned lv_tick_elaps(unsigned t) { return now_ms-t; }
+inline void Tick(unsigned minutes=1) { now_ms+=minutes*60000u; if(live_timer) live_timer->cb(live_timer); }
+inline bool KosyncNetworkConnected() { return connected; }
 inline void ScreenShowToast(const char*) { ++toasts; }
 inline std::function<void(bool,const KosyncRemote&)> pending;
 inline bool KosyncRequestPull(const std::string&,std::function<void(bool,const KosyncRemote&)> f) {
@@ -121,27 +125,37 @@ int main(){
     assert(jumps==1 && state.reader.session->progress==100);
     MonoleafKosyncOnReaderNavigation();Remote(222);assert(jumps==1);
     assert(toasts==1);
-    // Background push while reading: nothing before a page turn, then once per changed position.
+    // Background push while reading. Wi-Fi off: nothing before a page turn, and Wi-Fi is woken at most every 15 min.
     MonoleafKosyncOnBookClosing();assert(live_timer==nullptr);
     int before=pushes;
-    Open();assert(live_timer!=nullptr);Remote(100);Tick();assert(pushes==before);
+    connected=false;
+    Open();assert(live_timer!=nullptr);Remote(100);Tick(1);assert(pushes==before);
     state.reader.session->progress=120;MonoleafKosyncOnReaderNavigation();
-    Tick();assert(pushes==before+1);Tick();assert(pushes==before+1);
-    state.reader.standby_paused=true;state.reader.session->progress=130;Tick();assert(pushes==before+1);
-    state.reader.standby_paused=false;Tick();assert(pushes==before+2);
-    MonoleafKosyncOnBookClosing();assert(pushes==before+2 && live_timer==nullptr);
+    Tick(5);assert(pushes==before);                 // 6 min after open: too soon to wake Wi-Fi
+    Tick(9);assert(pushes==before+1);               // 15 min: one wake push
+    Tick(1);assert(pushes==before+1);               // position unchanged: nothing more
+    state.reader.session->progress=130;
+    Tick(5);assert(pushes==before+1);               // changed, but only 6 min since the last wake push
+    state.reader.standby_paused=true;Tick(20);assert(pushes==before+1);   // never while in standby
+    state.reader.standby_paused=false;Tick(1);assert(pushes==before+2);
+    // Wi-Fi already on: push without waking it, at most once a minute.
+    connected=true;state.reader.session->progress=140;Tick(1);assert(pushes==before+3 && offline_skips==0);
+    state.reader.session->progress=150;Tick(1);assert(pushes==before+4);
+    MonoleafKosyncOnBookClosing();assert(pushes==before+4 && live_timer==nullptr);   // 150 already sent
     // A failed background push pauses background pushes, but closing still uploads.
+    connected=false;
     Open();Remote(100);state.reader.session->progress=150;MonoleafKosyncOnReaderNavigation();
-    push_ok=false;Tick();assert(pushes==before+3);
-    push_ok=true;state.reader.session->progress=160;Tick();assert(pushes==before+3);
-    MonoleafKosyncOnBookClosing();assert(pushes==before+4);
+    push_ok=false;Tick(15);assert(pushes==before+5);
+    push_ok=true;state.reader.session->progress=160;connected=true;Tick(20);assert(pushes==before+5);
+    MonoleafKosyncOnBookClosing();assert(pushes==before+6);
     // Power-off uploads only when the network is already connected.
     Open();Remote(100);state.reader.session->progress=170;MonoleafKosyncOnReaderNavigation();
-    connected=false;MonoleafKosyncOnPowerOff();assert(pushes==before+4 && offline_skips==1 && live_timer==nullptr);
+    connected=false;MonoleafKosyncOnPowerOff();assert(pushes==before+6 && offline_skips==1 && live_timer==nullptr);
     Open();Remote(100);state.reader.session->progress=180;MonoleafKosyncOnReaderNavigation();
-    connected=true;MonoleafKosyncOnPowerOff();assert(pushes==before+5);
+    connected=true;MonoleafKosyncOnPowerOff();assert(pushes==before+7);
     std::puts("PASS real KoSync reader controller: reconnect once, local navigation wins, no stale jump/push or auth retry; "
-              "background push while reading, paused after a failure; power-off push only when connected");
+              "background push free while online, Wi-Fi woken at most every 15 min, paused after a failure; "
+              "power-off push only when connected");
 }
 ''')
     exe=tmp/"test"
