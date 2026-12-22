@@ -45,9 +45,17 @@ assert "heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < kDefiniteFreePsram
 # Recent covers use the saved-cover memo path before the shared decoder, and retain retry handling.
 recent_memo = home[home.index("static bool LoadRecentCoverFromMemo"):home.index("static void LoadRecentCovers(int w,int h){")]
 assert "MlCoverMemoFind" in recent_memo and "LoadSavedCover" in recent_memo
+assert "definitely_missing = out.empty()" in recent_memo
 recent_load = home[home.index("static void LoadRecentCovers(int w,int h){"):home.index("static void OnRecentClicked")]
 assert recent_load.index("LoadRecentCoverFromMemo") < recent_load.index("BookCoverLoader_LoadBookDetailCover")
 assert "s_recent_pending_mask" in home and "s_recent_retry_us" in home
+
+# Transient recent-cover failures are retried, while definitive missing covers are not retried.
+retry_helper = home[home.index("static void ScheduleRecentCoverRetry"):home.index("static void ApplyRecentCover")]
+assert "definitely_missing" in retry_helper and "s_recent_retry_us.store" in retry_helper
+apply_recent = home[home.index("static void ApplyRecentCover"):home.index("static bool LoadRecentCoverFromMemo")]
+assert "ScheduleRecentCoverRetry(*result)" in apply_recent
+assert "result->definitely_missing" in home
 
 # The shared loader (library, shelf, recent covers) uses the memo before opening the book.
 loader_src = (ROOT / "business/reader/book_cover_sidecar.cc").read_text()
