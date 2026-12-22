@@ -25,7 +25,7 @@
 #include "epd_prepare.h"
 
 /** L8 value that EpdL8Gray maps exactly onto panel level k (index 16 repeats white for the rounding-up lookup). */
-inline constexpr auto kEpdLevelL8 = [] {
+inline MONOLEAF_EPD_TABLE_QUALIFIER auto kEpdLevelL8 = [] {
     std::array<uint8_t, 17> table{};
     for (unsigned level = 0; level < 16; ++level) {
         int best = -1;
@@ -55,7 +55,7 @@ inline constexpr auto kEpdLevelL8 = [] {
  * (low byte, 0..254). The representative L8 value of each level, and any value the tone curve maps to the same
  * output, counts as exactly on that level.
  */
-inline constexpr auto kEpdDitherSplit = [] {
+inline MONOLEAF_EPD_TABLE_QUALIFIER auto kEpdDitherSplit = [] {
     std::array<uint16_t, 256> table{};
     for (unsigned pixel = 0; pixel < 256; ++pixel) {
         const unsigned scaled = kEpdOutputL8[pixel] * 15u;
@@ -80,7 +80,7 @@ static inline __attribute__((always_inline)) unsigned EpdDitherLevel(uint8_t pix
  * Dither one row of an L8 buffer in place: each pixel becomes the L8 value of the level chosen for it, so the later
  * panel conversion produces exactly that level. (x, y) is the screen position of row[0].
  */
-[[maybe_unused]] static __attribute__((noinline, optimize("O3"))) void EpdDitherL8Row(uint8_t* row, int width, int x,
+[[maybe_unused]] static MONOLEAF_EPD_NOINLINE_O3 void EpdDitherL8Row(uint8_t* row, int width, int x,
                                                                                       int y) {
     const uint8_t* noise = kEpdBlueNoise + (static_cast<unsigned>(y) % kEpdBlueNoiseSize) * kEpdBlueNoiseSize;
     unsigned column = static_cast<unsigned>(x) % kEpdBlueNoiseSize;
