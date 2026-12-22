@@ -11,6 +11,7 @@
 #include "src/misc/cache/instance/lv_image_header_cache.h"
 #include "ui/common/runtime/input/input_dispatch.h"
 #include "ui/common/widgets/screen_frontlight.h"
+#include "ui/application_ui.h"
 #include "boards/common/board/dual_network_board.h"
 #include "boards/common/display/frontlight.h"
 #include "ui/common/widgets/screen_common.h"
@@ -34,8 +35,6 @@
 #define TAG "QuickControls"
 
 static void (*s_changed)() = nullptr;
-static void (*s_home_settings)() = nullptr;
-void ScreenFrontlightSetHomeSettingsAction(void (*action)()){s_home_settings=action;}
 static bool (*s_reader_font_gesture)(bool) = nullptr;
 void ScreenSetReaderFontGesture(bool (*handler)(bool)) { s_reader_font_gesture=handler; }
 bool ScreenReaderFontGesture(bool open) { return s_reader_font_gesture && s_reader_font_gesture(open); }
@@ -49,6 +48,7 @@ void ScreenFrontlightSetChangedCallback(void (*changed)()) {
 
 struct ScreenFrontlightPanelUi {
     lv_obj_t* root = nullptr;                                                   // 全屏触摸遮罩
+    int width = 0, height = 0;
     EpdStatusBar previous_status;                                               // 原页面状态栏绑定
     lv_obj_t* panel_status_label = nullptr;                                     // 下拉状态栏绑定标识
     lv_obj_t* wifi = nullptr;                                                   // Wi-Fi 用户开关
@@ -364,6 +364,28 @@ static lv_obj_t* Slider(lv_obj_t* parent,int x,int y,int width,int height,int va
     return slider;
 }
 
+static void QuickSettingsResolutionChanged(lv_event_t* event) {
+    if (!s_ui.root) return;
+    auto* display = static_cast<lv_display_t*>(lv_event_get_target(event));
+    if (s_ui.width == lv_display_get_horizontal_resolution(display) &&
+        s_ui.height == lv_display_get_vertical_resolution(display)) return;
+    lv_async_call([](void*) {
+        if (!s_ui.root) return;
+        ScreenFrontlightHide();
+        ScreenFrontlightShow();
+    }, nullptr);
+}
+
+static bool s_resolution_hook_installed = false;
+static void EnsureQuickSettingsResolutionHook() {
+    if (s_resolution_hook_installed) return;
+    auto* display = lv_display_get_default();
+    if (!display) return;
+    lv_display_add_event_cb(display, QuickSettingsResolutionChanged,
+                            LV_EVENT_RESOLUTION_CHANGED, nullptr);
+    s_resolution_hook_installed = true;
+}
+
 void ScreenFrontlightShow() {
     if (!HomeIconDecoderReady()) {
         return;
@@ -371,8 +393,10 @@ void ScreenFrontlightShow() {
     if (UiInputQuickPanelBlocked() || s_ui.root || (BOARD_HAS_FRONTLIGHT && !Frontlight::GetInstance().initialized())) {
         return;
     }
+    EnsureQuickSettingsResolutionHook();
     auto* root = Box(lv_layer_top(), 0, 0, LV_HOR_RES, LV_VER_RES);
     s_ui.root = root;
+    s_ui.width=LV_HOR_RES; s_ui.height=LV_VER_RES;
     s_window_modal.Bind(root, [](void*) { ScreenFrontlightHide(); });
     lv_obj_add_event_cb(
         root,
@@ -405,8 +429,7 @@ void ScreenFrontlightShow() {
     const int seg_h=std::max<int>(44,UiSy(40));
     const int handle_h=std::max<int>(18,UiSy(18));
     const int top=status_h+gap;
-    const bool home_settings=s_home_settings&&ScreenIsHome()&&LV_VER_RES>LV_HOR_RES;
-    const int settings_h=home_settings?seg_h+gap:0;
+    const int settings_h=seg_h+gap;
     const int height=top+tile_h+gap+rows*(row_h+gap)+gap+seg_h+settings_h+handle_h+gap;
     auto* panel=Box(root,0,0,width,height);
     lv_obj_set_style_bg_color(panel,UiColorBackground(),0);
@@ -504,15 +527,13 @@ void ScreenFrontlightShow() {
         s_ui.profiles[i]=seg;
     }
     y+=seg_h;
-    if(home_settings){
-        y+=gap;
-        auto* settings=Tile(panel,margin,y,width-2*margin,seg_h,[](lv_event_t*){
-            lv_async_call([](void*){if(!ScreenIsHome()||!s_home_settings)return;ScreenFrontlightHide();s_home_settings();},nullptr);
-        });
-        auto* label=Label(settings,"Settings  >");
-        lv_obj_set_style_text_font(label,UiFont(UiFontRole::CaptionEmphasis),0);lv_obj_center(label);
-        y+=seg_h;
-    }
+    y+=gap;
+    auto* settings=Tile(panel,margin,y,width-2*margin,seg_h,[](lv_event_t*){
+        lv_async_call([](void*){ScreenFrontlightHide();UiOpenApp(UiAppId::Settings);},nullptr);
+    });
+    auto* label=Label(settings,"Settings  >");
+    lv_obj_set_style_text_font(label,UiFont(UiFontRole::CaptionEmphasis),0);lv_obj_center(label);
+    y+=seg_h;
     // Grab handle: the panel closes with a tap below it or a swipe up.
     auto* handle=Box(panel,(width-UiSx(36))/2,y+(handle_h+gap-5)/2,UiSx(36),5);
     lv_obj_set_style_bg_color(handle,UiColorForeground(),0);
