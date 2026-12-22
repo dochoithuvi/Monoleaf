@@ -88,12 +88,12 @@ int main() {
     assert(!mlperf::FormatGroup(out, sizeof(out), Stat::PageQueue, Stat::PageTotal));  // window was reset
     assert(mlperf::FormatGroup(out, sizeof(out), Stat::EpdGuardWait, Stat::EpdTotal));
     assert(std::strcmp(out, "scan=1/1200/1200/1") == 0);
-    // The first call opens the window; nothing is printed before 30 s have passed.
+    // The first call opens the window; nothing is printed before 5 minutes have passed.
     mlperf::ReportIfDue(false);
     mlperf::Record(Stat::PageTotal, 300000);
-    g_now_us += 10'000'000;
+    g_now_us += 100'000'000;
     mlperf::ReportIfDue(false);
-    g_now_us += 25'000'000;
+    g_now_us += 205'000'000;
     mlperf::ReportIfDue(true);   // due, but the panel is scanning: nothing is printed
     mlperf::ReportIfDue(false);
     return 0;
@@ -110,8 +110,8 @@ with tempfile.TemporaryDirectory() as work:
                     "-o", str(work / "perf")], check=True)
     output = subprocess.run([str(work / "perf")], check=True, capture_output=True, text=True).stdout
     lines = output.splitlines()
-    assert len(lines) == 3, output  # window line, page line, mem line; printed once, after 30 s
-    assert "window=35s" in lines[0], output
+    assert len(lines) == 3, output  # window line, page line, mem line; printed once, after 5 minutes
+    assert "window=305s" in lines[0], output
     assert lines[1].endswith("page total=1/300/300/0"), output
 print("trace diagnostics ok")
 

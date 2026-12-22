@@ -96,7 +96,8 @@ inline bool FormatGroup(char* out, size_t capacity, Stat first, Stat last, uint3
     return any;
 }
 
-inline constexpr int64_t kWindowUs = 30 * 1000 * 1000;
+// 1.5.8 release: one summary every 5 minutes (was 30 s on the trace build), to keep the card log small.
+inline constexpr int64_t kWindowUs = 300LL * 1000 * 1000;
 
 // True when a summary is due (cheap; lets the caller take the panel render guard only when needed).
 inline bool ReportDue() {
