@@ -21,6 +21,9 @@ void SystemMonitor_Start() {
             uint64_t prev_us = static_cast<uint64_t>(esp_timer_get_time());
             uint64_t last_loop_end_us = 0;
             unsigned dma_min_reported_kb = 0;  // 0 until the first reading
+            // Monoleaf 1.5.8: report failed allocations as they happen (registers the heap callback once).
+            uint32_t alloc_failures_seen = 0;
+            const bool alloc_counter = FirmwareReadAllocationFailures(alloc_failures_seen);
 
             while (true) {
                 vTaskDelay(pdMS_TO_TICKS(1000));
@@ -44,6 +47,16 @@ void SystemMonitor_Start() {
                     ESP_LOGW("系统监控", "@@@DMA   | 历史最小降至 %u KB (上次 %u KB)", dma_min_now_kb,
                              dma_min_reported_kb);
                     dma_min_reported_kb = dma_min_now_kb;
+                }
+                uint32_t alloc_failures_now = 0;
+                if (alloc_counter && FirmwareReadAllocationFailures(alloc_failures_now) &&
+                    alloc_failures_now != alloc_failures_seen) {
+                    ESP_LOGW("系统监控", "@@@ALLOC | 分配失败 +%lu (总 %lu) | DMA 剩余 %u KB",
+                             static_cast<unsigned long>(alloc_failures_now - alloc_failures_seen),
+                             static_cast<unsigned long>(alloc_failures_now),
+                             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT |
+                                                                           MALLOC_CAP_DMA) / 1024));
+                    alloc_failures_seen = alloc_failures_now;
                 }
                 if (now_us - prev_us < kReportUs) {
                     continue;

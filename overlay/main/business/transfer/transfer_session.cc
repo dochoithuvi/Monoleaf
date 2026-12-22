@@ -16,7 +16,9 @@
 #include "sysmgmt/power/policy/power_policy.h"
 
 static constexpr const char* TAG = "TransferSession";
-static constexpr uint32_t kStackBytes = 8192;
+// Monoleaf 1.5.8: internal RAM while Wi-Fi is on; a whole Drop session (hotspot, then the home network) used
+// 1.7 KB of the stock 8 KB on the device, so 5 KB still leaves twice that in reserve.
+static constexpr uint32_t kStackBytes = 5120;
 static std::mutex s_mutex;
 static std::atomic<uint32_t> s_generation{0};
 static TransferSessionMode s_mode = TransferSessionMode::Closed;

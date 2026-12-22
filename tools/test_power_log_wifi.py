@@ -34,4 +34,6 @@ executor = (ROOT / "sysmgmt/tasks/task_executor.cc").read_text()
 assert "operation=stack worker=%s" in executor
 assert "operation=stack task=%s" in (ROOT / "business/transfer/ap_request_worker.cc").read_text()
 assert "operation=stack task=transfer_mode" in (ROOT / "business/transfer/transfer_session.cc").read_text()
+assert "@@@ALLOC" in monitor and "FirmwareReadAllocationFailures(alloc_failures_now)" in monitor
+assert "static constexpr uint32_t kStackBytes = 5120;" in (ROOT / "business/transfer/transfer_session.cc").read_text()
 print("PASS 1.5.8 charger kick on input only, quieter monitor, Wi-Fi management buffers")
