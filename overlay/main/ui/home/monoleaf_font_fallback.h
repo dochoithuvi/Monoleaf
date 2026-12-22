@@ -27,3 +27,11 @@ extern const size_t kMlThaiFallbackFontSize;
  * @return number of fallback fonts added
  */
 int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path);
+
+/**
+ * @brief Monoleaf 1.5.8: choose the fallbacks for a reading font on the storage worker and keep the choice in
+ *        SD_PATH_BOOK_CACHE, so that MlAttachReaderFallbacks on the UI thread only stats the reading font.
+ *        Safe from any task; does nothing for a bitmap (.ef) font.
+ * @param primary_path full path of the reading font file
+ */
+void MlPrewarmReaderFallbacks(const char* primary_path);
