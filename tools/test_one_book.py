@@ -34,13 +34,15 @@ grid = library[library.index("static void BuildOneBookLibrary("):library.index("
 for action in ("OnFilter", "LeaveGroup();", "OnSearch", "OnRowClicked", "MonoleafAudiobooks_Create", "OnTransfer", "OnNext", "OnPrev"):
     assert action in grid, action
 
-# Home: the clock is drawn again only when its text changes, and the captions follow the key settings.
-clock = home[home.index("static void RefreshOneBookClock("):home.index("static void OnTimer(")]
+# Home: a clock that touches the panel once a minute, and three words that do what the front keys under them do.
+clock = home[home.index("static void RefreshClock() {"):home.index("static void OnTimer(")]
 assert "if(std::strcmp(lv_label_get_text(s.clock),text)!=0)lv_label_set_text(s.clock,text);" in clock
+assert "RefreshClock();" in home[home.index("static void OnTimer("):home.index("static constexpr int kKeyCenter")]
 one = home[home.index("static void BuildOneBook("):home.index("static void BuildAtelier(")]
-assert "KeyCaption(kKeyCenter[i])" in one and "kActionNames[KeyAction(i)]" in one and "s.key_labels[i]=label;" in one
-assert one.index("s.key_labels[i]=label;") < one.index("if(s.path.empty())return;")  # also on an empty Home
-centers = home.split("kKeyCenter[3] = {", 1)[1].split("}", 1)[0]
+assert "s.key_labels[i]=MlLabel(word,kActionNames[KeyAction(i)],MlText::Body);" in one
+assert "lv_obj_add_event_cb(word,OnHomeKeyClick," in one
+assert one.index("OnHomeKeyClick") < one.index("if(s.path.empty())return;"), "the words also show without a book"
+assert "RefreshClock" not in home[home.index("static void BuildAtelier("):]
 
 # Library: the real fitting code fills the tile for every shape of cover, so the covers of a row have one height.
 assert "const auto fit=s.one?ThumbnailFit::Cover:ThumbnailFit::Contain;" in library
@@ -104,16 +106,15 @@ int main() {
             assert(Inside(e));
         }
     }
-    // Cover, title and author follow each other down the page without touching (42 and 30 px fonts).
-    assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kKeyIconY);
-    // The clock sits above the cover; the button captions sit below the author line, apart from each other.
-    assert(kClockY >= 0 && kClockY + kClockH <= kCoverY);
-    const int centers[] = {KEY_CENTERS};
+    // Clock, cover, title, author and words follow each other down the page without touching (42 and 30 px fonts).
+    assert(kClockY >= 0 && kClockY + 50 <= kCoverY);
+    assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kPagerY);
+    // One word per front key: on the panel, apart, tall and wide enough to touch, and over its own key.
+    const int key_x[] = {70, 439, 614};
     for (int i = 0; i < 3; ++i) {
-        const Box key = KeyCaption(centers[i]);
-        assert(Inside(key) && key.w >= 80 && key.h >= 80 && kKeyIconY + kKeyIconH <= kKeyTextY);
-        assert(key.x + key.w / 2 == centers[i]);
-        for (int j = 0; j < i; ++j) assert(Apart(key, KeyCaption(centers[j])));
+        const Box w = KeyWord(i);
+        assert(Inside(w) && w.h >= 80 && w.w >= 150 && w.x < key_x[i] && key_x[i] < w.x + w.w);
+        for (int j = 0; j < i; ++j) assert(Apart(w, KeyWord(j)));
     }
     // Library: tiles and names stay on the panel, clear of each other, the words above and the pager below.
     for (int i = 0; i < kPerPage; ++i) {
@@ -129,10 +130,10 @@ int main() {
     assert(kArrowW >= 80 && kPagerH >= 80 && kTabsH >= 80 && kWordW >= 80 && kTileW >= 80);
 }
 """
-for code in (source.replace("KEY_CENTERS", centers), fit_source):
+for code in (source, fit_source):
   with tempfile.TemporaryDirectory() as tmp:
     cc, exe = Path(tmp) / "one_book.cc", Path(tmp) / "one_book"
     cc.write_text(code)
     subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", str(root / "ui/home"), str(cc), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
-print("PASS One book: geometry, page edges, saved style value, Library actions, even cover height, clock and key captions")
+print("PASS One book: geometry, page edges, saved style value, Library actions, even cover height, clock and key words")

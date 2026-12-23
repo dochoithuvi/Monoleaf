@@ -10,12 +10,10 @@ namespace one_book {
 
 inline constexpr int kPanelW = 684, kPanelH = 1216, kMargin = 36;
 
-// Home: the time, one cover, the page edges still to read beside it, two lines of text and the button captions.
-inline constexpr int kCoverW = 548, kCoverH = 822, kCoverY = 92;
-inline constexpr int kCaptionY = 932, kAuthorY = 996, kPercentW = 140;
-// The time above the cover, and at the bottom what each front button does, over the button itself.
-inline constexpr int kClockY = 24, kClockH = 52;
-inline constexpr int kKeyW = 132, kKeyIconY = 1082, kKeyIconH = 56, kKeyTextY = 1142, kKeyTextH = 40;
+// Home: the time, one cover, the page edges still to read beside it, two lines of text, and the words of the front keys.
+inline constexpr int kClockY = 20, kClockW = 160;
+inline constexpr int kCoverW = 548, kCoverH = 822, kCoverY = 78;
+inline constexpr int kCaptionY = 924, kAuthorY = 990, kPercentW = 140;
 inline constexpr int kCardPad = 56;
 inline constexpr int kEdges = 12, kEdgePitch = 5, kEdgeW = 2, kEdgeGap = 4, kEdgeInset = 6;
 
@@ -47,17 +45,19 @@ inline int ArrowX(int i) {
     return i ? kPanelW / 2 + kArrowGap : kPanelW / 2 - kArrowGap - kArrowW;
 }
 
-/** @brief Caption box of a front button centred at @p center; it may touch the panel edge but not leave it. */
-inline Box KeyCaption(int center) {
-    return {std::clamp(center - kKeyW / 2, 0, kPanelW - kKeyW), kKeyIconY, kKeyW, kKeyTextY + kKeyTextH - kKeyIconY};
-}
-
 inline Box Tile(int i) {
     return {kMargin + (i % kGridCols) * (kTileW + kTileGapX), kGridY + (i / kGridCols) * (kTileH + kTileGapY), kTileW,
             kTileH};
 }
 inline Box GroupRow(int i) {
     return {kMargin, kGridY + i * kGroupRowH, kPanelW - 2 * kMargin, kGroupRowH};
+}
+
+// Home: one word above each front key, on the line where the Library has its own words. The outer two start at the
+// margins; their touch areas run on to the edge of the panel.
+inline Box KeyWord(int i) {
+    constexpr int x[] = {0, 359, 519, kPanelW};
+    return {x[i], kPagerY, i == 0 ? 226 : x[i + 1] - x[i], kPagerH};
 }
 
 }  // namespace one_book
