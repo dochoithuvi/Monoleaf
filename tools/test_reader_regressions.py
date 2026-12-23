@@ -20,7 +20,7 @@ fallback = (root / "overlay/main/ui/apps/book/reader/book_reader_body.cc").read_
 assert "ReaderAlignedUnderlineTop(" in raster and "ReaderAlignedUnderlineTop(" in fallback
 snapshot = (root / "overlay/main/business/reader/book_home_snapshot.cc").read_text()
 streak = snapshot[snapshot.index("static bool IsReadingDate"):snapshot.index("static void AddDayLocked")]
-source = r'''
+source = f'#include "{root / "overlay/main/infra/mono_ink.h"}"\n' + r'''
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -119,7 +119,7 @@ int main() {
             const int xx=x+gx,yy=y+gy; const unsigned c=glyph[gy*stride+gx];
             if(xx<0||xx>=w||yy<0||yy>=h)continue;
             auto& dst=expected.pixels[yy*w+xx];
-            if(aa?c!=0:c>=128)dst=aa?(unsigned(dst)*(255-c)+127)/255:0;
+            if(aa?c!=0:c>=105)dst=aa?(unsigned(dst)*(255-c)+127)/255:0;
         }
         BlitGlyphA8(actual,x,y,glyph.data(),bw,bh,stride,aa,false,0);
         assert(actual.pixels==expected.pixels);
@@ -140,7 +140,7 @@ int main() {
             const unsigned c=glyph[gy*stride+(stretched?gx*bw/output_w:gx)];
             if(xx<0||xx>=w||yy<0||yy>=h)continue;
             auto& dst=expected.pixels[yy*w+xx];
-            if(aa?c!=0:c>=128)dst=aa?(unsigned(dst)*(255-c)+127)/255:0;
+            if(aa?c!=0:c>=105)dst=aa?(unsigned(dst)*(255-c)+127)/255:0;
         }
         BlitGlyphA8(actual,x,y,glyph.data(),bw,bh,stride,aa,true,stretched);
         assert(actual.pixels==expected.pixels);

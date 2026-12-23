@@ -1419,6 +1419,18 @@ static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,
     lv_obj_set_pos(plus,track_x+track_w+gap,caption_h+(control_h-button_h)/2);
     if(!enabled)lv_obj_set_style_text_color(caption,AtelierEdge(),0);
 }
+static int TextLook(){
+    return BookReaderPrefsAntialias()?std::clamp(TextValue(BookTextOption::AaStrength),0,2):-1;
+}
+static void SheetTextLook(lv_event_t* event){
+    lv_event_stop_bubbling(event);
+    const int look=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    if(look==TextLook())return;
+    BookReaderPrefsSetAntialias(look>=0);
+    if(look>=0)BookReaderPrefsSetTextValue(BookTextOption::AaStrength,look);
+    RequestSettingsSheetPaint();
+    RedrawReadingText();
+}
 static void AtelierQuickSettings(lv_obj_t* body){
     const int width=lv_obj_get_content_width(body);
     lv_obj_set_style_pad_row(body,UiSy(18),0);
@@ -1426,11 +1438,20 @@ static void AtelierQuickSettings(lv_obj_t* body){
                   BOARD_READER_LINE_GAP_MIN,BOARD_READER_LINE_GAP_MAX,true,true);
     AtelierSlider(body,LangString_BOOK_MARGIN,kAtelierMarginSlider,BookReaderPrefsMarginPreset(),0,
                   kBookReaderMarginPresetCount-1,true,true);
-    AtelierSlider(body,LangString_BOOK_AA_STRENGTH,static_cast<int>(BookTextOption::AaStrength),
-                  TextValue(BookTextOption::AaStrength),0,2,BookReaderPrefsAntialias()!=0,true);
     // "Info bar": one-tap reading information without opening More settings.
     // Off = Immersive, Minimal = pages + %, Full = chapter title + page in chapter + overall %.
     const int row_h=AtelierStackControlHeight(),caption_h=AtelierStackCaptionHeight();
+    {
+        // Crisp = black/white text and the short waveform; the other three keep grey edges and the long one.
+        auto* look=SheetBox(body,width,caption_h+row_h);
+        lv_obj_align(SheetLabel(look,"Reading text (Crisp = fastest)",UiFont(UiFontRole::Emphasis)),LV_ALIGN_TOP_LEFT,0,0);
+        const char* looks[]={"Crisp","Strong","Medium","Light"};
+        const int look_gap=UiSx(8),look_w=std::max<int>(1,(width-3*look_gap)/4);
+        for(int i=0;i<4;++i){
+            auto* chip=SheetButton(look,looks[i],look_w,row_h,SheetTextLook,i-1,TextLook()==i-1,UiSx(14));
+            lv_obj_set_pos(chip,i*(look_w+look_gap),caption_h);
+        }
+    }
     {
         auto* info=SheetBox(body,width,caption_h+row_h);
         auto* title=SheetLabel(info,"Info bar",UiFont(UiFontRole::Emphasis));

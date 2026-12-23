@@ -1,6 +1,7 @@
 #include "assets/lang_reader.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
+#include "ui/common/drawing/rendering/epd_content_role_extra.h"
 #include "ui/apps/book/reader/book_page_work.h"
 
 #pragma GCC optimize("O1")
@@ -488,6 +489,14 @@ void RenderReaderPage() {
         content_role = EpdContentRole::ReaderAntialias;
     }
     EpdSetContentRole(st.reader.content, content_role);
+    // Monoleaf: the page number and progress change on every turn. While they were grey, a black/white page was still
+    // sent through the long grey waveform. They now follow the reading text.
+    const bool mono_info = !BookReaderPrefsAntialias() && background != 3;
+    for (auto* host : {st.reader.info_header, st.reader.footer_host}) {
+        if (host && mono_info != EpdHasContentRole(host)) {
+            mono_info ? EpdSetContentRole(host, EpdContentRole::UiMonochrome) : EpdClearContentRole(host);
+        }
+    }
     const int64_t t0 = esp_timer_get_time();
 
     const lv_font_t* book_font = BookFont();

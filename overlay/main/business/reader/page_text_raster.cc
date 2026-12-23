@@ -13,6 +13,7 @@
 #include "reader_page_render.h"
 #include "text_encoding.h"
 #include "vertical_text.h"
+#include "infra/mono_ink.h"
 
 static constexpr int kGlyphScratch = 96;
 
@@ -68,7 +69,7 @@ static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a
                     }
                 }
             }else{
-                for(int i=0;i<count;++i)if(src[i]>=128)dst[i]=0;
+                for(int i=0;i<count;++i)if(MonoInk(src[i]))dst[i]=0;
             }
         }
         return;
@@ -79,7 +80,7 @@ static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a
         for (int gx = 0; gx < output_w; ++gx) {
             const uint8_t coverage = row[rotated_height > 0 ? gx * box_w / output_w : gx];
             // Preserve coverage in the actual pre-rasterized reading path.
-            if (antialias ? coverage != 0 : coverage >= 128) {
+            if (antialias ? coverage != 0 : MonoInk(coverage)) {
                 const int x = dst_x + box_h - 1 - gy;
                 const int y = dst_y + gx;
                 if (x < 0 || y < 0 || x >= img.width || y >= img.height) {

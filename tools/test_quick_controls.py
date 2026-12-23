@@ -13,7 +13,7 @@ assert "ui/apps/book/" not in touch
 assert "OpenReadFontSettings();" in (root / "ui/apps/book/book_screen.cc").read_text()
 assert "ScreenFrontlightOwnsDrag(origin.x, origin.y)" in touch
 quick = sheet.split("static void AtelierQuickSettings",1)[1].split("static void BuildSheetSettings",1)[0]
-for token in ("BookTextOption::LineGap", "BookReaderPrefsMarginPreset", "BookTextOption::AaStrength", "kAtelierAdvanced"):
+for token in ("BookTextOption::LineGap", "BookReaderPrefsMarginPreset", "SheetTextLook", "kAtelierAdvanced"):
     assert token in quick
 assert "AddSwitchRow" not in quick
 print("PASS quick-control state wiring and edge gesture/reader control source checks")

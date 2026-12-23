@@ -10,6 +10,7 @@
 #include "epd_content_role_extra.h"
 #include "epd_dither.h"
 #include "ui/common/drawing/ui_theme.h"
+#include "infra/mono_ink.h"
 #include "infra/monoleaf_status_prefs.h"
 
 static EpdContentRole ContentRole(lv_obj_t* object);
@@ -225,7 +226,8 @@ static void Blend(lv_draw_task_t* task, const lv_draw_sw_blend_dsc_t* dsc) {
         if (preserve) {
             return input;
         }
-        const uint8_t threshold = task->type == LV_DRAW_TASK_TYPE_LABEL ? 0 : 127;
+        // Monoleaf: labels were inked wherever a glyph touched a pixel at all, which made 8-bit UI fonts fat.
+        const uint8_t threshold = task->type == LV_DRAW_TASK_TYPE_LABEL ? kMonoInkCoverage - 1 : 127;
         for (int x = 0; x < width; ++x) {
             mask_row[x] = input[x] > threshold ? 255 : 0;
         }
