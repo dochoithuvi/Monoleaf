@@ -157,6 +157,34 @@ struct ReaderEnglishBreak {
 
 static constexpr size_t kReaderEnglishSuffixLimit = 2; // kept for the TXT probe buffer size
 
+// Where a page opened at a percentage starts, for a target `wanted` bytes into `text` (`before` = bytes of the
+// paragraph in front of it). SIZE_MAX: at the start of the paragraph, which is near enough. Otherwise the next
+// word, or a whole character in scripts without spaces; never inside a character or before a combining mark.
+static inline size_t ReaderProgressOffset(std::string_view text, size_t wanted, size_t before) {
+    constexpr size_t kNear = 400, kSearch = 160;
+    if (text.empty() || before + wanted < kNear) {
+        return SIZE_MAX;
+    }
+    wanted = wanted < text.size() ? wanted : text.size() - 1;
+    for (size_t i = wanted; i + 1 < text.size() && i - wanted < kSearch; ++i) {
+        if ((text[i] == ' ' || text[i] == '\n') && text[i + 1] != ' ' && text[i + 1] != '\n') {
+            return i + 1;
+        }
+    }
+    size_t at = wanted;
+    for (;;) {
+        while (at > 0 && (static_cast<unsigned char>(text[at]) & 0xC0) == 0x80) {
+            --at;
+        }
+        uint32_t cp = 0;
+        ReaderUtf8Decode(text, at, &cp);
+        if (at == 0 || !(ReaderZeroWidthMark(cp) || ReaderThaiAttachesLeft(cp))) {
+            return at;
+        }
+        --at;
+    }
+}
+
 // Keep the previous fingerprint for enabled and vertical modes, and distinguish the
 // horizontal disabled mode from the same legacy layout for every input fingerprint.
 static inline uint32_t ReaderHyphenationFingerprint(uint32_t fingerprint, bool vertical, bool enabled) {

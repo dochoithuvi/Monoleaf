@@ -1683,6 +1683,8 @@ void BookSession::Close() {
     chapter_preview_pending_ = false;
     chapter_layout_generation_ = 0;
     pending_structure_.reset();
+    structure_sizes_ready_.store(false);
+    structure_sizes_only_.store(false);
     txt_structure_scan_.reset();
     structure_scan_sizes_.clear();
     structure_scan_toc_content_.clear();
@@ -2400,6 +2402,101 @@ bool BookSession::ResolveTocPreview(int index) {
         return false;
     }
     preview_toc_index_ = index;
+    source_preview_history_.clear();
+    return true;
+}
+
+// Monoleaf: go to a percentage before the first full layout is published. Counts the text like
+// BuildReadingChapters and numbers the blocks like PaginateSourceChapter, then lays out one page.
+bool BookSession::ResolveProgressPreview(int progress_x10) {
+    const auto* owner = navigation_source_ ? navigation_source_ : this;
+    if (!source_sizes_ || source_sizes_->size() != static_cast<size_t>(source_chapter_count_) + 1) {
+        return false;
+    }
+    if (navigation_loading_chapter_) {
+        navigation_loading_chapter_->store(true);
+    }
+    const auto& sizes = *source_sizes_;
+    const uint64_t total = sizes.back();
+    const uint64_t target = (total ? total - 1 : 0) * std::clamp(progress_x10, 0, 1000) / 1000;
+    const int source = static_cast<int>(std::clamp<ptrdiff_t>(
+        std::upper_bound(sizes.begin(), sizes.end(), target) - sizes.begin() - 1, 0, source_chapter_count_ - 1));
+    const uint64_t wanted = target - std::min(target, sizes[source]);
+    auto* epub = owner->epub_.get();
+    auto* ebook = owner->ebook_.get();
+    if (!epub && !ebook) {
+        return false;
+    }
+    LayoutAnchor anchor;
+    anchor.valid = true;
+    anchor.source_chapter = ebook ? ebook_spine_[source] : source;
+    anchor.source_block = 0;
+    {
+        std::lock_guard<std::mutex> lock(owner->chapter_io_mu_);
+        const auto stopped = [&] {
+            return (navigation_cancelled_ && navigation_cancelled_->load()) || owner->background_paused_.load();
+        };
+        bool first = true, found = false;
+        uint32_t block_index = UINT32_MAX, block_offset = 0;
+        uint64_t bytes = 0;
+        const auto locate = [&](const ContentBlock& block) {
+            if (!block.continuation) {
+                ++block_index;
+                block_offset = 0;
+            }
+            const uint32_t length = block.kind == ContentKind::kImage ? 1 : block.text.size();
+            anchor.source_block = block_index;
+            anchor.source_offset = 0;
+            anchor.source_para_start = true;
+            if (wanted < bytes + length) {
+                found = true;
+                const size_t at = ReaderProgressOffset(block.text, static_cast<size_t>(wanted - bytes), block_offset);
+                if (block.kind == ContentKind::kText && at != SIZE_MAX) {
+                    anchor.source_offset = block_offset + static_cast<uint32_t>(at);
+                    anchor.source_para_start = false;
+                }
+            }
+            bytes += length;
+            block_offset += length;
+            return !found && !stopped();
+        };
+        const auto sink = [&](ContentBlock&& block) {
+            if (!first || page_images_mode_) {
+                return locate(block);
+            }
+            first = false;
+            bool inserted = false;
+            std::vector<ContentBlock> initial;
+            initial.push_back(std::move(block));
+            EnsureChapterTitleInBlocks(ebook ? ebook->ChapterTitle(ebook_spine_[source]) :
+                                       FormatChapterOrdinalTitle(source + 1), source + 1, initial, &inserted);
+            for (size_t i = 0; i < initial.size(); ++i) {
+                if (epub && inserted && i == 0) {
+                    ++block_index;  // numbered, but not part of the book's text
+                    continue;
+                }
+                if (!locate(initial[i])) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        const bool ok = epub ? epub->StreamChapterBlocks(source, sink, {}, navigation_cancelled_) :
+                               ebook->StreamChapterBlocks(ebook_spine_[source], sink);
+        if (stopped()) {
+            error_ = BookReadError::kCancelled;
+            return false;
+        }
+        if (!ok && !found) {
+            error_ = epub ? epub->Error() : ebook->Error();
+            return false;
+        }
+    }
+    if (!PrepareSourcePreview(anchor)) {
+        return false;
+    }
+    restored_progress_x10_ = std::clamp(progress_x10, 0, 1000);
+    preview_toc_index_ = -1;
     source_preview_history_.clear();
     return true;
 }
@@ -4324,6 +4421,12 @@ bool BookSession::FinishStructureLayout(const LayoutAnchor& anchor, uint32_t gen
             }
         }
     }
+    // Monoleaf: publish the sizes first, then look for a waiting jump (RequestChapterSizes does the reverse).
+    structure_sizes_ready_.store(info_.format != BookFormat::kTxt);
+    if (structure_sizes_only_.exchange(false)) {
+        error_ = BookReadError::kCancelled;
+        return false;
+    }
     if (StructureScanInterrupted(generation)) {
         return false;
     }
@@ -4457,6 +4560,8 @@ void BookSession::CommitLiveRelayout(const LayoutAnchor& anchor) {
             page_index_ = pending_chapter_anchor_page_;
         }
         pending_structure_.reset();
+        structure_sizes_ready_.store(false);
+        structure_sizes_only_.store(false);
         error_ = BookReadError::kNone;
         return;
     }
@@ -4821,9 +4926,15 @@ bool BookSession::GoToReadingProgress(int progress_x10) {
             target.valid = true;
             target.source_chapter = info_.format == BookFormat::kEbook ? ebook_spine_.front() : 0;
             target.source_block = 0;
-            return PrepareSourcePreview(target);
+            if (!PrepareSourcePreview(target)) {
+                return false;
+            }
+            restored_progress_x10_ = 0;
+            preview_toc_index_ = -1;
+            source_preview_history_.clear();
+            return true;
         }
-        return false;
+        return ResolveProgressPreview(progress_x10);
     }
     if (!open_ || !source_sizes_ || source_sizes_->empty()) {
         return false;

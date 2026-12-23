@@ -1912,7 +1912,16 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
     auto* section=SheetBox(body,width,pager_h);
     auto* heading=SheetLabel(section,"Typeface",UiFont(UiFontRole::CaptionEmphasis));
     lv_obj_align(heading,LV_ALIGN_LEFT_MID,0,0);
+    auto* get=SheetButton(section,"Get fonts",UiSx(112),pager_h,[](lv_event_t* e){
+        lv_event_stop_bubbling(e);
+        if(!Book_State().reader.opening.load())OpenReadingFontStore();
+    },0,false);
+    lv_obj_set_style_border_width(get,1,0);
+    ScreenFitLabel(lv_obj_get_child(get,0),UiSx(100),pager_h-4,font);
+    lv_obj_center(lv_obj_get_child(get,0));
+    lv_obj_align(get,LV_ALIGN_RIGHT_MID,0,0);
     if(batch_count>1){
+        lv_obj_align_to(get,heading,LV_ALIGN_OUT_RIGHT_MID,UiSx(8),0);
         const int aw=std::max<int>(UiSx(42),pager_h);
         auto* next=AtelierChevron(section,aw,pager_h,FontFamilyPage,1,1,!settings.font_scan_loading&&settings.font_list_page+1<batch_count);
         lv_obj_align(next,LV_ALIGN_RIGHT_MID,0,0);

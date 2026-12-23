@@ -32,7 +32,9 @@ constexpr lv_coord_t kCoverSpineInset = UiSx(6);  // 书脊竖线相对左边框
 constexpr lv_coord_t kRowBorderW = UiSx(2);
 constexpr lv_coord_t kRowRadius = UiSx(8);
 constexpr lv_coord_t kReadPadTop = kListPad;        // 与左右边距一致
-constexpr int kReadFontPageSize = 24;               // Compact font chooser, bounded directory batch
+// Files read at once. A family has up to four files and is grouped inside one batch, so the batch must be large
+// enough for the usual collection: a family cut in two shows up twice, each time with some styles missing.
+constexpr int kReadFontPageSize = 64;
 constexpr int kFontListPageSize = 6;                // 设置卡字体列表每页固定行数
 constexpr uint32_t kLayoutDebounceMs = 300;         // 抬起且停顿后再排版（定时器内仍会等手指）
 constexpr uint32_t kLayoutHintTickMs = 2000;        // 分阶段编排结果发布与提示到期检查

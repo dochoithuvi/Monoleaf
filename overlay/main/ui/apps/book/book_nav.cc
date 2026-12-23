@@ -45,6 +45,7 @@
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/settings/book_font_multi.h"
+#include "ui/home/monoleaf_font_store_ui.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "ui/apps/book/settings/book_ttf_panel.h"
 #include "ui/apps/book/shelf/book_bookshelf.h"
@@ -586,6 +587,11 @@ void OpenReadingWallpaper() {
     ScreenNavigateTo(WallpaperScreen::CreateForReading, ResumeReadingSettings);
 }
 
+void OpenReadingFontStore() {
+    CancelReadFontScan();  // drops the cached folder pages: new fonts are listed on return
+    ScreenNavigateTo(MonoleafFontStore_Create, ResumeReadingSettings);
+}
+
 // 回调统一经 UI 邮箱执行；投递失败时上下文仍由调用方持有。
 bool BookLvAsync(void (*cb)(void*), void* user_data) {
     const bool ok = ScreenLvAsync(cb, user_data);
@@ -681,6 +687,12 @@ void CancelPageImageLoad() {
     st.reader.page_image_again = false;
 }
 
+// Monoleaf: until the first full layout is published, a percentage needs the size of every chapter.
+static bool ProgressNeedsChapterSizes(const BookSession& session, BookNavKind kind, int value) {
+    return kind == BookNavKind::kProgress && value != 0 && session.StructurePending() &&
+           session.LiveRelayoutPending() && session.Info().format != BookFormat::kTxt;
+}
+
 bool RequestReaderNavigation(BookNavKind kind, int value) {
     auto& st = Book_State();
     if (!st.reader.session || !st.reader.session->IsOpen() || st.reader.opening.load() || st.reader.deferred_cleanup ||
@@ -721,9 +733,11 @@ bool RequestReaderNavigation(BookNavKind kind, int value) {
     if (kind != BookNavKind::kRefresh || idle_after_us == 0 || st.reader.layout_busy.load()) {
         idle_after_us = requested_us + 1500000;
     }
-    const bool waits_for_structure = kind == BookNavKind::kProgress && value != 0 &&
-                                     st.reader.session->StructurePending() && st.reader.session->LiveRelayoutPending() &&
-                                     st.reader.session->Info().format != BookFormat::kTxt;
+    const bool waits_for_structure = ProgressNeedsChapterSizes(*st.reader.session, kind, value) &&
+                                     !st.reader.session->RequestChapterSizes();
+    if (waits_for_structure) {
+        idle_after_us = requested_us;  // nothing to wait for: read the sizes now
+    }
     if ((st.reader.layout_busy.load() && !waits_for_structure) ||
         (page_work_busy && !relative && kind != BookNavKind::kRefresh)) {
         if (relative && st.reader.layout_busy.load()) {
@@ -939,9 +953,9 @@ void PollReaderPageWork() {
         st.reader.session->LiveRelayoutPending()) {
         idle_after_us = esp_timer_get_time() + 1500000;
     }
-    const bool waits_for_structure = pending && pending_kind == BookNavKind::kProgress && pending_value != 0 &&
-                                     st.reader.session && st.reader.session->StructurePending() && st.reader.session->LiveRelayoutPending() &&
-                                     st.reader.session->Info().format != BookFormat::kTxt;
+    const bool waits_for_structure = pending && st.reader.session &&
+                                     ProgressNeedsChapterSizes(*st.reader.session, pending_kind, pending_value) &&
+                                     !st.reader.session->ChapterSizesReady();
     if (!ReaderPageWorkPending() && !ready && st.reader.content && st.reader.session && st.reader.session->IsOpen() &&
         !st.reader.standby_paused && !st.reader.deferred_cleanup && !st.reader.layout_again &&
         !st.reader.prefs_reopen_pending && !st.reader.layout_debounce_timer && !st.reader.opening.load() &&

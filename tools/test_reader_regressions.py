@@ -154,3 +154,159 @@ with tempfile.TemporaryDirectory() as temp:
     cpp.write_text(source)
     subprocess.run(["g++", "-std=c++17", "-O2", str(cpp), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
+
+# A jump to a percentage before the first full layout is published (what a KOReader Sync pull does right after a
+# book opens): it must not wait for the page layout of the chapter being left, and must land on the right paragraph.
+session = (root / "overlay/main/business/reader/book_session.cc").read_text()
+session_h = (root / "overlay/main/business/reader/book_session.h").read_text()
+session_nav = (root / "overlay/main/business/reader/book_session_nav.cc").read_text()
+resolve = session[session.index("bool BookSession::ResolveProgressPreview("):session.index("bool BookSession::StructureScanInterrupted(")]
+handshake = session_h[session_h.index("    bool RequestChapterSizes() {"):session_h.index("    /** @brief Monoleaf: the chapter sizes are known")]
+finish = session[session.index("bool BookSession::FinishStructureLayout("):session.index("bool BookSession::FinishLiveRelayout(")]
+ready_at = finish.index("structure_sizes_ready_.store(info_.format != BookFormat::kTxt);")
+stop_at = finish.index("if (structure_sizes_only_.exchange(false)) {")
+assert finish.index("staged.SaveStructureCache(") < ready_at < stop_at < finish.index("staged.PaginateChapter(")
+assert session.count("structure_sizes_ready_.store(false);") == session.count("pending_structure_.reset();") == 2
+assert "restored_progress_x10_ = cursor.restored_progress_x10_;" in session_nav
+assert "cursor->source_sizes_ = pending_structure_->source_sizes_;" in session_nav
+request = nav[nav.index("bool RequestReaderNavigation("):nav.index("static void PublishReaderPage(")]
+assert "!st.reader.session->RequestChapterSizes();" in request and "idle_after_us = requested_us;" in request
+source = f'#include "{root / "overlay/main/business/reader/vertical_text.h"}"\n' + r'''
+#include <algorithm>
+#include <atomic>
+#include <cassert>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <string>
+#include <thread>
+#include <vector>
+#include <iostream>
+enum class ContentKind { kText, kImage };
+enum class BookReadError { kNone, kCancelled, kInvalidData };
+struct ContentBlock { ContentKind kind = ContentKind::kText; std::string text; bool continuation = false; };
+using Sink = std::function<bool(ContentBlock&&)>;
+struct Doc {
+    std::vector<std::vector<ContentBlock>> chapters;
+    bool Stream(int c, const Sink& sink) {
+        for (auto block : chapters[c]) if (!sink(std::move(block))) return false;
+        return true;
+    }
+    bool StreamChapterBlocks(int c, const Sink& sink, std::nullptr_t = {}, const std::atomic<bool>* = nullptr) { return Stream(c, sink); }
+    BookReadError Error() { return BookReadError::kInvalidData; }
+    std::string ChapterTitle(int) { return "t"; }
+};
+static bool insert_title = false;
+static std::string FormatChapterOrdinalTitle(int) { return "Chapter"; }
+static void EnsureChapterTitleInBlocks(const std::string&, int, std::vector<ContentBlock>& blocks, bool* inserted) {
+    if (!insert_title) return;
+    blocks.insert(blocks.begin(), ContentBlock{ContentKind::kText, "INSERTED TITLE"});
+    *inserted = true;
+}
+struct LayoutAnchor { bool valid = false; uint32_t source_chapter = 0, source_block = UINT32_MAX, source_offset = 0; bool source_para_start = true; };
+struct Protocol {
+    std::atomic<bool> structure_sizes_ready_{false}, structure_sizes_only_{false};
+''' + handshake + r'''
+};
+struct BookSession {
+    const BookSession* navigation_source_ = nullptr;
+    const std::atomic<bool>* navigation_cancelled_ = nullptr;
+    std::atomic<bool>* navigation_loading_chapter_ = nullptr;
+    std::shared_ptr<const std::vector<uint64_t>> source_sizes_;
+    int source_chapter_count_ = 0, restored_progress_x10_ = 0, preview_toc_index_ = 7;
+    std::unique_ptr<Doc> epub_, ebook_;
+    std::vector<int> ebook_spine_;
+    std::vector<LayoutAnchor> source_preview_history_{1};
+    mutable std::mutex chapter_io_mu_;
+    std::atomic<bool> background_paused_{false};
+    mutable std::atomic<BookReadError> error_{BookReadError::kNone};
+    bool page_images_mode_ = false;
+    LayoutAnchor got;
+    bool PrepareSourcePreview(const LayoutAnchor& a) { got = a; return true; }
+    bool ResolveProgressPreview(int);
+};
+''' + resolve + r'''
+int main() {
+    std::mt19937 rng(20261223);
+    for (int round = 0; round < 400; ++round) {
+        BookSession s;
+        const bool epub = round % 2;
+        insert_title = round % 4 < 2;
+        auto doc = std::make_unique<Doc>();
+        std::vector<uint64_t> sizes{0};
+        struct Para { int chapter; uint32_t block; uint64_t begin; std::string text; bool image; };
+        std::vector<Para> paras;
+        s.source_chapter_count_ = 1 + rng() % 6;
+        for (int c = 0; c < s.source_chapter_count_; ++c) {
+            s.ebook_spine_.push_back(c);
+            doc->chapters.emplace_back();
+            uint64_t at = sizes.back();
+            uint32_t block = 0;
+            const int count = rng() % 12;
+            if (count && insert_title) {
+                if (!epub) { paras.push_back({c, block, at, "INSERTED TITLE", false}); at += 14; }
+                ++block;
+            }
+            for (int p = 0; p < count; ++p, ++block) {
+                const bool image = rng() % 9 == 0;
+                std::string text;
+                const size_t target = rng() % (rng() % 4 ? 300 : 5000);
+                static const char* words[] = {"một ", "tiếng ", "đường ", "page ", "ไทยที่", "漢字", "e\xCC\x81 "};
+                do text += words[rng() % 7]; while (text.size() < target);
+                paras.push_back({c, block, at, image ? "" : text, image});
+                if (image) { doc->chapters[c].push_back({ContentKind::kImage, "", false}); ++at; continue; }
+                at += text.size();
+                // Long paragraphs arrive in several chunks, cut at character boundaries.
+                for (size_t from = 0; from < text.size();) {
+                    size_t to = std::min(text.size(), from + 700 + rng() % 900);
+                    while (to < text.size() && (static_cast<unsigned char>(text[to]) & 0xC0) == 0x80) ++to;
+                    doc->chapters[c].push_back({ContentKind::kText, text.substr(from, to - from), from != 0});
+                    from = to;
+                }
+            }
+            sizes.push_back(at);
+        }
+        if (sizes.back() == 0) continue;
+        s.source_sizes_ = std::make_shared<const std::vector<uint64_t>>(sizes);
+        (epub ? s.epub_ : s.ebook_) = std::move(doc);
+        for (int p = 1; p <= 1000; p += 1 + rng() % 40) {
+            assert(s.ResolveProgressPreview(p));
+            assert(s.restored_progress_x10_ == p && s.preview_toc_index_ == -1);
+            const uint64_t target = (sizes.back() - 1) * p / 1000;
+            const Para* want = nullptr;
+            for (const auto& para : paras) if (para.begin <= target) want = &para;
+            assert(want && int(s.got.source_chapter) == want->chapter && s.got.source_block == want->block);
+            const uint64_t into = target - want->begin;
+            if (s.got.source_para_start) { assert(s.got.source_offset == 0 && (want->image || into < 400)); continue; }
+            const uint32_t o = s.got.source_offset;
+            assert(into >= 400 && o < want->text.size() && o <= into + 161 && into <= o + 32u);
+            uint32_t cp = 0;
+            assert((static_cast<unsigned char>(want->text[o]) & 0xC0) != 0x80);
+            ReaderUtf8Decode(want->text, o, &cp);
+            assert(!ReaderZeroWidthMark(cp) && !ReaderThaiAttachesLeft(cp));
+        }
+        std::atomic<bool> cancel{true};
+        s.navigation_cancelled_ = &cancel;
+        assert(!s.ResolveProgressPreview(500) || s.source_sizes_->back() == 0);
+    }
+    // The jump and the worker meet without a lock: either the jump sees the sizes, or the worker sees the jump.
+    for (int i = 0; i < 4000; ++i) {
+        Protocol p;
+        bool ready = false, stopped = false;
+        std::thread worker([&] { p.structure_sizes_ready_.store(true); stopped = p.structure_sizes_only_.exchange(false); });
+        ready = p.RequestChapterSizes();
+        worker.join();
+        assert(ready || stopped);
+        assert(!p.structure_sizes_only_.load());
+    }
+    std::cout << "PASS: early jump to a percentage lands on the right paragraph, never inside a character, and never waits for the old chapter\n";
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp = Path(temp) / "test.cc"
+    exe = Path(temp) / "test"
+    cpp.write_text(source)
+    subprocess.run(["g++", "-std=c++17", "-O1", "-g", "-pthread", "-fsanitize=address,undefined",
+                    "-fno-sanitize-recover=all", str(cpp), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
