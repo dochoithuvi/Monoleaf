@@ -697,7 +697,6 @@ static lv_obj_t* CreateHomeScreen(bool apps) {
             lv_obj_move_to_index(status.battery_label,0);
         }
         const bool classic=HomeMinimal_IsClassic();
-        ScreenFrontlightSetHomeSettingsAction(classic?nullptr:+[](){MlOpenTab(MlTab::Settings);});
         if(!classic){
             // Preserve the live bindings for Quick Control and battery warnings,
             // but the normal Home no longer renders the clock or battery row.
