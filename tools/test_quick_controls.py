@@ -3,6 +3,16 @@ root = Path(__file__).resolve().parents[1] / "overlay/main"
 panel = (root / "ui/common/widgets/screen_frontlight.cc").read_text()
 touch = (root / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy_touch.cc").read_text()
 sheet = (root / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
+home = (root / "ui/home/home_screen.cc").read_text()
+frontlight_header = (root / "ui/common/widgets/screen_frontlight.h").read_text()
+assert "ScreenIsHome()" not in panel
+assert "s_home_settings" not in panel
+assert "ScreenFrontlightSetHomeSettingsAction" not in panel+home+frontlight_header
+assert "UiOpenApp(UiAppId::Settings)" in panel
+assert "const int settings_h=seg_h+gap;" in panel
+assert "LV_EVENT_RESOLUTION_CHANGED" in panel
+assert "s_ui.width=LV_HOR_RES" in panel and "s_ui.height=LV_VER_RES" in panel
+assert "QuickSettingsResolutionChanged" in panel and "ScreenFrontlightShow();" in panel
 for token in ("ScreenCreateStatusBar(root, true)", "NetworkWifiToggle()", "BlePageTurnerSetEnabled", "light.target_brightness()", "light.warmth()", "LV_SLIDER_ORIENTATION_HORIZONTAL", "EpdSetRefreshProfile", "EpdSetFullRefreshCount", "SaveLight()", "s_window_modal.Bind", "ScreenFrontlightOwnsDrag"):
     assert token in panel, token
 assert "kQuickCatPawImage" not in panel
@@ -13,7 +23,7 @@ assert "ui/apps/book/" not in touch
 assert "OpenReadFontSettings();" in (root / "ui/apps/book/book_screen.cc").read_text()
 assert "ScreenFrontlightOwnsDrag(origin.x, origin.y)" in touch
 quick = sheet.split("static void AtelierQuickSettings",1)[1].split("static void BuildSheetSettings",1)[0]
-for token in ("BookTextOption::LineGap", "BookReaderPrefsMarginPreset", "BookTextOption::AaStrength", "kAtelierAdvanced"):
+for token in ("BookTextOption::LineGap", "BookReaderPrefsMarginPreset", "SheetTextLook", "kAtelierAdvanced"):
     assert token in quick
 assert "AddSwitchRow" not in quick
 print("PASS quick-control state wiring and edge gesture/reader control source checks")

@@ -27,6 +27,7 @@
 #include <new>
 #include <unordered_map>
 #include <string>
+#include <utility>
 #include <vector>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -46,6 +47,7 @@
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/storage_error_text.h"
 #include "ui/common/widgets/screen_keyboard.h"
 #include "ui/home/monoleaf_ui.h"
 
@@ -243,6 +245,7 @@ struct ScanResult {
 static void ApplyScan(void* user_data);
 static void ApplyFilter();
 static void EnsureIndex();
+static constexpr const char* kNoBooks = "No books. Copy EPUB files to the SD card or tap Import.";
 static bool GroupList(){return s.filter!=0 && s.group_key.empty();}
 static bool GroupsPending(){return s.filter!=0 && std::any_of(s.all.begin(),s.all.end(),[](const Book& b){return !b.indexed;});}
 static ml_library::Group GroupFor(const Book& b){return s.filter==1?ml_library::AuthorGroup(b.author):ml_library::CollectionGroup(b.path,SD_PATH_BOOKS);}
@@ -570,6 +573,9 @@ static void ShowPage() {
     }
     if (s.empty != nullptr) {
         if (s.loaded && s.books.empty()) {
+            // An unreadable or missing card used to look like an empty library.
+            const char* problem = StorageCardProblemText();
+            lv_label_set_text(s.empty, problem ? problem : kNoBooks);
             lv_obj_remove_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
@@ -647,9 +653,14 @@ static void ApplyFilter(){
         s.books.push_back(b);
     }
     if(group_list)ml_library::SortGroups(s.groups);
-    else if(s.filter!=0)std::stable_sort(s.books.begin(),s.books.end(),[](const Book& a,const Book& b){
-        return SearchKey(a.title)<SearchKey(b.title);
-    });
+    else if(s.filter!=0){
+        // One key per book, not two per comparison.
+        std::vector<std::pair<std::string,Book>> keyed;
+        keyed.reserve(s.books.size());
+        for(auto& b:s.books){auto key=SearchKey(b.title);keyed.emplace_back(std::move(key),std::move(b));}
+        std::stable_sort(keyed.begin(),keyed.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+        for(size_t i=0;i<keyed.size();++i)s.books[i]=std::move(keyed[i].second);
+    }
     for(int i=0;i<3;++i)if(s.tabs[i]){
         lv_obj_set_style_border_width(s.tabs[i],i==s.filter?3:0,0);
         lv_obj_set_style_border_side(s.tabs[i],LV_BORDER_SIDE_BOTTOM,0);
@@ -690,7 +701,9 @@ static void IndexNext(){
     const size_t start=s.index_pos,end=std::min(start+size_t(12),s.all.size());
     std::vector<Book> books(s.all.begin()+start,s.all.begin()+end);
     const auto generation=s_generation.load();
-    if(!TaskExecutor::Schedule([generation,start,books=std::move(books)]() mutable {
+    // The whole list is rewritten on every save: do that once per 96 books and at the end, not per batch.
+    const bool last=std::all_of(s.all.begin()+end,s.all.end(),[](const Book& b){return b.indexed;});
+    if(!TaskExecutor::Schedule([generation,start,last,books=std::move(books)]() mutable {
         if(generation!=s_generation.load())return;
         auto batch=std::unique_ptr<IndexBatch>(new(std::nothrow) IndexBatch{generation,start,std::move(books),false});
         if(!batch)return;
@@ -718,7 +731,8 @@ static void IndexNext(){
                     }
                     b.indexed=true;
                 }
-                MetaSave();
+                static int unsaved_batches=0; // Storage worker only
+                if(last||++unsaved_batches>=8){MetaSave();unsaved_batches=0;}
             }
         }
         auto* raw=batch.release();if(!ScreenLvAsync(ApplyIndex,raw))delete raw;
@@ -985,7 +999,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_HIDDEN);
     }
-    s.empty = MlLabel(card, "No books. Copy EPUB files to the SD card or tap Import.",
+    s.empty = MlLabel(card, kNoBooks,
                       MlText::Body, inner_w, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_pad_ver(s.empty, MlD(14), 0);
     lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);

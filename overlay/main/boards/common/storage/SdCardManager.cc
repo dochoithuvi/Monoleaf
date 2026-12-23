@@ -32,7 +32,15 @@ static int s_slot_width = 1;
 static void ReportMountFailure(esp_err_t error) {
     const auto code = error == ESP_ERR_TIMEOUT ? StorageErrorCode::Timeout :
                       error == ESP_ERR_NO_MEM ? StorageErrorCode::NoMemory : StorageErrorCode::Io;
+    // Monoleaf: a repeated attempt with the same result is not news; a new mount generation would drop caches.
+    static esp_err_t reported = ESP_OK;
+    static unsigned generation = 0;
+    if (reported == error && generation == SdAccessMountGeneration()) {
+        return;
+    }
     SdAccessSetMounted(false, {code, StorageStage::Mount, 0, error});
+    reported = error;
+    generation = SdAccessMountGeneration();
 }
 
 SdCardManager& SdCardManager::GetInstance() {
@@ -89,6 +97,7 @@ esp_err_t SdCardManager::DoTransaction(int slot, sdmmc_command_t* command) {
         (command->opcode == MMC_READ_BLOCK_SINGLE || command->opcode == MMC_READ_BLOCK_MULTIPLE ||
          command->opcode == MMC_WRITE_BLOCK_SINGLE || command->opcode == MMC_WRITE_BLOCK_MULTIPLE)) {
         GetInstance().io_error_.store(true, std::memory_order_relaxed);
+        GetInstance().data_error_.store(true, std::memory_order_relaxed);
     }
     return result;
 }
@@ -205,9 +214,10 @@ bool SdCardManager::Mount() {
     };
 
     // Monoleaf: try 4-bit at the normal and the slow probing clock, then the same
-    // in 1-bit mode. Stop as soon as the card answers: ESP_FAIL means the card is
-    // there but its file system can't be read (exFAT/NTFS/unformatted), and a
-    // different bus mode will not change that.
+    // in 1-bit mode. ESP_FAIL means the card answered but was not mounted. If its
+    // blocks were read without error the file system is the problem (exFAT/NTFS/
+    // unformatted) and another bus mode will not change that; if the reads failed,
+    // it is the bus (a worn DAT1-3 contact) and the next mode may work.
     struct Attempt { int width; uint32_t khz; };
 #if defined(SDMMC_D1_PIN)
     const int first_width = s_slot_width;
@@ -218,7 +228,10 @@ bool SdCardManager::Mount() {
 #endif
     sdmmc_card_t* mounted_card = nullptr;
     esp_err_t err = ESP_FAIL;
+    const bool had_io_error = io_error_.load(std::memory_order_relaxed);
+    const int previous_width = s_slot_width;
     for (const auto& attempt : attempts) {
+        data_error_.store(false, std::memory_order_relaxed);
         s_slot_width = attempt.width;
         sdmmc_slot_config_t slot = MakeSlotConfig();
         init_freq_khz_ = attempt.khz;
@@ -226,13 +239,21 @@ bool SdCardManager::Mount() {
                  static_cast<unsigned long>(init_freq_khz_), (int)SDMMC_CLK_PIN, (int)SDMMC_CMD_PIN,
                  (int)SDMMC_D0_PIN);
         err = esp_vfs_fat_sdmmc_mount(kMountPoint, &host, &slot, &mount_cfg, &mounted_card);
-        if (err == ESP_OK || err == ESP_FAIL || err == ESP_ERR_NO_MEM) {
+        if (err == ESP_OK || err == ESP_ERR_NO_MEM ||
+            (err == ESP_FAIL && !data_error_.load(std::memory_order_relaxed))) {
             break;
         }
         ESP_LOGW(TAG, "SD initialization failed code=0x%x width=%d freq_khz=%lu", static_cast<unsigned>(err),
                  (int)slot.width, static_cast<unsigned long>(init_freq_khz_));
     }
+    // Errors while looking for a working bus mode are expected; only later ones are worth a message.
+    io_error_.store(had_io_error, std::memory_order_relaxed);
+    if (err == ESP_FAIL && data_error_.load(std::memory_order_relaxed)) {
+        err = ESP_ERR_INVALID_CRC;  // not a format problem: do not tell the reader to reformat the card
+    }
+    data_error_.store(false, std::memory_order_relaxed);
     if (err != ESP_OK) {
+        s_slot_width = previous_width;
         ESP_LOGW(TAG, "SD mount fail: %s", esp_err_to_name(err));
         card_ = nullptr;
         mounted_ = false;
@@ -255,6 +276,34 @@ bool SdCardManager::Mount() {
     SdLogWriter_OnSdMounted();
     ESP_LOGI(TAG, "SD mounted init_khz=%lu", static_cast<unsigned long>(init_freq_khz_));
     return true;
+}
+
+bool SdCardManager::RetryMount() {
+    if (SdAccessIsQuiescing() || SdAccessStatus().code == StorageErrorCode::UsbOwned ||
+        (mounted_ && !data_error_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    // An open book or a running copy still holds the old card. Claiming the bus now would block every other reader
+    // for a second and then give up; the next search comes after it is closed.
+    if (!SdAccessIsIdle()) {
+        return false;
+    }
+    SdAccessTransition transition;
+    // USB transfer holds the card as a raw one until it hands it back.
+    if (!transition || SdAccessIsQuiescing() || raw_owned_) {
+        return false;
+    }
+    if (mounted_) {
+        data_error_.store(false, std::memory_order_relaxed);
+        if (sdmmc_get_status(card_) == ESP_OK) {
+            return false;  // the same card still answers
+        }
+        ESP_LOGW(TAG, "SD card no longer answers; looking for a card again");
+        if (!Unmount()) {
+            return false;
+        }
+    }
+    return Mount();
 }
 
 bool SdCardManager::Unmount() {

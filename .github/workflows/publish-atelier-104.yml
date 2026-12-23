@@ -1,0 +1,35 @@
+name: Publish verified Monoleaf 1.0.4
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-atelier-104.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v1.0.4-atelier-test
+      SOURCE: fb43a1b15a93b1455704eaf3b27542c0499ec21b
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: monoleaf
+          run-id: 49106421667
+          github-token: ${{ github.token }}
+          path: artifact
+      - name: Verify and publish full image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/49106421667 --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          mkdir release
+          cp artifact/out/monoleaf-full-fb43a1b.bin "release/monoleaf-full-$TAG.bin"
+          size=$(stat -c%s "release/monoleaf-full-$TAG.bin")
+          test "$size" -ge 524288
+          test "$size" -le 16777216
+          (cd release && sha256sum *.bin > SHA256SUMS)
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --prerelease --title "Monoleaf 1.0.4 Atelier Test" --notes "Experimental Metalio E-Ink 4 Plus (470-global) full image from successful CI run 49106421667. Progress sync dashboard with acknowledged upload status. Not hardware-validated; no OTA. Back up before flashing."

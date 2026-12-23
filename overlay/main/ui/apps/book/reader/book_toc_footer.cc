@@ -8,8 +8,10 @@
 #include "ui/common/widgets/screen_text.h"
 #include "assets/lang_reader.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
+#include "ui/common/drawing/rendering/epd_content_role_extra.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "infra/monoleaf_config.h"
+#include "infra/monoleaf_status_prefs.h"
 #include "assets/lang_config.h"
 #include "boards/common/board/board.h"
 #include "business/reader/reader.h"
@@ -86,19 +88,20 @@ static void DrawAtelierProgress(lv_event_t* e) {
     if (!layer) return;
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
-    line.width = 2;
-    line.round_start = true;
-    line.round_end = true;
+    // Black/white footer: a grey track would vanish (or force the grey waveform), so draw a hairline instead.
+    const bool mono = EpdHasContentRole(lv_obj_get_parent(label)) || !MonoleafUiAntialias();
+    line.width = mono ? 1 : 2;
+    line.round_start = line.round_end = !mono;
     const int y = (a.y1 + a.y2) / 2;
     line.p1 = {a.x1 + 2, y};
     line.p2 = {a.x2 - 2, y};
-    line.color = lv_color_hex(0xaaaaaa);
+    line.color = mono ? UiColorForeground() : lv_color_hex(0xaaaaaa);
     lv_draw_line(layer, &line);
     int whole=0, decimal=0;
     if (std::sscanf(lv_label_get_text(label), "%d.%d%%", &whole, &decimal) != 2) return;
     const int progress = std::clamp(whole*10+decimal, 0, 1000);
     if (!progress) return;
-    line.width = 3;
+    line.width = mono ? 5 : 3;
     line.color = UiColorForeground();
     line.p2.x = line.p1.x + (line.p2.x-line.p1.x)*progress/1000;
     lv_draw_line(layer, &line);

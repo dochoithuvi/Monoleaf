@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f2"><title>monoleaf. · Mobile Installer</title>
+<style>
+:root{color-scheme:light;--paper:#f7f6f2;--white:#fff;--ink:#20211f;--muted:#62635f;--line:#ddded8;--accent:#f4b45b}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:620px;margin:auto;padding:32px 20px max(32px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
+h1{font-size:clamp(36px,8vw,48px);letter-spacing:-.065em;line-height:1.02;margin:0 0 8px;font-weight:800}
+h2{font-size:17px;letter-spacing:-.025em;margin:0 0 14px;display:flex;align-items:center;gap:10px}
+h2 span{display:inline-grid;place-items:center;width:28px;height:28px;border:1px solid var(--line);border-radius:50%;font-size:12px;flex:none}
+p{margin:6px 0 12px}small,.muted{color:var(--muted);font-size:13px}a{color:inherit;text-underline-offset:3px}
+.badge{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12px;white-space:nowrap;text-decoration:none;background:var(--white)}
+.lead{margin:0;color:var(--muted);font-size:13px}.notice{padding:12px 14px;border-left:3px solid var(--accent);background:#fff9ee;border-radius:4px;margin:14px 0}
+section{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0}
+button,select,.btn{font:inherit;color:var(--ink);background:var(--white);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:10px 14px;max-width:100%}
+button,.btn{cursor:pointer;font-weight:650;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--ink);border-color:var(--ink);color:white;width:100%;margin-top:12px;min-height:52px}
+button.soft{background:var(--paper);width:100%;margin:10px 0}select{width:100%}
+.latest-release{display:block;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:inherit;font-weight:650;margin:4px 0;background:var(--card,transparent);color:inherit;overflow-wrap:anywhere}#latestInfo{color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.textbtn{border:0;background:none;padding:6px 0;min-height:36px;font-size:13px;text-decoration:underline;text-underline-offset:3px}.row .textbtn{margin-left:auto}
+label.choice{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px;margin:9px 0}
+label.choice:has(input:checked){border-color:var(--ink);background:#fafaf7}label.choice:has(input:disabled){opacity:.58}
+label.choice small{display:block;margin-top:3px}input[type=radio],input[type=checkbox]{accent-color:var(--ink);width:19px;height:19px;margin:3px 0;flex-shrink:0}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--muted)}
+details p{font-size:13px}.warn{border-left:3px solid #a84230;background:#fff3ee;padding:12px;border-radius:5px}
+progress{width:100%;height:9px;accent-color:var(--ink);margin-top:16px}#status,#fileStatus,#catalogStatus{overflow-wrap:anywhere}
+#status{font-weight:650;min-height:1.5em}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:12px;border-radius:8px;max-height:220px;overflow:auto;font-size:12px}
+.feedback{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#efeee9;border-color:transparent}.feedback h2{margin:0 0 4px}.feedback p{margin:0;font-size:13px;color:var(--muted)}.feedback .btn{background:var(--accent);border-color:transparent;white-space:nowrap}
+footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
+:focus-visible{outline:3px solid #b66e14;outline-offset:3px}
+@media(max-width:440px){main{padding:22px 14px 28px}section{padding:16px}.feedback{align-items:stretch;flex-direction:column}.feedback .btn{width:100%}}
+.reader-preview{display:flex;gap:16px;align-items:center;margin:0 0 18px;border:1px solid var(--line);background:#f3efea;border-radius:16px;overflow:hidden;text-decoration:none}
+.reader-preview img{display:block;width:96px;height:auto;flex:none}
+.reader-preview span{padding:12px 12px 12px 0;font-size:14px;font-weight:650}
+.reader-preview small{display:block;font-weight:400;text-decoration:underline;text-underline-offset:3px;margin-top:4px}
+.reader-preview:hover{border-color:var(--muted)}
+@media(min-width:1000px){
+  main{max-width:1160px;display:grid;grid-template-columns:minmax(0,580px) minmax(0,1fr);gap:0 44px;align-items:start}
+  main>header,main>.installer{grid-column:1;min-width:0}
+  .installer>.notice:first-child{margin-top:0}
+  .reader-preview{grid-area:1/2/3/3;position:sticky;top:24px;display:block;width:min(100%,48vh);justify-self:center}
+  .reader-preview img{width:100%}
+  .reader-preview span{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;flex-wrap:wrap}
+  .reader-preview small{margin:0}
+}
+</style>
+</head>
+<body data-platform="mobile"><main>
+<header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">Mobile Installer · Metalio E-Ink 4 Plus</p></div><a class="badge" href="../">Desktop ↗</a></header>
+<a class="reader-preview" href="../images/monoleaf-interface.webp" target="_blank" rel="noopener">
+  <img src="../images/monoleaf-interface.webp" width="1156" height="2048" decoding="async" alt="Nine Monoleaf screens: reading home, settings, lighting, type controls, KOReader sync, book pages, OPDS catalogs and the library">
+  <span>On the reader<small>View full image ↗</small></span>
+</a>
+<div class="installer">
+<p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> Use Backup &amp; restore before installing. Keep the cable connected and screen awake while flashing.</p>
+<p id="compat" class="muted" role="status">Checking browser compatibility…</p>
+<section><h2><span>1</span> Firmware</h2>
+<div class="muted">Latest firmware: <strong id="latestInfo">checking…</strong></div><label class="muted" for="releases">Version to install (5 most recent)</label><select id="releases" class="latest-release" aria-live="polite"><option>Checking…</option></select>
+<div class="row"><small id="catalogStatus" role="status">Checking for releases…</small><button id="reload" class="textbtn" type="button">Refresh</button></div>
+<div id="analyticsConsent" hidden><label class="choice"><input id="shareStats" type="checkbox"><span><strong>Share anonymous installation statistics (optional)</strong><small>Reports page activity, verified automatic downloads, firmware release, installation mode and outcome. A random code links events from one installation only. No device ID, serial, book data or credentials; the project does not store IP addresses. Cloudflare processes network metadata. Applies to this page only; installation works without consent.</small></span></label></div>
+<button id="auto" class="soft" type="button">Download &amp; verify firmware</button>
+<details><summary>Choose a Full BIN manually</summary><p>Use a Full BIN for this model, not an OTA BIN, font BIN or ZIP.</p><div class="row"><button id="pick" type="button">Choose .bin file</button><a id="download" href="https://github.com/dochoithuvi/Monoleaf/releases">Download Full BIN</a></div><input id="file" type="file" accept=".bin,application/octet-stream" hidden></details>
+<div id="unknown" hidden><label class="choice"><input id="unofficial" type="checkbox"><span>File is not from a verified release. I confirm its source and the 470-global model; full installation only.</span></label></div>
+<p id="fileStatus" class="muted" aria-live="polite">No firmware selected.</p></section>
+<section><h2><span>2</span> Installation mode</h2>
+<label class="choice"><input type="radio" name="mode" value="keep" disabled><span><strong>Keep settings</strong><small>Requires a verified release and compatible partition table.</small></span></label>
+<label class="choice"><input type="radio" name="mode" value="full" checked><span><strong>Full install</strong><small>May erase Wi-Fi credentials and device settings.</small></span></label>
+<details><summary>Clean install (advanced)</summary><label class="choice"><input type="radio" name="mode" value="clean"><span><strong>Clean Install</strong><small>Erase all 16 MiB of flash, verify the erase, then write the Full BIN.</small></span></label></details>
+<div id="cleanWarning" hidden><p class="warn"><strong>Warning: all flash data will be erased.</strong> Existing firmware, Wi-Fi credentials, settings, reading progress and other data stored in flash will be erased. The microSD card is not intentionally erased, but should still be backed up. If disconnected after erasing, you may need BOOT mode to recover.</p><label class="choice"><input id="cleanConfirm" type="checkbox"><span>I understand and agree to erase all flash before installation.</span></label></div>
+<label class="choice"><input id="confirm" type="checkbox"><span>I confirm the device model, have backed up my data and accept the selected installation mode.</span></label></section>
+<section><h2><span>3</span> Connect &amp; install</h2><p>Exit USB Transfer on the reader, connect a USB-C data cable and select the Espressif device when prompted.</p>
+<button id="install" class="primary" disabled>Install monoleaf.</button><progress id="progress" max="100" value="0" aria-label="Installation progress"></progress><p id="status" role="status">Not connected.</p>
+<details id="advanced"><summary>Advanced connection &amp; troubleshooting</summary><p>If the device is not detected, try another cable or hold the orange BOOT button while reconnecting. Android requires OTG support.</p>
+<label class="choice"><input type="radio" name="transport" value="webusb" checked><span><strong>WebUSB CDC</strong><small>Recommended for Android · Espressif 303a:1001.</small></span></label>
+<label class="choice"><input type="radio" name="transport" value="serial" ><span><strong>Web Serial</strong><small>Recommended for Chrome / Edge on desktop.</small></span></label>
+<label class="choice"><input id="manualBoot" type="checkbox"><span>Device is already in BOOT mode; skip automatic reset when connecting.</span></label>
+<div class="row"><button id="probe" disabled>Test connection</button><button id="serialScan" disabled>Scan Serial</button><button id="usbScan" disabled>Scan WebUSB</button></div><p class="muted">These tests do not write to flash.</p>
+</details><details id="technical"><summary>Technical log</summary><pre id="log"></pre><button id="copy" type="button">Copy log</button></details></section>
+<section id="backupRestore"><h2><span>4</span> Backup &amp; restore</h2>
+<p>Save or restore the entire 16 MiB internal flash (16,777,216 bytes), including both firmware slots and flash-stored settings.</p>
+<p class="muted">Use the same physical Metalio 4 Plus (470-global). Files stay on your device; a backup may contain Wi-Fi credentials and other private data. The microSD card and eFuses are not included.</p>
+<button id="backup" class="soft" type="button" disabled>Back up full flash (.bin)</button>
+<a id="backupDownload" class="btn" hidden download>Save verified backup</a>
+<p id="backupHash" class="muted" style="overflow-wrap:anywhere" hidden></p>
+<details><summary>Restore from a 16 MiB backup</summary>
+<p class="warn"><strong>Restore overwrites all internal flash.</strong> Only use a backup from this exact reader. Do not disconnect during restoring. Incorrect or corrupt snapshots may prevent booting.</p>
+<div class="row"><button id="restorePick" type="button">Choose backup .bin</button></div><input id="restoreFile" type="file" accept=".bin,application/octet-stream" hidden>
+<p id="restoreFileStatus" class="muted" aria-live="polite" style="overflow-wrap:anywhere">No backup selected.</p>
+<label class="choice"><input id="restoreConfirm" type="checkbox"><span>I confirm this is a backup from this same reader and accept overwriting all 16 MiB of flash.</span></label>
+<button id="restore" type="button" class="primary" disabled>Restore full flash</button>
+</details>
+<progress id="snapshotProgress" max="100" value="0" aria-label="Backup and restore progress"></progress>
+<p id="snapshotStatus" role="status" style="font-weight:650;overflow-wrap:anywhere">Not connected.</p>
+<small>Use the USB transport and BOOT options under <a href="#advanced">advanced connection</a>. A full backup can take several minutes. Keep the screen awake and cable connected.</small></section>
+<section class="feedback"><div><h2>Firmware feedback</h2><p>Report a bug, suggest a feature or share your experience. Include your firmware version and steps to reproduce any issue.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
+<footer><p>Experimental firmware. CI does not replace hardware testing. Do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="../">Desktop</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.6.4</p></footer>
+<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="./mobile.mjs?v=2.6.4"></script></body></html>

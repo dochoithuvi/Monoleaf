@@ -535,14 +535,18 @@ static void DisplayFullRefreshChoice(lv_event_t* e){
         lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
     }
 }
-static void DisplayStrength(lv_event_t* e){
-    auto* slider=lv_event_get_current_target_obj(e);
-    const int value=lv_slider_get_value(slider);
-    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)"};
-    lv_label_set_text(lv_obj_get_child(lv_obj_get_parent(slider),0),names[std::clamp(value,0,2)]);
-    if(lv_event_get_code(e)==LV_EVENT_RELEASED||lv_event_get_code(e)==LV_EVENT_PRESS_LOST){
-        BookReaderPrefsSetAntialias(1);
-        BookReaderPrefsSetTextValue(BookTextOption::AaStrength,value);
+// -1 = Crisp (black/white text, short waveform); 0..2 = smooth text with that anti-aliasing strength.
+static void DisplayTextLook(lv_event_t* e){
+    const int look=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    BookReaderPrefsSetAntialias(look>=0);
+    if(look>=0)BookReaderPrefsSetTextValue(BookTextOption::AaStrength,look);
+    auto* selected=lv_event_get_current_target_obj(e);
+    auto* row=lv_obj_get_parent(selected);
+    for(uint32_t i=0;i<lv_obj_get_child_count(row);++i){
+        auto* button=lv_obj_get_child(row,i);
+        const bool active=button==selected;
+        lv_obj_set_style_bg_color(button,active?UiColorForeground():UiColorBackground(),0);
+        lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
     }
 }
 static void DisplayBatteryPercent(lv_event_t* e){
@@ -605,20 +609,15 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     MlAtelierArt(preview,true,0);
     auto* sample=MlLabel(preview,"A moment of stillness",MlText::Title,MlD(255));lv_obj_set_pos(sample,MlD(12),MlD(12));
     auto* line=MlLabel(preview,"Read clearly.\nRead at your own pace.",MlText::Body,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(line,MlD(12),MlD(41));
-    auto* strength=SettingsCreateSection(page,"Text weight");
-    auto* slider_row=MlColumn(strength,6);lv_obj_set_width(slider_row,LV_PCT(100));
-    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)"};
-    const int value=std::clamp(BookReaderPrefsTextValue(BookTextOption::AaStrength),0,2);
-    MlLabel(slider_row,names[value],MlText::Body);
-    auto* slider=lv_slider_create(slider_row);lv_obj_set_size(slider,LV_PCT(100),MlD(6));
-    lv_slider_set_range(slider,0,2);lv_slider_set_value(slider,value,LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(slider,lv_color_hex(0xbcbcbc),LV_PART_MAIN);
-    lv_obj_set_style_bg_color(slider,UiColorForeground(),LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(slider,UiColorBackground(),LV_PART_KNOB);
-    lv_obj_set_style_border_color(slider,UiColorForeground(),LV_PART_KNOB);lv_obj_set_style_border_width(slider,2,LV_PART_KNOB);
-    lv_obj_set_style_pad_all(slider,MlD(4),LV_PART_KNOB);
-    lv_obj_set_style_shadow_width(slider,0,LV_PART_KNOB);
-    for(auto code:{LV_EVENT_VALUE_CHANGED,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})lv_obj_add_event_cb(slider,DisplayStrength,code,nullptr);
+    auto* reading=SettingsCreateSection(page,"Reading text");
+    auto* looks=MlRow(reading,4);lv_obj_set_width(looks,LV_PCT(100));
+    const char* look_names[]={"Crisp","Strong","Medium","Light"};
+    const int look=BookReaderPrefsAntialias()?std::clamp(BookReaderPrefsTextValue(BookTextOption::AaStrength),0,2):-1;
+    for(int i=0;i<4;++i){
+        auto* btn=MlPillButton(looks,look_names[i],look==i-1,36,DisplayTextLook,reinterpret_cast<void*>(static_cast<intptr_t>(i-1)));
+        lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
+    }
+    SettingsCreateSectionHint(page,"Crisp is pure black and white and turns pages fastest. Strong, Medium and Light smooth the letter edges with grey, which needs a longer refresh.");
     auto* refresh=SettingsCreateSection(page,"Refresh");
     auto* row=MlRow(refresh,4);lv_obj_set_width(row,LV_PCT(100));
     const char* profiles[]={"Fast","Balanced","Clear"};
@@ -645,7 +644,7 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     lv_obj_set_state(tones,LV_STATE_CHECKED,MonoleafImageDither());
     auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
-    SettingsCreateSectionHint(page,"Clear keeps the sharpest detail. Binary changes still use DU; grey text edges and images use a grey waveform when needed. Sharp UI text preserves smooth menu, status and icon edges. Smooth image tones dithers covers, illustrations and wallpapers to the screen's 16 greys, so gradients do not band and dark areas keep their detail; text is never dithered. Text weight adjusts reading text.");
+    SettingsCreateSectionHint(page,"Clear keeps the sharpest detail. Binary changes still use DU; grey text edges and images use a grey waveform when needed. Sharp UI text preserves smooth menu, status and icon edges. Smooth image tones dithers covers, illustrations and wallpapers to the screen's 16 greys, so gradients do not band and dark areas keep their detail; text is never dithered.");
 }
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=6)return;

@@ -1,353 +1,101 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Monoleaf Installer — Metalio E-Ink 4 Plus</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f2"><title>monoleaf. · @TITLE@</title>
 <style>
-:root{--ink:#111;--paper:#f6f4ee;--line:#111;--mute:#555}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--paper);color:var(--ink);font-family:"Inter","Segoe UI",Roboto,system-ui,-apple-system,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5}
-main{max-width:760px;margin:0 auto;padding:40px 20px 60px}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid var(--line);padding-bottom:14px}
-h1{margin:0;font-size:34px;letter-spacing:-.02em;line-height:1}
-.kick{font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;color:var(--mute);margin:0 0 6px}
-.lang{display:flex;border:1.5px solid var(--line)}
-.lang button{border:0;background:#fff;font:inherit;font-weight:800;font-size:12px;padding:6px 12px;cursor:pointer}
-.lang button+button{border-left:1.5px solid var(--line)}
-.lang button.on{background:var(--ink);color:#fff}
-.lead{margin:16px 0 0;color:#333}
-section{margin-top:26px}
-h2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;margin:0 0 10px;display:flex;gap:10px;align-items:center}
-h2 b{display:inline-flex;width:22px;height:22px;background:var(--ink);color:#fff;align-items:center;justify-content:center;font-size:12px;letter-spacing:0}
-.card{border:2px solid var(--line);background:#fff;padding:16px}
-.warn{border:2px solid var(--line);background:#fff;padding:12px 14px;margin-top:18px;font-weight:600}
-.warn.bad{background:var(--ink);color:#fff}
-.drop{border:2px dashed var(--line);padding:22px;text-align:center;background:#fff;cursor:pointer}
-.drop.over{background:#e9e7e1}
-.drop p{margin:4px 0}
-.btn{border:2px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:800;padding:11px 18px;cursor:pointer}
-.btn.pri{background:var(--ink);color:#fff}
-.btn:disabled{opacity:.35;cursor:not-allowed}
-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
-th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
-th{font-size:11px;letter-spacing:.12em;text-transform:uppercase}
-td.addr,code{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
-.mode{display:flex;flex-direction:column;gap:10px}
-.mode label{display:flex;gap:12px;align-items:flex-start;border:2px solid var(--line);background:#fff;padding:12px 14px;cursor:pointer}
-.mode label.off{opacity:.4;cursor:not-allowed}
-.mode input{margin-top:4px;accent-color:#111;width:18px;height:18px}
-.mode small{display:block;color:var(--mute);font-size:13px}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.bar{height:12px;border:2px solid var(--line);background:#fff;margin-top:14px;position:relative}
-.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);width:0}
-#status{font-weight:800;margin-top:10px;min-height:1.5em}
-pre{background:#fff;border:2px solid var(--line);padding:10px;height:200px;overflow:auto;font-size:12px;margin:14px 0 0;white-space:pre-wrap}
-details{margin-top:12px}
-summary{cursor:pointer;font-weight:700}
-ul{padding-left:20px;margin:8px 0}
-footer{margin-top:36px;border-top:1px solid var(--line);padding-top:12px;font-size:12px;color:var(--mute)}
-a{color:var(--ink)}
+:root{color-scheme:light;--paper:#f7f6f2;--white:#fff;--ink:#20211f;--muted:#62635f;--line:#ddded8;--accent:#f4b45b}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:620px;margin:auto;padding:32px 20px max(32px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
+h1{font-size:clamp(36px,8vw,48px);letter-spacing:-.065em;line-height:1.02;margin:0 0 8px;font-weight:800}
+h2{font-size:17px;letter-spacing:-.025em;margin:0 0 14px;display:flex;align-items:center;gap:10px}
+h2 span{display:inline-grid;place-items:center;width:28px;height:28px;border:1px solid var(--line);border-radius:50%;font-size:12px;flex:none}
+p{margin:6px 0 12px}small,.muted{color:var(--muted);font-size:13px}a{color:inherit;text-underline-offset:3px}
+.badge{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12px;white-space:nowrap;text-decoration:none;background:var(--white)}
+.lead{margin:0;color:var(--muted);font-size:13px}.notice{padding:12px 14px;border-left:3px solid var(--accent);background:#fff9ee;border-radius:4px;margin:14px 0}
+section{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0}
+button,select,.btn{font:inherit;color:var(--ink);background:var(--white);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:10px 14px;max-width:100%}
+button,.btn{cursor:pointer;font-weight:650;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--ink);border-color:var(--ink);color:white;width:100%;margin-top:12px;min-height:52px}
+button.soft{background:var(--paper);width:100%;margin:10px 0}select{width:100%}
+.latest-release{display:block;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:inherit;font-weight:650;margin:4px 0;background:var(--card,transparent);color:inherit;overflow-wrap:anywhere}#latestInfo{color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.textbtn{border:0;background:none;padding:6px 0;min-height:36px;font-size:13px;text-decoration:underline;text-underline-offset:3px}.row .textbtn{margin-left:auto}
+label.choice{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px;margin:9px 0}
+label.choice:has(input:checked){border-color:var(--ink);background:#fafaf7}label.choice:has(input:disabled){opacity:.58}
+label.choice small{display:block;margin-top:3px}input[type=radio],input[type=checkbox]{accent-color:var(--ink);width:19px;height:19px;margin:3px 0;flex-shrink:0}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--muted)}
+details p{font-size:13px}.warn{border-left:3px solid #a84230;background:#fff3ee;padding:12px;border-radius:5px}
+progress{width:100%;height:9px;accent-color:var(--ink);margin-top:16px}#status,#fileStatus,#catalogStatus{overflow-wrap:anywhere}
+#status{font-weight:650;min-height:1.5em}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:12px;border-radius:8px;max-height:220px;overflow:auto;font-size:12px}
+.feedback{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#efeee9;border-color:transparent}.feedback h2{margin:0 0 4px}.feedback p{margin:0;font-size:13px;color:var(--muted)}.feedback .btn{background:var(--accent);border-color:transparent;white-space:nowrap}
+footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
+:focus-visible{outline:3px solid #b66e14;outline-offset:3px}
+@media(max-width:440px){main{padding:22px 14px 28px}section{padding:16px}.feedback{align-items:stretch;flex-direction:column}.feedback .btn{width:100%}}
+.reader-preview{display:flex;gap:16px;align-items:center;margin:0 0 18px;border:1px solid var(--line);background:#f3efea;border-radius:16px;overflow:hidden;text-decoration:none}
+.reader-preview img{display:block;width:96px;height:auto;flex:none}
+.reader-preview span{padding:12px 12px 12px 0;font-size:14px;font-weight:650}
+.reader-preview small{display:block;font-weight:400;text-decoration:underline;text-underline-offset:3px;margin-top:4px}
+.reader-preview:hover{border-color:var(--muted)}
+@media(min-width:1000px){
+  main{max-width:1160px;display:grid;grid-template-columns:minmax(0,580px) minmax(0,1fr);gap:0 44px;align-items:start}
+  main>header,main>.installer{grid-column:1;min-width:0}
+  .installer>.notice:first-child{margin-top:0}
+  .reader-preview{grid-area:1/2/3/3;position:sticky;top:24px;display:block;width:min(100%,48vh);justify-self:center}
+  .reader-preview img{width:100%}
+  .reader-preview span{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;flex-wrap:wrap}
+  .reader-preview small{margin:0}
+}
 </style>
 </head>
-<body>
-<main>
-  <header>
-    <div><p class="kick" data-t="kick"></p><h1>Monoleaf</h1></div>
-    <div class="lang"><button data-l="en">EN</button><button data-l="vi">VI</button></div>
-  </header>
-  <p class="lead" data-t="lead"></p>
-  <div id="browserWarn" class="warn bad" hidden data-t="noSerial"></div>
-
-  <section>
-    <h2><b>1</b><span data-t="s1"></span></h2>
-    <div class="drop" id="drop" tabindex="0" role="button">
-      <p><strong data-t="dropTitle"></strong></p>
-      <p data-t="dropHint"></p>
-    </div>
-    <input type="file" id="files" accept=".bin" multiple hidden>
-    <table id="fileTable" hidden>
-      <thead><tr><th data-t="thFile"></th><th data-t="thRole"></th><th data-t="thAddr"></th><th data-t="thSize"></th></tr></thead>
-      <tbody></tbody>
-    </table>
-  </section>
-
-  <section>
-    <h2><b>2</b><span data-t="s2"></span></h2>
-    <div class="mode">
-      <label id="mKeep"><input type="radio" name="mode" value="keep"><span><strong data-t="keepT"></strong><small data-t="keepD"></small></span></label>
-      <label id="mFull"><input type="radio" name="mode" value="full"><span><strong data-t="fullT"></strong><small data-t="fullD"></small></span></label>
-    </div>
-  </section>
-
-  <section>
-    <h2><b>3</b><span data-t="s3"></span></h2>
-    <div class="card">
-      <p style="margin-top:0" data-t="connectHint"></p>
-      <div class="row">
-        <button class="btn pri" id="go" disabled data-t="install"></button>
-        <button class="btn" id="stop" hidden data-t="disconnect"></button>
-      </div>
-      <div class="bar"><i id="fill"></i></div>
-      <div id="status"></div>
-      <pre id="log" aria-live="polite"></pre>
-    </div>
-    <details>
-      <summary data-t="helpT"></summary>
-      <ul id="help"></ul>
-    </details>
-  </section>
-
-  <footer data-t="footer"></footer>
-</main>
-
-<script>
-/*ESPTOOL_BUNDLE*/
-</script>
-<script>
-"use strict";
-const { ESPLoader, Transport } = window.esptoolJs;
-const CHIP = "ESP32-S31";
-const ADDR = { full: 0x0, ota: 0xd000, app: 0x80000, fonts: 0xae4000 };
-const FLASH_BYTES = 16 * 1024 * 1024;
-
-/* ---------- Strings ---------- */
-const T = {
-en: {
-  kick: "Web installer · Metalio E-Ink 4 Plus",
-  lead: "Installs Monoleaf from your computer over USB. Everything runs in this page: no upload, no account. Use Chrome or Edge on a computer.",
-  noSerial: "This browser cannot talk to USB devices. Open this page in Chrome or Edge on a computer (Safari and Firefox are not supported).",
-  s1: "Choose the firmware files",
-  dropTitle: "Drop the .bin files here, or click to choose",
-  dropHint: "Unzip the “monoleaf” artifact first, then select all .bin files inside the out folder.",
-  thFile: "File", thRole: "Role", thAddr: "Address", thSize: "Size",
-  rFull: "Complete image", rOta: "Boot selector", rApp: "Monoleaf app", rFonts: "Font pack", rSkip: "Not used",
-  s2: "Choose how to install",
-  keepT: "Keep my settings (recommended)",
-  keepD: "Writes the app, the boot selector and (if you add it) the font pack. Wi-Fi, language and other saved settings stay. Needs Monoleaf-app.bin (or Metalio-E-Ink4-Plus.bin) and ota_data_initial.bin; add monoleaf-fonts-….bin when updating from v0.3 or older.",
-  fullT: "Complete image",
-  fullD: "Rewrites the whole 16 MB flash: bootloader, partitions, resources and fonts. Saved settings may be erased; the microSD card is not touched. Needs monoleaf-full-….bin.",
-  s3: "Connect and install",
-  connectHint: "Plug the Metalio in with a USB-C data cable, click Install, then pick the device in the browser’s list (usually “USB JTAG/serial debug unit”). Do not unplug until it says Done.",
-  install: "Connect & install", disconnect: "Disconnect",
-  helpT: "Troubleshooting",
-  help: [
-    "Nothing in the browser’s list: try another cable (charge-only cables do not work) or another USB port.",
-    "“Failed to connect”: hold the BOOT key (orange), plug the cable in, release, then click Install again.",
-    "If the virtual USB disk is on (Transfer → USB transfer), turn it off first.",
-    "To return to the stock firmware: choose Cloud Zao’s metalio-e-ink4-plus.bin and install it as a Complete image."
-  ],
-  footer: "Monoleaf is built on Cloud Zao’s Metalio E-Ink4-Plus firmware (MIT). Flashing uses esptool-js by Espressif (Apache-2.0). Not yet tested on real hardware — back up your microSD card first.",
-  pickFiles: "Choose the firmware files first.",
-  needKeep: "“Keep my settings” needs Monoleaf-app.bin and ota_data_initial.bin.",
-  needFull: "“Complete image” needs monoleaf-full-….bin.",
-  ready: "Ready. Plug the device in and click Install.",
-  connecting: "Connecting…", wrongChip: (c) => `This is ${c}, not a Metalio E-Ink 4 Plus (${CHIP}). Nothing was written.`,
-  writing: (p) => `Writing… ${p}%`, verifying: "Verifying…", resetting: "Restarting the device…",
-  done: "Done. The device is restarting into Monoleaf.", failed: (m) => `Failed: ${m}`,
-  cancelled: "No device selected.", badFile: (n, why) => `${n}: ${why}`,
-  notImage: "does not look like an ESP firmware image", tooBig: "is larger than 16 MB", wrongSize: "has an unexpected size"
-},
-vi: {
-  kick: "Trình cài qua web · Metalio E-Ink 4 Plus",
-  lead: "Cài Monoleaf từ máy tính qua cáp USB. Mọi thứ chạy ngay trong trang này: không tải file lên đâu, không cần tài khoản. Dùng Chrome hoặc Edge trên máy tính.",
-  noSerial: "Trình duyệt này không kết nối được thiết bị USB. Mở trang bằng Chrome hoặc Edge trên máy tính (Safari và Firefox không hỗ trợ).",
-  s1: "Chọn file firmware",
-  dropTitle: "Kéo các file .bin vào đây, hoặc bấm để chọn",
-  dropHint: "Giải nén gói “monoleaf” trước, rồi chọn tất cả file .bin trong thư mục out.",
-  thFile: "File", thRole: "Vai trò", thAddr: "Địa chỉ", thSize: "Dung lượng",
-  rFull: "Bản đầy đủ", rOta: "Bộ chọn khởi động", rApp: "Ứng dụng Monoleaf", rFonts: "Gói phông chữ", rSkip: "Không dùng",
-  s2: "Chọn cách cài",
-  keepT: "Giữ nguyên cài đặt (nên dùng)",
-  keepD: "Ghi ứng dụng, bộ chọn khởi động và (nếu thêm) gói phông chữ. Wi-Fi, ngôn ngữ và các cài đặt khác giữ nguyên. Cần Monoleaf-app.bin (hoặc Metalio-E-Ink4-Plus.bin) và ota_data_initial.bin; khi nâng từ v0.3 trở về trước, thêm monoleaf-fonts-….bin.",
-  fullT: "Bản đầy đủ",
-  fullD: "Ghi lại toàn bộ 16 MB: bootloader, phân vùng, tài nguyên và phông chữ. Có thể xoá cài đặt trong máy; không đụng tới thẻ nhớ. Cần monoleaf-full-….bin.",
-  s3: "Kết nối và cài",
-  connectHint: "Cắm Metalio bằng cáp USB-C có truyền dữ liệu, bấm Cài, rồi chọn thiết bị trong danh sách của trình duyệt (thường là “USB JTAG/serial debug unit”). Đừng rút cáp cho đến khi báo Xong.",
-  install: "Kết nối & cài", disconnect: "Ngắt kết nối",
-  helpT: "Gỡ lỗi",
-  help: [
-    "Danh sách của trình duyệt trống: thử cáp khác (cáp chỉ sạc không dùng được) hoặc cổng USB khác.",
-    "Báo “Failed to connect”: giữ nút BOOT (nút cam), cắm cáp vào, thả nút, rồi bấm Cài lại.",
-    "Nếu đang bật ổ USB ảo (Transfer → USB transfer) thì tắt đi trước.",
-    "Muốn quay về firmware gốc: chọn file metalio-e-ink4-plus.bin của Cloud Zao và cài theo Bản đầy đủ."
-  ],
-  footer: "Monoleaf dựa trên firmware Metalio E-Ink4-Plus của Cloud Zao (MIT). Phần nạp dùng esptool-js của Espressif (Apache-2.0). Chưa thử trên máy thật — hãy sao lưu thẻ nhớ trước.",
-  pickFiles: "Hãy chọn file firmware trước.",
-  needKeep: "“Giữ nguyên cài đặt” cần Monoleaf-app.bin và ota_data_initial.bin.",
-  needFull: "“Bản đầy đủ” cần monoleaf-full-….bin.",
-  ready: "Sẵn sàng. Cắm máy rồi bấm Cài.",
-  connecting: "Đang kết nối…", wrongChip: (c) => `Đây là ${c}, không phải Metalio E-Ink 4 Plus (${CHIP}). Chưa ghi gì cả.`,
-  writing: (p) => `Đang ghi… ${p}%`, verifying: "Đang kiểm tra…", resetting: "Đang khởi động lại máy…",
-  done: "Xong. Máy đang khởi động lại vào Monoleaf.", failed: (m) => `Lỗi: ${m}`,
-  cancelled: "Chưa chọn thiết bị.", badFile: (n, why) => `${n}: ${why}`,
-  notImage: "không giống file firmware ESP", tooBig: "lớn hơn 16 MB", wrongSize: "có dung lượng không đúng"
-}
-};
-const store = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
-let lang = store.get("monoleaf-lang") || ((navigator.language || "").toLowerCase().startsWith("vi") ? "vi" : "en");
-const L = () => T[lang];
-
-/* ---------- MD5 (for esptool-js write verification) ---------- */
-function md5(bytes) {
-  const K = new Uint32Array(64), S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
-  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
-  const n = bytes.length, total = ((n + 8) >>> 6 << 6) + 64;
-  const buf = new Uint8Array(total); buf.set(bytes); buf[n] = 0x80;
-  const dv = new DataView(buf.buffer);
-  dv.setUint32(total - 8, (n * 8) >>> 0, true); dv.setUint32(total - 4, Math.floor(n / 536870912), true);
-  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
-  const M = new Uint32Array(16);
-  for (let off = 0; off < total; off += 64) {
-    for (let i = 0; i < 16; i++) M[i] = dv.getUint32(off + i * 4, true);
-    let A = a0, B = b0, C = c0, D = d0;
-    for (let i = 0; i < 64; i++) {
-      let F, g;
-      if (i < 16) { F = (B & C) | (~B & D); g = i; }
-      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
-      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
-      else { F = C ^ (B | ~D); g = (7 * i) % 16; }
-      F = (F + A + K[i] + M[g]) >>> 0;
-      A = D; D = C; C = B;
-      B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) >>> 0;
-    }
-    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
-  }
-  return [a0, b0, c0, d0].map(v => [0, 8, 16, 24].map(s => ((v >>> s) & 255).toString(16).padStart(2, "0")).join("")).join("");
-}
-
-/* ---------- State & UI ---------- */
-const $ = (s) => document.querySelector(s);
-const files = { full: null, ota: null, app: null };   // {name, data}
-let busy = false, transport = null;
-
-function applyLang() {
-  document.documentElement.lang = lang;
-  document.querySelectorAll("[data-t]").forEach(el => { const v = L()[el.dataset.t]; if (typeof v === "string") el.textContent = v; });
-  document.querySelectorAll("[data-l]").forEach(b => b.classList.toggle("on", b.dataset.l === lang));
-  $("#help").innerHTML = ""; L().help.forEach(h => { const li = document.createElement("li"); li.textContent = h; $("#help").appendChild(li); });
-  renderFiles(); refresh();
-}
-function log(line) { const p = $("#log"); p.textContent += line + "\n"; p.scrollTop = p.scrollHeight; }
-function status(text) { $("#status").textContent = text; }
-function progress(pct) { $("#fill").style.width = Math.max(0, Math.min(100, pct)) + "%"; }
-const fmt = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + " MB" : (n / 1024).toFixed(1) + " KB";
-const hex = (n) => "0x" + n.toString(16);
-
-function classify(name) {
-  const n = name.toLowerCase();
-  if (n === "ota_data_initial.bin") return "ota";
-  if (n === "metalio-e-ink4-plus.bin" || n === "monoleaf-app.bin") return "app";
-  if (n.startsWith("monoleaf-fonts") && n.endsWith(".bin")) return "fonts";
-  if (n.startsWith("monoleaf-full") || n === "metalio-e-ink4-plus-full.bin" || (n.startsWith("metalio-e-ink4-plus") && n.endsWith(".bin") && n !== "metalio-e-ink4-plus.bin")) return "full";
-  return null;
-}
-function check(role, data) {
-  if (data.length > FLASH_BYTES) return L().tooBig;
-  if (role === "ota" && data.length !== 8192) return L().wrongSize;
-  if (role === "app" && data[0] !== 0xE9) return L().notImage;
-  if (role === "fonts" && (data.length > 5 * 1048576 || data[0] !== 0x45 || data[1] !== 0x46 || data[2] !== 0x4E || data[3] !== 0x54)) return L().notImage;
-  if (role === "full" && (data.length < 0x80000 || data[0x2000] !== 0xE9)) return L().notImage;
-  return null;
-}
-async function takeFiles(list) {
-  for (const f of list) {
-    let role = classify(f.name);
-    const data = new Uint8Array(await f.arrayBuffer());
-    // Cloud Zao's own complete image is named metalio-e-ink4-plus.bin, same as our app: tell them apart by content.
-    if (role === "app" && data.length > 0x80000 && data[0] !== 0xE9 && data[0x2000] === 0xE9) role = "full";
-    if (!role) { log(`- ${f.name}: ${L().rSkip}`); continue; }
-    const bad = check(role, data);
-    if (bad) { log(L().badFile(f.name, bad)); continue; }
-    files[role] = { name: f.name, data };
-    log(`+ ${f.name} → ${hex(ADDR[role])} (${fmt(data.length)})`);
-  }
-  if (!document.querySelector("input[name=mode]:checked")) {
-    const pick = files.app && files.ota ? "keep" : files.full ? "full" : null;
-    if (pick) document.querySelector(`input[value=${pick}]`).checked = true;
-  }
-  renderFiles(); refresh();
-}
-function renderFiles() {
-  const body = $("#fileTable tbody"); body.innerHTML = "";
-  const roles = [["full", L().rFull], ["ota", L().rOta], ["app", L().rApp], ["fonts", L().rFonts]];
-  let any = false;
-  for (const [role, label] of roles) {
-    const f = files[role]; if (!f) continue; any = true;
-    const tr = document.createElement("tr");
-    [f.name, label, hex(ADDR[role]), fmt(f.data.length)].forEach((v, i) => { const td = document.createElement("td"); td.textContent = v; if (i === 2) td.className = "addr"; tr.appendChild(td); });
-    body.appendChild(tr);
-  }
-  $("#fileTable").hidden = !any;
-}
-function plan() {
-  const mode = (document.querySelector("input[name=mode]:checked") || {}).value;
-  if (mode === "keep") return files.app && files.ota ? { mode, parts: [{ ...files.ota, address: ADDR.ota }, { ...files.app, address: ADDR.app }].concat(files.fonts ? [{ ...files.fonts, address: ADDR.fonts }] : []) } : { error: L().needKeep };
-  if (mode === "full") return files.full ? { mode, parts: [{ ...files.full, address: ADDR.full }] } : { error: L().needFull };
-  return { error: L().pickFiles };
-}
-function refresh() {
-  $("#mKeep").classList.toggle("off", !(files.app && files.ota));
-  $("#mFull").classList.toggle("off", !files.full);
-  const p = plan();
-  $("#go").disabled = busy || !!p.error || !("serial" in navigator);
-  if (!busy) status(p.error || L().ready);
-}
-
-/* ---------- Flashing ---------- */
-async function install() {
-  const p = plan(); if (p.error) return;
-  busy = true; refresh(); progress(0); $("#log").textContent = "";
-  let port;
-  try { port = await navigator.serial.requestPort(); }
-  catch (e) { busy = false; status(L().cancelled); refresh(); return; }
-  $("#stop").hidden = false;
-  const terminal = { clean() {}, writeLine: (d) => log(d), write: (d) => { const el = $("#log"); el.textContent += d; el.scrollTop = el.scrollHeight; } };
-  try {
-    status(L().connecting);
-    transport = new Transport(port, true);
-    const loader = new ESPLoader({ transport, baudrate: 921600, romBaudrate: 115200, terminal });
-    const desc = await loader.main();
-    log(`Chip: ${desc}`);
-    if (!loader.chip || loader.chip.CHIP_NAME !== CHIP) throw Object.assign(new Error(L().wrongChip(loader.chip ? loader.chip.CHIP_NAME : desc)), { quiet: true });
-    const total = p.parts.reduce((s, x) => s + x.data.length, 0);
-    const before = p.parts.map((x, i) => p.parts.slice(0, i).reduce((s, y) => s + y.data.length, 0));
-    await loader.writeFlash({
-      fileArray: p.parts.map(x => ({ data: x.data, address: x.address })),
-      flashMode: "keep", flashFreq: "keep", flashSize: "keep",
-      eraseAll: false, compress: true,
-      reportProgress: (i, written, size) => {
-        const pct = Math.floor(((before[i] + written / Math.max(1, size) * p.parts[i].data.length) / total) * 100);
-        progress(pct); status(L().writing(pct));
-      },
-      calculateMD5Hash: (img) => { status(L().verifying); return md5(img); }
-    });
-    progress(100); status(L().resetting);
-    await loader.after("hard_reset");
-    status(L().done);
-  } catch (e) {
-    console.error(e);
-    status(L().failed(e && e.message ? e.message : String(e)));
-    if (!(e && e.quiet)) log(String(e && e.stack || e));
-  } finally {
-    try { if (transport) await transport.disconnect(); } catch (_) {}
-    transport = null; busy = false; $("#stop").hidden = true; refresh();
-  }
-}
-
-/* ---------- Wiring ---------- */
-$("#drop").addEventListener("click", () => $("#files").click());
-$("#drop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#files").click(); } });
-$("#files").addEventListener("change", (e) => { takeFiles([...e.target.files]); e.target.value = ""; });
-$("#drop").addEventListener("dragover", (e) => { e.preventDefault(); $("#drop").classList.add("over"); });
-$("#drop").addEventListener("dragleave", () => $("#drop").classList.remove("over"));
-$("#drop").addEventListener("drop", (e) => { e.preventDefault(); $("#drop").classList.remove("over"); takeFiles([...e.dataTransfer.files]); });
-document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", refresh));
-document.querySelectorAll("[data-l]").forEach(b => b.addEventListener("click", () => { lang = b.dataset.l; store.set("monoleaf-lang", lang); applyLang(); }));
-$("#go").addEventListener("click", install);
-$("#stop").addEventListener("click", async () => { try { if (transport) await transport.disconnect(); } catch (_) {} });
-if (!("serial" in navigator)) $("#browserWarn").hidden = false;
-applyLang();
-</script>
-</body>
-</html>
+<body data-platform="@PLATFORM@"><main>
+<header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">@TITLE@ · Metalio E-Ink 4 Plus</p></div><a class="badge" href="@OTHER_URL@">@OTHER_LABEL@ ↗</a></header>
+<a class="reader-preview" href="@PREVIEW@" target="_blank" rel="noopener">
+  <img src="@PREVIEW@" width="1156" height="2048" decoding="async" alt="Nine Monoleaf screens: reading home, settings, lighting, type controls, KOReader sync, book pages, OPDS catalogs and the library">
+  <span>On the reader<small>View full image ↗</small></span>
+</a>
+<div class="installer">
+<p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> Use Backup &amp; restore before installing. Keep the cable connected and screen awake while flashing.</p>
+<p id="compat" class="muted" role="status">Checking browser compatibility…</p>
+<section><h2><span>1</span> Firmware</h2>
+<div class="muted">Latest firmware: <strong id="latestInfo">checking…</strong></div><label class="muted" for="releases">Version to install (5 most recent)</label><select id="releases" class="latest-release" aria-live="polite"><option>Checking…</option></select>
+<div class="row"><small id="catalogStatus" role="status">Checking for releases…</small><button id="reload" class="textbtn" type="button">Refresh</button></div>
+<div id="analyticsConsent" hidden><label class="choice"><input id="shareStats" type="checkbox"><span><strong>Share anonymous installation statistics (optional)</strong><small>Reports page activity, verified automatic downloads, firmware release, installation mode and outcome. A random code links events from one installation only. No device ID, serial, book data or credentials; the project does not store IP addresses. Cloudflare processes network metadata. Applies to this page only; installation works without consent.</small></span></label></div>
+<button id="auto" class="soft" type="button">Download &amp; verify firmware</button>
+<details><summary>Choose a Full BIN manually</summary><p>Use a Full BIN for this model, not an OTA BIN, font BIN or ZIP.</p><div class="row"><button id="pick" type="button">Choose .bin file</button><a id="download" href="https://github.com/dochoithuvi/Monoleaf/releases">Download Full BIN</a></div><input id="file" type="file" accept=".bin,application/octet-stream" hidden></details>
+<div id="unknown" hidden><label class="choice"><input id="unofficial" type="checkbox"><span>File is not from a verified release. I confirm its source and the 470-global model; full installation only.</span></label></div>
+<p id="fileStatus" class="muted" aria-live="polite">No firmware selected.</p></section>
+<section><h2><span>2</span> Installation mode</h2>
+<label class="choice"><input type="radio" name="mode" value="keep" disabled><span><strong>Keep settings</strong><small>Requires a verified release and compatible partition table.</small></span></label>
+<label class="choice"><input type="radio" name="mode" value="full" checked><span><strong>Full install</strong><small>May erase Wi-Fi credentials and device settings.</small></span></label>
+<details><summary>Clean install (advanced)</summary><label class="choice"><input type="radio" name="mode" value="clean"><span><strong>Clean Install</strong><small>Erase all 16 MiB of flash, verify the erase, then write the Full BIN.</small></span></label></details>
+<div id="cleanWarning" hidden><p class="warn"><strong>Warning: all flash data will be erased.</strong> Existing firmware, Wi-Fi credentials, settings, reading progress and other data stored in flash will be erased. The microSD card is not intentionally erased, but should still be backed up. If disconnected after erasing, you may need BOOT mode to recover.</p><label class="choice"><input id="cleanConfirm" type="checkbox"><span>I understand and agree to erase all flash before installation.</span></label></div>
+<label class="choice"><input id="confirm" type="checkbox"><span>I confirm the device model, have backed up my data and accept the selected installation mode.</span></label></section>
+<section><h2><span>3</span> Connect &amp; install</h2><p>Exit USB Transfer on the reader, connect a USB-C data cable and select the Espressif device when prompted.</p>
+<button id="install" class="primary" disabled>Install monoleaf.</button><progress id="progress" max="100" value="0" aria-label="Installation progress"></progress><p id="status" role="status">Not connected.</p>
+<details id="advanced"><summary>Advanced connection &amp; troubleshooting</summary><p>If the device is not detected, try another cable or hold the orange BOOT button while reconnecting. Android requires OTG support.</p>
+<label class="choice"><input type="radio" name="transport" value="webusb" @USB_CHECKED@><span><strong>WebUSB CDC</strong><small>Recommended for Android · Espressif 303a:1001.</small></span></label>
+<label class="choice"><input type="radio" name="transport" value="serial" @SERIAL_CHECKED@><span><strong>Web Serial</strong><small>Recommended for Chrome / Edge on desktop.</small></span></label>
+<label class="choice"><input id="manualBoot" type="checkbox"><span>Device is already in BOOT mode; skip automatic reset when connecting.</span></label>
+<div class="row"><button id="probe" disabled>Test connection</button><button id="serialScan" disabled>Scan Serial</button><button id="usbScan" disabled>Scan WebUSB</button></div><p class="muted">These tests do not write to flash.</p>
+</details><details id="technical"><summary>Technical log</summary><pre id="log"></pre><button id="copy" type="button">Copy log</button></details></section>
+<section id="backupRestore"><h2><span>4</span> Backup &amp; restore</h2>
+<p>Save or restore the entire 16 MiB internal flash (16,777,216 bytes), including both firmware slots and flash-stored settings.</p>
+<p class="muted">Use the same physical Metalio 4 Plus (470-global). Files stay on your device; a backup may contain Wi-Fi credentials and other private data. The microSD card and eFuses are not included.</p>
+<button id="backup" class="soft" type="button" disabled>Back up full flash (.bin)</button>
+<a id="backupDownload" class="btn" hidden download>Save verified backup</a>
+<p id="backupHash" class="muted" style="overflow-wrap:anywhere" hidden></p>
+<details><summary>Restore from a 16 MiB backup</summary>
+<p class="warn"><strong>Restore overwrites all internal flash.</strong> Only use a backup from this exact reader. Do not disconnect during restoring. Incorrect or corrupt snapshots may prevent booting.</p>
+<div class="row"><button id="restorePick" type="button">Choose backup .bin</button></div><input id="restoreFile" type="file" accept=".bin,application/octet-stream" hidden>
+<p id="restoreFileStatus" class="muted" aria-live="polite" style="overflow-wrap:anywhere">No backup selected.</p>
+<label class="choice"><input id="restoreConfirm" type="checkbox"><span>I confirm this is a backup from this same reader and accept overwriting all 16 MiB of flash.</span></label>
+<button id="restore" type="button" class="primary" disabled>Restore full flash</button>
+</details>
+<progress id="snapshotProgress" max="100" value="0" aria-label="Backup and restore progress"></progress>
+<p id="snapshotStatus" role="status" style="font-weight:650;overflow-wrap:anywhere">Not connected.</p>
+<small>Use the USB transport and BOOT options under <a href="#advanced">advanced connection</a>. A full backup can take several minutes. Keep the screen awake and cable connected.</small></section>
+<section class="feedback"><div><h2>Firmware feedback</h2><p>Report a bug, suggest a feature or share your experience. Include your firmware version and steps to reproduce any issue.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
+<footer><p>Experimental firmware. CI does not replace hardware testing. Do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="@OTHER_URL@">@OTHER_LABEL@</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.6.4</p></footer>
+<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="@SCRIPT@"></script></body></html>

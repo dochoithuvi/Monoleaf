@@ -1,25 +1,11 @@
 #!/usr/bin/env python3
-"""Build docs/index.html: the Monoleaf web installer as one self-contained file.
-
-The esptool-js browser bundle (an ES module) is inlined as a classic script that
-exposes its exports on window.esptoolJs, so the page also works when opened
-straight from disk (file://) without a local web server.
-"""
-import re
+"""Render both hosted installer entry pages from one template."""
 from pathlib import Path
-
+import re
 ROOT = Path(__file__).resolve().parents[1]
-bundle = (ROOT / "docs/vendor/esptool-js-0.7.1.bundle.js").read_text(encoding="utf-8")
-match = re.search(r"export\s*\{([^}]*)\};?\s*$", bundle)
-if not match:
-    raise SystemExit("esptool-js bundle: export list not found")
-pairs = []
-for item in match.group(1).split(","):
-    local, _, exported = item.strip().partition(" as ")
-    pairs.append(f"{(exported or local).strip()}:{local.strip()}")
-script = "(function(){" + bundle[: match.start()] + "window.esptoolJs={" + ",".join(pairs) + "};})();"
-script = script.replace("</script", "<\\/script")
 template = (ROOT / "docs/src/installer.html").read_text(encoding="utf-8")
-assert "/*ESPTOOL_BUNDLE*/" in template
-(ROOT / "docs/index.html").write_text(template.replace("/*ESPTOOL_BUNDLE*/", script), encoding="utf-8")
-print("wrote docs/index.html")
+variants = {"docs/index.html":{"PREVIEW":"./images/monoleaf-interface.webp","TITLE":"Web Installer","PLATFORM":"desktop","OTHER_URL":"./mobile/","OTHER_LABEL":"Mobile","USB_CHECKED":"","SERIAL_CHECKED":"checked","SCRIPT":"./mobile/mobile.mjs?v=2.6.4"},"docs/mobile/index.html":{"PREVIEW":"../images/monoleaf-interface.webp","TITLE":"Mobile Installer","PLATFORM":"mobile","OTHER_URL":"../","OTHER_LABEL":"Desktop","USB_CHECKED":"checked","SERIAL_CHECKED":"","SCRIPT":"./mobile.mjs?v=2.6.4"}}
+for path, values in variants.items():
+    page = re.sub(r"@([A-Z_]+)@", lambda match: values[match[1]], template)
+    (ROOT / path).write_text(page, encoding="utf-8")
+    print("wrote", path)

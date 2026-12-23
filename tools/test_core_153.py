@@ -75,7 +75,8 @@ adapter=(root/"ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
 assert "monoleaf_network::NotifyOnline(network_view);" in adapter
 assert 'ui/apps/book/reader/monoleaf_kosync_reader.h' not in adapter
 assert "SetOnlineObserver(MonoleafKosyncOnNetworkReady)" in sync
-assert "SetOnlineObserver(nullptr)" in sync
+# Kept uploads also go out after the book is closed, so the observer stays registered.
+assert "SetOnlineObserver(nullptr)" not in sync and "KosyncRetryPushes();" in sync
 assert "MonoleafKosyncOnReaderNavigation();" in (root/"ui/apps/book/book_nav.cc").read_text()
 print("PASS UI bank: JIS coverage & Thai marks; audio remount/idle, English-only, automatic sync source regressions")
 
