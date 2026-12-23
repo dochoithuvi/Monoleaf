@@ -1,0 +1,307 @@
+{
+  "status": "files installed 2026-12-23; structure verified; automatic recognition not verified",
+  "review_date": "2026-12-23",
+  "target": "dochoithuvi/Monoleaf",
+  "inspected_branches": {
+    "feat/atelier-1.0": "45783a85c6e9d14af39bfabe8e85adc79ca879db",
+    "main": "e2bc09c1bcecb6bace0def51ac0dea2d237d1ed8"
+  },
+  "skills": [
+    {
+      "name": "embedded-best-practices",
+      "repository": "laurigates/mcu-tinkering-lab",
+      "commit": "385aad838a27715b3964a1623a241bb678869eb0",
+      "source_directory": ".claude/skills/embedded-best-practices",
+      "license": "MIT",
+      "files": [
+        {
+          "source": ".claude/skills/embedded-best-practices/SKILL.md",
+          "destination": ".agents/skills/embedded-best-practices/SKILL.md",
+          "git_blob_sha1": "28fb6a0b0dce0db55833e4d57a5d5dfda929ab2a",
+          "installed_sha256": "dd80ea5a2f3ce0f9e3c6d7b0ca5969ee97c5fb896929034c85ced40292e3afc2",
+          "modified": true,
+          "modifications": [
+            "Removed the Claude-only frontmatter keys `user-invocable` and `allowed-tools`.",
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "LICENSE",
+          "destination": ".agents/skills/embedded-best-practices/LICENSE.txt",
+          "git_blob_sha1": "581a56b795028eea56a16ec7dd6ab6cef488da0a",
+          "installed_sha256": "d3386948332479ac837f27c043ff7f10e841830af2ab0bf33bfc7d348a8f7dc4",
+          "modified": false,
+          "modifications": []
+        }
+      ]
+    },
+    {
+      "name": "esp32-lowpower",
+      "repository": "full-stack-skills/firmware-skills",
+      "commit": "1bac1a62ce39e5ba9d2fb3fc830647272b6a5750",
+      "source_directory": "skills/esp32-lowpower",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "source": "skills/esp32-lowpower/SKILL.md",
+          "destination": ".agents/skills/esp32-lowpower/SKILL.md",
+          "git_blob_sha1": "194e3b33d973f3c6d35919f2a4c5346b508d7e42",
+          "installed_sha256": "bb0f0094ac9216bd2300de040abc0587bc01fd7aab9a43415d2f10cab8503533",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "skills/esp32-lowpower/references/sleep-modes.md",
+          "destination": ".agents/skills/esp32-lowpower/references/sleep-modes.md",
+          "git_blob_sha1": "13063668a98d34b0c6f53c7aa37f733654cb3524",
+          "installed_sha256": "36856e8afda2a3808542d11c7a345778d0ad6c8ef863332e0c62e3801a3607c4",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "skills/esp32-lowpower/references/wakeup-sources.md",
+          "destination": ".agents/skills/esp32-lowpower/references/wakeup-sources.md",
+          "git_blob_sha1": "07cf3de3b28b0d16dd262ae1f67a850a77a0c63f",
+          "installed_sha256": "043ed41d052fc72916e35459610f795a3956da09f3158283f952816530b8e4fe",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "LICENSE",
+          "destination": ".agents/skills/esp32-lowpower/LICENSE.txt",
+          "git_blob_sha1": "fa6e5c25b95015e2aa5106e79110add0a75b1108",
+          "installed_sha256": "9788c988b60209ecf085939b225ef19f4b0313b35df22c230469d4ced2061938",
+          "modified": false,
+          "modifications": []
+        }
+      ]
+    },
+    {
+      "name": "esp32-freertos",
+      "repository": "full-stack-skills/firmware-skills",
+      "commit": "1bac1a62ce39e5ba9d2fb3fc830647272b6a5750",
+      "source_directory": "skills/esp32-freertos",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "source": "skills/esp32-freertos/SKILL.md",
+          "destination": ".agents/skills/esp32-freertos/SKILL.md",
+          "git_blob_sha1": "66cfdbd010c6dd78ebcbc571fa4fabc925cbdc4a",
+          "installed_sha256": "d9b6be6fc28495ea9fb019a3666295be165af66b94114991c51480459853038b",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "skills/esp32-freertos/references/smp-pinning.md",
+          "destination": ".agents/skills/esp32-freertos/references/smp-pinning.md",
+          "git_blob_sha1": "fd32a26eca1603fdf846047949a84d248ec10fe0",
+          "installed_sha256": "6a03a75f90daaaacc139dbbeaab5f4b37d52f57b2ce4674bcd8660a2ac7fdccd",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "skills/esp32-freertos/references/task-checklist.md",
+          "destination": ".agents/skills/esp32-freertos/references/task-checklist.md",
+          "git_blob_sha1": "b2df09be98a46d29284cbad57395a23c0baa3921",
+          "installed_sha256": "afe7f96f50bcf97507f0d230cb68bb0186e9a24cf9617c2cdd8fa5fc41fa73b5",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "LICENSE",
+          "destination": ".agents/skills/esp32-freertos/LICENSE.txt",
+          "git_blob_sha1": "fa6e5c25b95015e2aa5106e79110add0a75b1108",
+          "installed_sha256": "9788c988b60209ecf085939b225ef19f4b0313b35df22c230469d4ced2061938",
+          "modified": false,
+          "modifications": []
+        }
+      ]
+    },
+    {
+      "name": "cpp-pro",
+      "repository": "jeffallan/claude-skills",
+      "commit": "2a775921812cc1621a104c29adc2a72d0d243b9d",
+      "source_directory": "plugin/skills/cpp-pro",
+      "license": "MIT",
+      "files": [
+        {
+          "source": "plugin/skills/cpp-pro/SKILL.md",
+          "destination": ".agents/skills/cpp-pro/SKILL.md",
+          "git_blob_sha1": "09c658b19432fe6dc39ca03a62146250d681bd49",
+          "installed_sha256": "015e209ee260e086cc1426b948612c8d3a345e857de732eec2dd95793dbb42a7",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "plugin/skills/cpp-pro/references/build-tooling.md",
+          "destination": ".agents/skills/cpp-pro/references/build-tooling.md",
+          "git_blob_sha1": "cb646dcf1b7be88a0319494ba46393837ef28342",
+          "installed_sha256": "4849e35aa66cac167aead8b6106b8bba8e4939168bdec462ba6b203cf58eb0e2",
+          "modified": true,
+          "modifications": [
+            "Removed the CMake FetchContent example that downloads fmt.",
+            "Removed the Conan package-manager examples.",
+            "Removed the GitHub Actions workflow example.",
+            "Removed the Conan install row from the quick reference.",
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "plugin/skills/cpp-pro/references/concurrency.md",
+          "destination": ".agents/skills/cpp-pro/references/concurrency.md",
+          "git_blob_sha1": "2eedf193a6d5a730eb87e88e531fba04b00f72a6",
+          "installed_sha256": "08a2c3de8afd82390f0b4b329e35cdd0b01b87e98dadb2422a1e0d2592a02c2f",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "plugin/skills/cpp-pro/references/memory-performance.md",
+          "destination": ".agents/skills/cpp-pro/references/memory-performance.md",
+          "git_blob_sha1": "c60b49d36d49d4cb117c30b27705a176cd69dc0e",
+          "installed_sha256": "7555af94e0225b4f3c6d7814ebfc8eafc7ba0b1c8cd51f02b4c02899222c91fc",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "plugin/skills/cpp-pro/references/modern-cpp.md",
+          "destination": ".agents/skills/cpp-pro/references/modern-cpp.md",
+          "git_blob_sha1": "1a541fbd223cb1e49369fac2597c0432442ceb0d",
+          "installed_sha256": "422b449f6f6ea9e71f3d2cee076319d2851114021c209e9cba8117d150fb654d",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "plugin/skills/cpp-pro/references/templates.md",
+          "destination": ".agents/skills/cpp-pro/references/templates.md",
+          "git_blob_sha1": "1b3f2e6ebfcda0d5a9d3553dfef7becba13bbf95",
+          "installed_sha256": "254d388e43f51bb62b52ed9dae5fa97747e4fd7314ad4a58ad2abbaa2914943c",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "LICENSE",
+          "destination": ".agents/skills/cpp-pro/LICENSE.txt",
+          "git_blob_sha1": "b77bf2ab726c6e7cb5a81a9d3b7dc38266ebfd3d",
+          "installed_sha256": "06dcddbb6908a0c6dd4a9e8ec822eea41d5a460a53089fecccc8a68049e99241",
+          "modified": false,
+          "modifications": []
+        }
+      ]
+    },
+    {
+      "name": "systematic-debugging",
+      "repository": "obra/superpowers",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "source_directory": "skills/systematic-debugging",
+      "license": "MIT",
+      "files": [
+        {
+          "source": "skills/systematic-debugging/SKILL.md",
+          "destination": ".agents/skills/systematic-debugging/SKILL.md",
+          "git_blob_sha1": "49ac00f03e8d6cd4e5bcc231baab562530e0841d",
+          "installed_sha256": "dd036621be312a76496b823ab0b60e846cefd7e3a0f079818156f1ddcf1ca663",
+          "modified": true,
+          "modifications": [
+            "Replaced the signing-identity/keychain/environment example with redacted diagnostics on synthetic values.",
+            "Limited the configuration-propagation step to redacted, non-secret values.",
+            "Replaced the reference to the uninstalled test-driven-development skill with the existing repository tests.",
+            "Pointed the Superpowers verification reference to the local skill.",
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "skills/systematic-debugging/condition-based-waiting.md",
+          "destination": ".agents/skills/systematic-debugging/condition-based-waiting.md",
+          "git_blob_sha1": "8f08dfe34600651e502bf09e0546f987c6f250f9",
+          "installed_sha256": "3197bf8cd16609694dfc0a525122c5a8046f9f3465f1131b74304d10d5de3377",
+          "modified": true,
+          "modifications": [
+            "Replaced the `condition-based-waiting-example.ts` reference with an exclusion note.",
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "skills/systematic-debugging/defense-in-depth.md",
+          "destination": ".agents/skills/systematic-debugging/defense-in-depth.md",
+          "git_blob_sha1": "3505fb0df769b4ae1a6b52687a4f04dfaefabb3e",
+          "installed_sha256": "c6884c3c521a5569fdaa26cd48c8b1e3ed5dbff080bb263e4e282b99f7cd3dea",
+          "modified": true,
+          "modifications": [
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "skills/systematic-debugging/root-cause-tracing.md",
+          "destination": ".agents/skills/systematic-debugging/root-cause-tracing.md",
+          "git_blob_sha1": "0e72e8f9566b7ef85e814633d1feacad9d0c5868",
+          "installed_sha256": "1bb181113067ca23231693ddc7dfadf52fed5453a699c83f1d50882f960288dc",
+          "modified": true,
+          "modifications": [
+            "Replaced the `find-polluter.sh` instructions with an exclusion note.",
+            "Removed the advice to log environment variables.",
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "LICENSE",
+          "destination": ".agents/skills/systematic-debugging/LICENSE.txt",
+          "git_blob_sha1": "abf0390320aa14406af7a520b9b0739fdda9bf08",
+          "installed_sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+          "modified": false,
+          "modifications": []
+        }
+      ]
+    },
+    {
+      "name": "verification-before-completion",
+      "repository": "obra/superpowers",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "source_directory": "skills/verification-before-completion",
+      "license": "MIT",
+      "files": [
+        {
+          "source": "skills/verification-before-completion/SKILL.md",
+          "destination": ".agents/skills/verification-before-completion/SKILL.md",
+          "git_blob_sha1": "7d45333cc4a49c57a80df6c1fe2fa777a207afbc",
+          "installed_sha256": "11f232bc49343d0376bcddf0858c6f61254a57513bb45efd06d952b1fd9e2167",
+          "modified": true,
+          "modifications": [
+            "Bounded the RUN step by user authorization.",
+            "Added a dated Monoleaf adaptation notice."
+          ]
+        },
+        {
+          "source": "LICENSE",
+          "destination": ".agents/skills/verification-before-completion/LICENSE.txt",
+          "git_blob_sha1": "abf0390320aa14406af7a520b9b0739fdda9bf08",
+          "installed_sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+          "modified": false,
+          "modifications": []
+        }
+      ]
+    }
+  ],
+  "installed_date": "2026-12-23"
+}
