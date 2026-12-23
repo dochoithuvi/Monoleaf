@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <sys/stat.h>
@@ -15,8 +16,10 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <vector>
 #include <cJSON.h>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include "boards/common/board/board.h"
 #include "boards/common/storage/sd_access.h"
 #include "infra/storage/settings.h"
@@ -27,6 +30,12 @@ static constexpr const char* kTag = "Kosync";
 static constexpr const char* kNamespace = "kosync";
 static constexpr const char* kDeviceName = "Metalio E-Ink 4 Plus";
 static constexpr int kNetworkWaitMs = 10000;
+static constexpr int64_t kRequestLimitUs = 20LL * 1000 * 1000;  // one request, DNS lookup aside: a TLS connect has no limit of its own
+static constexpr size_t kMaxWaitingPushes = 8;
+static constexpr size_t kMaxLeft = 32;
+static constexpr int64_t kRetryGapUs = 60LL * 1000 * 1000;  // doubles while uploads keep failing
+static constexpr int64_t kMaxRetryGapUs = 15 * kRetryGapUs;
+static constexpr int64_t kValidTime = 1577836800;  // 2020-01-01: an earlier clock was never set
 
 /* ---------- MD5 (RFC 1321), small and dependency-free ---------- */
 
@@ -241,9 +250,41 @@ static std::string TrimServer(std::string server) {
     return server;
 }
 
-/** @return HTTP status, 0 when the request could not be made. */
+// The request of the running pull, so that closing the book can end it early. A pull that is no longer the latest
+// one (s_pull_generation) is not started and its answer is not used.
+static std::mutex s_lane_mutex;
+static uint32_t s_pull_generation = 0;
+static Http* s_pull_http = nullptr;
+
+namespace {
+struct ActivePull {
+    ActivePull(uint32_t generation, Http* http) : pull_(generation != 0) {
+        if (!pull_) return;
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        current = generation == s_pull_generation;
+        if (current) s_pull_http = http;
+    }
+    ~ActivePull() {
+        if (!pull_) return;
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        s_pull_http = nullptr;
+    }
+    ActivePull(const ActivePull&) = delete;
+    ActivePull& operator=(const ActivePull&) = delete;
+    bool current = true;
+
+private:
+    const bool pull_;
+};
+}  // namespace
+
+/**
+ * @param pull_generation nonzero for a pull that KosyncCancelPull() or a newer pull may end early.
+ * @return HTTP status, 0 or less when the request could not be made.
+ */
 static int Request(const KosyncConfig& config, const char* method, const std::string& path, std::string body,
-                   std::string* response, bool* network_unavailable = nullptr, bool only_if_connected = false) {
+                   std::string* response, bool* network_unavailable = nullptr, bool only_if_connected = false,
+                   uint32_t pull_generation = 0) {
     if(network_unavailable) *network_unavailable=false;
     auto& board = Board::GetInstance();
     if (only_if_connected && (board.IsWifiConfigMode() || !board.IsNetworkReady())) {
@@ -265,7 +306,13 @@ static int Request(const KosyncConfig& config, const char* method, const std::st
     if (!http) {
         return 0;
     }
+    ActivePull active(pull_generation, http.get());
+    if (!active.current) {
+        ESP_LOGI(kTag, "operation=request method=%s result=superseded", method);
+        return 0;
+    }
     http->SetTimeout(12000);
+    http->SetRequestDeadline(esp_timer_get_time() + kRequestLimitUs);
     http->SetHeader("Accept", "application/vnd.koreader.v1+json");
     http->SetHeader("User-Agent", "Monoleaf-Metalio-E-Ink4-Plus");
     http->SetHeader("x-auth-user", config.username);
@@ -284,7 +331,8 @@ static int Request(const KosyncConfig& config, const char* method, const std::st
         *response = http->ReadAll();
     }
     http->Close();
-    ESP_LOGI(kTag, "operation=request method=%s path=%s status=%d", method, path.c_str(), status);
+    // Without the path: it names the book's document id, and people share these logs.
+    ESP_LOGI(kTag, "operation=request method=%s status=%d", method, status);
     return status;
 }
 
@@ -304,92 +352,437 @@ bool KosyncRequestAuth(const KosyncConfig& config, std::function<void(bool ok, i
         TaskDomain::Network);
 }
 
+/* ---------- Positions the reader went back from ---------- */
+
+// Some servers keep the furthest position and ignore a lower one, so after going back from 40% to 10% they still
+// answer 40%. The position left behind is remembered per book: a server that still answers it has nothing new.
+namespace {
+struct LeftPosition {
+    std::string document;  // first 12 characters of the document id
+    int permille = 0;
+};
+std::mutex s_left_mutex;
+std::vector<LeftPosition> s_left;  // newest last
+bool s_left_loaded = false;
+
+std::string LeftKey(const std::string& hash) { return hash.substr(0, 12); }
+
+/** Storage worker only (NVS). Call with s_left_mutex held. */
+bool LoadLeft() {
+    if (s_left_loaded) return true;
+    Settings settings(kNamespace, false);
+    const std::string saved = settings.GetString("left", "");
+    if (settings.ReadFailed()) return false;  // never overwrite what could not be read
+    size_t at = 0;
+    while (at < saved.size() && s_left.size() < kMaxLeft) {
+        const size_t end = std::min(saved.find(';', at), saved.size());
+        const size_t colon = saved.find(':', at);
+        if (colon != std::string::npos && colon < end && colon > at) {
+            const int permille = std::atoi(saved.c_str() + colon + 1);
+            if (permille > 0 && permille <= 1000) s_left.push_back({saved.substr(at, colon - at), permille});
+        }
+        at = end + 1;
+    }
+    s_left_loaded = true;
+    return true;
+}
+
+int LeftPermille(const std::string& hash) {
+    std::lock_guard<std::mutex> lock(s_left_mutex);
+    for (const auto& item : s_left) {
+        if (item.document == LeftKey(hash)) return item.permille;
+    }
+    return -1;
+}
+
+/** Storage worker only. Writes NVS only when the remembered position of this book changes. */
+void UpdateLeft(const std::string& hash, int permille, int highest) {
+    std::lock_guard<std::mutex> lock(s_left_mutex);
+    if (hash.empty() || !LoadLeft()) return;
+    const std::string key = LeftKey(hash);
+    const auto it = std::find_if(s_left.begin(), s_left.end(), [&key](const auto& item) { return item.document == key; });
+    const int before = it != s_left.end() ? it->permille : -1;
+    // The server may still hold an earlier, higher one: keep it until the reader is past it again.
+    const int left = highest < 0 ? -1 : std::max(before, highest);
+    const int after = permille < left ? left : -1;
+    if (after == before) return;
+    if (it != s_left.end()) s_left.erase(it);
+    if (after > 0) {
+        if (s_left.size() >= kMaxLeft) s_left.erase(s_left.begin());
+        s_left.push_back({key, after});
+    }
+    std::string text;
+    for (const auto& item : s_left) text += item.document + ":" + std::to_string(item.permille) + ";";
+    Settings settings(kNamespace, true);
+    if (!settings.SetString("left", text) || !settings.Commit()) {
+        ESP_LOGW(kTag, "operation=save_left result=failed");
+    }
+}
+}  // namespace
+
+void KosyncNotePosition(const std::string& book_path, int permille, int highest) {
+    const KosyncConfig config = KosyncLoadConfig();
+    if (!KosyncReady(config) || book_path.empty()) return;
+    TaskExecutor::Schedule([config, book_path, permille, highest] {
+        UpdateLeft(KosyncDocumentId(config, book_path), permille, highest);
+    }, TaskDomain::Storage);
+}
+
+/* ---------- One lane for pulls and pushes ---------- */
+
+// The network worker has room for only a few jobs and is shared, while a request on a bad connection takes many
+// seconds. So sync never has more than one job there: it carries the latest pull and, per book, the latest position
+// to upload. An upload that failed for want of a connection stays here (RAM only) and goes out with the next one.
+namespace {
+struct PullJob {
+    uint32_t generation = 0;
+    std::string path, hash;
+    std::function<void(bool, const KosyncRemote&)> done;
+};
+struct PushJob {
+    std::string path, hash;
+    int permille = 0, chapter = -1;
+    int64_t time = 0;             // when the reader was there
+    bool match_filename = false;  // how the document id was made
+    bool only_if_connected = false;
+    bool waiting = false;         // failed: not again before RetryWaiting()
+    std::function<void(bool)> done;  // called once, at the first outcome
+};
+// All guarded by s_lane_mutex.
+std::unique_ptr<PullJob> s_pull;
+std::vector<PushJob> s_pushes;
+bool s_lane_scheduled = false;
+int64_t s_retry_at_us = 0;
+int64_t s_retry_gap_us = kRetryGapUs;
+std::string s_push_path;
+int64_t s_push_time = 0;
+
+void Finish(std::function<void(bool)>& done, bool ok) {
+    if (!done) return;
+    auto call = std::move(done);
+    done = nullptr;
+    call(ok);
+}
+void Finish(const std::unique_ptr<PullJob>& pull, bool ok, const KosyncRemote& remote) {
+    if (pull && pull->done) pull->done(ok, remote);
+}
+
+/** Call with s_lane_mutex held. The connection works again: the waiting uploads may use it, never wake it. */
+void RetryWaiting() {
+    for (auto& push : s_pushes) {
+        if (push.waiting) {
+            push.waiting = false;
+            push.only_if_connected = true;
+        }
+    }
+}
+
+void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
+    KosyncRemote remote;
+    std::string body;
+    const int status = Request(config, "GET", "/syncs/progress/" + pull->hash, "", &body, &remote.network_unavailable,
+                               false, pull->generation);
+    bool ok = status == 200;
+    int64_t remote_time = 0;
+    if (ok) {
+        cJSON* root = cJSON_Parse(body.c_str());
+        const cJSON* pct = root ? cJSON_GetObjectItemCaseSensitive(root, "percentage") : nullptr;
+        if (cJSON_IsNumber(pct) && std::isfinite(pct->valuedouble) &&
+            pct->valuedouble >= 0.0 && pct->valuedouble <= 1.0) {
+            remote.found = true;
+            remote.permille = std::clamp(static_cast<int>(std::lround(pct->valuedouble * 1000.0)), 0, 1000);
+            const cJSON* device = cJSON_GetObjectItemCaseSensitive(root, "device");
+            const cJSON* device_id = cJSON_GetObjectItemCaseSensitive(root, "device_id");
+            const cJSON* timestamp = cJSON_GetObjectItemCaseSensitive(root, "timestamp");
+            if (cJSON_IsString(device)) {
+                remote.device = device->valuestring;
+            }
+            remote.same_device = cJSON_IsString(device_id) &&
+                                 Board::GetInstance().GetUuid() == device_id->valuestring;
+            if (cJSON_IsNumber(timestamp) && timestamp->valuedouble > 0 && timestamp->valuedouble < 1e11) {
+                remote_time = static_cast<int64_t>(timestamp->valuedouble);
+            }
+        }
+        cJSON_Delete(root);
+    }
+    if (remote.found) {
+        const int left = LeftPermille(pull->hash);
+        remote.outdated = left == remote.permille;
+        if (remote.same_device && remote.permille < left) {
+            // This server did take the lower position; what other devices save from now on is news.
+            const std::string hash = pull->hash;
+            TaskExecutor::Schedule([hash] { UpdateLeft(hash, 0, -1); }, TaskDomain::Storage);
+        }
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        const auto it = std::find_if(s_pushes.begin(), s_pushes.end(),
+                                     [&pull](const auto& push) { return push.path == pull->path; });
+        // Only a kept upload: one not tried yet goes before the pull, or belongs to a book closed meanwhile.
+        if (it != s_pushes.end() && it->waiting && !remote.same_device && !remote.outdated) {
+            if (it->time > kValidTime && remote_time > 0 && it->time > remote_time) {
+                remote.outdated = true;  // read here later than there: the upload that follows is the newer one
+            } else {
+                s_pushes.erase(it);      // must not replace the newer position of another device
+            }
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        if (pull->generation != s_pull_generation) ok = false;
+        if (status > 0) RetryWaiting();
+    }
+    Finish(pull, ok, ok || remote.network_unavailable ? remote : KosyncRemote{});
+}
+
+/** @return false when there is no usable connection: leave the rest for later. */
+bool RunPush(const KosyncConfig& config, PushJob push) {
+    int status = -1;
+    cJSON* root = cJSON_CreateObject();
+    char* json = nullptr;
+    if (root != nullptr) {
+        char progress[64];
+        if (push.chapter >= 0) {
+            std::snprintf(progress, sizeof(progress), "/body/DocFragment[%d]/body", push.chapter + 1);
+        } else {
+            std::snprintf(progress, sizeof(progress), "%d", push.permille);
+        }
+        cJSON_AddStringToObject(root, "document", push.hash.c_str());
+        cJSON_AddStringToObject(root, "progress", progress);
+        cJSON_AddNumberToObject(root, "percentage", push.permille / 1000.0);
+        cJSON_AddStringToObject(root, "device", kDeviceName);
+        cJSON_AddStringToObject(root, "device_id", Board::GetInstance().GetUuid().c_str());
+        json = cJSON_PrintUnformatted(root);
+        cJSON_Delete(root);
+    }
+    if (json != nullptr) {
+        std::string body(json);
+        cJSON_free(json);
+        status = Request(config, "PUT", "/syncs/progress", std::move(body), nullptr, nullptr, push.only_if_connected);
+    }
+    const bool ok = status >= 200 && status < 300;
+    const bool later = status <= 0 || status == 429 || status >= 500;  // another answer will not change by itself
+    auto done = std::move(push.done);
+    push.done = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        if (ok) {
+            s_push_path = push.path;
+            s_push_time = static_cast<int64_t>(std::time(nullptr));
+            s_retry_gap_us = kRetryGapUs;
+            RetryWaiting();
+        } else if (later) {
+            s_retry_at_us = esp_timer_get_time() + s_retry_gap_us;
+            s_retry_gap_us = std::min(s_retry_gap_us * 2, kMaxRetryGapUs);
+            const bool newer = std::any_of(s_pushes.begin(), s_pushes.end(),
+                                           [&push](const auto& item) { return item.path == push.path; });
+            if (!newer && s_pushes.size() < kMaxWaitingPushes) {
+                push.waiting = true;
+                s_pushes.push_back(std::move(push));
+            }
+        }
+    }
+    Finish(done, ok);
+    return status > 0;
+}
+
+/** Every upload not tried yet waits for the next connection. */
+void PostponePushes() {
+    std::vector<std::function<void(bool)>> failed;
+    {
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        for (auto& push : s_pushes) {
+            push.waiting = true;
+            if (push.done) failed.push_back(std::move(push.done));
+            push.done = nullptr;
+        }
+    }
+    for (auto& done : failed) Finish(done, false);
+}
+
+void RunLane() {
+    // Also on an exception (out of memory): the next request must be able to schedule the lane again.
+    struct Release {
+        bool armed = true;
+        ~Release() {
+            if (!armed) return;
+            std::lock_guard<std::mutex> lock(s_lane_mutex);
+            s_lane_scheduled = false;
+        }
+    } release;
+    for (;;) {
+        std::unique_ptr<PullJob> pull;
+        PushJob push;
+        {
+            std::lock_guard<std::mutex> lock(s_lane_mutex);
+            // First an untried upload of the book to pull: the answer must already know it.
+            auto it = !s_pull ? s_pushes.end() : std::find_if(s_pushes.begin(), s_pushes.end(), [](const auto& item) {
+                return !item.waiting && item.path == s_pull->path;
+            });
+            if (it == s_pushes.end()) pull = std::move(s_pull);
+            if (!pull) {
+                // Then those that may wake Wi-Fi, before those that only use it while it is on.
+                for (int pass = 0; pass < 2 && it == s_pushes.end(); ++pass) {
+                    it = std::find_if(s_pushes.begin(), s_pushes.end(), [pass](const auto& item) {
+                        return !item.waiting && item.only_if_connected == (pass == 1);
+                    });
+                }
+                if (it == s_pushes.end()) {
+                    s_lane_scheduled = false;
+                    release.armed = false;
+                    return;
+                }
+                push = std::move(*it);
+                s_pushes.erase(it);
+            }
+        }
+        const KosyncConfig config = KosyncLoadConfig();
+        const bool ready = KosyncReady(config);
+        if (pull) {
+            bool ran = false;
+            try {
+                if (ready) {
+                    RunPull(config, pull);
+                    ran = true;
+                }
+            } catch (const std::bad_alloc&) {
+                ESP_LOGE(kTag, "operation=pull result=no_memory");
+            }
+            if (!ran) Finish(pull, false, KosyncRemote{});
+        } else if (!ready || push.match_filename != config.match_filename) {
+            Finish(push.done, false);  // sync was turned off or set up differently since
+        } else if (!RunPush(config, std::move(push))) {
+            PostponePushes();
+        }
+    }
+}
+
+/** Make sure the lane runs. When the network worker has no room, the pull fails and the uploads wait. */
+void KickLane() {
+    {
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        if (s_lane_scheduled) return;
+        s_lane_scheduled = true;
+    }
+    if (TaskExecutor::Schedule(RunLane, TaskDomain::Network)) return;
+    std::unique_ptr<PullJob> pull;
+    {
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        s_lane_scheduled = false;
+        pull = std::move(s_pull);
+        s_retry_at_us = esp_timer_get_time() + s_retry_gap_us;
+    }
+    Finish(pull, false, KosyncRemote{});
+    PostponePushes();
+}
+
+/** Call with s_lane_mutex held. */
+uint32_t EndPull(std::unique_ptr<PullJob>& dropped) {
+    if (++s_pull_generation == 0) ++s_pull_generation;  // 0 means "not a pull"
+    dropped = std::move(s_pull);
+    if (s_pull_http != nullptr) s_pull_http->Cancel();  // thread-safe signal; the worker still owns the request
+    return s_pull_generation;
+}
+}  // namespace
+
 bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, const KosyncRemote&)> done) {
     const KosyncConfig config = KosyncLoadConfig();
     if (!KosyncReady(config)) {
         return false;
     }
-    return TaskExecutor::Schedule(
-        [config, book_path, done = std::move(done)]() {
-            const std::string hash = KosyncDocumentId(config, book_path);
-            if (hash.empty()) {
-                if (done) {
-                    done(false, KosyncRemote{});
-                }
+    std::unique_ptr<PullJob> dropped;
+    uint32_t generation;
+    {
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        generation = EndPull(dropped);
+    }
+    Finish(dropped, false, KosyncRemote{});
+    return TaskExecutor::Schedule([config, book_path, generation, done = std::move(done)] {
+        auto pull = std::make_unique<PullJob>();
+        pull->generation = generation;
+        pull->path = book_path;
+        pull->done = done;
+        const auto current = [generation] { return generation == s_pull_generation; };
+        {
+            std::unique_lock<std::mutex> lock(s_lane_mutex);
+            if (!current()) {
+                lock.unlock();
+                Finish(pull, false, KosyncRemote{});
                 return;
             }
-            const bool queued=TaskExecutor::Schedule(
-                [config, hash, done]() {
-                    KosyncRemote remote;
-                    std::string body;
-                    const int status = Request(config, "GET", "/syncs/progress/" + hash, "", &body, &remote.network_unavailable);
-                    bool ok = status == 200;
-                    if (ok) {
-                        cJSON* root = cJSON_Parse(body.c_str());
-                        const cJSON* pct = root ? cJSON_GetObjectItemCaseSensitive(root, "percentage") : nullptr;
-                        if (cJSON_IsNumber(pct) && std::isfinite(pct->valuedouble) &&
-                            pct->valuedouble >= 0.0 && pct->valuedouble <= 1.0) {
-                            remote.found = true;
-                            remote.permille = std::clamp(static_cast<int>(std::lround(pct->valuedouble * 1000.0)), 0, 1000);
-                            const cJSON* device = cJSON_GetObjectItemCaseSensitive(root, "device");
-                            const cJSON* device_id = cJSON_GetObjectItemCaseSensitive(root, "device_id");
-                            if (cJSON_IsString(device)) {
-                                remote.device = device->valuestring;
-                            }
-                            remote.same_device = cJSON_IsString(device_id) &&
-                                                 Board::GetInstance().GetUuid() == device_id->valuestring;
-                        }
-                        cJSON_Delete(root);
-                    }
-                    if (done) {
-                        done(ok, remote);
-                    }
-                },
-                TaskDomain::Network);
-            if(!queued&&done)done(false,KosyncRemote{});
-        },
-        TaskDomain::Storage);
+        }
+        pull->hash = KosyncDocumentId(config, book_path);
+        {
+            std::lock_guard<std::mutex> lock(s_left_mutex);
+            LoadLeft();
+        }
+        {
+            std::lock_guard<std::mutex> lock(s_lane_mutex);
+            if (!pull->hash.empty() && current()) s_pull = std::move(pull);
+        }
+        if (pull) {
+            Finish(pull, false, KosyncRemote{});
+            return;
+        }
+        KickLane();
+    }, TaskDomain::Storage);
 }
 
-namespace {
-std::mutex s_push_mutex;
-std::string s_push_path;
-int64_t s_push_time=0;
+void KosyncCancelPull() {
+    std::unique_ptr<PullJob> dropped;
+    {
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        EndPull(dropped);
+    }
+    Finish(dropped, false, KosyncRemote{});
 }
+
 int64_t KosyncLastPushTime(const std::string& path) {
-    std::lock_guard<std::mutex> lock(s_push_mutex);
-    return path==s_push_path?s_push_time:0;
+    std::lock_guard<std::mutex> lock(s_lane_mutex);
+    return path == s_push_path ? s_push_time : 0;
 }
-bool KosyncRequestPush(const std::string& book_path,int permille,int chapter_index,
-                       std::function<void(bool)> done,bool only_if_connected) {
-    const KosyncConfig config=KosyncLoadConfig();
-    if(!KosyncReady(config)||book_path.empty())return false;
-    permille=std::clamp(permille,0,1000);
-    return TaskExecutor::Schedule([config,book_path,permille,chapter_index,done,only_if_connected]{
-        const std::string hash=KosyncDocumentId(config,book_path);
-        if(hash.empty()){if(done)done(false);return;}
-        const bool queued=TaskExecutor::Schedule([config,hash,book_path,permille,chapter_index,done,only_if_connected]{
-            cJSON* root=cJSON_CreateObject();
-            if(!root){if(done)done(false);return;}
-            char progress[64];
-            if(chapter_index>=0)std::snprintf(progress,sizeof(progress),"/body/DocFragment[%d]/body",chapter_index+1);
-            else std::snprintf(progress,sizeof(progress),"%d",permille);
-            cJSON_AddStringToObject(root,"document",hash.c_str());
-            cJSON_AddStringToObject(root,"progress",progress);
-            cJSON_AddNumberToObject(root,"percentage",permille/1000.0);
-            cJSON_AddStringToObject(root,"device",kDeviceName);
-            cJSON_AddStringToObject(root,"device_id",Board::GetInstance().GetUuid().c_str());
-            char* json=cJSON_PrintUnformatted(root);cJSON_Delete(root);
-            if(!json){if(done)done(false);return;}
-            std::string body(json);cJSON_free(json);
-            const int status=Request(config,"PUT","/syncs/progress",std::move(body),nullptr,nullptr,only_if_connected);
-            const bool ok=status>=200&&status<300;
-            if(ok){
-                std::lock_guard<std::mutex> lock(s_push_mutex);
-                s_push_path=book_path;s_push_time=static_cast<int64_t>(std::time(nullptr));
+
+bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
+                       std::function<void(bool)> done, bool only_if_connected) {
+    const KosyncConfig config = KosyncLoadConfig();
+    if (!KosyncReady(config) || book_path.empty()) return false;
+    PushJob push;
+    push.path = book_path;
+    push.permille = std::clamp(permille, 0, 1000);
+    push.chapter = chapter_index;
+    push.time = static_cast<int64_t>(std::time(nullptr));
+    push.match_filename = config.match_filename;
+    push.only_if_connected = only_if_connected;
+    push.done = std::move(done);
+    return TaskExecutor::Schedule([config, push]() mutable {
+        push.hash = KosyncDocumentId(config, push.path);
+        if (push.hash.empty()) {
+            Finish(push.done, false);
+            return;
+        }
+        std::function<void(bool)> replaced;
+        {
+            std::lock_guard<std::mutex> lock(s_lane_mutex);
+            auto it = std::find_if(s_pushes.begin(), s_pushes.end(),
+                                   [&push](const auto& item) { return item.path == push.path; });
+            if (it == s_pushes.end() && s_pushes.size() >= kMaxWaitingPushes) it = s_pushes.begin();
+            if (it != s_pushes.end()) {
+                replaced = std::move(it->done);
+                s_pushes.erase(it);
             }
-            if(done)done(ok);
-        },TaskDomain::Network);
-        if(!queued&&done)done(false);
-    },TaskDomain::Storage);
+            s_pushes.push_back(std::move(push));
+        }
+        Finish(replaced, false);
+        KickLane();
+    }, TaskDomain::Storage);
+}
+
+void KosyncRetryPushes() {
+    {
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        if (s_lane_scheduled || esp_timer_get_time() < s_retry_at_us ||
+            std::none_of(s_pushes.begin(), s_pushes.end(), [](const auto& push) { return push.waiting; })) {
+            return;
+        }
+        RetryWaiting();
+    }
+    KickLane();
 }
