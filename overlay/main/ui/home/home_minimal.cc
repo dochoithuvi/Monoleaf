@@ -277,6 +277,7 @@ static bool ShowCachedHero() {
     if(!HomeMinimal_AttachCachedCover(s.cover,s.path,s.cover_w,s.cover_h))return false;
     if(s.fallback)lv_obj_add_flag(s.fallback,LV_OBJ_FLAG_HIDDEN);
     s.cover_ready=true;
+    ESP_LOGI(kTag,"hero shown");
     return true;
 }
 static void ApplyCover(void* user_data) {
@@ -284,6 +285,8 @@ static void ApplyCover(void* user_data) {
     if(result->gen!=s_cover_gen.load())return;
     s_pending_hero.clear();
     if(result->mount!=SdAccessMountGeneration()){
+        ESP_LOGI(kTag,"hero apply gen=%u card remounted (%u -> %u), asking again",static_cast<unsigned>(result->gen),
+                 result->mount,SdAccessMountGeneration());
         // The card was (re)mounted while this cover was decoding, as at power-on: ask again now
         // instead of waiting for the next timer retry.
         if(s.root&&result->path==s.path&&!s.cover_ready)s.cover_retry_us=0;
@@ -311,20 +314,27 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
     if(path.empty()||max_w<=0||max_h<=0||HeroMatches(path))return;
     const auto mount=SdAccessMountGeneration();
     const auto now=esp_timer_get_time();
-    if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until)return;
+    if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until){
+        ESP_LOGI(kTag,"hero request skipped reason=pending left=%lldms",static_cast<long long>((s_pending_until-now)/1000));
+        return;
+    }
     const auto gen=s_cover_gen.fetch_add(1)+1;
+    ESP_LOGI(kTag,"hero request gen=%u mount=%u %dx%d",static_cast<unsigned>(gen),mount,max_w,max_h);
     s_pending_hero=path;s_pending_mount=mount;s_pending_until=now+30*1000000LL;
     // Image domain, as the stock reading home does for its covers: the Storage queue is busy at power-on
     // (font install, card scan, library index), which left Home without its cover until the reader warmed it.
     const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h,mount,title,author,queued=now]{
-        if(gen!=s_cover_gen.load())return;
+        if(gen!=s_cover_gen.load()){ESP_LOGI(kTag,"hero task gen=%u dropped (newer request)",static_cast<unsigned>(gen));return;}
         const int64_t started=esp_timer_get_time();
         const char* outcome="no_cover";
         auto result=std::unique_ptr<CoverResult>(new(std::nothrow) CoverResult);
         if(!result)return;
         result->gen=gen;result->path=path;result->mount=mount;
+        int64_t card_wait_us=0;
         {
+            const int64_t card_begin=esp_timer_get_time();
             SdAccessTransaction transaction;
+            card_wait_us=esp_timer_get_time()-card_begin;
             struct stat st{};
             if(!transaction)outcome="card_unavailable";
             else if(SdAccessIsQuiescing())outcome="card_quiescing";
@@ -401,21 +411,26 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             }
         }
         if(!result->image.empty()){if(std::strcmp(outcome,"saved")!=0)outcome="ok";result->final=true;}
-        ESP_LOGI(kTag,"hero cover %s %dx%d wait=%lldms decode=%lldms",outcome,result->image.width,result->image.height,
-                 static_cast<long long>((started-queued)/1000),static_cast<long long>((esp_timer_get_time()-started)/1000));
-        if(gen!=s_cover_gen.load())return;
+        ESP_LOGI(kTag,"hero cover %s %dx%d wait=%lldms card=%lldms decode=%lldms",outcome,result->image.width,
+                 result->image.height,static_cast<long long>((started-queued)/1000),
+                 static_cast<long long>(card_wait_us/1000),static_cast<long long>((esp_timer_get_time()-started)/1000));
+        if(gen!=s_cover_gen.load()){ESP_LOGI(kTag,"hero result gen=%u dropped (newer request)",static_cast<unsigned>(gen));return;}
         auto& cover=result->image;
         AtelierBindCover(cover.pixels.data(),cover.pixels.size(),cover.width,cover.height);
         auto* raw=result.release();if(!ScreenLvAsync(ApplyCover,raw))delete raw;
     },TaskDomain::Image);
-    if(!scheduled){s_pending_hero.clear();s_pending_until=0;}
+    if(!scheduled){s_pending_hero.clear();s_pending_until=0;ESP_LOGW(kTag,"hero request not scheduled");}
 }
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author){
     RequestHero(path,416,592,title,author);
 }
 static void LoadCovers(int max_w,int max_h){
     if(s.path.empty()||ShowCachedHero()||esp_timer_get_time()<s.cover_retry_us)return;
-    if(MlCoverMemoKnownMissing(s.path)){s.cover_retry_us=INT64_MAX;return;}  // Monoleaf 1.5.8: shows the title card
+    if(MlCoverMemoKnownMissing(s.path)){
+        s.cover_retry_us=INT64_MAX;  // Monoleaf 1.5.8: shows the title card
+        ESP_LOGI(kTag,"hero request skipped reason=known_missing mount=%u",SdAccessMountGeneration());
+        return;
+    }
     s.cover_retry_us=esp_timer_get_time()+5*1000000LL;
     RequestHero(s.path,max_w,max_h);
 }
