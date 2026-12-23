@@ -1,6 +1,7 @@
 #include "storage_error_text.h"
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
+#include "boards/common/storage/sd_access.h"
 
 const char* StorageErrorText(const StorageError& error) {
     switch (error.code) {
@@ -26,4 +27,16 @@ const char* StorageErrorText(const StorageError& error) {
             return error.stage == StorageStage::Mount ? LangString_STORAGE_MOUNT_FAILED
                                                          : LangString_STORAGE_IO_ERROR;
     }
+}
+
+const char* StorageCardProblemText() {
+    const auto status = SdAccessStatus();
+    if (!status || status.code == StorageErrorCode::Busy) {
+        return nullptr;
+    }
+    if (status.code == StorageErrorCode::NotReady ||
+        (status.code == StorageErrorCode::Timeout && status.stage == StorageStage::Mount)) {
+        return "No SD card detected. Insert a FAT32 card; it is found within about 10 seconds.";
+    }
+    return StorageErrorText(status);
 }

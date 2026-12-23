@@ -15,6 +15,7 @@
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/storage_error_text.h"
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -271,6 +272,7 @@ static lv_obj_t* CreateTransferLanding();
 static void TransferOpen(lv_event_t* e) {
     const int mode = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     if (mode == 2) {
+        if(const char* problem=StorageCardProblemText()){ScreenShowToast(problem);return;}
         const bool queued=MonoleafScheduleEpubImport(0,[](int,int) {
             ScreenLvAsync([](void*){ScreenShowToast("Import complete. Open Library.");});
         });
