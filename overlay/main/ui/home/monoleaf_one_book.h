@@ -10,9 +10,10 @@ namespace one_book {
 
 inline constexpr int kPanelW = 684, kPanelH = 1216, kMargin = 36;
 
-// Home: one cover, the page edges still to read beside it, and two lines of text below.
-inline constexpr int kCoverW = 548, kCoverH = 822, kCoverY = 62;
-inline constexpr int kCaptionY = 916, kAuthorY = 984, kPercentW = 140;
+// Home: the time, one cover, the page edges still to read beside it, two lines of text, and the words of the front keys.
+inline constexpr int kClockY = 20, kClockW = 160;
+inline constexpr int kCoverW = 548, kCoverH = 822, kCoverY = 78;
+inline constexpr int kCaptionY = 924, kAuthorY = 990, kPercentW = 140;
 inline constexpr int kCardPad = 56;
 inline constexpr int kEdges = 12, kEdgePitch = 5, kEdgeW = 2, kEdgeGap = 4, kEdgeInset = 6;
 
@@ -50,6 +51,13 @@ inline Box Tile(int i) {
 }
 inline Box GroupRow(int i) {
     return {kMargin, kGridY + i * kGroupRowH, kPanelW - 2 * kMargin, kGroupRowH};
+}
+
+// Home: one word above each front key, on the line where the Library has its own words. The outer two start at the
+// margins; their touch areas run on to the edge of the panel.
+inline Box KeyWord(int i) {
+    constexpr int x[] = {0, 359, 519, kPanelW};
+    return {x[i], kPagerY, i == 0 ? 226 : x[i + 1] - x[i], kPagerH};
 }
 
 }  // namespace one_book

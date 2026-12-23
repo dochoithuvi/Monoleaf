@@ -88,6 +88,7 @@ struct HomeUi {
     lv_coord_t track_height = 0;
     bool minimal = false;
     bool one = false;                 // One book style
+    lv_obj_t* clock = nullptr;        // One book: the status bar with its clock is hidden
     lv_obj_t* page_edges[one_book::kEdges] = {};
     int cover_shown_w = 0, cover_shown_h = 0;  // the cover as drawn, or the plain title card
     std::string recent_paths[3];
@@ -683,12 +684,23 @@ static void RefreshStreak() {
     lv_obj_clear_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
 }
 
+// Same form as the status bar clock, and nothing while the time is not set. The label is touched once a minute only.
+static void RefreshClock() {
+    if(!s.clock)return;
+    char text[8]="";
+    const time_t now=time(nullptr);
+    struct tm local={};
+    if(localtime_r(&now,&local)&&local.tm_year>=2025-1900)strftime(text,sizeof(text),"%H:%M",&local);
+    if(std::strcmp(lv_label_get_text(s.clock),text)!=0)lv_label_set_text(s.clock,text);
+}
+
 static void OnTimer(lv_timer_t*) {
     if (s.root == nullptr || lv_obj_get_screen(s.root) != lv_screen_active()) {
         return;
     }
     RefreshProgress();
     RefreshStreak();
+    RefreshClock();
     if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
 }
 
@@ -886,8 +898,8 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         }
     }else LoadRecentCovers(X(140),Y(200));
 }
-// One book: the current cover as large as the panel allows, how much is left of it, and nothing else. The front
-// buttons keep their Home actions; quick settings open with a swipe down from the top.
+// One book: the time, the current cover as large as the panel allows, how much is left of it, and three words that do
+// the same as the front keys under them. Quick settings open with a swipe down from the top.
 static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     using namespace one_book;
     s.one=true;
@@ -912,6 +924,20 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     lv_obj_set_height(s.author,line);
     lv_obj_set_pos(s.author,kMargin+kCardPad,kCoverY+kCoverH-kCardPad-line);
     SetHomeTitle(title);
+    s.clock=MlLabel(root,"",MlText::Body,kClockW);
+    lv_obj_set_height(s.clock,line);lv_obj_set_pos(s.clock,kMargin,kClockY);
+    RefreshClock();
+    for(int i=0;i<3;++i){
+        const Box place=KeyWord(i);
+        auto* word=MlBox(root,false);
+        lv_obj_set_pos(word,place.x,place.y);lv_obj_set_size(word,place.w,place.h);
+        lv_obj_set_style_bg_opa(word,LV_OPA_TRANSP,0);
+        s.key_labels[i]=MlLabel(word,kActionNames[KeyAction(i)],MlText::Body);  // follows RefreshHomeKeys
+        lv_obj_align(s.key_labels[i],i==0?LV_ALIGN_LEFT_MID:i==1?LV_ALIGN_CENTER:LV_ALIGN_RIGHT_MID,
+                     i==0?kMargin:i==1?0:-kMargin,0);
+        lv_obj_add_flag(word,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(word);
+        lv_obj_add_event_cb(word,OnHomeKeyClick,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+    }
     if(s.path.empty())return;
     s.percent=MlLabel(root,"--",MlText::HeroLight,kPercentW);
     lv_obj_set_pos(s.percent,kPanelW-kMargin-kPercentW,kCaptionY);

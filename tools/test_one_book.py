@@ -34,6 +34,16 @@ grid = library[library.index("static void BuildOneBookLibrary("):library.index("
 for action in ("OnFilter", "LeaveGroup();", "OnSearch", "OnRowClicked", "MonoleafAudiobooks_Create", "OnTransfer", "OnNext", "OnPrev"):
     assert action in grid, action
 
+# Home: a clock that touches the panel once a minute, and three words that do what the front keys under them do.
+clock = home[home.index("static void RefreshClock() {"):home.index("static void OnTimer(")]
+assert "if(std::strcmp(lv_label_get_text(s.clock),text)!=0)lv_label_set_text(s.clock,text);" in clock
+assert "RefreshClock();" in home[home.index("static void OnTimer("):home.index("static constexpr int kKeyCenter")]
+one = home[home.index("static void BuildOneBook("):home.index("static void BuildAtelier(")]
+assert "s.key_labels[i]=MlLabel(word,kActionNames[KeyAction(i)],MlText::Body);" in one
+assert "lv_obj_add_event_cb(word,OnHomeKeyClick," in one
+assert one.index("OnHomeKeyClick") < one.index("if(s.path.empty())return;"), "the words also show without a book"
+assert "RefreshClock" not in home[home.index("static void BuildAtelier("):]
+
 source = r"""
 #include "monoleaf_one_book.h"
 #include <cassert>
@@ -55,8 +65,16 @@ int main() {
             assert(Inside(e));
         }
     }
-    // Cover, title and author follow each other down the page without touching (42 and 30 px fonts).
-    assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kPanelH - kMargin);
+    // Clock, cover, title, author and words follow each other down the page without touching (42 and 30 px fonts).
+    assert(kClockY >= 0 && kClockY + 50 <= kCoverY);
+    assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kPagerY);
+    // One word per front key: on the panel, apart, tall and wide enough to touch, and over its own key.
+    const int key_x[] = {70, 439, 614};
+    for (int i = 0; i < 3; ++i) {
+        const Box w = KeyWord(i);
+        assert(Inside(w) && w.h >= 80 && w.w >= 150 && w.x < key_x[i] && key_x[i] < w.x + w.w);
+        for (int j = 0; j < i; ++j) assert(Apart(w, KeyWord(j)));
+    }
     // Library: tiles and names stay on the panel, clear of each other, the words above and the pager below.
     for (int i = 0; i < kPerPage; ++i) {
         for (const Box b : {Tile(i), GroupRow(i)}) {
