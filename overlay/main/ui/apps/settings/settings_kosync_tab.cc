@@ -21,6 +21,7 @@
 #include "business/reader/monoleaf_kosync.h"
 #include "ui/apps/settings/settings_common.h"
 #include "ui/common/drawing/font/ui_fonts.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_keyboard.h"
@@ -256,6 +257,7 @@ void OpenEditor(lv_obj_t* anchor, KosyncField field) {
     lv_obj_set_style_pad_all(box, UiSx(10), 0);
     lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     s_ui.edit_label = lv_label_create(box);
+    EpdSetContentRole(s_ui.edit_label, EpdContentRole::FastMonochrome);  // typed text must not need the slow grey update
     lv_obj_set_width(s_ui.edit_label, LV_PCT(100));
     lv_label_set_long_mode(s_ui.edit_label, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(s_ui.edit_label, UiFont(), 0);

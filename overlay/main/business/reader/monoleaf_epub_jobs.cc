@@ -50,10 +50,15 @@ MonoleafEpubJobResult MonoleafLoadEpubMetadataAndCover(
     info.author = doc.Author();
 
     if (out) {
+        const bool fill = options.fit == ThumbnailFit::Cover;
         char sidecar[SD_FILE_PATH_CAPACITY];
+        RasterImage saved;
         if (BookCoverSidecarAdequate(info.path.c_str(), max_w, max_h) &&
             BookCoverSidecarPath(info.path.c_str(), sidecar, sizeof(sidecar)) &&
-            DecodeImageFileToL8(sidecar, max_w, max_h, *out) && !out->empty()) {
+            (fill ? DecodeImageFileToL8(sidecar, kCoverSidecarTargetW, kCoverSidecarTargetH, saved) &&
+                        BookCoverFitImage(saved, max_w, max_h, *out, options.fit)
+                  : DecodeImageFileToL8(sidecar, max_w, max_h, *out)) &&
+            !out->empty()) {
             doc.Close();
             if (EpubCoverGenerationChanged(options)) {
                 out->Reset();
@@ -77,7 +82,11 @@ MonoleafEpubJobResult MonoleafLoadEpubMetadataAndCover(
             return result;
         }
         SaveBookCoverSidecarFromL8(info.path.c_str(), auth);
-        if (options.decode_at_requested_size) {
+        if (fill) {
+            if (!BookCoverFitImage(auth, max_w, max_h, *out, options.fit)) {
+                out->Reset();
+            }
+        } else if (options.decode_at_requested_size) {
             *out = std::move(auth);
         } else if (!ScaleRasterToFit(auth, max_w, max_h, *out)) {
             out->Reset();

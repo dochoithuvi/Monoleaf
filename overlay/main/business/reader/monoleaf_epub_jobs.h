@@ -13,6 +13,7 @@ struct MonoleafEpubCoverOptions {
     const std::atomic<uint32_t>* generation = nullptr;
     uint32_t expected_generation = 0;
     bool decode_at_requested_size = false;
+    ThumbnailFit fit = ThumbnailFit::Contain;  // Cover: exactly max_w x max_h, cropped evenly
 };
 
 // Open an EPUB once for title/author and, when requested, its cover. The cover is

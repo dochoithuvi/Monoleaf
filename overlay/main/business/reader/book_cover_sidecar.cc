@@ -369,6 +369,10 @@ static bool FitBookCover(RasterImage& source, int max_w, int max_h, RasterImage&
     return false;
 }
 
+bool BookCoverFitImage(RasterImage& source, int max_w, int max_h, RasterImage& out, ThumbnailFit fit) {
+    return max_w > 0 && max_h > 0 && !source.empty() && FitBookCover(source, max_w, max_h, out, fit, nullptr);
+}
+
 bool BookCoverLoader_LoadBookDetailCover(BookInfo& info, int max_w, int max_h, RasterImage& out,
                                         ThumbnailFit fit, const std::atomic<bool>* abort) {
     out.Reset();

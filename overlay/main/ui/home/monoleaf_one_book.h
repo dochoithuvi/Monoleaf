@@ -10,9 +10,12 @@ namespace one_book {
 
 inline constexpr int kPanelW = 684, kPanelH = 1216, kMargin = 36;
 
-// Home: one cover, the page edges still to read beside it, and two lines of text below.
-inline constexpr int kCoverW = 548, kCoverH = 822, kCoverY = 62;
-inline constexpr int kCaptionY = 916, kAuthorY = 984, kPercentW = 140;
+// Home: the time, one cover, the page edges still to read beside it, two lines of text and the button captions.
+inline constexpr int kCoverW = 548, kCoverH = 822, kCoverY = 92;
+inline constexpr int kCaptionY = 932, kAuthorY = 996, kPercentW = 140;
+// The time above the cover, and at the bottom what each front button does, over the button itself.
+inline constexpr int kClockY = 24, kClockH = 52;
+inline constexpr int kKeyW = 132, kKeyIconY = 1082, kKeyIconH = 56, kKeyTextY = 1142, kKeyTextH = 40;
 inline constexpr int kCardPad = 56;
 inline constexpr int kEdges = 12, kEdgePitch = 5, kEdgeW = 2, kEdgeGap = 4, kEdgeInset = 6;
 
@@ -42,6 +45,11 @@ inline constexpr int kPageLabelW = 300, kArrowW = 84, kArrowGap = 56;
 /** @brief Left edge of the previous (0) and next (1) arrow, either side of "1 / 6". */
 inline int ArrowX(int i) {
     return i ? kPanelW / 2 + kArrowGap : kPanelW / 2 - kArrowGap - kArrowW;
+}
+
+/** @brief Caption box of a front button centred at @p center; it may touch the panel edge but not leave it. */
+inline Box KeyCaption(int center) {
+    return {std::clamp(center - kKeyW / 2, 0, kPanelW - kKeyW), kKeyIconY, kKeyW, kKeyTextY + kKeyTextH - kKeyIconY};
 }
 
 inline Box Tile(int i) {

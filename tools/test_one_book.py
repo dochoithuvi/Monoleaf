@@ -34,6 +34,55 @@ grid = library[library.index("static void BuildOneBookLibrary("):library.index("
 for action in ("OnFilter", "LeaveGroup();", "OnSearch", "OnRowClicked", "MonoleafAudiobooks_Create", "OnTransfer", "OnNext", "OnPrev"):
     assert action in grid, action
 
+# Home: the clock is drawn again only when its text changes, and the captions follow the key settings.
+clock = home[home.index("static void RefreshOneBookClock("):home.index("static void OnTimer(")]
+assert "if(std::strcmp(lv_label_get_text(s.clock),text)!=0)lv_label_set_text(s.clock,text);" in clock
+one = home[home.index("static void BuildOneBook("):home.index("static void BuildAtelier(")]
+assert "KeyCaption(kKeyCenter[i])" in one and "kActionNames[KeyAction(i)]" in one and "s.key_labels[i]=label;" in one
+assert one.index("s.key_labels[i]=label;") < one.index("if(s.path.empty())return;")  # also on an empty Home
+centers = home.split("kKeyCenter[3] = {", 1)[1].split("}", 1)[0]
+
+# Library: the real fitting code fills the tile for every shape of cover, so the covers of a row have one height.
+assert "const auto fit=s.one?ThumbnailFit::Cover:ThumbnailFit::Contain;" in library
+load = library[library.index("static void LoadVisibleCovers("):library.index("static void ShowOneBookPage(")]
+assert load.count("result->image,fit)") == 6 and "cover_options.fit = fit;" in load
+sidecar = (root / "business/reader/book_cover_sidecar.cc").read_text()
+fit_code = sidecar[sidecar.index("static bool HasGrayPixels("):sidecar.index("bool BookCoverFitImage(")]
+fit_source = r"""
+#include "monoleaf_one_book.h"
+#include <algorithm>
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <new>
+#include <vector>
+#define ESP_LOGW(...) ((void)0)
+static constexpr bool kGrayCover = true;
+enum class ThumbnailFit : uint8_t { Contain, Cover };
+struct RasterImage {
+    int width = 0, height = 0; std::vector<uint8_t> pixels;
+    bool empty() const { return pixels.empty(); }
+    void Reset() { *this = {}; }
+    void BindDsc() {}
+};
+static bool FitImageSize(int, int, int, int, int*, int*) { return false; }
+static bool ScaleRasterToFit(const RasterImage&, int, int, RasterImage&) { return false; }
+""" + fit_code + r"""
+int main() {
+    using namespace one_book;
+    const int sizes[][2] = {{600, 900}, {600, 800}, {500, 900}, {900, 900}, {1000, 500}, {90, 140}, {40, 40}, {188, 282}};
+    for (const auto& size : sizes) for (int binary = 0; binary < 2; ++binary) {
+        RasterImage in, out;
+        in.width = size[0]; in.height = size[1];
+        // Left half black, right half white: an even crop keeps the edge in the middle.
+        for (int y = 0; y < in.height; ++y) for (int x = 0; x < in.width; ++x) in.pixels.push_back(x < in.width / 2 ? 0 : (binary ? 255 : 200));
+        assert(FitBookCover(in, kTileW, kTileH, out, ThumbnailFit::Cover, nullptr));
+        assert(out.width == kTileW && out.height == kTileH && out.pixels.size() == size_t(kTileW) * kTileH);
+        assert(out.pixels[size_t(kTileH / 2) * kTileW + 20] < 20 && out.pixels[size_t(kTileH / 2) * kTileW + kTileW - 20] > 180);
+    }
+}
+"""
+
 source = r"""
 #include "monoleaf_one_book.h"
 #include <cassert>
@@ -56,7 +105,16 @@ int main() {
         }
     }
     // Cover, title and author follow each other down the page without touching (42 and 30 px fonts).
-    assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kPanelH - kMargin);
+    assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kKeyIconY);
+    // The clock sits above the cover; the button captions sit below the author line, apart from each other.
+    assert(kClockY >= 0 && kClockY + kClockH <= kCoverY);
+    const int centers[] = {KEY_CENTERS};
+    for (int i = 0; i < 3; ++i) {
+        const Box key = KeyCaption(centers[i]);
+        assert(Inside(key) && key.w >= 80 && key.h >= 80 && kKeyIconY + kKeyIconH <= kKeyTextY);
+        assert(key.x + key.w / 2 == centers[i]);
+        for (int j = 0; j < i; ++j) assert(Apart(key, KeyCaption(centers[j])));
+    }
     // Library: tiles and names stay on the panel, clear of each other, the words above and the pager below.
     for (int i = 0; i < kPerPage; ++i) {
         for (const Box b : {Tile(i), GroupRow(i)}) {
@@ -71,9 +129,10 @@ int main() {
     assert(kArrowW >= 80 && kPagerH >= 80 && kTabsH >= 80 && kWordW >= 80 && kTileW >= 80);
 }
 """
-with tempfile.TemporaryDirectory() as tmp:
+for code in (source.replace("KEY_CENTERS", centers), fit_source):
+  with tempfile.TemporaryDirectory() as tmp:
     cc, exe = Path(tmp) / "one_book.cc", Path(tmp) / "one_book"
-    cc.write_text(source)
+    cc.write_text(code)
     subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", str(root / "ui/home"), str(cc), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
-print("PASS One book: geometry, page edges, saved style value, Library actions")
+print("PASS One book: geometry, page edges, saved style value, Library actions, even cover height, clock and key captions")

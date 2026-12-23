@@ -515,6 +515,8 @@ static void LoadVisibleCovers() {
     const uint32_t epoch=s_cover_epoch.load();
     if(s.one&&group_covers)return;  // names only
     const int w=s.one?one_book::kTileW:MlD(73)-4, h=s.one?one_book::kTileH:MlD(86)-4;
+    // One book: every cover fills its tile, so that a row has one height. The list keeps whole covers.
+    const auto fit=s.one?ThumbnailFit::Cover:ThumbnailFit::Contain;
     std::vector<std::string> paths;
     for(int i=0;i<PerPage();++i) {
         const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
@@ -527,7 +529,7 @@ static void LoadVisibleCovers() {
         }
     }
     if(std::none_of(paths.begin(),paths.end(),[](const std::string& path){return !path.empty();})) return;
-    TaskExecutor::Schedule([paths,epoch,w,h,group_covers] {
+    TaskExecutor::Schedule([paths,epoch,w,h,fit,group_covers] {
         for(int i=0;i<static_cast<int>(paths.size());++i) {
             if(epoch!=s_cover_epoch.load()) return;
             if(paths[i].empty())continue; // Retain the placeholder and row index.
@@ -554,22 +556,23 @@ static void LoadVisibleCovers() {
                     }
                 }
                 if(epoch!=s_cover_epoch.load()) return;
-                const bool thumbnail_loaded = GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                const bool thumbnail_loaded = GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image,fit);
                 MonoleafEpubCoverOptions cover_options;
                 cover_options.generation = &s_cover_epoch;
                 cover_options.expected_generation = epoch;
+                cover_options.fit = fit;
                 if(!thumbnail_loaded) {
                     if(!group_covers && !metadata_loaded && info.format==BookFormat::kEpub) {
                         const auto job = MonoleafLoadEpubMetadataAndCover(info,w,h,&result->image,cover_options);
                         if(job.cover_ready && !result->image.empty()) {
-                            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
-                        } else if(!job.opened && BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain) &&
+                            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image,fit);
+                        } else if(!job.opened && BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,fit) &&
                                   !result->image.empty()) {
-                            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image,fit);
                         }
-                    } else if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain) &&
+                    } else if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,fit) &&
                               !result->image.empty()) {
-                        CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image);
+                        CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image,fit);
                     }
                 } else if(!group_covers && !metadata_loaded && info.format==BookFormat::kEpub) {
                     MonoleafLoadEpubMetadataAndCover(info,w,h,nullptr,cover_options);
@@ -909,6 +912,7 @@ static void OnSearch(lv_event_t*){
     MlLabel(col,"Find books",MlText::Page);
     MlLabel(col,"Title or author",MlText::Meta);
     s.search_text=MlLabel(col,s.draft.c_str(),MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
+    EpdSetContentRole(s.search_text,EpdContentRole::FastMonochrome);  // typed text must not need the slow grey update
     // Underlined input line instead of a "|" cursor character.
     lv_obj_set_style_border_side(s.search_text,LV_BORDER_SIDE_BOTTOM,0);
     lv_obj_set_style_border_width(s.search_text,2,0);

@@ -575,8 +575,9 @@ static void PaintKey(lv_obj_t* btn, bool lit) {
 /* Monoleaf 1.5.8: one panel update per key while typing. The lit key used to switch back on its own 260 ms timer,
  * which cost a second panel update per key and kept the panel busy while the next key waited. Now the previous key
  * goes back to white in the same update that lights the new key (and shows its character); only the last key of a
- * burst switches back alone, once typing has paused. */
-static constexpr uint32_t kKeyLitIdleMs = 600;
+ * burst switches back alone, once typing has paused. 1.6.5: 600 ms was within the usual gap between two keys, so that
+ * extra update often started just before the next key and made it wait. */
+static constexpr uint32_t kKeyLitIdleMs = 1500;
 static lv_obj_t* s_lit_key = nullptr;          // UI task only
 static lv_timer_t* s_unlight_timer = nullptr;  // UI task only
 

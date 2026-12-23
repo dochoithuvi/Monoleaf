@@ -205,7 +205,12 @@ static bool RefreshDisplayNow(lv_display_t* display, bool wait = false) {
 
 static void DisplayRefreshTimer(lv_timer_t* timer) {
     // 仅推迟实际绘制；输入、异步结果回收及其他定时器继续执行。
-    RenderDisplay(static_cast<lv_display_t*>(lv_timer_get_user_data(timer)), false);
+    if (!RenderDisplay(static_cast<lv_display_t*>(lv_timer_get_user_data(timer)), false) &&
+        !s_freeze_updates.load(std::memory_order_relaxed)) {
+        // Monoleaf: the panel is still showing the previous frame. Look again on the next UI round (10 ms) and not a
+        // whole refresh period (33 ms) later, so a key typed meanwhile is drawn as soon as the panel is free.
+        lv_timer_ready(timer);
+    }
 }
 
 // Display resolution already excludes the panel's reserved border. Apply the

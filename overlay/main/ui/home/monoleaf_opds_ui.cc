@@ -26,6 +26,7 @@
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/common/drawing/font/font_awesome.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
@@ -943,6 +944,7 @@ void OpenEditor(int index) {
         HapticAttachClick(box);
         lv_obj_add_event_cb(box, OnFieldClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         s.values[i] = MlLabel(box, "", MlText::Body, width - 2 * MlD(10), LV_LABEL_LONG_DOT);
+        EpdSetContentRole(s.values[i], EpdContentRole::FastMonochrome);
         RenderField(i);
     }
     MlLabel(col,
@@ -1008,6 +1010,7 @@ void OnFind(lv_event_t*) {
     MlLabel(col, catalog != nullptr ? ("Title or author in " + OpdsCatalogLabel(*catalog)).c_str() : "Title or author",
             MlText::Meta, width);
     s.search_text = MlLabel(col, s.query.c_str(), MlText::Body, width, LV_LABEL_LONG_WRAP);
+    EpdSetContentRole(s.search_text, EpdContentRole::FastMonochrome);  // typed text must not need the slow grey update
     // Underlined input line (no "|" cursor character).
     lv_obj_set_style_border_side(s.search_text, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_width(s.search_text, 2, 0);
