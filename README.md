@@ -9,7 +9,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 > **[Monoleaf 1.4.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) · First stable release** · International Wi-Fi model (`470-global`). Back up your microSD card and settings before installing. See [Stability & validation](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/docs/STABILITY.md) for release qualification and measured results.
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.6.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.0):** Devices running 1.5.4, 1.5.5, 1.5.6, 1.5.7, 1.5.8 or 1.5.9 with matching font and resource partitions can update through **Settings → Software update** over Wi-Fi. The 1.6.0 build retains the font and resource data of 1.5.4–1.5.9.
+> **Updating to [Monoleaf 1.6.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.2):** Devices running 1.5.4–1.5.9 or 1.6.0 with matching font and resource partitions can update through **Settings → Software update** over Wi-Fi. The 1.6.2 build retains the font and resource data of 1.5.4–1.6.0.
 >
 > If coming from 1.5.2 or another installation with incompatible data, install the latest compatible Full BIN through the [Web Installer](https://dochoithuvi.github.io/Monoleaf/) over USB. Back up books, progress and device settings first. A full flash can reset settings; use **Keep settings** only if the installer confirms compatibility. Never force an incompatible OTA or flash an OTA app BIN as a full image.
 >
@@ -107,6 +107,7 @@ From **1.1.0**, Monoleaf uses one version number everywhere: on the device, on G
 
 | Version | Highlights |
 | --- | --- |
+| [**1.6.2**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.2) | A microSD card inserted or found after start-up is mounted without a restart, and Library says why a card cannot be used; cards must be FAT32 (64 GB and larger are usually sold as exFAT, which is not supported). Crisp text uses the short black/white refresh, chosen in one setting: Crisp, Strong, Medium or Light. Home shows a saved cover before opening the book. Fixes for the cover after power-on, OPDS and KOReader Sync. |
 | [**1.6.0**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.0) | Smoother page turns: the next display phase is prepared while the panel shows the current one, so phases follow at a steady 12 ms and a page turn takes about 30 ms less (about 617 instead of 647 ms on the panel). Panel timing, voltages and waveforms unchanged. |
 | [**1.5.9**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.9) | Sync saves the reading position while reading, so standby and the automatic power-off no longer lose it: free when Wi-Fi is already on, otherwise Wi-Fi is woken at most every 15 minutes. A short note after an automatic jump to another device's position. |
 | [**1.5.8**](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.8) | Faster book open, covers not decoded again, quieter charger and logs, Wi-Fi stops scanning endlessly, Monoleaf Drop keeps the reader awake. |
