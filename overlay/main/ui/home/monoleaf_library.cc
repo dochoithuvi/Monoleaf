@@ -4,6 +4,7 @@
  *
  * The list is read from metalio/e-ink/books on the Storage task (recently read first, then by title) and shown four
  * books per page. Page keys and the ‹ › buttons turn pages; tapping a book opens it.
+ * With the One book Home style the same list is shown as nine covers per page, and groups as nine names.
  */
 #include "ui/home/monoleaf_library.h"
 #include "ui/home/monoleaf_audiobooks.h"
@@ -49,13 +50,16 @@
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/storage_error_text.h"
 #include "ui/common/widgets/screen_keyboard.h"
+#include "ui/home/home_minimal.h"
+#include "ui/home/monoleaf_one_book.h"
 #include "ui/home/monoleaf_ui.h"
 
 LV_FONT_DECLARE(font_awesome_30_1);
 
 static constexpr const char* kTag = "MlLibrary";
 static constexpr const char* kScreenName = "ml_library";
-static constexpr int kPerPage = 4;
+static constexpr int kListRows = 4;
+static constexpr int kMaxRows = std::max(kListRows, one_book::kPerPage);
 static constexpr int kMaxBooks = 2000;
 
 namespace {
@@ -86,7 +90,13 @@ struct LibraryUi {
     lv_obj_t* subtitle = nullptr;
     lv_obj_t* page_label = nullptr;
     lv_obj_t* empty = nullptr;
-    RowUi rows[kPerPage];
+    bool one = false;                 // One book style: cover grid
+    RowUi rows[kMaxRows];
+    RowUi names[one_book::kPerPage];  // One book: author and collection rows (title, status)
+    lv_obj_t* tab_labels[3] = {};
+    lv_obj_t* tab_row = nullptr;
+    lv_obj_t* search_label = nullptr;
+    lv_obj_t* arrows[2] = {};
     std::vector<Book> books;
     std::vector<Book> all;
     std::string query, draft;
@@ -112,6 +122,9 @@ struct LibraryUi {
 }  // namespace
 
 static LibraryUi s;
+static int PerPage() {
+    return s.one ? one_book::kPerPage : kListRows;
+}
 static std::atomic<uint32_t> s_generation{0};
 
 /* ---------- Book metadata cache ----------
@@ -380,10 +393,11 @@ static void RefreshSubtitle() {
 }
 
 static void RefreshProgress() {
-    if(GroupList()){if(s.timer)lv_timer_pause(s.timer);return;}
+    // One book: the grid shows covers only, so the card is not read for progress.
+    if(s.one||GroupList()){if(s.timer)lv_timer_pause(s.timer);return;}
     std::vector<std::string> missing;
-    for (int i = 0; i < kPerPage; ++i) {
-        const int index = s.page * kPerPage + i;
+    for (int i = 0; i < PerPage(); ++i) {
+        const int index = s.page * PerPage() + i;
         if (index >= static_cast<int>(s.books.size()) || !s.rows[i].row) continue;
         auto& book = s.books[index];
         BookSession::ProgressPeek peek;
@@ -421,7 +435,7 @@ static void RefreshProgress() {
 
 static int PageCount() {
     const auto count=GroupList()?s.groups.size():s.books.size();
-    return std::max(1, static_cast<int>((count + kPerPage - 1) / kPerPage));
+    return std::max(1, static_cast<int>((count + PerPage() - 1) / PerPage()));
 }
 
 struct LibraryCoverResult {
@@ -436,16 +450,16 @@ static void FreeLibraryCover(lv_event_t* e) {
 }
 static void ApplyLibraryCover(void* data) {
     std::unique_ptr<LibraryCoverResult> r(static_cast<LibraryCoverResult*>(data));
-    if(!s.screen || r->epoch!=s_cover_epoch.load() || r->row<0 || r->row>=kPerPage) return;
+    if(!s.screen || r->epoch!=s_cover_epoch.load() || r->row<0 || r->row>=PerPage()) return;
     auto& row=s.rows[r->row];
-    const size_t idx=static_cast<size_t>(s.page*kPerPage+r->row);
+    const size_t idx=static_cast<size_t>(s.page*PerPage()+r->row);
     if(r->group_cover) {
         if(!GroupList() || idx>=s.groups.size())return;
         // Only replace the thumbnail, never the group name or book count.
     } else {
         if(GroupList() || idx>=s.books.size())return;
-        if(!r->title.empty()){lv_label_set_text(row.title,r->title.c_str());s.books[idx].title=r->title;}
-        if(!r->author.empty()){lv_label_set_text(row.author,r->author.c_str());s.books[idx].author=r->author;}
+        if(!r->title.empty()){if(row.title)lv_label_set_text(row.title,r->title.c_str());s.books[idx].title=r->title;}
+        if(!r->author.empty()){if(row.author)lv_label_set_text(row.author,r->author.c_str());s.books[idx].author=r->author;}
         for(auto& book:s.all)if(book.path==s.books[idx].path){
             if(!r->title.empty())book.title=r->title;
             if(!r->author.empty())book.author=r->author;
@@ -456,6 +470,7 @@ static void ApplyLibraryCover(void* data) {
     auto* img=new(std::nothrow) RasterImage(std::move(r->image));
     if(!img) return;
     img->BindDsc();
+    if(s.one)row.title=nullptr;  // the title card is part of the cover box cleaned here
     lv_obj_clean(row.cover);
     auto* obj=lv_image_create(row.cover);
     lv_image_set_src(obj,&img->dsc);
@@ -463,14 +478,22 @@ static void ApplyLibraryCover(void* data) {
     EpdSetContentRole(obj,EpdContentRole::Cover);
     lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(obj);
+    if(s.one){
+        // Covers of a row stand on one line; a hairline keeps a white cover apart from the white page.
+        lv_obj_align(obj,LV_ALIGN_BOTTOM_LEFT,0,0);
+        lv_obj_set_style_outline_width(obj,1,0);
+        lv_obj_set_style_outline_color(obj,UiColorForeground(),0);
+        lv_obj_set_style_outline_opa(obj,LV_OPA_COVER,0);
+    }
 }
 static void LoadVisibleCovers() {
     const bool group_covers=GroupList();
     const uint32_t epoch=s_cover_epoch.load();
-    const int w=MlD(73)-4, h=MlD(86)-4;
+    if(s.one&&group_covers)return;  // names only
+    const int w=s.one?one_book::kTileW:MlD(73)-4, h=s.one?one_book::kTileH:MlD(86)-4;
     std::vector<std::string> paths;
-    for(int i=0;i<kPerPage;++i) {
-        const size_t idx=static_cast<size_t>(s.page*kPerPage+i);
+    for(int i=0;i<PerPage();++i) {
+        const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
         if(group_covers) {
             if(idx>=s.groups.size())break;
             paths.push_back(s.groups[idx].cover_path);
@@ -525,15 +548,58 @@ static void LoadVisibleCovers() {
         if(transaction && !SdAccessIsQuiescing()) MetaSave();
     },TaskDomain::Storage);
 }
+// One book: nine covers (a title card until a cover is there, or for good when the book has none), or nine names.
+static void ShowOneBookPage() {
+    const bool names=GroupList();
+    const size_t count=names?s.groups.size():s.books.size();
+    for(int i=0;i<PerPage();++i){
+        const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
+        const bool used=idx<count;
+        auto& tile=s.rows[i];
+        auto& name=s.names[i];
+        lv_obj_set_flag(tile.row,LV_OBJ_FLAG_HIDDEN,names||!used);
+        lv_obj_set_flag(name.row,LV_OBJ_FLAG_HIDDEN,!names||!used);
+        tile.title=nullptr;
+        lv_obj_clean(tile.cover);
+        if(!used)continue;
+        if(names){
+            lv_label_set_text(name.title,s.groups[idx].label.c_str());
+            lv_label_set_text(name.status,std::to_string(s.groups[idx].count).c_str());
+            continue;
+        }
+        auto* card=MlBox(tile.cover,false);
+        lv_obj_set_size(card,one_book::kTileW,one_book::kTileH);
+        lv_obj_set_style_border_color(card,UiColorForeground(),0);
+        lv_obj_set_style_border_width(card,2,0);
+        tile.title=MlLabel(card,s.books[idx].title.c_str(),MlText::MetaBold,one_book::kTileW-32,LV_LABEL_LONG_DOT);
+        lv_obj_set_height(tile.title,one_book::kTileH-40);
+        lv_obj_set_pos(tile.title,14,18);
+    }
+    if(s.empty){
+        const bool show=s.loaded&&count==0;
+        // An unreadable or missing card must not look like an empty library.
+        const char* card_problem=show&&!names?StorageCardProblemText():nullptr;
+        if(card_problem)lv_label_set_text(s.empty,card_problem);
+        lv_obj_set_flag(s.empty,LV_OBJ_FLAG_HIDDEN,!show);
+    }
+    char text[32];
+    std::snprintf(text,sizeof(text),"%d / %d",s.page+1,PageCount());
+    lv_label_set_text(s.page_label,s.loaded?text:"Reading SD card...");
+    lv_obj_set_flag(s.arrows[0],LV_OBJ_FLAG_HIDDEN,!s.loaded||s.page==0);
+    lv_obj_set_flag(s.arrows[1],LV_OBJ_FLAG_HIDDEN,!s.loaded||s.page+1>=PageCount());
+    if(s.timer)lv_timer_pause(s.timer);
+    LoadVisibleCovers();
+}
 static void ShowPage() {
     if (s.screen == nullptr) {
         return;
     }
     s.page = std::clamp(s.page, 0, PageCount() - 1);
     s_cover_epoch.fetch_add(1);
+    if(s.one){ShowOneBookPage();return;}
     if(GroupList()) {
-        for(int i=0;i<kPerPage;++i){
-            auto& row=s.rows[i];const size_t idx=s.page*kPerPage+i;
+        for(int i=0;i<PerPage();++i){
+            auto& row=s.rows[i];const size_t idx=s.page*PerPage()+i;
             lv_obj_set_flag(row.row,LV_OBJ_FLAG_HIDDEN,idx>=s.groups.size());
             if(idx>=s.groups.size())continue;
             const auto& group=s.groups[idx];
@@ -554,9 +620,9 @@ static void ShowPage() {
         LoadVisibleCovers();
         return;
     }
-    for (int i = 0; i < kPerPage; ++i) {
+    for (int i = 0; i < PerPage(); ++i) {
         RowUi& row = s.rows[i];
-        const int index = s.page * kPerPage + i;
+        const int index = s.page * PerPage() + i;
         if (index >= static_cast<int>(s.books.size())) {
             lv_obj_add_flag(row.row, LV_OBJ_FLAG_HIDDEN);
             continue;
@@ -661,7 +727,15 @@ static void ApplyFilter(){
         std::stable_sort(keyed.begin(),keyed.end(),[](const auto& a,const auto& b){return a.first<b.first;});
         for(size_t i=0;i<keyed.size();++i)s.books[i]=std::move(keyed[i].second);
     }
-    for(int i=0;i<3;++i)if(s.tabs[i]){
+    if(s.one){
+        // The chosen list is bold; inside an author or collection its name takes the place of the three words.
+        for(int i=0;i<3;++i)if(s.tab_labels[i])
+            lv_obj_set_style_text_font(s.tab_labels[i],MlFont(i==s.filter?MlText::BodyBold:MlText::Body),0);
+        if(s.tab_row)lv_obj_set_flag(s.tab_row,LV_OBJ_FLAG_HIDDEN,!s.group_key.empty());
+        if(s.group_back&&!s.group_key.empty())
+            lv_label_set_text(lv_obj_get_child(s.group_back,0),("‹  "+s.group_label).c_str());
+        if(s.search_label)lv_obj_set_style_text_font(s.search_label,MlFont(s.query.empty()?MlText::Body:MlText::BodyBold),0);
+    }else for(int i=0;i<3;++i)if(s.tabs[i]){
         lv_obj_set_style_border_width(s.tabs[i],i==s.filter?3:0,0);
         lv_obj_set_style_border_side(s.tabs[i],LV_BORDER_SIDE_BOTTOM,0);
     }
@@ -802,7 +876,7 @@ static void OpenPendingAsync(void*) {
 }
 
 static void OnRowClicked(lv_event_t* e) {
-    const int index = s.page * kPerPage + static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    const int index = s.page * PerPage() + static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     if(GroupList()){
         if(index<0||index>=static_cast<int>(s.groups.size()))return;
         s.group_page=s.page;s.group_key=s.groups[index].key;s.group_label=s.groups[index].label;
@@ -883,6 +957,124 @@ static lv_obj_t* RoundIconButton(lv_obj_t* parent, const char* symbol, lv_event_
     return button;
 }
 
+// A word that acts as a button: no frame, with a finger-sized touch area around it.
+static lv_obj_t* WordButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, intptr_t arg = 0) {
+    auto* box = MlBox(parent, false);
+    lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
+    auto* label = MlLabel(box, text, MlText::Body);
+    lv_obj_center(label);
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(box);
+    lv_obj_add_event_cb(box, cb, LV_EVENT_CLICKED, reinterpret_cast<void*>(arg));
+    return box;
+}
+
+static void BuildOneBookLibrary(lv_obj_t* scr) {
+    using namespace one_book;
+    auto* root = MlBox(scr, false);
+    lv_obj_set_size(root, LV_HOR_RES, LV_VER_RES);
+
+    // Books  Authors  Collections            Search
+    s.tab_row = MlBox(root, false);
+    lv_obj_set_pos(s.tab_row, kMargin, kTabsY);
+    lv_obj_set_size(s.tab_row, kPanelW - 2 * kMargin - kWordW, kTabsH);
+    const char* names[] = {"Books", "Authors", "Collections"};
+    lv_coord_t x = 0;
+    for (int i = 0; i < 3; ++i) {
+        // Room for the bold form, so that choosing a list moves nothing.
+        lv_point_t bold{};
+        lv_text_get_size(&bold, names[i], MlFont(MlText::BodyBold), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const lv_coord_t width = static_cast<lv_coord_t>(bold.x) + kWordGap;
+        auto* tab = WordButton(s.tab_row, names[i], OnFilter, i);
+        s.tab_labels[i] = lv_obj_get_child(tab, 0);
+        lv_obj_set_pos(tab, x, 0);
+        lv_obj_set_size(tab, width, kTabsH);
+        lv_obj_align(s.tab_labels[i], LV_ALIGN_LEFT_MID, 0, 0);
+        x += width;
+    }
+    const lv_coord_t bold_line = lv_font_get_line_height(MlFont(MlText::BodyBold));
+    s.group_back = WordButton(root, "", [](lv_event_t*) { LeaveGroup(); });
+    lv_obj_set_pos(s.group_back, kMargin, kTabsY);
+    lv_obj_set_size(s.group_back, kPanelW - 2 * kMargin - kWordW, kTabsH);
+    auto* group = lv_obj_get_child(s.group_back, 0);
+    lv_obj_set_style_text_font(group, MlFont(MlText::BodyBold), 0);
+    lv_label_set_long_mode(group, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(group, kPanelW - 2 * kMargin - kWordW, bold_line);
+    lv_obj_add_flag(s.group_back, LV_OBJ_FLAG_HIDDEN);
+    auto* search = WordButton(root, "Search", OnSearch);
+    lv_obj_set_pos(search, kPanelW - kMargin - kWordW, kTabsY);
+    lv_obj_set_size(search, kWordW, kTabsH);
+    s.search_label = lv_obj_get_child(search, 0);
+    lv_obj_align(s.search_label, LV_ALIGN_RIGHT_MID, 0, 0);
+
+    for (int i = 0; i < kPerPage; ++i) {
+        const Box tile = Tile(i);
+        auto& row = s.rows[i];
+        row.row = MlBox(root, false);
+        lv_obj_set_pos(row.row, tile.x, tile.y);
+        lv_obj_set_size(row.row, tile.w, tile.h);
+        lv_obj_add_flag(row.row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+        row.cover = MlBox(row.row, false);
+        lv_obj_set_size(row.cover, tile.w, tile.h);
+        lv_obj_add_flag(row.cover, LV_OBJ_FLAG_OVERFLOW_VISIBLE);  // the hairline around a cover
+        const Box line = GroupRow(i);
+        auto& name = s.names[i];
+        name.row = MlBox(root, false);
+        lv_obj_set_pos(name.row, line.x, line.y);
+        lv_obj_set_size(name.row, line.w, line.h);
+        name.title = MlLabel(name.row, "", MlText::Title, line.w - 110, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(name.title, lv_font_get_line_height(MlFont(MlText::Title)));
+        lv_obj_align(name.title, LV_ALIGN_LEFT_MID, 0, 0);
+        name.status = MlLabel(name.row, "", MlText::Body);
+        lv_obj_align(name.status, LV_ALIGN_RIGHT_MID, 0, 0);
+        for (auto* target : {row.row, name.row}) {
+            lv_obj_add_flag(target, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_flag(target, LV_OBJ_FLAG_HIDDEN);
+            HapticAttachClick(target);
+            lv_obj_add_event_cb(target, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        }
+    }
+    s.empty = MlLabel(root, kNoBooks, MlText::Body, kPanelW - 2 * kMargin, LV_LABEL_LONG_WRAP);
+    lv_obj_set_pos(s.empty, kMargin, kGridY + 20);
+    lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
+
+    // Audio            ‹  1 / 6  ›            Import
+    auto* audio = WordButton(root, "Audio", [](lv_event_t*) {
+        lv_async_call([](void*) { ScreenNavigateReplace(MonoleafAudiobooks_Create); }, nullptr);
+    });
+    lv_obj_set_pos(audio, kMargin, kPagerY);
+    lv_obj_set_size(audio, kWordW, kPagerH);
+    lv_obj_align(lv_obj_get_child(audio, 0), LV_ALIGN_LEFT_MID, 0, 0);
+    auto* import = WordButton(root, "Import", OnTransfer);
+    lv_obj_set_pos(import, kPanelW - kMargin - kWordW, kPagerY);
+    lv_obj_set_size(import, kWordW, kPagerH);
+    lv_obj_align(lv_obj_get_child(import, 0), LV_ALIGN_RIGHT_MID, 0, 0);
+    const lv_coord_t line = lv_font_get_line_height(MlFont(MlText::Body));
+    s.page_label = MlLabel(root, "", MlText::Body, kPageLabelW);
+    lv_obj_set_height(s.page_label, line);
+    lv_obj_set_pos(s.page_label, (kPanelW - kPageLabelW) / 2, kPagerY + (kPagerH - line) / 2);
+    lv_obj_set_style_text_align(s.page_label, LV_TEXT_ALIGN_CENTER, 0);
+    for (int i = 0; i < 2; ++i) {
+        s.arrows[i] = WordButton(root, i ? "›" : "‹", i ? OnNext : OnPrev);
+        lv_obj_set_size(s.arrows[i], kArrowW, kPagerH);
+        lv_obj_set_pos(s.arrows[i], ArrowX(i), kPagerY);
+        lv_obj_add_flag(s.arrows[i], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+// Keys, the progress timer and the first scan are the same for both forms of the Library.
+static void FinishCreate(lv_obj_t* scr) {
+    VkKeyScreenDesc desc;
+    desc.factory = MonoleafLibrary_Create;
+    desc.on_key = OnKey;
+    desc.on_page_key = OnPageKey;
+    VkKey_AttachScreen(scr, kScreenName, desc);
+
+    s.timer = lv_timer_create(OnTimer, 1000, nullptr);
+    ApplyFilter();
+    StartScan();
+}
+
 lv_obj_t* MonoleafLibrary_Create() {
     s_generation.fetch_add(1);
     s_cover_epoch.fetch_add(1);
@@ -890,6 +1082,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         lv_timer_delete(s.timer);
     }
     s = LibraryUi{};
+    s.one = HomeMinimal_IsOneBook();
     std::vector<std::string> recent;
     BookHomeSnapshotLoadRecentAbsPaths(recent);
     s.latest = recent.empty() ? std::string() : recent.front();
@@ -914,6 +1107,14 @@ lv_obj_t* MonoleafLibrary_Create() {
         LV_EVENT_DELETE, nullptr);
     ScreenSetIsHome(false);
     EpdStatusBar status = ScreenCreateStatusBar(scr);
+    if (s.one) {
+        // As on Home: the bar keeps its live bindings (quick settings, battery warning) but is not shown.
+        if (status.bar) lv_obj_add_flag(status.bar, LV_OBJ_FLAG_HIDDEN);
+        if (status.overlay) lv_obj_add_flag(status.overlay, LV_OBJ_FLAG_HIDDEN);
+        BuildOneBookLibrary(scr);
+        FinishCreate(scr);
+        return scr;
+    }
 
     auto* root = MlBox(scr, false);
     lv_obj_set_pos(root, 0, status.height);
@@ -966,7 +1167,7 @@ lv_obj_t* MonoleafLibrary_Create() {
     const lv_coord_t cover_w = MlD(73);
     const lv_coord_t right_w = MlD(45);
     const lv_coord_t text_w = inner_w - cover_w - MlD(10);
-    for (int i = 0; i < kPerPage; ++i) {
+    for (int i = 0; i < PerPage(); ++i) {
         RowUi& row = s.rows[i];
         row.row = MlRow(card, 10);
         lv_obj_set_size(row.row, LV_PCT(100), MlD(86));
@@ -1014,14 +1215,6 @@ lv_obj_t* MonoleafLibrary_Create() {
 
     // Invisible UI: no persistent Home shortcut bar on library.
 
-    VkKeyScreenDesc desc;
-    desc.factory = MonoleafLibrary_Create;
-    desc.on_key = OnKey;
-    desc.on_page_key = OnPageKey;
-    VkKey_AttachScreen(scr, kScreenName, desc);
-
-    s.timer = lv_timer_create(OnTimer, 1000, nullptr);
-    ApplyFilter();
-    StartScan();
+    FinishCreate(scr);
     return scr;
 }

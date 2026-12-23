@@ -580,12 +580,13 @@ static void DisplayImages(lv_event_t* e){
 }
 static std::atomic<bool> s_home_style_saving{false};
 static void SelectHomeStyle(lv_event_t* e){
-    const bool classic=reinterpret_cast<intptr_t>(lv_event_get_user_data(e))!=0;
+    const auto style=static_cast<HomeStyle>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     if(s_home_style_saving.exchange(true)){ScreenShowToast("Saving. Try again.");return;}
-    if(!TaskExecutor::Schedule([classic]{
-        const bool ok=BookHomeSnapshotSaveClassicHome(classic);
+    if(!TaskExecutor::Schedule([style]{
+        const bool ok=BookHomeSnapshotSaveHomeStyle(style);
         s_home_style_saving.store(false);
         ScreenLvAsync([](void* arg){
+            if(arg)HomeMinimal_OnStyleChanged();
             if(s_ui.content_page&&s_ui.atelier_category==0&&lv_obj_get_screen(s_ui.content_page)==lv_screen_active())
                 ShowAtelierCategory(0);
             ScreenShowToast(arg?"Home layout saved":"Could not save Home layout");
@@ -597,12 +598,13 @@ static void SelectHomeStyle(lv_event_t* e){
 static void BuildAtelierDisplay(lv_obj_t* page){
     auto* appearance=SettingsCreateSection(page,"Home layout");
     auto* choices=MlRow(appearance,6);lv_obj_set_width(choices,LV_PCT(100));
-    const bool classic=HomeMinimal_IsClassic();
-    for(int i=0;i<2;++i){
-        auto* button=MlPillButton(choices,i?"Classic":"Minimal",classic==(i!=0),40,SelectHomeStyle,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+    const auto style=BookHomeSnapshotHomeStyle();
+    const char* names[]={"Minimal","Classic","One book"};
+    for(int i=0;i<3;++i){
+        auto* button=MlPillButton(choices,names[i],style==static_cast<HomeStyle>(i),40,SelectHomeStyle,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         lv_obj_set_width(button,0);lv_obj_set_flex_grow(button,1);
     }
-    SettingsCreateSectionHint(page,"Minimal hides the status bar and shows recent covers. Classic keeps the original Atelier Home. Front buttons still work in both.");
+    SettingsCreateSectionHint(page,"Minimal hides the status bar and shows recent covers. Classic keeps the original Atelier Home. One book shows only the current cover, and the Library as covers. Swipe down from the top for quick settings. Front buttons still work in all three.");
     auto* preview=MlBox(page,false);
     lv_obj_set_size(preview,LV_PCT(100),MlD(112));lv_obj_set_style_radius(preview,MlD(7),0);
     lv_obj_set_style_border_width(preview,1,0);lv_obj_set_style_border_color(preview,UiColorForeground(),0);

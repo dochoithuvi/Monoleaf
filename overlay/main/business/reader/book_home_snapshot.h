@@ -82,6 +82,8 @@ BookHomeSnapshotAggregateStats BookHomeSnapshotLoadAggregateStats();
 void BookHomeSnapshotUpdateFinishedCount(bool old_finished, bool finished);
 
 // Home appearance is independent of book history and reader information preferences.
-bool BookHomeSnapshotClassicHome();
+// Saved in the "home_classic" key; firmware older than One book shows Minimal for a value it does not know.
+enum class HomeStyle : int { Minimal = 0, Classic = 1, OneBook = 2 };
+HomeStyle BookHomeSnapshotHomeStyle();
 // Storage task only; update RAM only after a successful NVS commit.
-bool BookHomeSnapshotSaveClassicHome(bool classic);
+bool BookHomeSnapshotSaveHomeStyle(HomeStyle style);

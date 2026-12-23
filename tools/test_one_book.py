@@ -1,0 +1,79 @@
+"""One book interface: geometry on the 684 x 1216 panel, page edges against progress, and the saved style value.
+Host check only; it says nothing about how the panel looks or refreshes."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1] / "overlay/main"
+home = (root / "ui/home/home_minimal.cc").read_text()
+library = (root / "ui/home/monoleaf_library.cc").read_text()
+settings = (root / "ui/apps/settings/settings_screen.cc").read_text()
+snap = (root / "business/reader/book_home_snapshot.cc").read_text()
+header = (root / "business/reader/book_home_snapshot.h").read_text()
+
+# The older styles keep their stored values: 0 Minimal, 1 Classic. Firmware before One book reads 2 as Minimal (== 1).
+assert "enum class HomeStyle : int { Minimal = 0, Classic = 1, OneBook = 2 };" in header
+assert "saved==1?HomeStyle::Classic:saved==2?HomeStyle::OneBook:HomeStyle::Minimal" in snap
+assert 'const char* names[]={"Minimal","Classic","One book"};' in settings
+# A new style asks for its cover again, and only after the setting was saved.
+assert "if(arg)HomeMinimal_OnStyleChanged();" in settings
+# Each style has its own builder; the two older ones are reached exactly as before.
+build = home[home.index("void HomeMinimal_Build("):]
+assert "if(HomeMinimal_IsOneBook())BuildOneBook(s.root,cover_w,cover_h);\n    else if(status_height==0)BuildReadingHome(" in build
+# The cover for One book is prepared at its own size, so it is not a stretched Minimal cover.
+prewarm = home[home.index("void HomeMinimal_PrewarmCover("):]
+assert "RequestHero(path,one_book::kCoverW,one_book::kCoverH,title,author);" in prewarm[:400]
+# Library: the title label dies with the card that the cover replaces, so its pointer is dropped first.
+apply = library[library.index("static void ApplyLibraryCover("):library.index("static void LoadVisibleCovers(")]
+assert apply.index("if(s.one)row.title=nullptr;") < apply.index("lv_obj_clean(row.cover);")
+assert "if(row.title)lv_label_set_text(row.title" in apply and "if(row.author)lv_label_set_text(row.author" in apply
+page = library[library.index("static void ShowOneBookPage("):library.index("static void ShowPage() {")]
+assert page.index("tile.title=nullptr;") < page.index("lv_obj_clean(tile.cover);")
+# Everything the list form offers is still reachable.
+grid = library[library.index("static void BuildOneBookLibrary("):library.index("static void FinishCreate(")]
+for action in ("OnFilter", "LeaveGroup();", "OnSearch", "OnRowClicked", "MonoleafAudiobooks_Create", "OnTransfer", "OnNext", "OnPrev"):
+    assert action in grid, action
+
+source = r"""
+#include "monoleaf_one_book.h"
+#include <cassert>
+using namespace one_book;
+static bool Inside(Box b) { return b.x >= 0 && b.y >= 0 && b.w > 0 && b.h > 0 && b.x + b.w <= kPanelW && b.y + b.h <= kPanelH; }
+static bool Apart(Box a, Box b) { return a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y; }
+int main() {
+    // Unread or unknown: all edges. Finished: none. In between it only ever gets thinner, and never vanishes early.
+    assert(PageEdges(-2) == kEdges && PageEdges(-1) == kEdges && PageEdges(0) == kEdges);
+    assert(PageEdges(410) == 7 && PageEdges(994) == 1 && PageEdges(995) == 0 && PageEdges(1000) == 0 && PageEdges(5000) == 0);
+    for (int p = 1; p <= 1000; ++p) assert(PageEdges(p) <= PageEdges(p - 1));
+    // Page edges stay beside the cover, inside the right margin, for full, narrow, wide and tiny covers.
+    const int covers[][2] = {{kCoverW, kCoverH}, {300, kCoverH}, {kCoverW, 300}, {kCoverW, kCoverW}, {97, 97}, {40, 8}};
+    for (const auto& c : covers) for (int i = 0; i < kEdges; ++i) {
+        const Box e = PageEdge(i, c[0], c[1]);
+        assert(e.h >= 1 && e.x >= kMargin + c[0] && e.x + e.w <= kPanelW - kMargin);
+        if (c[1] > 2 * (kEdgeInset + kEdges)) {
+            assert(e.y > kCoverY + kCoverH - c[1] && e.y + e.h < kCoverY + kCoverH);
+            assert(Inside(e));
+        }
+    }
+    // Cover, title and author follow each other down the page without touching (42 and 30 px fonts).
+    assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kPanelH - kMargin);
+    // Library: tiles and names stay on the panel, clear of each other, the words above and the pager below.
+    for (int i = 0; i < kPerPage; ++i) {
+        for (const Box b : {Tile(i), GroupRow(i)}) {
+            assert(Inside(b) && b.x >= kMargin && b.x + b.w <= kPanelW - kMargin);
+            assert(b.y >= kTabsY + kTabsH && b.y + b.h <= kPagerY);
+        }
+        for (int j = 0; j < i; ++j) assert(Apart(Tile(i), Tile(j)) && Apart(GroupRow(i), GroupRow(j)));
+    }
+    assert(kPagerY + kPagerH <= kPanelH);
+    // Pager: Audio | previous | 1 / 6 | next | Import, touch areas about 7 mm (84 px) or more.
+    assert(kMargin + kWordW <= ArrowX(0) && ArrowX(0) + kArrowW <= ArrowX(1) && ArrowX(1) + kArrowW <= kPanelW - kMargin - kWordW);
+    assert(kArrowW >= 80 && kPagerH >= 80 && kTabsH >= 80 && kWordW >= 80 && kTileW >= 80);
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    cc, exe = Path(tmp) / "one_book.cc", Path(tmp) / "one_book"
+    cc.write_text(source)
+    subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", str(root / "ui/home"), str(cc), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+print("PASS One book: geometry, page edges, saved style value, Library actions")
