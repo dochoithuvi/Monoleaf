@@ -29,6 +29,11 @@ FAMILIES = (
     ("crimsonpro", "Crimson Pro", "Crimson_Pro", "Light serif", {}),
     ("vollkorn", "Vollkorn", "Vollkorn", "Dark serif", {}),
     ("alegreya", "Alegreya", "Alegreya", "Lively serif", {}),
+    ("newsreader", "Newsreader", "Newsreader", "News serif", {"opsz": 14}),
+    ("spectral", "Spectral", "Spectral", "Elegant serif", {}),
+    ("ibmplexserif", "IBM Plex Serif", "IBM_Plex_Serif", "Modern serif", {}),
+    ("andadapro", "Andada Pro", "Andada_Pro", "Soft slab serif", {}),
+    ("notosans", "Noto Sans", "Noto_Sans", "Plain sans", {"wdth": 100}),
     ("bevietnampro", "Be Vietnam Pro", "BeVietnamPro", "Vietnamese sans", {}),
 )
 
