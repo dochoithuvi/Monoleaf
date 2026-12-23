@@ -1,18 +1,41 @@
 #!/usr/bin/env python3
-"""Add Cyrillic glyphs to the current EFNT pack without changing other entries.
+"""Add Cyrillic glyphs to the current EFNT pack without changing other glyph entries.
 Inputs are committed with OFL notices; no network in this step.
 """
 import argparse
+import struct
 import tempfile
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
-from build_font_data import (load_pack, write_pack, render, BOLD,
-    REGULAR_SIZES, BOLD_SIZES, EMPHASIS_SIZES,
-    FONTPACK_MAX, PARTITION_SIZE)
+from build_ui_fallback import cjk, UI_FALLBACK_KEY
+from build_font_data import (load_pack, write_pack, render, LATIN, BOLD,
+    REGULAR_SIZES, BOLD_SIZES, EMPHASIS_SIZES, DIGIT_SIZES,
+    FONTPACK_MAX, PARTITION_SIZE, RES_MAGIC)
 
 # Manrope covers Russian and Ukrainian as well as Latin and Vietnamese.
 CYRILLIC = [(0x400, 0x45F), (0x490, 0x491)]
+
+def resources(blob):
+    table = blob[FONTPACK_MAX:]
+    magic, version, count = struct.unpack_from("<4sHH", table)
+    assert magic == RES_MAGIC and version == 1
+    result = {}
+    for i in range(count):
+        name, offset, size = struct.unpack_from("<56sII", table, 8+64*i)
+        assert offset+size <= len(table)
+        result[name.rstrip(b"\0").decode()] = table[offset:offset+size]
+    return result
+
+def pack_resources(files):
+    header = bytearray(RES_MAGIC+struct.pack("<HH", 1, len(files)))
+    body = bytearray()
+    for name, data in files.items():
+        encoded = name.encode()
+        assert len(encoded) < 56
+        header += struct.pack("<56sII", encoded, 8+64*len(files)+len(body), len(data))
+        body += data
+    return bytes(header+body)
 
 def main():
     p=argparse.ArgumentParser()
@@ -23,8 +46,7 @@ def main():
     old=a.base.read_bytes()
     original=load_pack(a.base)
     items=dict(original)
-    # Preserve the independent NotoSans-UI-30.ef bank and every other non-Cyrillic entry,
-    # along with the current resource table.
+    # Preserve the independent NotoSans-UI-30.ef bank and every other non-Cyrillic glyph entry.
     cps=sorted({c for lo,hi in CYRILLIC for c in range(lo,hi+1)})
     vi=set(range(0x1EA0,0x1EFA))|{0x102,0x103,0x110,0x111,0x1a0,0x1a1,0x1af,0x1b0}
     with tempfile.TemporaryDirectory() as td:
@@ -51,9 +73,25 @@ def main():
             assert items[key] == blob
     pack=write_pack(items)
     assert len(pack)<=FONTPACK_MAX, f"EFNT overflow: {len(pack)}"
-    # Keep the current resource table byte-for-byte; only the EFNT glyphs change.
-    image=pack.ljust(FONTPACK_MAX,b"\xff")+old[FONTPACK_MAX:]
+    files={}
+    for name in ("Regular","Italic","Bold","BoldItalic"):
+        path=a.fonts/f"Readerly_R-{name}.ttf"
+        with TTFont(path) as font:
+            assert vi<=set(font.getBestCmap()), f"{path} lacks Vietnamese"
+            assert any("SIL Open Font License" in n.toUnicode() for n in font["name"].names if n.nameID==13)
+        files[f"fonts_ttf/{path.name}"]=path.read_bytes()
+    for license in ("Manrope-OFL.txt","Readerly-OFL.txt"):
+        files["fonts_ttf/"+license]=(a.fonts/license).read_bytes()
+    # Retain legacy default first, then old resources that still fit.
+    # Existing files on the user's SD card are never removed by the installer.
+    legacy=resources(old)
+    for name in sorted(legacy,key=lambda x: (x!="fonts/bevietnampro_40_2.ef",x)):
+        candidate={**files,name:legacy[name]}
+        if len(pack_resources(candidate))<=PARTITION_SIZE-FONTPACK_MAX:
+            files=candidate
+    image=pack.ljust(FONTPACK_MAX,b"\xff")+pack_resources(files)
     assert len(image)<=PARTITION_SIZE
+    assert len(files)<=32
     a.output.write_bytes(image)
-    print(f"Atelier fontpack: {len(items)} glyphs; EFNT {len(pack)}; image {len(image)} bytes; existing resources preserved")
+    print(f"Atelier fontpack: {len(items)} glyphs; EFNT {len(pack)}; image {len(image)} bytes; resources: {', '.join(files)}")
 if __name__=="__main__": main()
