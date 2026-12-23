@@ -36,7 +36,7 @@ const char* StorageCardProblemText() {
     }
     if (status.code == StorageErrorCode::NotReady ||
         (status.code == StorageErrorCode::Timeout && status.stage == StorageStage::Mount)) {
-        return "No SD card detected. Insert a FAT32 card; it is found within about 10 seconds.";
+        return "No SD card detected. Insert a FAT32 card; it is found within a minute.";
     }
     return StorageErrorText(status);
 }

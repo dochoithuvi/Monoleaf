@@ -881,10 +881,10 @@ static void KeySave(lv_event_t*) {
     if(!s_keymap_loaded.load()||s_keymap_saving.exchange(true)) {ScreenShowToast("Busy. Try again.");return;}
     const int draft=s_key_draft;
     if(!TaskExecutor::Schedule([draft] {
+        struct Completion{~Completion(){s_keymap_saving.store(false);}} completion;
         Settings prefs("monoleaf",true);
         const bool ok=prefs.SetInt("atelier_keys",draft)&&prefs.Commit();
         if(ok) s_keymap.store(draft);
-        s_keymap_saving.store(false);
         ScreenLvAsync([](void* arg){
             RefreshHomeKeys(nullptr);
             ScreenShowToast(arg?"Key assignments saved":"Could not save key assignments");

@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <sys/stat.h>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -163,18 +164,28 @@ bool KosyncReady(const KosyncConfig& config) {
 /* ---------- Book identity: KOReader "binary" partial MD5 ---------- */
 
 static std::mutex s_hash_mutex;
-static std::map<std::string, std::string> s_hash_cache;  // path -> document hash
+struct BookHash {
+    int64_t size = 0;
+    int64_t mtime = 0;
+    std::string hash;
+};
+static std::map<std::string, BookHash> s_hash_cache;  // path -> document hash of that version of the file
 
 static std::string PartialMd5(const std::string& path) {
+    SdAccessTransaction transaction;
+    struct stat st{};
+    const bool readable = transaction && stat(path.c_str(), &st) == 0;
     {
+        // A book replaced under the same name has another hash. With the card busy the last known one still serves.
         std::lock_guard<std::mutex> lock(s_hash_mutex);
         auto it = s_hash_cache.find(path);
-        if (it != s_hash_cache.end()) {
-            return it->second;
+        if (it != s_hash_cache.end() &&
+            (!readable || (it->second.size == static_cast<int64_t>(st.st_size) &&
+                           it->second.mtime == static_cast<int64_t>(st.st_mtime)))) {
+            return it->second.hash;
         }
     }
-    SdAccessTransaction transaction;
-    if (!transaction) {
+    if (!readable) {
         return {};
     }
     FILE* f = std::fopen(path.c_str(), "rb");
@@ -206,7 +217,7 @@ static std::string PartialMd5(const std::string& path) {
     if (s_hash_cache.size() > 64) {
         s_hash_cache.clear();
     }
-    s_hash_cache[path] = hash;
+    s_hash_cache[path] = {static_cast<int64_t>(st.st_size), static_cast<int64_t>(st.st_mtime), hash};
     return hash;
 }
 

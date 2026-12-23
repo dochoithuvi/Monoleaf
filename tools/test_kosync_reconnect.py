@@ -162,3 +162,36 @@ int main(){
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-I",str(tmp),"-I",str(root),
                     str(source),str(test),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+
+# The document hash belongs to one version of the file: a book replaced under the same name gets a new one.
+client=(root/"business/reader/monoleaf_kosync.cc").read_text()
+hash_code=client[client.index("static std::mutex s_hash_mutex;"):client.index("// KOReader kosync \"Filename\" method")]
+code=r'''
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <string>
+#include <sys/stat.h>
+static int reads=0; static bool card=true;
+struct Md5 { std::string all; void Update(const uint8_t* p,size_t n){++reads;all.append(reinterpret_cast<const char*>(p),n);} std::string HexDigest(){return all;} };
+struct SdAccessTransaction { explicit operator bool() const { return card; } };
+'''+hash_code+r'''
+static void Put(const char* path,const char* text){FILE* f=std::fopen(path,"wb");std::fputs(text,f);std::fclose(f);}
+int main(int,char** argv){
+    const std::string path=argv[1];
+    card=false;assert(PartialMd5(path).empty());card=true;
+    Put(argv[1],"first");assert(PartialMd5(path)=="first"&&reads==1);
+    assert(PartialMd5(path)=="first"&&reads==1);
+    Put(argv[1],"second one");assert(PartialMd5(path)=="second one"&&reads==2);
+    card=false;assert(PartialMd5(path)=="second one"&&reads==2);
+}
+'''
+with tempfile.TemporaryDirectory() as tmp:
+    (Path(tmp)/"hash.cc").write_text(code)
+    subprocess.run(["g++","-std=c++17","-Wall",str(Path(tmp)/"hash.cc"),"-o",str(Path(tmp)/"hash")],check=True)
+    subprocess.run([str(Path(tmp)/"hash"),str(Path(tmp)/"book.epub")],check=True)
+print("PASS KoSync hash follows a replaced book")

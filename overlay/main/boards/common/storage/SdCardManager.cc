@@ -283,6 +283,11 @@ bool SdCardManager::RetryMount() {
         (mounted_ && !data_error_.load(std::memory_order_relaxed))) {
         return false;
     }
+    // An open book or a running copy still holds the old card. Claiming the bus now would block every other reader
+    // for a second and then give up; the next search comes after it is closed.
+    if (!SdAccessIsIdle()) {
+        return false;
+    }
     SdAccessTransition transition;
     // USB transfer holds the card as a raw one until it hands it back.
     if (!transition || SdAccessIsQuiescing() || raw_owned_) {

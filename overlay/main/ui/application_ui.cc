@@ -13,6 +13,7 @@
 #include "ui/application_ui.h"
 #include "ui/common/runtime/display_ui.h"
 #include "ui/common/widgets/touch_missing_screen.h"
+#include "ui/common/widgets/storage_error_text.h"
 #include "business/diagnostics/aging_test.h"
 #include "business/haptics/haptic_preferences.h"
 #include "business/reader/book_home_snapshot.h"
@@ -324,4 +325,21 @@ void UiFinishStandbyResume() {
 
 void UiStopTransferForStandby() {
     UiPageLifecycle::NotifyPower(UiPagePowerEvent::StopTransfers);
+}
+
+void UiReportSdCard(bool ready) {
+    if (!ready) {
+        ScreenLvAsync([](void*) {
+            if (const char* problem = StorageCardProblemText()) {
+                ScreenShowToast(problem);
+            }
+        });
+        return;
+    }
+    ScreenLvAsync([](void*) {
+        ScreenShowToast("SD card ready");
+        if (ScreenIsHome()) {
+            ScreenGoHome();
+        }
+    });
 }

@@ -27,6 +27,7 @@
 #include <new>
 #include <unordered_map>
 #include <string>
+#include <utility>
 #include <vector>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -652,9 +653,14 @@ static void ApplyFilter(){
         s.books.push_back(b);
     }
     if(group_list)ml_library::SortGroups(s.groups);
-    else if(s.filter!=0)std::stable_sort(s.books.begin(),s.books.end(),[](const Book& a,const Book& b){
-        return SearchKey(a.title)<SearchKey(b.title);
-    });
+    else if(s.filter!=0){
+        // One key per book, not two per comparison.
+        std::vector<std::pair<std::string,Book>> keyed;
+        keyed.reserve(s.books.size());
+        for(auto& b:s.books){auto key=SearchKey(b.title);keyed.emplace_back(std::move(key),std::move(b));}
+        std::stable_sort(keyed.begin(),keyed.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+        for(size_t i=0;i<keyed.size();++i)s.books[i]=std::move(keyed[i].second);
+    }
     for(int i=0;i<3;++i)if(s.tabs[i]){
         lv_obj_set_style_border_width(s.tabs[i],i==s.filter?3:0,0);
         lv_obj_set_style_border_side(s.tabs[i],LV_BORDER_SIDE_BOTTOM,0);
@@ -695,7 +701,9 @@ static void IndexNext(){
     const size_t start=s.index_pos,end=std::min(start+size_t(12),s.all.size());
     std::vector<Book> books(s.all.begin()+start,s.all.begin()+end);
     const auto generation=s_generation.load();
-    if(!TaskExecutor::Schedule([generation,start,books=std::move(books)]() mutable {
+    // The whole list is rewritten on every save: do that once per 96 books and at the end, not per batch.
+    const bool last=std::all_of(s.all.begin()+end,s.all.end(),[](const Book& b){return b.indexed;});
+    if(!TaskExecutor::Schedule([generation,start,last,books=std::move(books)]() mutable {
         if(generation!=s_generation.load())return;
         auto batch=std::unique_ptr<IndexBatch>(new(std::nothrow) IndexBatch{generation,start,std::move(books),false});
         if(!batch)return;
@@ -723,7 +731,8 @@ static void IndexNext(){
                     }
                     b.indexed=true;
                 }
-                MetaSave();
+                static int unsaved_batches=0; // Storage worker only
+                if(last||++unsaved_batches>=8){MetaSave();unsaved_batches=0;}
             }
         }
         auto* raw=batch.release();if(!ScreenLvAsync(ApplyIndex,raw))delete raw;
