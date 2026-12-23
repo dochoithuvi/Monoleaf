@@ -1,0 +1,87 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <string>
+#include <vector>
+#include "infra/storage/sd_paths.h"
+
+constexpr size_t kBookHomeSnapshotRecentMax = 4;         // 最近阅读 MRU 上限（首页展示前 2 本；NVS 保留 4 本供轮换）
+constexpr size_t kBookHomeSnapshotRecentDisplayMax = 2;  // 首页「最近阅读」格子数
+inline constexpr size_t kBookHomeSnapshotRecentPathMaxBytes =
+    SD_WEB_PATH_CAPACITY - 1 - (sizeof(SD_PATH_BOOKS "/") - sizeof(SD_MOUNT_POINT)); // AP 路径扣除书库目录前缀
+inline constexpr size_t kBookHomeSnapshotDayCount = 32; // 按日期保留的阅读时长记录数
+
+// 阅读首页快照（与书库列表缓存正交）：
+// - 最近阅读：NVS MRU（相对 books/ 的路径），仅在真正写进度时轮换；空则不展示
+// - 总时长与每日时长同步累加，读完数量在进度快照交付后更新。
+// Flash/NVS 禁忌：禁止在 LVGL（栈常在 PSRAM）路径直接 nvs_*。
+// 必须先由 DRAM 栈任务 BookHomeSnapshotHydrateFromNvs()；UI 只碰内存；落盘走异步 DRAM 任务。
+
+struct BookHomeSnapshotWeekStats {
+    bool valid = false;            // 日期有效且已加载 NVS 数据
+    uint32_t dates[7] = {};        // 按周一至周日排列
+    uint32_t seconds[7] = {};      // 每日阅读时长，单位为秒
+    uint32_t total_seconds = 0;    // 周一至统计当天的累计阅读秒数
+    uint32_t undated_seconds = 0;  // 日期有效后再归入对应日期
+};
+
+/** @brief 同步累加总时长与对应日期的阅读时长，日期为零时暂缓归档。 */
+void BookHomeSnapshotAddReadingSeconds(uint32_t date, uint32_t seconds);
+
+/**
+ * @brief 读取指定时刻所在的本地自然周统计，不访问 NVS。
+ * @note 同时展示本周和总时长时，先读取本周统计。
+ */
+BookHomeSnapshotWeekStats BookHomeSnapshotLoadWeekStats(std::time_t now = std::time(nullptr));
+
+// Consecutive local-calendar days with at least five minutes of recorded reading.
+// Includes yesterday if today has not qualified; -1 means clock or data unavailable.
+// Counts at most the 32 retained dates. Read-only; no NVS or SD access.
+int BookHomeSnapshotReadingStreak(std::time_t now = std::time(nullptr));
+
+struct BookHomeSnapshotAggregateStats {
+    bool valid = false;
+    uint32_t total_seconds = 0;
+    int finished_count = 0;
+};
+
+/**
+ * @brief 从 NVS 灌入内存（幂等）。
+ * 仅允许在内部 RAM 栈任务调用，禁止 LVGL 调用。
+ * @return 已加载返回 true，读取失败返回 false 并保留待保存增量。
+ */
+bool BookHomeSnapshotHydrateFromNvs();
+
+/**
+ * @brief 进度快照交付后将该书置为最近阅读首项，更新结果异步保存
+ * @note 由进度持久化任务调用；正式记录提交或完整临时记录确认可恢复后才视为交付。
+ */
+void BookHomeSnapshotNoteOpenedBook(const char* book_abs_path);
+
+/** @brief 删书后调用：从 MRU 去掉该路径。落盘异步。 */
+void BookHomeSnapshotRemoveBook(const char* book_abs_path);
+
+// A verified external move: update MRU path in place, without marking a book as newly read.
+void BookHomeSnapshotRelocateBook(const char* old_abs_path, const char* new_abs_path);
+
+/**
+ * @brief 读出最近阅读绝对路径（仅内存；未 Hydrate 则空）。
+ * 不访问 SD，文件存在性在打开时由后台检查。
+ */
+size_t BookHomeSnapshotLoadRecentAbsPaths(std::vector<std::string>& out);
+
+/** @brief 仅读取内存中的最近阅读路径，不检查磁盘；无内存记录时返回空串 */
+std::string BookHomeSnapshotLoadLatestAbsPath();
+
+/** @brief 读取内存中的总时长和读完数量。 */
+BookHomeSnapshotAggregateStats BookHomeSnapshotLoadAggregateStats();
+
+/** @brief 单本进度快照交付后更新读完数量，以已落盘或可恢复的进度为基线。 */
+void BookHomeSnapshotUpdateFinishedCount(bool old_finished, bool finished);
+
+// Home appearance is independent of book history and reader information preferences.
+bool BookHomeSnapshotClassicHome();
+// Storage task only; update RAM only after a successful NVS commit.
+bool BookHomeSnapshotSaveClassicHome(bool classic);

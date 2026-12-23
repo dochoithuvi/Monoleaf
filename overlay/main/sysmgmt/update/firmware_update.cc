@@ -1,3 +1,7 @@
+#include "infra/monoleaf_version.h"
+#include <algorithm>
+#include <memory>
+#include "infra/diagnostics/firmware_memory.h"
 #include <cerrno>
 #include <cstring>
 #include <cJSON.h>
@@ -7,8 +11,16 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <esp_app_desc.h>
+#include <esp_partition.h>
+#include <cstdio>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <esp_wifi.h>
+#include <wifi_station.h>
+#include <ssid_manager.h>
+#include "business/network/wifi_setup.h"
+#include "business/network/network_settings.h"
+#include "boards/common/board/dual_network_board.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "firmware_update.h"
@@ -16,6 +28,7 @@
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
 #include "boards/common/board/board.h"
+#include "boards/common/bus/flash_access.h"
 #include "boards/common/input/input.h"
 #include "boards/common/storage/SdCardManager.hpp"
 #include "business/conversation/activation_polling.h"
@@ -121,9 +134,24 @@ bool FirmwareUpdate::VersionChecked() const {
 /* ---------- Monoleaf: cập nhật từ GitHub Releases thay cho máy chủ Cloud Zao ---------- */
 static constexpr const char* kMonoleafReleasesApi =
     "https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=5";
-// Từ v0.4 (gói phông Be Vietnam Pro trong font_data): bản cũ hơn dùng tên "Metalio-E-Ink4-Plus.bin" nên không tự
-// nhảy lên bản cần phông mới qua OTA.
-static constexpr const char* kMonoleafAppAsset = "Monoleaf-app.bin";
+// Compatibility is derived from the actual on-device data partitions, not a version guess.
+// A mismatched or unreadable resource/font partition must use the web installer.
+static std::string PartitionHash(const char* label, uint32_t address, uint32_t size) {
+    const auto* part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, label);
+    if (!part || part->address != address || part->size != size) return {};
+    uint8_t hash[32];
+    FlashAccessGuard guard;
+    if (guard.status()!=ESP_OK || esp_partition_get_sha256(part, hash) != ESP_OK) return {};
+    char hex[65] = {};
+    for (size_t i=0;i<32;++i) std::snprintf(hex+2*i,3,"%02x",unsigned(hash[i]));
+    return hex;
+}
+static bool HexDigest(const char* value) {
+    if (!value || std::strlen(value)!=64) return false;
+    for (const char* p=value;*p;++p)
+        if (!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='f'))) return false;
+    return true;
+}
 
 FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& still_needed) try {
     FirmwareCheckResult result;
@@ -136,8 +164,47 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         result.status = FirmwareCheckStatus::Deferred;
         return result;
     }
+    FirmwareMemoryDemand metadata_budget(256 * 1024);
     PowerNeedHold network_hold(PowerNeed::OtaDownload);
-    auto* network = Board::GetInstance().GetNetwork();
+    auto& board = Board::GetInstance();
+    // Only an explicit on-device check may enable the user's Wi-Fi switch.
+    // Boot checks must never turn it on or interfere with local file transfer.
+    if (!board.IsNetworkReady()) {
+        if (!still_needed) { result.status=FirmwareCheckStatus::Deferred; return result; }
+        if (NetworkSettingsCurrentType()!=NetworkType::WIFI || board.IsWifiConfigMode()) {
+            result.notes="Connect to Wi-Fi before checking for updates."; return result;
+        }
+        if (SsidManager::GetInstance().GetSsidList().empty()) {
+            result.notes="No saved Wi-Fi. Add a network in Settings > Wi-Fi & USB, then retry."; return result;
+        }
+        const int64_t close_deadline=esp_timer_get_time()+3000000;
+        while (!WifiSetupIsClosed() && !cancelled() && esp_timer_get_time()<close_deadline)
+            vTaskDelay(pdMS_TO_TICKS(50));
+        wifi_mode_t mode=WIFI_MODE_NULL;
+        if (!WifiSetupIsClosed() || NetworkSwitchBusy(NetworkWifiGetSwitchState()) ||
+            (esp_wifi_get_mode(&mode)==ESP_OK && (mode & WIFI_MODE_AP)!=0)) {
+            result.notes="Wi-Fi is busy. Close file transfer or network setup and retry."; return result;
+        }
+        if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+        auto& wifi=WifiStation::GetInstance();
+        if (!wifi.IsUserEnabled()) {
+            if (!Display::WaitPanelIdle(2000) || wifi.SetUserEnabled(true)!=ESP_OK) {
+                result.notes="Could not enable Wi-Fi. Please retry."; return result;
+            }
+        }
+        const int64_t deadline=esp_timer_get_time()+20000000;
+        while (!board.IsNetworkReady() && !cancelled() && esp_timer_get_time()<deadline) {
+            if (!wifi.IsUserEnabled()) break;
+            board.EnsureNetworkReady(1000);
+            if (!board.IsNetworkReady()) vTaskDelay(pdMS_TO_TICKS(100));
+        }
+        if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+        if (!board.IsNetworkReady()) {
+            result.notes="Could not connect to a saved Wi-Fi network. Check Wi-Fi settings and retry."; return result;
+        }
+    }
+    if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+    auto* network = board.GetNetwork();
     if (network == nullptr) {
         return result;
     }
@@ -145,7 +212,10 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     if (!http) {
         return result;
     }
+    const int64_t http_deadline=esp_timer_get_time()+30000000;
     http->SetTimeout(15000);
+    http->SetRequestDeadline(http_deadline);
+    http->SetReceiveBufferSize(16*1024);
     http->SetHeader("User-Agent", "Monoleaf-Metalio-E-Ink4-Plus");
     http->SetHeader("Accept", "application/vnd.github+json");
     if (!http->Open("GET", kMonoleafReleasesApi)) {
@@ -153,8 +223,40 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         return result;
     }
     const int status = http->GetStatusCode();
-    const std::string body = http->ReadAll();
+    // Bound both memory and elapsed time, even if the server sends chunked data.
+    constexpr size_t kMetadataLimit=96*1024;
+    const size_t declared=http->GetBodyLength();
+    std::string body;
+    if(status!=200 || declared>kMetadataLimit){
+        http->Close();
+        result.notes=status==403 || status==429?"Update service is rate limited. Try again later.":"Update service unavailable or response too large.";
+        return result;
+    }
+    body.reserve(declared ? declared : 4096);
+    char chunk[1024];
+    for(;;){
+        if(cancelled() || esp_timer_get_time()>=http_deadline){
+            http->Close();
+            if(cancelled())result.status=FirmwareCheckStatus::Deferred;
+            else result.notes="Update check timed out. Try again.";
+            return result;
+        }
+        const int n=http->Read(chunk,sizeof(chunk));
+        if(n<0 || static_cast<size_t>(n)>sizeof(chunk) ||
+           static_cast<size_t>(n)>kMetadataLimit-body.size()){
+            http->Close();
+            result.notes="Incomplete or oversized update response. Try again.";
+            return result;
+        }
+        if(!n)break;
+        body.append(chunk,static_cast<size_t>(n));
+    }
     http->Close();
+    http.reset();
+    if(declared && body.size()!=declared){
+        result.notes="Incomplete update response. Try again.";
+        return result;
+    }
     if (cancelled()) {
         result.status = FirmwareCheckStatus::Deferred;
         return result;
@@ -163,43 +265,98 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         ESP_LOGW(TAG, "operation=query_github status=%d", status);
         return result;
     }
-    cJSON* root = cJSON_Parse(body.c_str());
+    std::string expected, latest_full, latest_notes;
+    bool partition_checked = false;
+    std::unique_ptr<cJSON,decltype(&cJSON_Delete)> parsed(cJSON_ParseWithOpts(body.c_str(),nullptr,true), &cJSON_Delete);
+    std::string().swap(body);
+    cJSON* root=parsed.get();
     if (root == nullptr || !cJSON_IsArray(root)) {
-        cJSON_Delete(root);
         ESP_LOGW(TAG, "operation=query_github result=bad_json");
         return result;
     }
-    // Bản phát hành mới nhất (kể cả pre-release), bỏ bản nháp và bản không có file ứng dụng.
-    cJSON* release = nullptr;
+    const cJSON* release = nullptr;
     cJSON_ArrayForEach(release, root) {
         const cJSON* draft = cJSON_GetObjectItemCaseSensitive(release, "draft");
         const cJSON* tag = cJSON_GetObjectItemCaseSensitive(release, "tag_name");
         const cJSON* assets = cJSON_GetObjectItemCaseSensitive(release, "assets");
-        if (cJSON_IsTrue(draft) || !cJSON_IsString(tag) || !cJSON_IsArray(assets)) {
-            continue;
-        }
-        std::string url;
-        const cJSON* asset = nullptr;
-        cJSON_ArrayForEach(asset, assets) {
-            const cJSON* name = cJSON_GetObjectItemCaseSensitive(asset, "name");
-            const cJSON* link = cJSON_GetObjectItemCaseSensitive(asset, "browser_download_url");
-            if (cJSON_IsString(name) && cJSON_IsString(link) && std::strcmp(name->valuestring, kMonoleafAppAsset) == 0) {
-                url = link->valuestring;
+        if (cJSON_IsTrue(draft) || !cJSON_IsString(tag) || !cJSON_IsArray(assets)) continue;
+        std::string version = tag->valuestring;
+        if (!version.empty() && (version[0]=='v' || version[0]=='V')) version.erase(0,1);
+        // Monoleaf channel: plain vX.Y.Z tags from 1.1.0, plus legacy/bridge "-atelier-test" tags.
+        // Anything else (other suffixes, foreign tags) is ignored.
+        const std::string suffix="-atelier-test";
+        if (version.size()>suffix.size() && version.compare(version.size()-suffix.size(),suffix.size(),suffix)==0)
+            version.resize(version.size()-suffix.size());
+        if (version.empty() || version.find_first_not_of("0123456789.")!=std::string::npos ||
+            std::count(version.begin(),version.end(),'.')!=2) continue;
+        bool newer=false;
+        if (!FirmwareVersionIsNewer(result.current,version,newer) || !newer) continue;
+        const auto* notes = cJSON_GetObjectItemCaseSensitive(release,"body");
+        const auto release_notes = [&]() -> std::string {
+            if (!cJSON_IsString(notes)) return {};
+            const char* raw=notes->valuestring;
+            size_t n=std::min<size_t>(std::strlen(raw),600);
+            while(n && (static_cast<unsigned char>(raw[n]) & 0xc0)==0x80) --n;
+            return std::string(raw,n);
+        };
+        const std::string full_name=std::string("monoleaf-full-")+tag->valuestring+".bin";
+        const cJSON* full_asset=nullptr;
+        cJSON_ArrayForEach(full_asset,assets) {
+            const auto* name=cJSON_GetObjectItemCaseSensitive(full_asset,"name");
+            const auto* state=cJSON_GetObjectItemCaseSensitive(full_asset,"state");
+            const auto* size=cJSON_GetObjectItemCaseSensitive(full_asset,"size");
+            const auto* digest=cJSON_GetObjectItemCaseSensitive(full_asset,"digest");
+            if(cJSON_IsString(name)&&full_name==name->valuestring&&cJSON_IsString(state)&&
+               std::strcmp(state->valuestring,"uploaded")==0&&cJSON_IsNumber(size)&&size->valuedouble>0x80000&&
+               size->valuedouble<=0x1000000&&cJSON_IsString(digest)&&
+               std::strncmp(digest->valuestring,"sha256:",7)==0&&HexDigest(digest->valuestring+7)){
+                bool is_newer=false;
+                if(latest_full.empty()||(FirmwareVersionIsNewer(latest_full,version,is_newer)&&is_newer)){
+                    latest_full=version;latest_notes=release_notes();
+                }
                 break;
             }
         }
-        if (url.empty()) {
-            continue;
+        if (!result.version.empty() && (!FirmwareVersionIsNewer(result.version,version,newer)||!newer)) continue;
+        const cJSON* asset = nullptr;
+        cJSON_ArrayForEach(asset, assets) {
+            const auto* name = cJSON_GetObjectItemCaseSensitive(asset,"name");
+            const auto* link = cJSON_GetObjectItemCaseSensitive(asset,"browser_download_url");
+            const auto* digest = cJSON_GetObjectItemCaseSensitive(asset,"digest");
+            const auto* size = cJSON_GetObjectItemCaseSensitive(asset,"size");
+            const auto* state = cJSON_GetObjectItemCaseSensitive(asset,"state");
+            if (!cJSON_IsString(name)||std::strncmp(name->valuestring,"Monoleaf-ota-",13)!=0||!cJSON_IsString(link)||
+                !cJSON_IsString(digest)||std::strncmp(digest->valuestring,"sha256:",7)!=0||
+                !HexDigest(digest->valuestring+7)||!cJSON_IsNumber(size)||size->valuedouble<=0||
+                size->valuedouble>0x500000||!cJSON_IsString(state)||std::strcmp(state->valuestring,"uploaded")) continue;
+            // Only read flash if a newer, structurally valid OTA package exists.
+            if (!partition_checked) {
+                partition_checked = true;
+                const auto fonts = PartitionHash("font_data",0xae4000,0x500000);
+                const auto resources = PartitionHash("resources",0xa80000,0x64000);
+                if (!fonts.empty() && !resources.empty()) expected = "Monoleaf-ota-" + fonts + "-" + resources + ".bin";
+            }
+            if (expected.empty() || expected!=name->valuestring || cancelled()) continue;
+            const std::string canonical=std::string("https://github.com/dochoithuvi/Monoleaf/releases/download/")+tag->valuestring+"/"+expected;
+            if (canonical!=link->valuestring) continue;
+            result.version=version;
+            result.notes=release_notes();
+            result.url=canonical+"#sha256="+(digest->valuestring+7);
+            break;
         }
-        std::string version = tag->valuestring;
-        if (!version.empty() && (version[0] == 'v' || version[0] == 'V')) {
-            version.erase(0, 1);
-        }
-        result.version = version;
-        result.url = url;
-        break;
     }
-    cJSON_Delete(root);
+    parsed.reset();
+    if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
+    bool full_newer=false;
+    if(!latest_full.empty() && (result.version.empty() ||
+       (FirmwareVersionIsNewer(result.version,latest_full,full_newer)&&full_newer))){
+        result.version=latest_full;
+        result.notes=latest_notes;
+        result.url.clear();
+        result.status=FirmwareCheckStatus::Current; // newer release exists, but requires USB installer
+        return result;
+    }
+    if (partition_checked && expected.empty()) return result;
     if (result.url.empty()) {
         result.status = FirmwareCheckStatus::Current;  // chưa có bản phát hành nào
         return result;
@@ -410,6 +567,7 @@ bool FirmwareUpdate::TrySdCard() try {
         return false;
     }
 
+    FirmwareMemoryDemand memory_hold(256 * 1024);
     PowerNeedHold download(PowerNeed::OtaDownload);
     if (!PrepareExecution()) {
         return false;
@@ -481,7 +639,7 @@ bool FirmwareUpdate::UpgradeFromUrl(const std::string& url, const std::string& c
 
     InputSamplingPause touch_pause;
     // 全屏升级页：锁键 + 版本/进度；须在非 LVGL 线程调用
-    if (!OtaUpgradeScreen::Show(cur.c_str(), next.c_str())) {
+    if (!OtaUpgradeScreen::Show(MonoleafDisplayVersion(cur.c_str()).c_str(), MonoleafDisplayVersion(next.c_str()).c_str())) {
         ESP_LOGW(TAG, "OTA upgrade UI show incomplete; continuing with keys locked");
     }
     OtaUpgradeScreen::SetProgress(0);

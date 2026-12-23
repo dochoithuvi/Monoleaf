@@ -1,0 +1,37 @@
+#pragma once
+
+/**
+ * @file monoleaf_font_fallback.h
+ * @brief Monoleaf 1.5.2: automatic fallback fonts for the reader. Characters the chosen reading font lacks are
+ *        drawn with another font, without changing Reader → Font:
+ *          - Thai: a font with Thai on the microSD card, else the built-in Noto Serif Thai;
+ *          - Japanese: a font with kana and kanji on the microSD card (no Japanese font fits in the firmware);
+ *          - Latin and Vietnamese: Readerly R, for a reading font that has none (for example a Thai-only font).
+ *        Fonts are looked for in metalio/e-ink/fonts_ttf (.ttf/.otf; fonts copied elsewhere on the card are moved
+ *        there by the book import).
+ */
+#include <cstddef>
+#include <cstdint>
+
+struct TtfRuntime;
+
+/** @brief Noto Serif Thai Regular, Thai block only, kept in the application image (monoleaf_thai_font.cc). */
+extern const uint8_t* const kMlThaiFallbackFont;
+extern const size_t kMlThaiFallbackFontSize;
+
+/**
+ * @brief Add the fallback fonts a freshly opened reading font needs. Call before the font is published to the
+ *        reader. Reads only the font tables it needs from the card; results are kept per file until it changes.
+ * @param font         reading font from TtfRuntimeOpen
+ * @param primary_path full path of that font file
+ * @return number of fallback fonts added
+ */
+int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path);
+
+/**
+ * @brief Monoleaf 1.5.8: choose the fallbacks for a reading font on the storage worker and keep the choice in
+ *        SD_PATH_BOOK_CACHE, so that MlAttachReaderFallbacks on the UI thread only stats the reading font.
+ *        Safe from any task; does nothing for a bitmap (.ef) font.
+ * @param primary_path full path of the reading font file
+ */
+void MlPrewarmReaderFallbacks(const char* primary_path);

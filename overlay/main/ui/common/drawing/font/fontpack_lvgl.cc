@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -25,6 +26,7 @@ static constexpr const char* TAG = "fontpack_lv";
 
 struct FontpackLvglFontpackLvFont {
     lv_font_t lv{};
+    lv_font_t unicode{};  // Monoleaf: scalable Noto UI glyph bank in flash
     lv_font_t sd{};  // 与主字库同规格的 SD 回退字体
     uint16_t size = 0;
     uint16_t bpp = 0;
@@ -33,7 +35,7 @@ struct FontpackLvglFontpackLvFont {
 };
 
 // 系统界面25/30@2、30@4及数学专用18/28/36@2共享规格槽。
-static constexpr int kMaxFonts = 24;  // Monoleaf: Be Vietnam Pro regular + bold sizes
+static constexpr int kMaxFonts = 48;  // Monoleaf: Be Vietnam Pro regular + bold sizes
 static FontpackLvglFontpackLvFont s_fonts[kMaxFonts];
 static std::mutex s_fonts_mutex;
 static bool s_flash_tried = false;
@@ -262,12 +264,75 @@ static const void* GetGlyphBitmapCb(lv_font_glyph_dsc_t* g_dsc, lv_draw_buf_t* d
     return draw_buf;
 }
 
+// Monoleaf: share one Japanese/Thai bitmap bank across all interface sizes.
+// Main Manrope glyphs win; Noto supplies missing scripts before the optional SD
+// extension. No per-size FreeType task, SD handles or persistent bitmap buffers.
+static constexpr uint16_t kUnicodeSourceSize = 30;
+static constexpr uint16_t kUnicodeSourceKey = 0x4000 | kUnicodeSourceSize;
+
+static int ScaleUnicode(int value, int px) {
+    const int rounded = (std::abs(value) * px + kUnicodeSourceSize / 2) / kUnicodeSourceSize;
+    return value < 0 ? -rounded : rounded;
+}
+
+static bool UnicodeGlyph(const lv_font_t* font, lv_font_glyph_dsc_t* out, uint32_t letter, uint32_t) {
+    const auto* f = static_cast<const FontpackLvglFontpackLvFont*>(font->dsc);
+    const int px = f->size & 0x7fff;
+    GlyphInfo source{};
+    if (px > 64 || !get_glyph(letter, kUnicodeSourceKey, 2, &source)) {
+        return false;
+    }
+    out->adv_w = ScaleUnicode(source.advance, px); // Thai combining marks have zero advance.
+    out->box_w = source.width ? std::max(1, ScaleUnicode(source.width, px)) : 0;
+    out->box_h = source.height ? std::min<int>(font->line_height, std::max(1, ScaleUnicode(source.height, px))) : 0;
+    out->ofs_x = ScaleUnicode(source.x_offset, px);
+    out->ofs_y = std::clamp<int>(ScaleUnicode(source.y_offset, px), -font->base_line,
+                               font->line_height - font->base_line - out->box_h);
+    out->stride = 0;
+    out->format = LV_FONT_GLYPH_FORMAT_A8;
+    out->is_placeholder = 0;
+    out->gid.index = letter;
+    return true;
+}
+
+static const void* UnicodeBitmap(lv_font_glyph_dsc_t* dsc, lv_draw_buf_t* buf) {
+    if (!dsc || dsc->req_raw_bitmap || !buf || !buf->data || !dsc->box_w || !dsc->box_h) return nullptr;
+    GlyphInfo source{};
+    if (!get_glyph(dsc->gid.index, kUnicodeSourceKey, 2, &source) ||
+        !source.bitmap || !source.width || !source.height ||
+        (static_cast<size_t>(source.width)*source.height+3)/4 > source.bmp_len) return nullptr;
+    const unsigned w = dsc->box_w, h = dsc->box_h;
+    const unsigned stride = buf->header.stride ? buf->header.stride : lv_draw_buf_width_to_stride(w, LV_COLOR_FORMAT_A8);
+    if (stride < w || size_t(stride)*h > buf->data_size) return nullptr;
+    std::memset(buf->data, 0, size_t(stride)*h);
+    auto sample = [&](unsigned x, unsigned y) {
+        const auto i = size_t(y)*source.width+x;
+        return unsigned((source.bitmap[i/4] >> (6-2*(i%4))) & 3u)*85u;
+    };
+    // Bilinear interpolation in fixed point, no heap allocation.
+    for (unsigned y=0; y<h; ++y) {
+        const unsigned sy = h>1 ? y*(source.height-1)*256/(h-1) : 0;
+        const unsigned y0=sy/256, y1=std::min(y0+1,unsigned(source.height-1)), fy=sy%256;
+        auto* row=buf->data+size_t(y)*stride;
+        for (unsigned x=0; x<w; ++x) {
+            const unsigned sx=w>1 ? x*(source.width-1)*256/(w-1) : 0;
+            const unsigned x0=sx/256,x1=std::min(x0+1,unsigned(source.width-1)),fx=sx%256;
+            const unsigned a=sample(x0,y0)*(256-fx)+sample(x1,y0)*fx;
+            const unsigned b=sample(x0,y1)*(256-fx)+sample(x1,y1)*fx;
+            row[x]=static_cast<uint8_t>((a*(256-fy)+b*fy+32768)>>16);
+        }
+    }
+    buf->header.w=w;buf->header.h=h;buf->header.cf=LV_COLOR_FORMAT_A8;buf->header.stride=stride;
+    lv_draw_buf_flush_cache(buf,nullptr);
+    return buf;
+}
+
 static void EstimateMetrics(FontpackLvglFontpackLvFont* f) {
     // 用若干典型字估算行高 / 基线
     int16_t max_ascent = 0;
     int16_t max_descent = 0;
     // Monoleaf: Ấ Ệ Ự keep Vietnamese stacked diacritics inside the line box
-    const uint32_t probes[] = {0x0048u, 0x0067u, 0x4F60u, 0x56FDu, 0x0041u, 0x0079u, 0x1EA4u, 0x1EC6u, 0x1EF0u};
+    const uint32_t probes[] = {0x0030u, 0x0038u, 0x0048u, 0x0067u, 0x4F60u, 0x56FDu, 0x0041u, 0x0079u, 0x1EA4u, 0x1EC6u, 0x1EF0u};
     for (uint32_t cp : probes) {
         GlyphInfo g{};
         if (!get_glyph(cp, f->size, f->bpp, &g) || g.height == 0) {
@@ -325,7 +390,7 @@ static FontpackLvglFontpackLvFont* FindOrCreate(uint16_t size, uint16_t bpp, uin
     slot->lv.underline_position = -1;
     slot->lv.underline_thickness = 1;
     slot->lv.dsc = slot;
-    slot->lv.fallback = &slot->sd;
+    slot->lv.fallback = &slot->unicode;
     slot->lv.user_data = nullptr;
     if (font_loader_is_ready()) {
         EstimateMetrics(slot);
@@ -334,6 +399,11 @@ static FontpackLvglFontpackLvFont* FindOrCreate(uint16_t size, uint16_t bpp, uin
         slot->lv.line_height = px + px / 5;
         slot->lv.base_line = px / 5;
     }
+    slot->unicode = slot->lv;
+    slot->unicode.get_glyph_dsc = UnicodeGlyph;
+    slot->unicode.get_glyph_bitmap = UnicodeBitmap;
+    slot->unicode.static_bitmap = 0;
+    slot->unicode.fallback = &slot->sd;
     slot->sd = slot->lv;
     slot->sd.static_bitmap = 0;
     slot->sd.fallback = nullptr;
@@ -372,7 +442,7 @@ const lv_font_t* fontpack_lv_font_get(uint16_t size, uint16_t bpp) {
     }
     // 冒烟：确认该规格在包内
     GlyphInfo g{};
-    if (!get_glyph(0x4E2Du /* 中 */, size, bpp, &g) && !get_glyph(0x0041u /* A */, size, bpp, &g)) {
+    if (!get_glyph(0x4E2Du /* 中 */, size, bpp, &g) && !get_glyph(0x0041u /* A */, size, bpp, &g) && !get_glyph(0x0030u, size, bpp, &g)) {
         ESP_LOGW(TAG, "no glyphs for size=%u bpp=%u", size, bpp);
         return nullptr;
     }

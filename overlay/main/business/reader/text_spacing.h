@@ -21,6 +21,15 @@ inline int TextGlyphAdvance(const lv_font_glyph_dsc_t& glyph) {
     return std::max(1, static_cast<int>(glyph.adv_w));
 }
 
+/**
+ * @brief Monoleaf: a combining mark (Thai vowels and tone marks, Latin accents written as separate code points) that
+ * the font draws over or under the previous letter. It takes no width and no letter gap, and is never a gap that
+ * justification widens. The same test is used by layout, line measuring and drawing.
+ */
+inline bool TextZeroAdvanceMark(uint32_t cp, int adv_w) {
+    return adv_w <= 0 && ReaderZeroWidthMark(cp);
+}
+
 /** @brief 取得行尾小标点可让出的尾部空白，保留字形及 2px 右侧余量。 */
 inline int TextTailBlank(uint32_t cp, const lv_font_glyph_dsc_t& glyph) {
     return CompactTextPunctuation(cp) && glyph.box_w > 0
@@ -33,6 +42,9 @@ inline void ObserveTextGlyph(TextSpacingState& spacing, const lv_font_t* font, u
                              const lv_font_glyph_dsc_t& glyph, bool known = true, int letter_gap = 0) {
     // Monoleaf: CJK text spreads justification over every gap; between two Latin-script characters the extra
     // space goes only to word spaces, so letters are never pulled apart.
+    if (TextZeroAdvanceMark(cp, glyph.adv_w)) {
+        return;  // drawn on the previous letter: no advance, no gap of its own
+    }
     bool expand = !VerticalClosing(cp);
     const uint32_t prev = spacing.last_cp;
     if (expand && prev != 0 && !ReaderWideGlyph(prev) && !ReaderWideGlyph(cp)) {
@@ -66,8 +78,8 @@ struct TextLineSpacing {
 
     /** @brief 按已经过的间隔及收紧容量分配累计位移，保持像素取整结果一致 */
     int Offset(int slot, int used_capacity = 0) const {
-        return (capacity > 0 ? -static_cast<int>(static_cast<int64_t>(shrink) * used_capacity / capacity) : 0) +
-               (gaps > 0 ? static_cast<int>(static_cast<int64_t>(extra) * slot / gaps) : 0);
+        return (shrink != 0 && capacity > 0 ? -static_cast<int>(static_cast<int64_t>(shrink) * used_capacity / capacity) : 0) +
+               (extra != 0 && gaps > 0 ? static_cast<int>(static_cast<int64_t>(extra) * slot / gaps) : 0);
     }
 };
 
@@ -96,7 +108,9 @@ inline TextLineSpacing MakeTextLineSpacing(const lv_font_t* font, const std::str
             lv_font_glyph_dsc_t glyph{};
             const bool known = lv_font_get_glyph_dsc(font, &glyph, cp, 0);
             ObserveTextGlyph(state, font, cp, glyph, known, letter_gap);
-            spacing.width += TextAdvanceWithGap(TextGlyphAdvance(glyph), letter_gap);
+            if (!TextZeroAdvanceMark(cp, glyph.adv_w)) {
+                spacing.width += TextAdvanceWithGap(TextGlyphAdvance(glyph), letter_gap);
+            }
         }
         ++glyphs;
         last_cp = cp;

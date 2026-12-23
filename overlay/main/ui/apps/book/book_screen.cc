@@ -1,7 +1,10 @@
 
 #include <atomic>
 #include <cerrno>
+#include <new>
 #include <string>
+#include <utility>
+#include <vector>
 #include <esp_log.h>
 #include <lvgl.h>
 #include <unistd.h>
@@ -21,6 +24,7 @@
 #include "ui/apps/book/book_text_util.h"
 #include "ui/apps/book/book_vk.h"
 #include "ui/apps/book/reader/book_layout_debounce.h"
+#include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_reader_orient.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
@@ -28,6 +32,7 @@
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "ui/apps/book/settings/book_ttf_panel.h"
+#include "ui/apps/book/shelf/book_bookshelf.h"
 #include "ui/apps/book/shelf/book_home.h"
 #include "ui/apps/book/shelf/book_shelf_ops.h"
 #include "ui/home/home_screen.h"
@@ -42,6 +47,8 @@ ScreenPaintCoalesce s_shelf_check_paint{};
 ScreenPaintCoalesce s_toc_paint{};
 ScreenPaintCoalesce s_settings_sheet_paint{};  // 设置卡：连点只记状态，抬起后一次刷控件
 
+BookUiState::BookUiState() {}
+
 static BookUiState s_ui_state;
 
 BookUiState& Book_State() {
@@ -50,138 +57,67 @@ BookUiState& Book_State() {
 
 static std::string s_boot_resume_path;
 
-static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_path = {}) {
+void PrepareBookEntry(BookUiState::NavRoot root) {
     auto& st = Book_State();
     CancelShelfDirectory();
     ReleaseReaderSessionForLeave();
     st.shelf.shelf_multi = false;
     st.shelf.shelf_selected.clear();
-    st.shelf.shelf_suppress_click_until_us = 0;
-    st.shelf.shelf_suppress_click_idx = -1;
     st.shelf.multi_bar = nullptr;
-    st.shelf.back_root = BookUiState::NavRoot::kHome;
+    st.shelf.shelf_back_btn = nullptr;
+    st.shelf.shelf_manage_btn = nullptr;
+    st.shelf.reading_layout = root == BookUiState::NavRoot::kShelf && UiThemeIsReading();
+    st.shelf.back_root = root;
     CancelListCoverFill();
     st.shelf.recent_covers.clear();
     st.shelf.shelf_covers.clear();
 
+    ScreenPaintCoalesceReset(&s_shelf_check_paint);
     ScreenSetIsHome(false);
-
-    if (continue_latest && !ReaderWorkersBusy() && !st.reader.deferred_cleanup &&
-        SdCardManager::GetInstance().IsMounted()) {
-        const std::string latest = resume_path.empty() ? BookHomeSnapshotLoadLatestAbsPath() : resume_path;
-        if (!latest.empty()) {
-            BookInfo info;
-            info.path = latest;
-            info.title = TitleFromPath(latest.c_str());
-            info.format = DetectFormatByPath(latest.c_str());
-            st.shelf.books = {info};
-            for (size_t i = 0; i < st.shelf.books.size(); ++i) {
-                if (st.shelf.books[i].path == latest) {
-                    st.shelf.selected = static_cast<int>(i);
-                    return CreateReaderScreen(st.shelf.books[i]);
-                }
-            }
-        }
-    }
-
-    lv_obj_t* scr = lv_obj_create(nullptr);
-    lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
-    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_font(scr, Book_ListFont(), 0);
-    lv_obj_set_style_text_color(scr, UiColorForeground(), 0);
-    st.shelf.list_scr = scr;
-    lv_obj_add_event_cb(
-        scr,
-        [](lv_event_t* e) {
-            auto& s = Book_State();
-            const auto* tgt = static_cast<lv_obj_t*>(lv_event_get_target(e));
-            if (s.shelf.list_scr == tgt) {
-                CancelListCoverFill();
-                s.shelf.list_scr = nullptr;
-                s.shelf.list_body = nullptr;
-                s.shelf.list_footer = nullptr;
-                s.shelf.multi_bar = nullptr;
-                s.shelf.shelf_multi = false;
-                s.shelf.shelf_selected.clear();
-                s.shelf.recent_covers.clear();
-                s.shelf.shelf_covers.clear();
-            }
-        },
-        LV_EVENT_DELETE, nullptr);
-
-    EpdStatusBar status = ScreenCreateStatusBar(scr);
-    st.reader.status_label = status.status_label;
-    if (status.notification_label) {
-        lv_obj_add_flag(status.notification_label, LV_OBJ_FLAG_HIDDEN);
-    }
-
-    const lv_coord_t body_h = LV_VER_RES - status.height;
-
-    lv_obj_t* body = lv_obj_create(scr);
-    lv_obj_remove_style_all(body);
-    lv_obj_set_size(body, LV_HOR_RES, body_h);
-    lv_obj_align(body, LV_ALIGN_TOP_MID, 0, status.height);
-    lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_pad_left(body, kListPad, 0);
-    lv_obj_set_style_pad_right(body, kListPad, 0);
-    lv_obj_set_style_pad_top(body, kListPad, 0);
-    lv_obj_set_style_pad_bottom(body, kListPad + kHomeBottomPad, 0);
-    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(body, kHomeGap, 0);
-    Book_DisableScroll(body);
-    lv_obj_clear_flag(body, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t* list_body = lv_obj_create(body);
-    lv_obj_remove_style_all(list_body);
-    lv_obj_set_width(list_body, Book_ContentWidth());
-    lv_obj_set_flex_grow(list_body, 1);
-    lv_obj_set_flex_flow(list_body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(list_body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(list_body, 0, 0);
-    Book_DisableScroll(list_body);
-    st.shelf.list_body = list_body;
-    st.shelf.list_footer = nullptr;
-    st.shelf.multi_bar = nullptr;
-
-    if (!SdCardManager::GetInstance().IsMounted()) {
-        Book_ShowMessage(list_body, LangString_BOOK_NO_SD, Book_ListFont());
-        BookBindPageLifecycle(scr);
-        VkKey_AttachScreen(scr, kScreenLibrary, BookAiLongPressDesc(BookScreen::Create));
-        return scr;
-    }
-
-    st.shelf.books.clear();
-    // 首页只恢复固定数量的最近阅读，不枚举书库。
-    std::vector<std::string> recent;
-    BookHomeSnapshotLoadRecentAbsPaths(recent);
-    for (const auto& path : recent) {
-        BookInfo info;
-        info.path = path;
-        info.title = TitleFromPath(path.c_str());
-        info.format = DetectFormatByPath(path.c_str());
-        st.shelf.books.push_back(std::move(info));
-        if (st.shelf.books.size() >= kBookHomeSnapshotRecentDisplayMax) {
-            break;
-        }
-    }
-    // factory=Create：进百问后返回阅读首页
-    BookBindPageLifecycle(scr);
-    RebuildBookLibrary();
-    VkKey_AttachScreen(scr, kScreenLibrary, BookAiLongPressDesc(BookScreen::Create));
-    return scr;
 }
 
 lv_obj_t* BookScreen::Create() {
-    return CreateBookHome(false);
+    auto& st = Book_State();
+    if (UiThemeIsReading()) {
+        st.shelf.list_page = 0;
+        st.shelf.shelf_dir = kDefaultBooksDir;
+        st.shelf.shelf_query.clear();
+        return CreateBookshelfScreen();
+    }
+    PrepareBookEntry(BookUiState::NavRoot::kHome);
+
+    // One canonical Monoleaf Home, after reader cleanup and resume.
+    return HomeScreen::Create();
+
 }
 
 lv_obj_t* BookScreen::CreateLatest() {
-    return CreateBookHome(true);
+    return CreateRecent(BookHomeSnapshotLoadLatestAbsPath());
+}
+
+lv_obj_t* BookScreen::CreateRecent(const std::string& path) {
+    if (path.empty() || !SdCardManager::GetInstance().IsMounted()) {
+        return Create();
+    }
+    PrepareBookEntry(BookUiState::NavRoot::kHome);
+    auto& shelf = Book_State().shelf;
+    shelf.books.clear();
+    try {
+        auto& book = shelf.books.emplace_back();
+        book.path = path;
+        book.title = TitleFromPath(path.c_str());
+        book.format = DetectFormatByPath(path.c_str());
+    } catch (const std::bad_alloc&) {
+        shelf.books.clear();
+        ESP_LOGE(TAG, "operation=open_recent stage=prepare_book result=no_memory");
+        return Create();
+    }
+    shelf.selected = 0;
+    return CreateReaderScreen(shelf.books.front());
 }
 
 lv_obj_t* BookScreen::CreateForPath(const std::string& path) {
-    return CreateBookHome(true, path);
+    return CreateRecent(path);
 }
 
 bool BookScreen::LoadBootResume() {
@@ -222,7 +158,7 @@ lv_obj_t* BookScreen::CreateBootResume() {
         return HomeScreen::Create();
     }
     ESP_LOGI("BookBoot", "restoring reader");
-    return CreateBookHome(true, path);
+    return CreateRecent(path);
 }
 
 bool BookScreen::PreparePowerOff() {
@@ -246,6 +182,7 @@ bool BookScreen::PreparePowerOff() {
     if (st.reader.read_scr && st.reader.read_scr == lv_screen_active() && !st.reader.deferred_cleanup &&
         st.reader.session && st.reader.session->IsOpen()) {
         EndReadingTimeTracking();
+        MonoleafKosyncOnPowerOff();  // Monoleaf: KOReader sync, only while Wi-Fi is still connected
         if (!st.reader.session->SaveProgress()) {
             ESP_LOGE("BookBoot", "shutdown progress enqueue failed; retaining last saved position");
         }
@@ -270,4 +207,13 @@ bool BookScreen::PreparePowerOff() {
         ESP_LOGE("BookBoot", "shutdown resume scheduling failed");
     }
     return false;
+}
+
+bool BookScreen::FontEdgeGesture(bool open) {
+    auto& reader=Book_State().reader;
+    if(!reader.read_scr || reader.read_scr!=lv_screen_active() || reader.standby_paused ||
+       reader.read_chrome!=BookUiState::ReadChrome::kReading || reader.opening.load() ||
+       !reader.session || !reader.session->IsOpen()) return false;
+    if(open) OpenReadFontSettings();
+    return true;
 }

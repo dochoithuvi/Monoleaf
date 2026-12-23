@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -141,6 +142,7 @@ KosyncConfig KosyncLoadConfig() {
     config.server = settings.GetString("server", config.server);
     config.username = settings.GetString("user", "");
     config.userkey = settings.GetString("key", "");
+    config.match_filename = settings.GetBool("match_fn", false);
     return config;
 }
 
@@ -150,6 +152,7 @@ bool KosyncSaveConfig(const KosyncConfig& config) {
     ok = settings.SetString("server", config.server) && ok;
     ok = settings.SetString("user", config.username) && ok;
     ok = settings.SetString("key", config.userkey) && ok;
+    ok = settings.SetBool("match_fn", config.match_filename) && ok;
     return settings.Commit() && ok;
 }
 
@@ -207,6 +210,17 @@ static std::string PartialMd5(const std::string& path) {
     return hash;
 }
 
+// KOReader kosync "Filename" method: md5 of the base name (with extension), not of the path,
+// so the same book in different folders or on another device still matches.
+std::string KosyncDocumentId(const KosyncConfig& config, const std::string& book_path) {
+    if (!config.match_filename) {
+        return PartialMd5(book_path);
+    }
+    const size_t slash = book_path.find_last_of('/');
+    const std::string name = slash == std::string::npos ? book_path : book_path.substr(slash + 1);
+    return name.empty() ? std::string() : KosyncMd5Hex(name);
+}
+
 /* ---------- HTTP ---------- */
 
 static std::string TrimServer(std::string server) {
@@ -218,10 +232,17 @@ static std::string TrimServer(std::string server) {
 
 /** @return HTTP status, 0 when the request could not be made. */
 static int Request(const KosyncConfig& config, const char* method, const std::string& path, std::string body,
-                   std::string* response) {
-    PowerNeedHold network_hold(PowerNeed::OtaDownload);
+                   std::string* response, bool* network_unavailable = nullptr, bool only_if_connected = false) {
+    if(network_unavailable) *network_unavailable=false;
     auto& board = Board::GetInstance();
+    if (only_if_connected && (board.IsWifiConfigMode() || !board.IsNetworkReady())) {
+        if(network_unavailable) *network_unavailable=true;
+        ESP_LOGD(kTag, "operation=request method=%s result=skipped_offline", method);
+        return 0;
+    }
+    PowerNeedHold network_hold(PowerNeed::OtaDownload);
     if (board.IsWifiConfigMode() || !board.EnsureNetworkReady(kNetworkWaitMs)) {
+        if(network_unavailable) *network_unavailable=true;
         ESP_LOGW(kTag, "operation=request result=no_network");
         return 0;
     }
@@ -256,6 +277,11 @@ static int Request(const KosyncConfig& config, const char* method, const std::st
     return status;
 }
 
+bool KosyncNetworkConnected() {
+    auto& board = Board::GetInstance();
+    return !board.IsWifiConfigMode() && board.IsNetworkReady();
+}
+
 bool KosyncRequestAuth(const KosyncConfig& config, std::function<void(bool ok, int status)> done) {
     return TaskExecutor::Schedule(
         [config, done = std::move(done)]() {
@@ -274,23 +300,24 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
     }
     return TaskExecutor::Schedule(
         [config, book_path, done = std::move(done)]() {
-            const std::string hash = PartialMd5(book_path);
+            const std::string hash = KosyncDocumentId(config, book_path);
             if (hash.empty()) {
                 if (done) {
                     done(false, KosyncRemote{});
                 }
                 return;
             }
-            TaskExecutor::Schedule(
+            const bool queued=TaskExecutor::Schedule(
                 [config, hash, done]() {
                     KosyncRemote remote;
                     std::string body;
-                    const int status = Request(config, "GET", "/syncs/progress/" + hash, "", &body);
+                    const int status = Request(config, "GET", "/syncs/progress/" + hash, "", &body, &remote.network_unavailable);
                     bool ok = status == 200;
                     if (ok) {
                         cJSON* root = cJSON_Parse(body.c_str());
                         const cJSON* pct = root ? cJSON_GetObjectItemCaseSensitive(root, "percentage") : nullptr;
-                        if (cJSON_IsNumber(pct)) {
+                        if (cJSON_IsNumber(pct) && std::isfinite(pct->valuedouble) &&
+                            pct->valuedouble >= 0.0 && pct->valuedouble <= 1.0) {
                             remote.found = true;
                             remote.permille = std::clamp(static_cast<int>(std::lround(pct->valuedouble * 1000.0)), 0, 1000);
                             const cJSON* device = cJSON_GetObjectItemCaseSensitive(root, "device");
@@ -308,49 +335,50 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
                     }
                 },
                 TaskDomain::Network);
+            if(!queued&&done)done(false,KosyncRemote{});
         },
         TaskDomain::Storage);
 }
 
-bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index) {
-    const KosyncConfig config = KosyncLoadConfig();
-    if (!KosyncReady(config) || book_path.empty()) {
-        return false;
-    }
-    permille = std::clamp(permille, 0, 1000);
-    return TaskExecutor::Schedule(
-        [config, book_path, permille, chapter_index]() {
-            const std::string hash = PartialMd5(book_path);
-            if (hash.empty()) {
-                return;
+namespace {
+std::mutex s_push_mutex;
+std::string s_push_path;
+int64_t s_push_time=0;
+}
+int64_t KosyncLastPushTime(const std::string& path) {
+    std::lock_guard<std::mutex> lock(s_push_mutex);
+    return path==s_push_path?s_push_time:0;
+}
+bool KosyncRequestPush(const std::string& book_path,int permille,int chapter_index,
+                       std::function<void(bool)> done,bool only_if_connected) {
+    const KosyncConfig config=KosyncLoadConfig();
+    if(!KosyncReady(config)||book_path.empty())return false;
+    permille=std::clamp(permille,0,1000);
+    return TaskExecutor::Schedule([config,book_path,permille,chapter_index,done,only_if_connected]{
+        const std::string hash=KosyncDocumentId(config,book_path);
+        if(hash.empty()){if(done)done(false);return;}
+        const bool queued=TaskExecutor::Schedule([config,hash,book_path,permille,chapter_index,done,only_if_connected]{
+            cJSON* root=cJSON_CreateObject();
+            if(!root){if(done)done(false);return;}
+            char progress[64];
+            if(chapter_index>=0)std::snprintf(progress,sizeof(progress),"/body/DocFragment[%d]/body",chapter_index+1);
+            else std::snprintf(progress,sizeof(progress),"%d",permille);
+            cJSON_AddStringToObject(root,"document",hash.c_str());
+            cJSON_AddStringToObject(root,"progress",progress);
+            cJSON_AddNumberToObject(root,"percentage",permille/1000.0);
+            cJSON_AddStringToObject(root,"device",kDeviceName);
+            cJSON_AddStringToObject(root,"device_id",Board::GetInstance().GetUuid().c_str());
+            char* json=cJSON_PrintUnformatted(root);cJSON_Delete(root);
+            if(!json){if(done)done(false);return;}
+            std::string body(json);cJSON_free(json);
+            const int status=Request(config,"PUT","/syncs/progress",std::move(body),nullptr,nullptr,only_if_connected);
+            const bool ok=status>=200&&status<300;
+            if(ok){
+                std::lock_guard<std::mutex> lock(s_push_mutex);
+                s_push_path=book_path;s_push_time=static_cast<int64_t>(std::time(nullptr));
             }
-            TaskExecutor::Schedule(
-                [config, hash, permille, chapter_index]() {
-                    cJSON* root = cJSON_CreateObject();
-                    if (root == nullptr) {
-                        return;
-                    }
-                    char progress[64];
-                    if (chapter_index >= 0) {
-                        std::snprintf(progress, sizeof(progress), "/body/DocFragment[%d]/body", chapter_index + 1);
-                    } else {
-                        std::snprintf(progress, sizeof(progress), "%d", permille);
-                    }
-                    cJSON_AddStringToObject(root, "document", hash.c_str());
-                    cJSON_AddStringToObject(root, "progress", progress);
-                    cJSON_AddNumberToObject(root, "percentage", permille / 1000.0);
-                    cJSON_AddStringToObject(root, "device", kDeviceName);
-                    cJSON_AddStringToObject(root, "device_id", Board::GetInstance().GetUuid().c_str());
-                    char* json = cJSON_PrintUnformatted(root);
-                    cJSON_Delete(root);
-                    if (json == nullptr) {
-                        return;
-                    }
-                    std::string body(json);
-                    cJSON_free(json);
-                    Request(config, "PUT", "/syncs/progress", std::move(body), nullptr);
-                },
-                TaskDomain::Network);
-        },
-        TaskDomain::Storage);
+            if(done)done(ok);
+        },TaskDomain::Network);
+        if(!queued&&done)done(false);
+    },TaskDomain::Storage);
 }

@@ -30,11 +30,20 @@
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/book_screen.h"
+#include "ui/common/widgets/screen_frontlight.h"
 #include "ui/apps/settings/network/network_screen.h"
 #include "ui/apps/standby/standby_screen.h"
 #include "ui/apps/checklist/checklist_screen.h"
+#include "ui/apps/files/files_screen.h"
 #include "ui/apps/telephony/phone_screen.h"
+#include "ui/apps/sms/sms_incoming_notify.h"
 #include "ui/apps/wallpaper/wallpaper_screen.h"
+#include "business/transfer/drop_notice.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/widgets/screen_common.h"
+#include <cstring>
+#include <freertos/FreeRTOS.h>
+#include "business/sms/sms_modem.h"
 #include "ui/home/home_screen.h"
 #include "ui/home/home_minimal.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -56,6 +65,15 @@ struct UiApplicationEntry {
 #if !CONFIG_PRODUCT_GLOBAL
 static const char* kWorkBuddyName = "workbuddy";
 #endif
+#if METALIO_MINIMAL_UI
+// Monoleaf opens only these three apps (HomeMinimal_AppAllowed); leaving the stock
+// apps out of this table lets the linker drop them from the firmware.
+static const UiApplicationEntry kApplications[] = {
+    {UiAppId::Book, "A:ic_app_home_book.spng", &LangString_HOME_APP_BOOK, BookScreen::Create},
+    {UiAppId::Cloud, "A:ic_app_home_cloud.spng", &LangString_HOME_APP_CLOUD, CloudScreen::Create},
+    {UiAppId::Settings, "A:ic_app_home_setting.spng", &LangString_HOME_APP_SETTINGS, SettingsScreen::Create},
+};
+#else
 static const UiApplicationEntry kApplications[] = {
     {UiAppId::Checklist, "A:ic_app_home_task.spng", &LangString_HOME_APP_TASK, ChecklistScreen::Create},
     {UiAppId::Assistant, "A:ic_app_home_teacher.spng", nullptr, AssistantScreen::Create},
@@ -67,16 +85,19 @@ static const UiApplicationEntry kApplications[] = {
     {UiAppId::WorkBuddy, "A:ic_app_home_workbuddy.spng", &kWorkBuddyName, WorkBuddyScreen::Create},
     #endif
     {UiAppId::Store, "A:ic_app_home_cloud.spng", &LangString_STORE_TITLE, AppStoreScreen::Create},
+    {UiAppId::Files, "A:ic_app_home_files.spng", &LangString_HOME_APP_FILES, FilesScreen::Create},
     #if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
     {UiAppId::Phone, "A:ic_app_home_phone.spng", &LangString_HOME_APP_PHONE, PhoneScreen::Create},
+    {UiAppId::Sms, "A:ic_app_home_sms.spng", &LangString_HOME_APP_SMS, PhoneScreen::CreateSms},
     #endif
 };
+#endif
 static bool s_cellular_hardware = false; // 首次建屏传入的硬件能力，运行期不变
 static lv_obj_t* s_pending_origin = nullptr; // 请求来源，仅用于比较，不解引用
 static UiAppId s_pending_app = UiAppId::None; // 等待待机硬件及唤醒首帧完成的应用请求
 
 static const UiApplicationEntry* FindApplication(UiAppId id) {
-    if (id == UiAppId::Phone && !s_cellular_hardware) {
+    if ((id == UiAppId::Phone || id == UiAppId::Sms) && !s_cellular_hardware) {
         return nullptr;
     }
     for (const auto& entry : kApplications) {
@@ -99,7 +120,11 @@ UiAppInfo UiGetAppInfo(UiAppId id) {
     if (entry == nullptr) {
         return {};
     }
+#if METALIO_MINIMAL_UI
+    const char* name = *entry->name;
+#else
     const char* name = id == UiAppId::Assistant ? AssistantScreen::DisplayName(true) : *entry->name;
+#endif
     return {entry->icon_path, name};
 }
 
@@ -163,11 +188,17 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
 }
 
 static bool IsPageWaveVisible() {
+#if METALIO_MINIMAL_UI
+    return false;  // no voice apps in Monoleaf
+#else
     return ConversationPresentation::IsPttWaveVisible() || WorkBuddyScreen::IsPttWaveVisible();
+#endif
 }
 
 static void PrepareApplicationNavigation() {
+#if !METALIO_MINIMAL_UI
     AppStoreScreen::PrepareNavigation();
+#endif
     ReleaseReaderForSystemHome();
 }
 
@@ -191,13 +222,39 @@ static void OnIncomingCall() {
 }
 #endif
 
+// Monoleaf Drop: show "Received: ..." on the reader once a book has been saved.
+static portMUX_TYPE s_drop_notice_mux = portMUX_INITIALIZER_UNLOCKED;
+static char s_drop_notice_text[96] = {};
+
+static void ShowDropNotice(void*) {
+    char text[sizeof(s_drop_notice_text)];
+    portENTER_CRITICAL(&s_drop_notice_mux);
+    std::memcpy(text, s_drop_notice_text, sizeof(text));
+    portEXIT_CRITICAL(&s_drop_notice_mux);
+    ScreenShowToast(text);
+}
+
+static void QueueDropNotice(const char* text) {
+    char copy[sizeof(s_drop_notice_text)] = {};
+    std::strncpy(copy, text != nullptr ? text : "", sizeof(copy) - 1);
+    portENTER_CRITICAL(&s_drop_notice_mux);
+    std::memcpy(s_drop_notice_text, copy, sizeof(copy));
+    portEXIT_CRITICAL(&s_drop_notice_mux);
+    if (!ScreenLvAsync(ShowDropNotice, nullptr, true)) {
+        ESP_LOGW("ApplicationUi", "drop notice skipped: UI queue full");
+    }
+}
+
 void UiInitializeApplications() {
+    ApTransferSetReceivedHook(QueueDropNotice);
     BookInstallMissingFontHint();
+    ScreenSetReaderFontGesture(BookScreen::FontEdgeGesture);
     DisplayUiConfigure({CreateStartupPage, BookScreen::PreparePowerOff, IsPageWaveVisible});
     ScreenConfigureNavigation({HomeScreen::Create, PrepareApplicationNavigation, StandbyPresentation::IsActive,
                                OpenNetworkSettings, PollApplicationNavigation});
 #if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
     PhoneCallSetIncomingListener(OnIncomingCall);
+    SmsSetIncomingUiNotify([](const char* number, const char* text) { SmsIncomingNotifyShow(number, text); });
 #endif
 }
 

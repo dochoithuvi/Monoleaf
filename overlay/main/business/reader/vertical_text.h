@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -30,6 +31,49 @@ static inline bool ReaderWordApostrophe(uint32_t cp) {
 /** @brief CJK and other full-width scripts, laid out character by character. */
 static inline bool ReaderWideGlyph(uint32_t cp) {
     return cp >= 0x2E80 && !(cp >= 0xFB00 && cp <= 0xFB4F);
+}
+
+/** @brief Thai script letters, vowels, marks and digits. */
+static inline bool ReaderThaiChar(uint32_t cp) {
+    return cp >= 0x0E01 && cp <= 0x0E5B;
+}
+
+/** @brief Thai vowel, tone mark or sign that belongs to the character before it (never starts a line). */
+static inline bool ReaderThaiAttachesLeft(uint32_t cp) {
+    return cp == 0x0E2F || (cp >= 0x0E30 && cp <= 0x0E3A) || cp == 0x0E45 || cp == 0x0E46 ||
+           (cp >= 0x0E47 && cp <= 0x0E4E);
+}
+
+/** @brief Monoleaf: Thai mark drawn above its consonant (mai han-akat, upper vowels, mai taikhu, tone marks, signs). */
+static inline bool ReaderThaiAboveMark(uint32_t cp) {
+    return cp == 0x0E31 || (cp >= 0x0E34 && cp <= 0x0E37) || (cp >= 0x0E47 && cp <= 0x0E4E);
+}
+
+/** @brief Thai leading vowel (เ แ โ ใ ไ): written before its consonant, so it never ends a line. */
+static inline bool ReaderThaiLeadingVowel(uint32_t cp) {
+    return cp >= 0x0E40 && cp <= 0x0E44;
+}
+
+/**
+ * @brief Monoleaf: Thai has no spaces between words. Without a dictionary, a line may break between character
+ * clusters, never inside one: not before a vowel or tone mark, not after a leading vowel, and not after mai han-akat
+ * or mai taikhu (the next consonant closes that syllable). A zero-width space in the book is always a break.
+ */
+static inline bool ReaderThaiCanBreak(uint32_t before, uint32_t after) {
+    if (before == 0x200B || after == 0x200B) {
+        return true;
+    }
+    if (ReaderThaiAttachesLeft(after) || ReaderThaiLeadingVowel(before) || before == 0x0E31 || before == 0x0E47) {
+        return false;
+    }
+    return !(before >= 0x0E50 && before <= 0x0E59 && after >= 0x0E50 && after <= 0x0E59);  // Thai digits
+}
+
+/** @brief Combining mark drawn over or under the previous letter; it takes no width of its own. */
+static inline bool ReaderZeroWidthMark(uint32_t cp) {
+    return (cp >= 0x0300 && cp <= 0x036F) || cp == 0x0E31 || (cp >= 0x0E34 && cp <= 0x0E3A) ||
+           (cp >= 0x0E47 && cp <= 0x0E4E) || (cp >= 0x1AB0 && cp <= 0x1AFF) || (cp >= 0x1DC0 && cp <= 0x1DFF) ||
+           (cp >= 0x20D0 && cp <= 0x20FF) || cp == 0x200B || (cp >= 0x3099 && cp <= 0x309A);
 }
 
 /** @brief Decode one UTF-8 code point (no validation beyond length); returns its byte count, 0 at end. */
@@ -113,14 +157,34 @@ struct ReaderEnglishBreak {
 
 static constexpr size_t kReaderEnglishSuffixLimit = 2; // kept for the TXT probe buffer size
 
-// Monoleaf: a word that fits stays on the line; otherwise it moves whole to the next line. Only a word wider than a
-// whole line is split (with a hyphen), at the last letter that still fits. `word` is UTF-8; prefix is in bytes.
-template <typename GlyphWidth>
-static ReaderEnglishBreak ReaderPlanEnglishBreak(std::string_view word, int available,
-                                                size_t source_capacity, bool empty_line,
-                                                const GlyphWidth& glyph_width) {
-    const int hyphen_width = glyph_width('-');
-    size_t prefix = 0, plain_prefix = 0;
+// Keep the previous fingerprint for enabled and vertical modes, and distinguish the
+// horizontal disabled mode from the same legacy layout for every input fingerprint.
+static inline uint32_t ReaderHyphenationFingerprint(uint32_t fingerprint, bool vertical, bool enabled) {
+    return (!vertical && !enabled) ? fingerprint ^ 0x48595030u : fingerprint;
+}
+
+/**
+ * @brief Allowed hyphenation points of the word being laid out (Liang patterns, see hyphenation.h).
+ * `at` holds ascending byte offsets in the whole word; `base` is where the planned fragment starts in it, so a word
+ * that was already split once keeps the break points of the complete word.
+ */
+struct ReaderBreakPoints {
+    const uint16_t* at = nullptr;
+    size_t count = 0;
+    size_t base = 0;
+};
+
+// Monoleaf: a word that fits stays on the line. With hyphenation on and break points known, a word that does not fit
+// is split at the last point whose prefix and hyphen still fit (on any line). Otherwise it moves whole to the next
+// line, and only a word wider than a whole line is split, optionally with a display-only hyphen.
+// `word` is UTF-8; prefix is in bytes.
+template <bool Hyphenation, typename GlyphWidth>
+static ReaderEnglishBreak ReaderPlanEnglishBreakImpl(std::string_view word, int available,
+                                                    size_t source_capacity, bool empty_line,
+                                                    const GlyphWidth& glyph_width,
+                                                    const ReaderBreakPoints* points) {
+    const int hyphen_width = Hyphenation ? glyph_width('-') : 0;
+    size_t prefix = 0, plain_prefix = 0, pattern_prefix = 0, next_point = 0;
     int width = 0;
     bool fits = true;
     uint32_t prev = 0;
@@ -137,18 +201,33 @@ static ReaderEnglishBreak ReaderPlanEnglishBreak(std::string_view word, int avai
             break;
         }
         plain_prefix = end;
-        uint32_t next = 0;
-        const bool more = ReaderUtf8Decode(word, end, &next) != 0;
-        // Hyphen only between two letters, and never right after the first letter.
-        if (more && ReaderEnglishLetter(cp) && ReaderEnglishLetter(next) && prev != 0 &&
-            width + hyphen_width <= available && end + 1 <= source_capacity) {
-            prefix = end;
+        if constexpr (Hyphenation) {
+            uint32_t next = 0;
+            const bool more = ReaderUtf8Decode(word, end, &next) != 0;
+            // Preserve the legacy split when enabled, without lookahead in the default mode.
+            if (more && ReaderEnglishLetter(cp) && ReaderEnglishLetter(next) && prev != 0 &&
+                width + hyphen_width <= available && end + 1 <= source_capacity) {
+                prefix = end;
+            }
+            if (points != nullptr && more) {
+                const size_t at = points->base + end;
+                while (next_point < points->count && points->at[next_point] < at) {
+                    ++next_point;
+                }
+                if (next_point < points->count && points->at[next_point] == at &&
+                    width + hyphen_width <= available && end + 1 <= source_capacity) {
+                    pattern_prefix = end;
+                }
+            }
+            prev = cp;
         }
-        prev = cp;
         i = end;
     }
     if (fits) {
         return {word.size(), false, false};
+    }
+    if (pattern_prefix != 0) {
+        return {pattern_prefix, false, true};
     }
     if (!empty_line) {
         return {0, true, false};
@@ -161,6 +240,18 @@ static ReaderEnglishBreak ReaderPlanEnglishBreak(std::string_view word, int avai
         plain_prefix = std::max<size_t>(1, ReaderUtf8Decode(word, 0, &cp));
     }
     return {plain_prefix, false, false};
+}
+
+template <typename GlyphWidth>
+static ReaderEnglishBreak ReaderPlanEnglishBreak(std::string_view word, int available,
+                                                size_t source_capacity, bool empty_line,
+                                                const GlyphWidth& glyph_width, bool hyphenation = false,
+                                                const ReaderBreakPoints* points = nullptr) {
+    // Select the mode once per word, avoiding an extra branch for every glyph.
+    if (hyphenation) {
+        return ReaderPlanEnglishBreakImpl<true>(word, available, source_capacity, empty_line, glyph_width, points);
+    }
+    return ReaderPlanEnglishBreakImpl<false>(word, available, source_capacity, empty_line, glyph_width, nullptr);
 }
 
 /** @brief 计算竖排字符步进，小标点采用半格，空白优先使用实际字体步进 */
@@ -250,9 +341,28 @@ inline bool VerticalClosing(uint32_t cp) {
     }
 }
 
+/**
+ * @brief Monoleaf: Japanese line-start rules (kinsoku) beyond closing punctuation: small kana, the prolonged sound
+ * mark, iteration marks and the middle dot never start a line or column.
+ */
+inline bool ReaderNoLineStart(uint32_t cp) {
+    switch (cp) {
+        case 0x3041: case 0x3043: case 0x3045: case 0x3047: case 0x3049: case 0x3063: case 0x3083: case 0x3085:
+        case 0x3087: case 0x308E: case 0x3095: case 0x3096:  // small hiragana
+        case 0x30A1: case 0x30A3: case 0x30A5: case 0x30A7: case 0x30A9: case 0x30C3: case 0x30E3: case 0x30E5:
+        case 0x30E7: case 0x30EE: case 0x30F5: case 0x30F6:  // small katakana
+        case 0x30FC: case 0x30FB: case 0x3005: case 0x303B: case 0x309D: case 0x309E: case 0x30FD: case 0x30FE:
+        case 0x3099: case 0x309A: case 0x309B: case 0x309C: case 0xFF0E: case 0xFF65: case 0xFF70: case 0xFF9E:
+        case 0xFF9F: case 0x2019: case 0x201D: case 0x3019: case 0x301F: case 0xFF60:
+            return true;
+        default:
+            return cp >= 0x31F0 && cp <= 0x31FF;  // small katakana for Ainu
+    }
+}
+
 /** @brief 按标点首尾禁则判断相邻码点之间是否允许换行或换列 */
 inline bool VerticalCanBreak(uint32_t before, uint32_t after) {
-    return !VerticalOpening(before) && !VerticalClosing(after) &&
+    return !VerticalOpening(before) && !VerticalClosing(after) && !ReaderNoLineStart(after) &&
            !(before == after && (before == 0x2014 || before == 0x2026));
 }
 
@@ -310,10 +420,33 @@ struct VerticalBreakState {
     uint32_t offset = 0;    // 合法断点的源偏移
     size_t text_size = 0;   // 合法断点前的 UTF-8 字节数
     bool valid = false;     // 当前行或列存在合法断点
+    // Monoleaf: the break before that one and the source offset of the last base character (not a vowel or tone
+    // mark), so a Thai thanthakhat (U+0E4C, which silences the consonant before it, as in ศักดิ์ or จันทร์) can take
+    // back a break placed just before that consonant.
+    uint32_t prior_offset = 0;
+    size_t prior_text_size = 0;
+    bool prior_valid = false;
+    uint32_t base_offset = UINT32_MAX;
 
     /** @brief 消费一个码点，保留最近合法断点的源偏移和输出文本字节数 */
     void Observe(uint32_t cp, uint32_t source_offset, size_t bytes, bool english_words = false) {
-        if (previous && VerticalCanBreak(previous, cp) &&
+        if (cp == 0x0E4C && valid && offset == base_offset) {
+            offset = prior_offset;
+            text_size = prior_text_size;
+            valid = prior_valid;
+        }
+        const bool thai = ReaderThaiChar(previous) || ReaderThaiChar(cp) || previous == 0x200B || cp == 0x200B;
+        if (thai) {
+            if (previous && cp != ' ' && cp != '\t' && VerticalCanBreak(previous, cp) &&
+                ReaderThaiCanBreak(previous, cp) && !(ReaderEnglishLetter(previous) && ReaderEnglishLetter(cp))) {
+                prior_offset = offset;
+                prior_text_size = text_size;
+                prior_valid = valid;
+                offset = source_offset;
+                text_size = bytes;
+                valid = true;
+            }
+        } else if (previous && VerticalCanBreak(previous, cp) &&
             !(english_words &&
               ((ReaderEnglishLetter(previous) &&
                 (ReaderEnglishLetter(cp) || ReaderWordApostrophe(cp) || cp == '-' || cp == 0x2011)) ||
@@ -322,11 +455,17 @@ struct VerticalBreakState {
                (!ReaderWideGlyph(previous) && !ReaderWideGlyph(cp) && previous != ' ' && previous != '-' &&
                 previous != 0x2013 && previous != 0x2014 && previous != '/' && cp != ' ' && previous != 0x3000 &&
                 !(previous == '\t'))))) {
+            prior_offset = offset;
+            prior_text_size = text_size;
+            prior_valid = valid;
             offset = source_offset;
             text_size = bytes;
             valid = true;
         }
         previous = cp;
+        if (!ReaderThaiAttachesLeft(cp)) {
+            base_offset = source_offset;
+        }
         ++glyphs;
     }
 };

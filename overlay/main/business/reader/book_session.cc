@@ -36,13 +36,14 @@
 #include "text_spacing.h"
 #include "txt_chapter.h"
 #include "vertical_text.h"
+#include "hyphenation.h"
 
 
 static constexpr const char* TAG = "BookSession";
 static constexpr size_t kMaxTxtBytes = static_cast<size_t>(INT32_MAX) - 1;  // 源偏移和 fseek 的表示边界
 static constexpr size_t kTxtReadChunk = 1024;
 static constexpr uint32_t kMaxLineSourceBytes = 512;
-static constexpr uint32_t kTxtIdxVersion = 24;  // 中英文标题与副标题样式写入行索引
+static constexpr uint32_t kTxtIdxVersion = 26;  // Monoleaf: overflow space no longer opens a line;  // 中英文标题与副标题样式写入行索引
 static constexpr uint16_t kTxtLineParaStart = 0x8000u;
 // 单章解压合计上限：与 tools/ebook/epdbook/format.py DEVICE_CHAPTER_MAX_UNCOMP 一致。
 // 超限拒绝加载；分页 OOM 软失败。转换默认拆到 DEFAULT_CHAPTER_MAX_BYTES(256KB)。
@@ -73,6 +74,15 @@ struct BookSessionTxtIdxLineDisk {
 
 static lv_coord_t FontLineHeight(const lv_font_t* font) {
     return font != nullptr ? font->line_height : 28;
+}
+
+/** @brief Monoleaf: Liang patterns for the session (the forced language, else the EPUB's dc:language). */
+static ReaderHyphPatterns SessionHyphPatterns(const TextStyle& style, bool vertical, const EpubDocument* epub) {
+    if (!style.hyphenation || vertical) {
+        return {};
+    }
+    return ReaderHyphPatternsFor(style.hyphenation_code,
+                                 epub != nullptr ? std::string_view(epub->Language()) : std::string_view());
 }
 
 static lv_coord_t GlyphWidth(const lv_font_t* font, uint32_t cp) {
@@ -1321,12 +1331,30 @@ bool BookSession::SaveProgress() {
     return ok;
 }
 
+static void NoteRecoveredBookPath(const std::string& former, const char* book_path) {
+    if (former.empty()) return;
+    BookProgressCacheErase(former.c_str());
+    // MRU is cosmetic; never prevent reading if its update runs out of memory.
+    try {
+        BookHomeSnapshotRelocateBook(former.c_str(), book_path);
+    } catch (const std::bad_alloc&) {
+        ESP_LOGW(TAG, "operation=recover_external_move stage=recent result=no_memory");
+    }
+}
+
 BookSession::ProgressPeek BookSession::PeekProgress(const char* book_path) {
     if (book_path == nullptr || book_path[0] == '\0') {
         return {};
     }
     ReadingSyncPeek out;
-    PeekProgressRecord(ProgressPath(book_path).c_str(), out, 0);
+    const auto status = PeekProgressRecord(ProgressPath(book_path).c_str(), out, 0);
+    if (status == SdBookRecordStatus::Missing) {
+        std::string former;
+        if (SdDataRecoverMovedBookRecord(book_path, former)) {
+            NoteRecoveredBookPath(former, book_path);
+            PeekProgressRecord(ProgressPath(book_path).c_str(), out, 0);
+        }
+    }
     return out;
 }
 
@@ -1367,6 +1395,11 @@ TextLineLayout BookSession::LineLayout() const {
 
 lv_coord_t BookSession::LayoutGlyphWidth(uint32_t cp) const {
     if (!vertical_writing_) {
+        // Monoleaf: combining marks sit on the previous letter (see TextZeroAdvanceMark).
+        if (ReaderZeroWidthMark(cp) && font_ != nullptr &&
+            TextZeroAdvanceMark(cp, static_cast<int>(lv_font_get_glyph_width(font_, cp, 0)))) {
+            return 0;
+        }
         return TextAdvanceWithGap(GlyphWidth(font_, cp), text_style_.letter_gap);
     }
     const int space_width = IsTxtParaIndentWs(cp) && cp != 0x3000u ? GlyphWidth(font_, cp) : 0;
@@ -1393,6 +1426,12 @@ uint32_t BookSession::FontFingerprint() const {
         0x201Cu,   // “
         0x3400u,   // 扩展 A 区：扩展字库可用性参与分页指纹
         0x20000u,  // 扩展 B 区
+        // Monoleaf 1.5.2: the automatic fallback fonts (Thai, Japanese, Latin/Vietnamese) change these widths.
+        0x0E01u,  // ก
+        0x0E33u,  // ำ
+        0x3042u,  // あ
+        0x30A2u,  // ア
+        0x1EC7u,  // ệ
     };
     for (uint32_t cp : kSamples) {
         h = h * 131u + static_cast<uint32_t>(GlyphWidth(font_, cp));
@@ -1411,7 +1450,22 @@ uint32_t BookSession::FontFingerprint() const {
             h = h * 131u + static_cast<unsigned char>(*p);
         }
     }
-    h = h * 131u + 0x42524B33u;
+    h = h * 131u + 0x42524B35u;  // Monoleaf BRK5: zero-width combining marks, Thai cluster breaks, kinsoku
+    // Legacy horizontal caches are valid only with the old (enabled) behavior.
+    // Keep vertical layout and enabled-mode fingerprints unchanged.
+    h = ReaderHyphenationFingerprint(h, vertical_writing_, text_style_.hyphenation);
+    {
+        // Monoleaf: Liang hyphenation (HYL1) lays out differently per pattern language.
+        const auto* document = navigation_source_ ? navigation_source_->epub_.get() : epub_.get();
+        const ReaderHyphPatterns hyph = SessionHyphPatterns(
+            text_style_, vertical_writing_, info_.format == BookFormat::kEpub ? document : nullptr);
+        if (hyph.valid()) {
+            h = h * 131u + 0x48594C31u;
+            h = h * 131u + static_cast<uint8_t>(hyph.code[0]);
+            h = h * 131u + static_cast<uint8_t>(hyph.code[1]);
+            h = h * 131u + static_cast<uint32_t>(hyph.size);
+        }
+    }
     h = h * 131u + static_cast<uint32_t>(viewport_w_);
     h = h * 131u + static_cast<uint32_t>(viewport_h_);
     if (vertical_writing_) {
@@ -1815,6 +1869,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
     bool matched_fingerprint = false;
     PosFileData position;
     auto status = SdBookRecordStatus::Missing;
+    std::string moved_from;
     {
         std::unique_lock<std::mutex> lock(book_file_mu, std::defer_lock);
         if (!LockBookForOpen(this, info.path, lock)) {
@@ -1829,6 +1884,10 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         have_source_stat = true;
         const auto previous_path = ProgressPath(info.path.c_str());
         status = LoadPosFile(previous_path.c_str(), position);
+        if (status == SdBookRecordStatus::Missing &&
+            SdDataRecoverMovedBookRecord(info.path.c_str(), moved_from, true)) {
+            status = LoadPosFile(ProgressPath(info.path.c_str()).c_str(), position);
+        }
         const bool legacy_matches = status != SdBookRecordStatus::Ok || !position.has_source_anchor ||
                                     (position.file_size == static_cast<uint64_t>(source_stat.st_size) &&
                                      position.mtime == source_stat.st_mtime && position.format == static_cast<uint32_t>(info.format));
@@ -1839,6 +1898,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
             return false;
         }
     }
+    NoteRecoveredBookPath(moved_from, info.path.c_str());
     if (have_source_stat) {
         info_.file_size = source_stat.st_size;
         info_.mtime = source_stat.st_mtime;
@@ -2859,6 +2919,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     const auto* owner = navigation_source_ ? navigation_source_ : this;
     auto* epub = owner->epub_.get();
     auto* ebook = owner->ebook_.get();
+    const ReaderHyphPatterns hyph = SessionHyphPatterns(text_style_, vertical_writing_, epub);
     if (preview_has_more) {
         *preview_has_more = false;
     }
@@ -3049,6 +3110,10 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
             }
             const auto* data = reinterpret_cast<const uint8_t*>(block.text.data());
             size_t english_end = 0, english_split = SIZE_MAX;
+            // Monoleaf: Liang points of the current word, kept while the word is split over several lines.
+            ReaderHyphPoints hyph_points;
+            size_t hyph_begin = SIZE_MAX, hyph_end = 0;
+            bool hyph_ready = false;
             for (size_t i = 0; i < block.text.size();) {
                 if (interrupted()) {
                     return false;
@@ -3091,11 +3156,29 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                 }
                 if (!vertical_writing_ && ReaderEnglishLetter(cp) && i >= english_end) {
                     english_end = std::max(i + n, ReaderWordEnd(block.text, i));
+                    if (!(hyph_begin < i && english_end == hyph_end)) {
+                        hyph_begin = i;  // a new word, not the rest of one split on the previous line
+                        hyph_end = english_end;
+                        hyph_ready = false;
+                    }
                     const int used = line.empty() && first_line && !block.chapter_title ? LayoutIndentWidth() : line_w;
-                    const auto plan = ReaderPlanEnglishBreak(
-                        std::string_view(block.text).substr(i, english_end - i), viewport_w_ - used,
-                        kMaxLineSourceBytes - line.size(), line.empty(),
-                        [&](uint32_t letter) { return LayoutGlyphWidth(letter); });
+                    const std::string_view word = std::string_view(block.text).substr(i, english_end - i);
+                    const auto glyph_width = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
+                    auto plan = ReaderPlanEnglishBreak(word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
+                                                       line.empty(), glyph_width, text_style_.hyphenation);
+                    if (hyph.valid() && (plan.move_word || plan.prefix < word.size())) {
+                        // The word does not fit: look up its Liang points once, then plan again with them.
+                        if (!hyph_ready) {
+                            hyph_points = ReaderHyphenateWord(
+                                hyph, std::string_view(block.text).substr(hyph_begin, hyph_end - hyph_begin));
+                            hyph_ready = true;
+                        }
+                        if (hyph_points.count != 0) {
+                            const ReaderBreakPoints points{hyph_points.at, hyph_points.count, i - hyph_begin};
+                            plan = ReaderPlanEnglishBreak(word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
+                                                          line.empty(), glyph_width, text_style_.hyphenation, &points);
+                        }
+                    }
                     if (plan.move_word) {
                         if (!flush_line(block.chapter_title, true)) {
                             return false;
@@ -3148,6 +3231,13 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                         }
                     } else if (!flush_line(block.chapter_title, true))
                         return false;
+                }
+                if (!vertical_writing_ && line.empty() && !first_line && (cp == ' ' || cp == '\t')) {
+                    // Monoleaf: the space that overflowed a full line is the break itself;
+                    // it must not open the next line (that indented it by one space).
+                    i += n;
+                    offset += n;
+                    continue;
                 }
                 if (line.empty()) {
                     line_begin = offset;
@@ -3791,6 +3881,12 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
     unsigned glyph_count = 0;
     std::string english_word;
     size_t english_remaining = 0;
+    // Monoleaf: TXT files have no language tag; Liang patterns come from the forced language only.
+    const ReaderHyphPatterns hyph = SessionHyphPatterns(text_style_, vertical_writing_, nullptr);
+    std::string hyph_word;  // whole word whose remaining part is being laid out after a split
+    size_t hyph_base = 0;   // bytes of hyph_word already placed on earlier lines
+    bool hyph_split = false, hyph_ready = false;
+    ReaderHyphPoints hyph_points;
     size_t english_prefix = SIZE_MAX;
 
     auto append_cp = [&](uint32_t cp) -> bool {
@@ -3983,9 +4079,32 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
             }
             const int used = !line_started && para_at_start && para_kind == TxtHeadingKind::kNone
                                  ? indent_w : line_w;
-            const auto plan = ReaderPlanEnglishBreak(
-                english_word, viewport_w_ - used, kMaxLineSourceBytes - line.size(), line.empty(),
-                [&](uint32_t letter) { return LayoutGlyphWidth(letter); });
+            const bool continued = hyph_split && hyph_base < hyph_word.size() &&
+                                   std::string_view(hyph_word).substr(hyph_base) == english_word;
+            hyph_split = false;
+            if (!continued && (hyph_base != 0 || hyph_word != english_word)) {
+                hyph_word = english_word;  // a new word (a word moved whole to the next line keeps its points)
+                hyph_base = 0;
+                hyph_ready = false;
+            }
+            const auto glyph_width = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
+            auto plan = ReaderPlanEnglishBreak(english_word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
+                                               line.empty(), glyph_width, text_style_.hyphenation);
+            if (hyph.valid() && (plan.move_word || plan.prefix < english_word.size())) {
+                if (!hyph_ready) {
+                    hyph_points = ReaderHyphenateWord(hyph, hyph_word);
+                    hyph_ready = true;
+                }
+                if (hyph_points.count != 0) {
+                    const ReaderBreakPoints points{hyph_points.at, hyph_points.count, hyph_base};
+                    plan = ReaderPlanEnglishBreak(english_word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
+                                                  line.empty(), glyph_width, text_style_.hyphenation, &points);
+                }
+            }
+            if (!plan.move_word && plan.prefix < english_word.size()) {
+                hyph_base += plan.prefix;  // the rest of this word starts the next line
+                hyph_split = true;
+            }
             if (plan.move_word) {
                 const int fr = flush_line(true);
                 if (fr == 0) {
@@ -4041,6 +4160,9 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 english_remaining = 0;
                 english_prefix = SIZE_MAX;
                 continue;
+            }
+            if (!vertical_writing_ && (cp == ' ' || cp == '\t')) {
+                continue;  // Monoleaf: the overflowing space is the break; never start the next line with it
             }
         }
         if (!line_started) {

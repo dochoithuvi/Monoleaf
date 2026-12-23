@@ -10,6 +10,7 @@
 #include <esp_log.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
+#include <psa/crypto.h>
 #include "firmware_image.h"
 #include "boards/common/board/board.h"
 #include "boards/common/bus/flash_access.h"
@@ -55,7 +56,10 @@ static bool ValidFirmwareHeader(const char* data, size_t size) {
     esp_app_desc_t description{};
     memcpy(&header, data, sizeof(header));
     memcpy(&description, data + sizeof(header) + sizeof(esp_image_segment_header_t), sizeof(description));
-    return header.magic == ESP_IMAGE_HEADER_MAGIC && description.magic_word == ESP_APP_DESC_MAGIC_WORD;
+    // ESP32-S31 image chip ID 32; reject unrelated projects before writing image data.
+    const auto* running=esp_app_get_description();
+    return header.magic == ESP_IMAGE_HEADER_MAGIC && description.magic_word == ESP_APP_DESC_MAGIC_WORD &&
+           header.chip_id == 32 && std::strncmp(description.project_name,running->project_name,sizeof(description.project_name))==0;
 }
 
 void FirmwareImage::MarkCurrentVersionValid() {
@@ -85,6 +89,19 @@ void FirmwareImage::MarkCurrentVersionValid() {
 }
 
 bool FirmwareImage::Upgrade(const std::string& firmware_url) {
+    std::string download_url=firmware_url, expected_hash;
+    const auto marker=download_url.find("#sha256=");
+    if(marker!=std::string::npos){
+        expected_hash=download_url.substr(marker+8);
+        download_url.resize(marker);
+        if(expected_hash.size()!=64 || expected_hash.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+           download_url.compare(0,8,"https://")!=0) return false;
+    }
+    struct HashContext {
+        psa_hash_operation_t ctx = PSA_HASH_OPERATION_INIT;
+        ~HashContext(){psa_hash_abort(&ctx);}
+    } hash;
+    if(!expected_hash.empty() && (psa_crypto_init()!=PSA_SUCCESS || psa_hash_setup(&hash.ctx,PSA_ALG_SHA_256)!=PSA_SUCCESS)) return false;
     esp_ota_handle_t update_handle = 0;
 
     FirmwareImageWriteGuard abort_incomplete{update_handle};
@@ -118,8 +135,10 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
         ESP_LOGE(TAG, "operation=download_image result=no_memory");
         return false;
     }
+    const int64_t download_deadline=esp_timer_get_time()+900000000LL;
     http->SetTimeout(30000);
-    if (!http->Open("GET", firmware_url)) {
+    http->SetRequestDeadline(download_deadline);
+    if (!http->Open("GET", download_url)) {
         ESP_LOGE(TAG, "Failed to open HTTP connection");
         return false;
     }
@@ -130,7 +149,7 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
          ++hop) {
         const std::string location = http->GetResponseHeader("Location");
         http->Close();
-        if (location.empty()) {
+        if (location.empty() || (!expected_hash.empty() && location.compare(0,8,"https://")!=0)) {
             ESP_LOGE(TAG, "operation=download_image result=redirect_without_location status=%d", status);
             return false;
         }
@@ -140,6 +159,7 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
             return false;
         }
         http->SetTimeout(30000);
+        http->SetRequestDeadline(download_deadline);
         if (!http->Open("GET", location)) {
             ESP_LOGE(TAG, "Failed to open HTTP connection after redirect");
             return false;
@@ -169,12 +189,15 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
     size_t total_read = 0, recent_read = 0;
     auto last_calc_time = esp_timer_get_time();
     while (true) {
+        if(esp_timer_get_time()>=download_deadline){ESP_LOGE(TAG,"OTA download deadline exceeded");return false;}
         int ret = http->Read(buffer.get() + buffered, kBufferSize - buffered);
-        if (ret < 0) {
-            ESP_LOGE(TAG, "Failed to read HTTP data: %s", esp_err_to_name(ret));
+        if (ret < 0 || static_cast<size_t>(ret)>kBufferSize-buffered ||
+            static_cast<size_t>(ret)>content_length-total_read) {
+            ESP_LOGE(TAG, "OTA read failed or exceeded advertised length");
             return false;
         }
 
+        if(ret>0 && !expected_hash.empty() && psa_hash_update(&hash.ctx,reinterpret_cast<const unsigned char*>(buffer.get()+buffered),static_cast<size_t>(ret))!=PSA_SUCCESS) return false;
         buffered += static_cast<size_t>(ret);
         if (ret == 0 && image_header_checked && total_read == content_length && buffered > 0) {
             const auto tail_err =
@@ -236,6 +259,14 @@ bool FirmwareImage::Upgrade(const std::string& firmware_url) {
         ESP_LOGE(TAG, "Incomplete firmware: %u/%u", static_cast<unsigned>(total_read),
                  static_cast<unsigned>(content_length));
         return false;
+    }
+    if(!expected_hash.empty()){
+        unsigned char digest[32];
+        size_t digest_size=0;
+        if(psa_hash_finish(&hash.ctx,digest,sizeof(digest),&digest_size)!=PSA_SUCCESS || digest_size!=sizeof(digest)) return false;
+        char actual[65]={};
+        for(size_t i=0;i<32;++i) std::snprintf(actual+2*i,3,"%02x",unsigned(digest[i]));
+        if(expected_hash!=actual){ESP_LOGE(TAG,"OTA SHA-256 mismatch");return false;}
     }
     esp_err_t err = FinishFirmwareWrite(update_handle);
     if (err != ESP_OK) {

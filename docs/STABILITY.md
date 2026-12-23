@@ -42,8 +42,44 @@ Collect serial logs for any unexpected reset, including reset reason and backtra
 
 Record date, tag, SD card, book size, font/AA, refresh profile and light level. Use a short video to estimate latency; separate scheduled full refresh turns from ordinary turns. The short report does not replace the full release gate. Freeze new features and batch only measured regressions or critical fixes until reviewed.
 
+## 1.0.2 (build 1.0.21) targeted regression candidate
+
+Field photos on 1.0.19 showed uneven/stippled horizontal rules and duplicate, clipped sun artwork across the Settings title and firmware banner. Compare public 1.0.2 (build 1.0.21) with legacy 1.0.19 using the same book and font. Verify underline Off/Solid/Dashed, a range of position offsets, descenders and punctuation in Vietnamese, compact line spacing, justified and non-justified paragraphs, chapter titles, and the fallback label path where possible. Underline must not touch text or the next row. Settings must show one contained right-aligned landscape only in the firmware banner, with no seam or obstruction of version text; test dark mode, back navigation and portrait/landscape. The host tests do not replace physical verification.
+
+## 1.0.5 (build 1.0.24) and subsequent version checks
+
+- Compare each candidate with the preceding published Atelier version, using the identical device, books, font, SD card, settings and refresh configuration. Retain the earlier field reports as historical records.
+- The pre-build host gate benchmarks the actual UTF-8 word-wrap planner against the previous release tag, alternating measurements on the same host over nine rounds. Record median ns/word and paired ratios for default and enabled modes. A median ratio above 1.25x blocks the firmware build; investigate regressions rather than bypassing the gate. Upload the report to CI and include it in release notes. This threshold allows for host timing noise; it is not an acceptance limit for physical page turns.
+- Check Hyphenation Off (default), On, persistence after restart/reset, original hyphens, long UTF-8 words, both EPUB and TXT, vertical writing, and position preservation when switching modes. Check first opening after updating (cold layout) separately from repeat opening (warm layout). Keep the full hardware qualification above, including 500 page turns, RAM and power measurements.
+- Record page-turn median and p95 (forward and backward), cold and warm book opening, boot/resume, library latency, memory and battery in each candidate field report. Do not claim a device speedup from the host microbenchmark. The Stable decision continues to require recorded hardware evidence and recovery verification.
+
+## 1.0.6 (build 1.0.25) external-move and shutdown regression candidate
+
+- On a backed-up test SD card, open EPUB and TXT, read and save a position and bookmark, then move each book into a Collection using USB (without renaming or editing content). Confirm progress appears when opening the Library and the reader resumes at the same source position; check bookmarks, reading time, Recent and repeated moves. Follow the existing safe-eject procedure. Repeat with an identical copy whose source remains and with two ambiguous orphan records; neither should be auto-linked. A pre-existing destination record, even a legacy recovery tail, must never be overwritten.
+- Recovery searches only the same-filename state directory and uses the existing sampled content fingerprint, source absence, exact metadata path and size. It skips ambiguous or inaccessible state and scans at most 64 entries. Normal books with existing progress skip recovery; new books with no matching state directory do not read the book during recovery. Record library cold/warm scan latency on 64 and >64 books.
+- Compare shutdown from Home, reader and Standby with a real EPUB cover, including auto shutdown after Standby; verify it survives the SD power cycle and no additional full-screen refresh is introduced. A missing/not-yet-loaded cover may still display a placeholder; never synchronously decode EPUB in the shutdown path. Verify wake/resume and recovery if power off fails.
+
 ## Release decision
 
 The release candidate remains an Atelier prerelease until all required hardware results are recorded and reviewed. Stable promotion must be deliberate, not automatic after a successful build. Current automatic publishing creates only the test-channel tag. A stable tag/channel and installer/OTA discovery must be verified together before promotion. Keep the last known-good full image and USB recovery procedure available.
 
 Rollback remains unverified: the pinned upstream checked-in sdkconfig has bootloader rollback disabled; verify the generated configuration and actual installed bootloader before changing that policy. Enabling it may require a full USB installation, not only an app OTA. Do not intentionally interrupt a flash/boot test without a recoverable test device and a verified full backup.
+
+## 1.0.8 Atelier release candidate (internal build 1.0.27)
+
+Candidate branch `release/atelier-1.0.8-rc` builds validated CI artifacts only. Do not merge into the auto-publishing branch or publish a stable release until the following are recorded for the exact candidate commit and image SHA-256.
+
+- Data safety: back up SD, open existing EPUB/TXT once to acquire full identity, then rename/move; test same-name files, duplicate/ambiguous histories, existing destination, rename back, changed content outside sampled regions, >8 MiB books and >128 name groups. Verify position, bookmarks and Recent. Unverified/ambiguous cases must preserve all old records; do not silently merge or overwrite. Full hashing and bounded lookup may increase cold-open latency; measure before promotion.
+- Power: force a recoverable display refresh retry in a controlled test and verify the same cover survives. Test direct/standby/auto shutdown, immediate shutdown before cover prewarm, failed power off and restart. Do not bound rail-restoration retries by resuming I/O against unverified rails; inspect hardware failure and recovery policy first.
+- Fonts: test first installation, interrupted replacement, fallback and Vietnamese glyphs. Preserve existing user fonts, and do not change data partition hashes unnecessarily.
+- Time: local streak/daily fields already use localtime, with separate Beijing-day compatibility fields in the record. Test midnight and UTC+7 before changing any persisted date semantics.
+- CI: host regression, word-wrap benchmark, image validation, candidate checksums. Check the generated bootloader configuration and actual device recovery; app-side validation does not establish rollback. Stable promotion remains blocked if recovery or physical performance cannot be verified.
+- Hardware qualification: compare with public 1.0.7 using the earlier full matrix; fill in actual results, not estimates. Keep the candidate artifact and exact checksum unchanged for promotion.
+
+## 1.0.9 Atelier — public hardware-test prerelease (internal build 1.0.28)
+
+At the owner’s request, skip publishing 1.0.8 and offer its validated candidate changes as 1.0.9 on the existing Atelier prerelease channel. Compare the host word-wrap gate against the last published 1.0.7 (build 1.0.26), not unpublished build 1.0.27. Repeat all 1.0.8 hardware qualification checks on the exact 1.0.9 image; CI does not establish device stability. Stable promotion remains blocked. Preserve OTA compatibility checks for both data partitions, image validation and SHA-256; use the full USB installer if the installed data partitions do not match, after a verified backup.
+
+## Image rendering quality candidate (on 1.5.3)
+
+Area-averaged image scaling in every decoder and blue-noise dithering of pictures to the panel's 16 greys (Settings → Display → Smooth image tones, on by default). Host tests and the firmware build pass. On hardware there has been one visual check of an earlier build on one device, with the test book written by `tools/build_render_test_epub.py`; nothing was measured and that is not a qualification. The changes and the hardware checks required before any release claim are in [RENDER_QUALITY.md](RENDER_QUALITY.md). Waveforms, refresh routing, refresh intervals, anti-aliasing defaults and the partition layout are unchanged; no device speed-up is claimed.

@@ -1,13 +1,25 @@
 #include "ui/home/home_minimal.h"
+#include "ui/home/monoleaf_fonts.h"
+#include "ui/home/monoleaf_ui.h"
+#include "infra/monoleaf_status_prefs.h"
+#include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "infra/monoleaf_version.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
+#include "business/reader/book_reader_prefs.h"
+#include "business/reader/book_home_snapshot.h"
+#include "sysmgmt/tasks/task_executor.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include <atomic>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <esp_log.h>
-#include "business/telephony/ringtone_preferences.h"
+#include <esp_app_desc.h>
 #include "wifi_station.h"
+#include "ui/common/drawing/ui_scale.h"
+#include "business/telephony/ringtone_preferences.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
@@ -17,12 +29,10 @@
 #include "boards/common/storage/sd_log_writer.h"
 #include "business/bluetooth/bluetooth_control.h"
 #include "business/network/network_settings.h"
-#include "ui/home/home_screen.h"
 #include "infra/storage/sd_paths.h"
 #include "assets/lang_screen.h"
 #include "assets/lang_bluetooth.h"
 #include "assets/lang_cellular.h"
-#include "assets/lang_pixel.h"
 #include "ui/apps/settings/settings_font_tab.h"
 #include "ui/apps/settings/settings_datetime_tab.h"
 #include "ui/apps/settings/settings_incoming_tab.h"
@@ -42,6 +52,7 @@
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/apps/settings/bluetooth/bluetooth_screen.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/screen_layout.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -62,7 +73,7 @@ enum class SettingsTab : int {
     kTheme = 1,
     kLanguage = 2,
     kHaptic = 3,
-    kIncomingCall = 17,  // 来电铃声与震动
+    kIncomingCall = 17,  // 来电与短信通知
     kPower = 4,
     kFrontlight = 5,
     kConversation = 6,
@@ -73,6 +84,7 @@ enum class SettingsTab : int {
     kTest = 8,
     kLog = 9,
     kAbout = 10,     // 关于始终放最后
+    kSoftwareUpdate = 19,
     kKosync = 18,    // Monoleaf: KOReader Sync
 };
 
@@ -89,7 +101,11 @@ static lv_obj_t* CreateCellularSettings();
 static const char* s_keys_tab_name = nullptr;
 static const char* s_font_tab_name = nullptr;
 static const char* s_screen_tab_name = nullptr;
-static const char* s_kosync_tab_name = "Đồng bộ KOReader";  // Monoleaf
+#if METALIO_MINIMAL_UI
+void SettingsSoftwareUpdate_Build(lv_obj_t* page);
+static const char* s_software_update_name = "Software update";
+#endif
+static const char* s_kosync_tab_name = "Sync";  // Monoleaf
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kWifi, &LangString_COMMON_WIFI, BuildWifiPage, SettingsNetworkTab_Reset},
     {SettingsTab::kFont, &s_font_tab_name, SettingsFontTab_Build, SettingsFontTab_Reset},
@@ -111,6 +127,9 @@ static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kTest, &LangString_SETTINGS_TAB_TEST, SettingsTestTab_Build, nullptr},
     {SettingsTab::kLog, &LangString_SETTINGS_TAB_LOG, SettingsLogTab_Build, SettingsLogTab_Reset},
     {SettingsTab::kKosync, &s_kosync_tab_name, SettingsKosyncTab_Build, SettingsKosyncTab_Reset},
+#if METALIO_MINIMAL_UI
+    {SettingsTab::kSoftwareUpdate, &s_software_update_name, SettingsSoftwareUpdate_Build, SettingsAboutTab_Reset},
+#endif
     {SettingsTab::kAbout, &LangString_SETTINGS_TAB_ABOUT, SettingsAboutTab_Build, SettingsAboutTab_Reset},
 };
 static constexpr int kTabCount = sizeof(kTabs) / sizeof(kTabs[0]);
@@ -124,6 +143,7 @@ struct SettingsShellUi {
     lv_obj_t* back = nullptr;  // 子页返回按钮
     lv_coord_t home_offset = 0;  // 返回设置首页时恢复的位置
     lv_obj_t* content_page = nullptr;  // 首页和独立功能页共用的内容容器
+    int atelier_category = -1;
     int active_tab = -1;  // -1 为设置首页，其余为功能表索引
     bool content_built = false;  // 当前功能已构建，离开时须清理
 };
@@ -259,6 +279,8 @@ static void TearDownActiveTab() {
     s_ui.content_built = false;
 }
 
+static void AtelierTitle(const char* title);
+
 static void ShowTab(int index) {
     if (index < 0 || index >= kTabCount) {
         return;
@@ -267,16 +289,25 @@ static void ShowTab(int index) {
         return;
     }
 
+    // The landing/category pages are not active tabs: always clear their children too.
     TearDownActiveTab();
+    lv_obj_clean(s_ui.content_page);
+    SettingsSetPagedRange(s_ui.content_page, 0, 1);
     s_ui.active_tab = index;
     lv_obj_set_style_pad_row(s_ui.content_page, kSettingsSectionGap, 0);
 
     lv_obj_clear_flag(s_ui.back, LV_OBJ_FLAG_HIDDEN);
+#if METALIO_MINIMAL_UI
+    AtelierTitle(*kTabs[index].name);
+#else
     SettingsScreen::SetTitle(*kTabs[index].name);
+#endif
     lv_obj_scroll_to_y(s_ui.content_page, 0, LV_ANIM_OFF);
 
     const SettingsTab id = kTabs[index].id;
     BuildTab(id);
+    lv_obj_update_layout(s_ui.content_page);
+    lv_obj_scroll_to_y(s_ui.content_page, 0, LV_ANIM_OFF);
     if (id == SettingsTab::kConversation) {
         SettingsConversationTab_OnActivated();
     }
@@ -305,6 +336,7 @@ static const char* TabIcon(SettingsTab id) {
         case SettingsTab::kDateTime: return FONT_AWESOME_CLOCK;
         case SettingsTab::kTest: return FONT_AWESOME_MICROCHIP_AI;
         case SettingsTab::kLog: return FONT_AWESOME_PEN_TO_SQUARE;
+        case SettingsTab::kSoftwareUpdate:
         case SettingsTab::kKosync: return FONT_AWESOME_ARROWS_ROTATE;
         default: return FONT_AWESOME_CIRCLE_INFO;
     }
@@ -351,8 +383,11 @@ static void DrawGestureIcon(lv_event_t* event) {
 static void OnHomeRowClicked(lv_event_t* event) {
     s_ui.home_offset = lv_obj_get_scroll_y(s_ui.content_page);
     const int index = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
-    lv_obj_clean(s_ui.content_page);
-    ShowTab(index);
+    // Defer navigation so the clicked row survives its event dispatch.
+    lv_async_call([](void* arg) {
+        if (!s_ui.content_page) return;
+        ShowTab(static_cast<int>(reinterpret_cast<intptr_t>(arg)));
+    }, reinterpret_cast<void*>(static_cast<intptr_t>(index)));
 }
 
 static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
@@ -378,10 +413,9 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
             break;
         case SettingsTab::kBluetooth: {
             const auto mode = BluetoothCurrentMode();
-            const char* text = mode == BtMode::kMode1 ? LangString_BT_MODE1 :
-                               mode == BtMode::kMode2 ? LangString_BT_MODE2 :
-                               mode == BtMode::kMode3 ? LangString_BT_MODE3 :
-                               mode == BtMode::kMode5 ? LangString_BT_MODE5 : LangString_COMMON_UNKNOWN;
+            const char* text = mode == BtMode::kMode1 ? "Built-in speaker" :
+                mode == BtMode::kMode2 ? (BluetoothConnectionState()==ConnState::kConnected?"Connected":"Bluetooth audio") :
+                LangString_COMMON_UNKNOWN;
             std::snprintf(summary, sizeof(summary), "%s", text);
             break;
         }
@@ -391,13 +425,9 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
                 ? BlePageTurnerModelName(pager.target_model) : LangString_SETTINGS_NOT_CONNECTED);
             break;
         }
-        case SettingsTab::kTheme: {
-            const char* names[] = {LangString_SETTINGS_THEME_WHITE, LangString_SETTINGS_THEME_GRAY,
-                LangString_SETTINGS_THEME_BORDER, LangString_SETTINGS_THEME_SLASH, LangString_SETTINGS_THEME_PIXEL};
-            const int style = HomeScreen::LoadCardStyle();
-            std::snprintf(summary, sizeof(summary), "%s", names[std::clamp(style, 0, 4)]);
+        case SettingsTab::kTheme:
+            std::snprintf(summary, sizeof(summary), "%s", SettingsThemeTab_CurrentName());
             break;
-        }
         case SettingsTab::kFont:
             std::snprintf(summary, sizeof(summary), "%s", UiFontFile()[0] ? UiFontFile() : LangString_SETTINGS_FONT_DEFAULT_FONT);
             break;
@@ -452,12 +482,241 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
     lv_obj_move_to_index(icon, 0);
 }
 
-static void ShowHome() {
+static void ShowHome();
+static void ShowAtelierCategory(int cat);
+static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Wi-Fi & USB","Software update"};
+static void OnAtelierCategory(lv_event_t* e) {
+    lv_async_call([](void* arg){
+        const int cat=static_cast<int>(reinterpret_cast<intptr_t>(arg));
+        if(!s_ui.content_page)return;
+        if(cat==6){s_ui.atelier_category=-1;ShowTab(TabIndexOf(SettingsTab::kSoftwareUpdate));return;}
+        if(cat==3){MlOpenTab(MlTab::Transfer);return;}
+        if(cat==2){s_ui.atelier_category=-1;ShowTab(TabIndexOf(SettingsTab::kKosync));return;}
+        ShowAtelierCategory(cat);
+    },lv_event_get_user_data(e));
+}
+static void AtelierTitle(const char* title){
+    SettingsScreen::SetTitle(title);
+    lv_obj_set_style_text_font(s_ui.title,MlFont(MlText::Page),0);
+    lv_obj_set_width(s_ui.title,LV_HOR_RES-UiSx(70));
+    lv_obj_set_style_text_align(s_ui.title,LV_TEXT_ALIGN_LEFT,0);
+    lv_obj_align(s_ui.title,LV_ALIGN_LEFT_MID,UiSx(52),0);
+    lv_obj_clear_flag(s_ui.back,LV_OBJ_FLAG_HIDDEN);
+}
+static void AtelierGroup(lv_obj_t* group){
+    lv_obj_set_style_radius(group,0,0);
+    lv_obj_set_style_border_width(group,0,0);
+}
+// Real settings only: do not expose VCOM as a cosmetic contrast slider.
+static void DisplayRefreshChoice(lv_event_t* e){
+    const auto value=static_cast<EpdRefreshProfile>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if(EpdSetRefreshProfile(value)){
+        auto* row=lv_obj_get_parent(lv_event_get_current_target_obj(e));
+        for(uint32_t i=0;i<lv_obj_get_child_count(row);++i){
+            auto* button=lv_obj_get_child(row,i);
+            const bool active=button==lv_event_get_current_target_obj(e);
+            lv_obj_set_style_bg_color(button,active?UiColorForeground():UiColorBackground(),0);
+            lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
+        }
+    }else ScreenShowToast("Refresh profile unavailable.");
+}
+static void DisplayFullRefreshChoice(lv_event_t* e){
+    const int value=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if(!EpdSetFullRefreshCount(value)){
+        ScreenShowToast("Full refresh interval unavailable.");
+        return;
+    }
+    auto* selected=lv_event_get_current_target_obj(e);
+    auto* row=lv_obj_get_parent(selected);
+    for(uint32_t i=0;i<lv_obj_get_child_count(row);++i){
+        auto* button=lv_obj_get_child(row,i);
+        const bool active=button==selected;
+        lv_obj_set_style_bg_color(button,active?UiColorForeground():UiColorBackground(),0);
+        lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
+    }
+}
+static void DisplayStrength(lv_event_t* e){
+    auto* slider=lv_event_get_current_target_obj(e);
+    const int value=lv_slider_get_value(slider);
+    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)"};
+    lv_label_set_text(lv_obj_get_child(lv_obj_get_parent(slider),0),names[std::clamp(value,0,2)]);
+    if(lv_event_get_code(e)==LV_EVENT_RELEASED||lv_event_get_code(e)==LV_EVENT_PRESS_LOST){
+        BookReaderPrefsSetAntialias(1);
+        BookReaderPrefsSetTextValue(BookTextOption::AaStrength,value);
+    }
+}
+static void DisplayBatteryPercent(lv_event_t* e){
+    const bool show=lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED);
+    MonoleafSetShowBatteryPercent(show);
+    if(auto* display=LVAdapterDisplay::Instance()){
+        // Apply now on this screen's status bar; other screens pick it up when they open.
+        if(auto* label=display->GetBoundStatusBar().battery_pct_label;label&&lv_obj_is_valid(label)){
+            if(!show)lv_label_set_text(label,"");
+            else{
+                int level=0;bool charging=false,discharging=false;
+                if(Board::GetInstance().GetBatteryLevel(level,charging,discharging))lv_label_set_text_fmt(label,"%d%%",level);
+            }
+        }
+    }
+}
+static void DisplayUiAntialias(lv_event_t* e){
+    MonoleafSetUiAntialias(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED));
+    // Redraw everything: the display picks grey or black/white again at the start of the next frame.
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+}
+static void DisplayImageDither(lv_event_t* e){
+    MonoleafSetImageDither(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED));
+    // Pictures on this screen and the ones below it are redrawn with the new setting.
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+}
+static void DisplayImages(lv_event_t* e){
+    BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
+}
+static std::atomic<bool> s_home_style_saving{false};
+static void SelectHomeStyle(lv_event_t* e){
+    const bool classic=reinterpret_cast<intptr_t>(lv_event_get_user_data(e))!=0;
+    if(s_home_style_saving.exchange(true)){ScreenShowToast("Saving. Try again.");return;}
+    if(!TaskExecutor::Schedule([classic]{
+        const bool ok=BookHomeSnapshotSaveClassicHome(classic);
+        s_home_style_saving.store(false);
+        ScreenLvAsync([](void* arg){
+            if(s_ui.content_page&&s_ui.atelier_category==0&&lv_obj_get_screen(s_ui.content_page)==lv_screen_active())
+                ShowAtelierCategory(0);
+            ScreenShowToast(arg?"Home layout saved":"Could not save Home layout");
+        },reinterpret_cast<void*>(static_cast<intptr_t>(ok)));
+    },TaskDomain::Storage)){
+        s_home_style_saving.store(false);ScreenShowToast("Could not save Home layout");
+    }
+}
+static void BuildAtelierDisplay(lv_obj_t* page){
+    auto* appearance=SettingsCreateSection(page,"Home layout");
+    auto* choices=MlRow(appearance,6);lv_obj_set_width(choices,LV_PCT(100));
+    const bool classic=HomeMinimal_IsClassic();
+    for(int i=0;i<2;++i){
+        auto* button=MlPillButton(choices,i?"Classic":"Minimal",classic==(i!=0),40,SelectHomeStyle,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_set_width(button,0);lv_obj_set_flex_grow(button,1);
+    }
+    SettingsCreateSectionHint(page,"Minimal hides the status bar and shows recent covers. Classic keeps the original Atelier Home. Front buttons still work in both.");
+    auto* preview=MlBox(page,false);
+    lv_obj_set_size(preview,LV_PCT(100),MlD(112));lv_obj_set_style_radius(preview,MlD(7),0);
+    lv_obj_set_style_border_width(preview,1,0);lv_obj_set_style_border_color(preview,UiColorForeground(),0);
+    MlAtelierArt(preview,true,0);
+    auto* sample=MlLabel(preview,"A moment of stillness",MlText::Title,MlD(255));lv_obj_set_pos(sample,MlD(12),MlD(12));
+    auto* line=MlLabel(preview,"Read clearly.\nRead at your own pace.",MlText::Body,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(line,MlD(12),MlD(41));
+    auto* strength=SettingsCreateSection(page,"Text weight");
+    auto* slider_row=MlColumn(strength,6);lv_obj_set_width(slider_row,LV_PCT(100));
+    const char* names[]={"Strong (AA Low)","Medium (AA Medium)","Light (AA High)"};
+    const int value=std::clamp(BookReaderPrefsTextValue(BookTextOption::AaStrength),0,2);
+    MlLabel(slider_row,names[value],MlText::Body);
+    auto* slider=lv_slider_create(slider_row);lv_obj_set_size(slider,LV_PCT(100),MlD(6));
+    lv_slider_set_range(slider,0,2);lv_slider_set_value(slider,value,LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(slider,lv_color_hex(0xbcbcbc),LV_PART_MAIN);
+    lv_obj_set_style_bg_color(slider,UiColorForeground(),LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(slider,UiColorBackground(),LV_PART_KNOB);
+    lv_obj_set_style_border_color(slider,UiColorForeground(),LV_PART_KNOB);lv_obj_set_style_border_width(slider,2,LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider,MlD(4),LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(slider,0,LV_PART_KNOB);
+    for(auto code:{LV_EVENT_VALUE_CHANGED,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})lv_obj_add_event_cb(slider,DisplayStrength,code,nullptr);
+    auto* refresh=SettingsCreateSection(page,"Refresh");
+    auto* row=MlRow(refresh,4);lv_obj_set_width(row,LV_PCT(100));
+    const char* profiles[]={"Fast","Balanced","Clear"};
+    const int values[]={2,1,0};
+    for(int i=0;i<3;++i){
+        const bool active=static_cast<int>(EpdGetRefreshProfile())==values[i];
+        auto* btn=MlPillButton(row,profiles[i],active,36,DisplayRefreshChoice,reinterpret_cast<void*>(static_cast<intptr_t>(values[i])));
+        lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
+    }
+    auto* full=SettingsCreateSection(page,"Full refresh (pages)");
+    auto* intervals=MlRow(full,4);lv_obj_set_width(intervals,LV_PCT(100));
+    for(int count:kEpdFullRefreshOptions){
+        char label[12];std::snprintf(label,sizeof(label),"%d",count);
+        auto* btn=MlPillButton(intervals,label,EpdGetFullRefreshCount()==count,36,
+            DisplayFullRefreshChoice,reinterpret_cast<void*>(static_cast<intptr_t>(count)));
+        lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
+    }
+    auto* images=SettingsCreateListGroup(page);
+    auto* sharp=SettingsCreateToggle(images,"Sharp UI text",DisplayUiAntialias);
+    lv_obj_set_state(sharp,LV_STATE_CHECKED,MonoleafUiAntialias());
+    auto* toggle=SettingsCreateToggle(images,"EPUB images",DisplayImages);
+    lv_obj_set_state(toggle,LV_STATE_CHECKED,BookReaderPrefsInlineImages()!=0);
+    auto* tones=SettingsCreateToggle(images,"Smooth image tones",DisplayImageDither);
+    lv_obj_set_state(tones,LV_STATE_CHECKED,MonoleafImageDither());
+    auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
+    lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
+    SettingsCreateSectionHint(page,"Clear keeps the sharpest detail. Binary changes still use DU; grey text edges and images use a grey waveform when needed. Sharp UI text preserves smooth menu, status and icon edges. Smooth image tones dithers covers, illustrations and wallpapers to the screen's 16 greys, so gradients do not band and dark areas keep their detail; text is never dithered. Text weight adjusts reading text.");
+}
+static void ShowAtelierCategory(int cat){
+    if(cat<0||cat>=6)return;
+    TearDownActiveTab();lv_obj_clean(s_ui.content_page);
+    SettingsSetPagedRange(s_ui.content_page,0,1);
+    s_ui.active_tab=-1;s_ui.atelier_category=cat;
+    AtelierTitle(kAtelierCategories[cat]);
+    auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
+    switch(cat){
+        case 0:
+            lv_obj_delete(group);
+            BuildAtelierDisplay(s_ui.content_page);
+            group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
+            for(auto id:{SettingsTab::kScreen,SettingsTab::kFont,SettingsTab::kFrontlight})CreateHomeRow(group,id);
+            break;
+        case 1:
+            SettingsCreateListRow(group,"Front buttons · Home","",[](lv_event_t*){
+                lv_async_call([](void*){ScreenNavigateTo(HomeMinimal_CreateKeySettings);},nullptr);
+            },0);
+            for(auto id:{SettingsTab::kKeys,SettingsTab::kHaptic,SettingsTab::kPager})CreateHomeRow(group,id);
+            break;
+        case 4:
+            for(auto id:{SettingsTab::kAbout,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLanguage,SettingsTab::kLog})CreateHomeRow(group,id);
+            break;
+        case 5:
+            for(auto id:{SettingsTab::kWifi,SettingsTab::kBluetooth,SettingsTab::kCellular})CreateHomeRow(group,id);
+            SettingsCreateListRow(group,"USB / monoleaf. Drop","",[](lv_event_t*){MlOpenTab(MlTab::Transfer);},0);
+            break;
+    }
+    lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
+}
+static void ShowHome(){
+#if METALIO_MINIMAL_UI
+    TearDownActiveTab();lv_obj_clean(s_ui.content_page);
+    s_ui.active_tab=-1;s_ui.atelier_category=-1;
+    AtelierTitle("Settings");
+    auto* banner=MlBox(s_ui.content_page,false);
+    lv_obj_set_size(banner,LV_PCT(100),MlD(86));
+    MlAtelierFirmwareArt(banner);
+    auto* brand=MlLabel(banner,kMlWordmark,MlText::Hero);
+    lv_obj_set_pos(brand,MlD(12),MlD(10));
+    char edition[64];
+    std::snprintf(edition,sizeof(edition),"Atelier %s",MonoleafDisplayVersion(esp_app_get_description()->version).c_str());
+    auto* version=MlLabel(banner,edition,MlText::Meta);
+    lv_obj_set_pos(version,MlD(12),MlD(43));
+    auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
+    const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
+                         FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI,FONT_AWESOME_ARROWS_ROTATE};
+    constexpr int order[]={5,0,1,2,3,4,6};
+    for(int i:order){
+        auto* row=SettingsCreateListRow(group,kAtelierCategories[i],"",OnAtelierCategory,i);
+        lv_obj_set_style_min_height(row,MlD(43),0);
+        auto* icon=lv_label_create(row);
+        lv_label_set_text(icon,icons[i]);lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
+        lv_obj_set_width(icon,MlD(32));lv_obj_move_to_index(icon,0);
+    }
+    lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
+    VkKey_SetScreenFactory(kScreenId,SettingsScreen::Create);
+#else
+
     TearDownActiveTab();
     lv_obj_clean(s_ui.content_page);
     s_ui.active_tab = -1;
     lv_obj_set_style_pad_row(s_ui.content_page, UiSy(8), 0);
     SettingsScreen::SetTitle(LangString_HOME_APP_SETTINGS);
+#if METALIO_MINIMAL_UI
+    lv_obj_set_style_text_font(s_ui.title, MlFont(MlText::Page), 0);
+    lv_obj_set_width(s_ui.title, LV_HOR_RES - UiSx(32));
+    lv_obj_set_style_text_align(s_ui.title, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_align(s_ui.title, LV_ALIGN_LEFT_MID, UiSx(16), 0);
+#endif
     lv_obj_add_flag(s_ui.back, LV_OBJ_FLAG_HIDDEN);
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_CONNECTIONS);
     auto* connections = SettingsCreateListGroup(s_ui.content_page);
@@ -476,6 +735,11 @@ static void ShowHome() {
     }
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_PREFERENCES);
     auto* preferences = SettingsCreateListGroup(s_ui.content_page);
+#if METALIO_MINIMAL_UI
+    SettingsCreateListRow(preferences, "Home buttons", "Atelier", [](lv_event_t*) {
+        lv_async_call([](void*) { ScreenNavigateTo(HomeMinimal_CreateKeySettings); }, nullptr);
+    }, 0);
+#endif
     for (auto id : {
              SettingsTab::kHaptic,
 #if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
@@ -499,11 +763,17 @@ static void ShowHome() {
         CreateHomeRow(system, id);
     }
     for (auto* group : {connections, display, preferences, system}) {
+#if METALIO_MINIMAL_UI
+        lv_obj_set_style_radius(group, 0, 0);
+        lv_obj_set_style_border_width(group, 0, 0);
+#endif
         lv_obj_set_style_border_width(lv_obj_get_child(group, -1), 0, 0);
     }
     lv_obj_update_layout(s_ui.content_page);
     lv_obj_scroll_to_y(s_ui.content_page, s_ui.home_offset, LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId, SettingsScreen::Create);
+
+#endif
 }
 
 static void OnScreenDeleted(lv_event_t* e) {
@@ -517,6 +787,7 @@ static void OnScreenDeleted(lv_event_t* e) {
 }
 
 static bool HandleSettingsBack() {
+    ScreenCommon_CancelPendingNavigation();
     if (BluetoothScreen::DismissOverlay()) {
         return true;
     }
@@ -535,9 +806,10 @@ static bool HandleSettingsBack() {
             return true;
         }
 #endif
-        ShowHome();
+        if (s_ui.atelier_category >= 0) ShowAtelierCategory(s_ui.atelier_category); else ShowHome();
         return true;
     }
+    if (s_ui.atelier_category >= 0) { ShowHome(); return true; }
     return false;
 }
 
@@ -556,12 +828,11 @@ static bool OnSettingsKey(const char* key) {
         SettingsFontTab_Scroll(std::strcmp(key, "vk_next") == 0 ? 1 : -1)) {
         return true;
     }
-    if (std::strcmp(key, "vk_prev") == 0) {
-        return SettingsScrollPage(s_ui.content_page, -1) || HandleSettingsBack();
-    }
-    if (std::strcmp(key, "vk_next") == 0) {
-        SettingsScrollPage(s_ui.content_page, 1);
+    if (SettingsHandleScrollKey(s_ui.content_page, key)) {
         return true;
+    }
+    if (std::strcmp(key, "vk_prev") == 0) {
+        return HandleSettingsBack();
     }
     return false;
 }
@@ -578,7 +849,7 @@ static bool OnSettingsPageKey(const char* key, bool long_press) {
         const int direction = std::strcmp(key, "vk_next") == 0 ? 1 : -1;
         if (s_ui.active_tab < 0 || kTabs[s_ui.active_tab].id != SettingsTab::kFont ||
             !SettingsFontTab_Scroll(direction)) {
-            SettingsScrollPage(s_ui.content_page, direction);
+            SettingsHandleScrollKey(s_ui.content_page, key, true);
         }
     }
     return true;
@@ -616,10 +887,11 @@ static lv_obj_t* CreateInternal() {
     s_ui.title = lv_label_create(header);
     lv_obj_set_style_text_font(s_ui.title, UiFont(UiFontRole::TitleEmphasis), 0);
     lv_obj_center(s_ui.title);
-    s_ui.back = SettingsCreateBackButton(header, nullptr);
+    s_ui.back = ScreenCreateBackButton(header, nullptr);
+    lv_obj_set_size(s_ui.back, UiSx(48), UiSy(48));
     lv_obj_align(s_ui.back, LV_ALIGN_LEFT_MID, UiSx(6), 0);
     lv_obj_add_event_cb(s_ui.back, [](lv_event_t*) {
-        HandleSettingsBack();
+        if (!HandleSettingsBack()) ScreenGoHome();
     }, LV_EVENT_CLICKED, nullptr);
 
     auto* content = lv_obj_create(scr);
@@ -698,17 +970,22 @@ lv_obj_t* SettingsScreen::CreateKeys() {
     return CreateInternal();
 }
 
-void SettingsScreen::ReloadAppearance() {
-    ScreenNavigateReplace([] {
-        s_pending_tab = s_ui.active_tab < 0 ? SettingsTab::kHome : kTabs[s_ui.active_tab].id;
-        TearDownActiveTab();
-        return CreateInternal();
-    });
+lv_obj_t* SettingsScreen::CreateCurrent() {
+    const auto home_offset = s_ui.home_offset;
+    const auto offset = lv_obj_get_scroll_y(s_ui.content_page);
+    s_pending_tab = s_ui.active_tab < 0 ? SettingsTab::kHome : kTabs[s_ui.active_tab].id;
+    TearDownActiveTab();
+    auto* screen = CreateInternal();
+    s_ui.home_offset = home_offset;
+    lv_obj_update_layout(s_ui.content_page);
+    lv_obj_scroll_to_y(s_ui.content_page, offset, LV_ANIM_OFF);
+    return screen;
 }
 
 void SettingsScreen::SetTitle(const char* title) {
     if (s_ui.title && title) {
         lv_label_set_text(s_ui.title, title);
+        lv_obj_set_style_text_align(s_ui.title, LV_TEXT_ALIGN_CENTER, 0);
         ScreenFitLabel(s_ui.title, LV_HOR_RES - UiSx(120), UiSy(48), UiFont(UiFontRole::TitleEmphasis));
         lv_obj_center(s_ui.title);
     }
@@ -730,3 +1007,4 @@ void SettingsScreen::SetWifiDetail(const char* title) {
     SetTitle(title ? title : LangString_COMMON_WIFI);
     lv_obj_scroll_to_y(s_ui.content_page, 0, LV_ANIM_OFF);
 }
+

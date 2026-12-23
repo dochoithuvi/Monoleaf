@@ -1,0 +1,504 @@
+/**
+ * @file monoleaf_font_fallback.cc
+ * @brief Monoleaf 1.5.2: pick and attach the reader's fallback fonts (see monoleaf_font_fallback.h).
+ */
+#include "ui/home/monoleaf_font_fallback.h"
+
+#include <atomic>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <strings.h>
+#include <dirent.h>
+#include <mutex>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+#include <esp_log.h>
+#include <esp_timer.h>
+#include "boards/common/storage/sd_access.h"
+#include "business/reader/sfnt_coverage.h"
+#include "infra/storage/sd_paths.h"
+#include "sysmgmt/tasks/task_executor.h"
+#include "ui/common/drawing/font/ttf_runtime.h"
+
+static constexpr const char* kTag = "MlFallback";
+static constexpr const char* kLatinFont = "Readerly_R-Regular.ttf";  // installed by MlInstallBundledFonts
+static constexpr size_t kMaxScannedFonts = 64;
+static constexpr size_t kMaxPicks = 8;                     // reading fonts remembered (1.5.8)
+static constexpr int64_t kRefreshDelayUs = 8 * 1000 * 1000;  // background check after a book opens
+static constexpr const char* kCacheFile = SD_PATH_BOOK_CACHE "/ml_font_fallback.tsv";
+static constexpr const char* kCacheTemp = SD_PATH_BOOK_CACHE "/ml_font_fallback.tmp";
+
+namespace {
+
+struct ScannedFont {
+    std::string name;
+    off_t size = 0;
+    time_t modified = 0;
+    unsigned coverage = 0;
+};
+
+std::mutex s_mutex;
+std::vector<ScannedFont> s_scanned;  // coverage per file, kept while name, size and date stay the same
+
+bool HasFontExtension(const char* name) {
+    const char* dot = std::strrchr(name, '.');
+    return dot && (strcasecmp(dot, ".ttf") == 0 || strcasecmp(dot, ".otf") == 0);
+}
+
+bool Contains(const std::string& text, const char* word) {
+    const size_t n = std::strlen(word);
+    for (size_t i = 0; i + n <= text.size(); ++i) {
+        if (strncasecmp(text.c_str() + i, word, n) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+const char* BaseName(const char* path) {
+    const char* slash = std::strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+// 1 serif, -1 sans, 0 unknown. Readerly (the default) is a serif.
+int Style(const std::string& name) {
+    if (Contains(name, "Sans") || Contains(name, "Gothic") || Contains(name, "Goth")) return -1;
+    if (Contains(name, "Serif") || Contains(name, "Mincho") || Contains(name, "Ming") || Contains(name, "Readerly"))
+        return 1;
+    return 0;
+}
+
+// Higher is better: the regular weight, the same style as the reading font, and for Japanese a Japanese font
+// rather than a Chinese one that happens to have kana.
+int Score(const std::string& name, unsigned group, int primary_style) {
+    int score = 0;
+    if (Contains(name, "Regular") || Contains(name, "Book") || Contains(name, "-R.")) score += 2;
+    static const char* const kOtherWeights[] = {"Bold", "Black", "Heavy", "Light", "Thin", "Medium",
+                                                "Semi", "Demi", "Italic", "Oblique", "Extra", "Ultra"};
+    for (const char* weight : kOtherWeights) {
+        if (Contains(name, weight)) {
+            score -= 3;
+            break;
+        }
+    }
+    const int style = Style(name);
+    if (primary_style != 0 && style == primary_style) score += 1;
+    if (group == sfnt::kJapanese && (Contains(name, "JP") || Contains(name, "Japan") || Contains(name, "Mincho") ||
+                                     Contains(name, "Gothic"))) {
+        score += 4;
+    }
+    return score;
+}
+
+// Coverage lookup against a table the caller owns (s_scanned under s_mutex, or a background copy).
+unsigned CachedCoverage(std::vector<ScannedFont>& table, const std::string& name, const struct stat& info) {
+    for (const auto& font : table) {
+        if (font.name == name && font.size == info.st_size && font.modified == info.st_mtime) {
+            return font.coverage;
+        }
+    }
+    const std::string path = std::string(SD_PATH_FONT_SRC) + "/" + name;
+    ScannedFont font{name, info.st_size, info.st_mtime, sfnt::FileCoverage(path.c_str())};
+    for (auto& old : table) {
+        if (old.name == name) {
+            old = font;
+            return font.coverage;
+        }
+    }
+    if (table.size() < kMaxScannedFonts) {
+        table.push_back(font);
+    }
+    return font.coverage;
+}
+
+// Monoleaf 1.5.8: the chosen fallbacks per reading font, kept on the card so that opening a book only stats the
+// reading font instead of listing fonts_ttf and reading font tables on the UI thread.
+struct Pick {
+    std::string primary;
+    off_t size = 0;
+    time_t modified = 0;
+    unsigned primary_coverage = 0;
+    std::string best[3];  // Latin, Thai, Japanese
+
+    bool SameAs(const Pick& other) const {
+        return primary == other.primary && size == other.size && modified == other.modified &&
+               primary_coverage == other.primary_coverage && best[0] == other.best[0] &&
+               best[1] == other.best[1] && best[2] == other.best[2];
+    }
+};
+
+std::vector<Pick> s_picks;  // newest last
+bool s_cache_loaded = false;
+bool s_cache_dirty = false;
+std::mutex s_file_mutex;  // one writer of the cache file at a time, without holding s_mutex
+std::mutex s_refresh_mutex;
+std::string s_refresh_path;  // reading font to check again in the background
+esp_timer_handle_t s_refresh_timer = nullptr;
+std::atomic<bool> s_refresh_queued{false};
+
+bool SafeField(const std::string& text) {
+    return text.find_first_of("\t\r\n") == std::string::npos;
+}
+
+std::vector<std::string> SplitTabs(char* line) {
+    std::vector<std::string> fields;
+    line[std::strcspn(line, "\r\n")] = '\0';
+    char* start = line;
+    for (char* p = line;; ++p) {
+        if (*p == '\t' || *p == '\0') {
+            const bool last = *p == '\0';
+            *p = '\0';
+            fields.emplace_back(start);
+            if (last) {
+                break;
+            }
+            start = p + 1;
+        }
+    }
+    return fields;
+}
+
+// Caller holds s_mutex and an admitted SdAccessTransaction.
+void LoadCacheLocked() {
+    if (s_cache_loaded) {
+        return;
+    }
+    s_cache_loaded = true;
+    FILE* file = std::fopen(kCacheFile, "r");
+    if (!file) {
+        return;
+    }
+    char line[640];
+    while (std::fgets(line, sizeof(line), file)) {
+        std::vector<std::string> f = SplitTabs(line);
+        if (f.size() == 5 && f[0] == "C" && HasFontExtension(f[1].c_str())) {
+            ScannedFont font{f[1], static_cast<off_t>(std::strtoll(f[2].c_str(), nullptr, 10)),
+                             static_cast<time_t>(std::strtoll(f[3].c_str(), nullptr, 10)),
+                             static_cast<unsigned>(std::strtoul(f[4].c_str(), nullptr, 10))};
+            bool known = false;
+            for (const auto& old : s_scanned) {
+                known = known || old.name == font.name;
+            }
+            if (!known && s_scanned.size() < kMaxScannedFonts) {
+                s_scanned.push_back(font);
+            }
+        } else if (f.size() == 8 && f[0] == "P" && HasFontExtension(f[1].c_str()) && s_picks.size() < kMaxPicks) {
+            Pick pick;
+            pick.primary = f[1];
+            pick.size = static_cast<off_t>(std::strtoll(f[2].c_str(), nullptr, 10));
+            pick.modified = static_cast<time_t>(std::strtoll(f[3].c_str(), nullptr, 10));
+            pick.primary_coverage = static_cast<unsigned>(std::strtoul(f[4].c_str(), nullptr, 10));
+            pick.best[0] = f[5];
+            pick.best[1] = f[6];
+            pick.best[2] = f[7];
+            s_picks.push_back(pick);
+        }
+    }
+    std::fclose(file);
+    ESP_LOGI(kTag, "operation=cache_load picks=%u fonts=%u", static_cast<unsigned>(s_picks.size()),
+             static_cast<unsigned>(s_scanned.size()));
+}
+
+// Caller holds s_mutex. Returns the file text, or an empty string when nothing changed.
+std::string CacheTextLocked() {
+    if (!s_cache_dirty) {
+        return {};
+    }
+    s_cache_dirty = false;
+    std::string text = "# Monoleaf reader fallback fonts, rebuilt automatically\n";
+    char number[64];
+    for (const auto& pick : s_picks) {
+        std::snprintf(number, sizeof(number), "\t%lld\t%lld\t%u", static_cast<long long>(pick.size),
+                      static_cast<long long>(pick.modified), pick.primary_coverage);
+        text += "P\t" + pick.primary + number + "\t" + pick.best[0] + "\t" + pick.best[1] + "\t" + pick.best[2] + "\n";
+    }
+    for (const auto& font : s_scanned) {
+        if (!SafeField(font.name)) {
+            continue;
+        }
+        std::snprintf(number, sizeof(number), "\t%lld\t%lld\t%u", static_cast<long long>(font.size),
+                      static_cast<long long>(font.modified), font.coverage);
+        text += "C\t" + font.name + number + "\n";
+    }
+    return text;
+}
+
+// Caller holds an admitted SdAccessTransaction, and not s_mutex.
+void WriteCacheFile(const std::string& text) {
+    if (text.empty()) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(s_file_mutex);
+    FILE* file = std::fopen(kCacheTemp, "w");
+    bool ok = file && std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    if (file) {
+        ok = std::fclose(file) == 0 && ok;
+    }
+    if (ok) {
+        std::remove(kCacheFile);
+        ok = std::rename(kCacheTemp, kCacheFile) == 0;
+    } else {
+        std::remove(kCacheTemp);
+    }
+    if (!ok) {
+        ESP_LOGW(kTag, "operation=cache_save result=failed");
+        std::lock_guard<std::mutex> again(s_mutex);
+        s_cache_dirty = true;
+    }
+}
+
+const Pick* FindPickLocked(const std::string& primary, const struct stat& info) {
+    for (const auto& pick : s_picks) {
+        if (pick.primary == primary && pick.size == info.st_size && pick.modified == info.st_mtime) {
+            return &pick;
+        }
+    }
+    return nullptr;
+}
+
+// Returns true when the stored pick changed.
+bool StorePickLocked(const Pick& pick) {
+    if (!SafeField(pick.primary) || !SafeField(pick.best[0]) || !SafeField(pick.best[1]) ||
+        !SafeField(pick.best[2])) {
+        return false;
+    }
+    for (auto it = s_picks.begin(); it != s_picks.end(); ++it) {
+        if (it->primary == pick.primary) {
+            if (it->SameAs(pick)) {
+                return false;
+            }
+            s_picks.erase(it);
+            break;
+        }
+    }
+    if (s_picks.size() >= kMaxPicks) {
+        s_picks.erase(s_picks.begin());
+    }
+    s_picks.push_back(pick);
+    s_cache_dirty = true;
+    return true;
+}
+
+// Lists fonts_ttf and chooses the fallbacks for one reading font. Caller holds an admitted SdAccessTransaction
+// and owns `table`. Returns false when the card started to go away during the listing.
+bool ScanFonts(std::vector<ScannedFont>& table, const char* primary_path, const struct stat* primary_info,
+               Pick& out) {
+    const std::string primary_name = BaseName(primary_path);
+    const int primary_style = Style(primary_name);
+    int best_score[3] = {};
+    out = Pick{};
+    out.primary = primary_name;
+    if (primary_info) {
+        out.size = primary_info->st_size;
+        out.modified = primary_info->st_mtime;
+        // A cmap this check cannot read counts as covering nothing: FreeType still asks the reading font first,
+        // so an unneeded fallback only costs memory.
+        out.primary_coverage = CachedCoverage(table, primary_name, *primary_info);
+    }
+    const unsigned primary = out.primary_coverage;
+    DIR* dir = opendir(SD_PATH_FONT_SRC);
+    if (!dir) {
+        return true;
+    }
+    bool complete = true;
+    size_t seen = 0;
+    struct stat info{};
+    while (dirent* entry = readdir(dir)) {
+        const char* name = entry->d_name;
+        if (SdAccessIsQuiescing()) {
+            complete = false;
+            break;
+        }
+        if (entry->d_type == DT_DIR || name[0] == '.' || !HasFontExtension(name) || primary_name == name ||
+            ++seen > kMaxScannedFonts) {
+            continue;
+        }
+        const std::string path = std::string(SD_PATH_FONT_SRC) + "/" + name;
+        if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) {
+            continue;
+        }
+        const unsigned coverage = CachedCoverage(table, name, info);
+        static constexpr unsigned kGroups[] = {sfnt::kLatin, sfnt::kThai, sfnt::kJapanese};
+        for (int g = 0; g < 3; ++g) {
+            if (!(coverage & kGroups[g]) || (primary & kGroups[g])) {
+                continue;
+            }
+            int score = Score(name, kGroups[g], primary_style);
+            if (g == 0 && std::strcmp(name, kLatinFont) == 0) {
+                score += 10;  // the bundled reading font matches the rest of the reader
+            }
+            if (out.best[g].empty() || score > best_score[g] || (score == best_score[g] && out.best[g] > name)) {
+                out.best[g] = name;
+                best_score[g] = score;
+            }
+        }
+    }
+    closedir(dir);
+    return complete;
+}
+
+// Storage worker: list fonts_ttf again for this reading font, without holding s_mutex during card reads, so a
+// book opened meanwhile is not kept waiting. A new or removed font is used from the next book open.
+void RefreshPick(const std::string& primary_path) {
+    const int64_t started = esp_timer_get_time();
+    std::string text;
+    bool changed = false;
+    SdAccessTransaction transaction;
+    if (!transaction || SdAccessIsQuiescing()) {
+        return;
+    }
+    std::vector<ScannedFont> table;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        LoadCacheLocked();
+        table = s_scanned;
+    }
+    struct stat info{};
+    if (stat(primary_path.c_str(), &info) != 0) {
+        return;  // no reading font file: nothing to remember
+    }
+    Pick pick;
+    if (!ScanFonts(table, primary_path.c_str(), &info, pick)) {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        for (const auto& font : table) {
+            bool merged = false;
+            for (auto& old : s_scanned) {
+                if (old.name == font.name) {
+                    if (old.size != font.size || old.modified != font.modified || old.coverage != font.coverage) {
+                        old = font;
+                        s_cache_dirty = true;
+                    }
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged && s_scanned.size() < kMaxScannedFonts) {
+                s_scanned.push_back(font);
+                s_cache_dirty = true;
+            }
+        }
+        changed = StorePickLocked(pick);
+        text = CacheTextLocked();
+    }
+    WriteCacheFile(text);
+    ESP_LOGI(kTag, "operation=refresh font=%s changed=%d saved=%d ms=%lld", pick.primary.c_str(), changed ? 1 : 0,
+             text.empty() ? 0 : 1, static_cast<long long>((esp_timer_get_time() - started) / 1000));
+}
+
+void QueueRefreshNow() {
+    std::string path;
+    {
+        std::lock_guard<std::mutex> lock(s_refresh_mutex);
+        path = s_refresh_path;
+    }
+    if (path.empty() || !TaskExecutor::Schedule([path] {
+            s_refresh_queued.store(false);
+            RefreshPick(path);
+        }, TaskDomain::Storage)) {
+        s_refresh_queued.store(false);
+    }
+}
+
+// Checks the pick again a few seconds after a book opens, once the open has stopped using the card.
+void ScheduleRefresh(const char* primary_path, int64_t delay_us) {
+    {
+        std::lock_guard<std::mutex> lock(s_refresh_mutex);
+        s_refresh_path = primary_path;
+        if (!s_refresh_timer) {
+            esp_timer_create_args_t args{};
+            args.callback = [](void*) { QueueRefreshNow(); };
+            args.name = "ml_fallback";
+            if (esp_timer_create(&args, &s_refresh_timer) != ESP_OK) {
+                s_refresh_timer = nullptr;
+            }
+        }
+    }
+    if (s_refresh_queued.exchange(true)) {
+        return;  // one check already waiting; it reads the newest path
+    }
+    if (delay_us <= 0 || !s_refresh_timer || esp_timer_start_once(s_refresh_timer, delay_us) != ESP_OK) {
+        QueueRefreshNow();
+    }
+}
+
+}  // namespace
+
+void MlPrewarmReaderFallbacks(const char* primary_path) {
+    if (primary_path && HasFontExtension(primary_path)) {
+        ScheduleRefresh(primary_path, 0);
+    }
+}
+
+int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path) {
+    if (!font || !primary_path) {
+        return 0;
+    }
+    const int64_t started = esp_timer_get_time();
+    std::string text;
+    Pick pick;
+    const char* source = "busy";
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        SdAccessTransaction transaction;
+        if (transaction && !SdAccessIsQuiescing()) {
+            LoadCacheLocked();
+            struct stat info{};
+            const bool have_primary = stat(primary_path, &info) == 0;
+            const Pick* cached = have_primary ? FindPickLocked(BaseName(primary_path), info) : nullptr;
+            if (cached) {
+                pick = *cached;
+                source = "cache";
+            } else {
+                // First open of this reading font (or it changed): list the card now, as before 1.5.8.
+                const bool complete = ScanFonts(s_scanned, primary_path, have_primary ? &info : nullptr, pick);
+                source = "scan";
+                s_cache_dirty = true;  // coverage read for new files is worth keeping too
+                if (have_primary && complete) {
+                    StorePickLocked(pick);
+                }
+            }
+        } else {
+            pick.primary_coverage = sfnt::kLatin | sfnt::kJapanese;  // card busy: only the built-in Thai font
+        }
+    }
+    const unsigned primary = pick.primary_coverage;
+    const std::string* best = pick.best;
+    int added = 0;
+    const auto add_file = [&](const std::string& name, const char* what) {
+        if (name.empty() || added >= static_cast<int>(TtfRuntimeMaxFallbacks())) {
+            return false;
+        }
+        const std::string path = std::string(SD_PATH_FONT_SRC) + "/" + name;
+        if (!TtfRuntimeAddFallback(font, path.c_str())) {
+            ESP_LOGW(kTag, "operation=attach kind=%s file=%s result=open_failed", what, name.c_str());
+            return false;
+        }
+        ++added;
+        ESP_LOGI(kTag, "operation=attach kind=%s file=%s", what, name.c_str());
+        return true;
+    };
+    add_file(best[0], "latin");
+    if (!(primary & sfnt::kThai) && !add_file(best[1], "thai") &&
+        added < static_cast<int>(TtfRuntimeMaxFallbacks())) {
+        if (TtfRuntimeAddFallbackMemory(font, kMlThaiFallbackFont, kMlThaiFallbackFontSize)) {
+            ++added;
+            ESP_LOGI(kTag, "operation=attach kind=thai file=builtin");
+        } else {
+            ESP_LOGW(kTag, "operation=attach kind=thai file=builtin result=open_failed");
+        }
+    }
+    add_file(best[2], "japanese");
+    ESP_LOGI(kTag, "operation=pick source=%s added=%d ms=%lld", source, added,
+             static_cast<long long>((esp_timer_get_time() - started) / 1000));
+    if (std::strcmp(source, "busy") != 0) {
+        ScheduleRefresh(primary_path, kRefreshDelayUs);  // saves a new pick and notices fonts added since
+    }
+    return added;
+}

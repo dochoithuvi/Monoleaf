@@ -136,7 +136,7 @@ bool HtmlBlockParser::Feed(const uint8_t* data, size_t size) {
             in_tag_ = true;
             continue;
         }
-        if (in_head_ || in_script_ || in_style_) {
+        if (in_head_ || in_script_ || in_style_ || in_ruby_text_) {
             continue;
         }
         if (c == '&') {
@@ -260,6 +260,12 @@ bool HtmlBlockParser::Tag() {
         in_script_ = !closing && !self_closing;
     } else if (name == "style") {
         in_style_ = !closing && !self_closing;
+    } else if (name == "rt" || name == "rp") {
+        // Monoleaf: ruby annotations (Japanese furigana) and their fallback parentheses are skipped; the end tag
+        // may be omitted, so the next <rb>, <rt> or </ruby> also ends them.
+        in_ruby_text_ = !closing && !self_closing;
+    } else if (name == "rb" || (closing && name == "ruby")) {
+        in_ruby_text_ = false;
     } else if (!in_head_ && !in_script_ && !in_style_) {
         const bool heading = name.size() == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6';
         if (heading && !closing) {

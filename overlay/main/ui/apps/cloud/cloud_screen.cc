@@ -13,7 +13,7 @@
 #include <lvgl.h>
 #include "assets/lang_config.h"
 #include "business/cloud/push_resources_library.h"
-#include "business/reader/file_size.h"
+#include "infra/storage/file_size.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -22,6 +22,7 @@
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "assets/lang_screen.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/screen_layout.h"
 #include "ui/common/widgets/screen_options.h"
 #include "ui/common/runtime/modal.h"
 #include "business/cloud/cloud_resource_service.h"
@@ -257,7 +258,7 @@ static int CloudRowHeight() {
 }
 
 static lv_coord_t Cloud_ContentWidth() {
-    return LV_HOR_RES - kPad * 2;
+    return LV_HOR_RES - 2 * ScreenPageInset(kPad);
 }
 
 static void Cloud_DisableScroll(lv_obj_t* obj) {
@@ -1323,7 +1324,8 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     lv_obj_set_size(body, LV_HOR_RES, body_h);
     lv_obj_align(body, LV_ALIGN_TOP_MID, 0, status_height);
     lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_pad_all(body, kPad, 0);
+    lv_obj_set_style_pad_hor(body, ScreenPageInset(kPad), 0);
+    lv_obj_set_style_pad_top(body, kPad, 0);
     lv_obj_set_style_pad_bottom(body, UiSy(4), 0);
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
@@ -1339,7 +1341,7 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     lv_obj_set_style_bg_opa(tab_row, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(tab_row, UiColorForeground(), 0);
     lv_obj_set_style_border_width(tab_row, kTabBorderW, 0);
-    lv_obj_set_style_radius(tab_row, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(tab_row, UiSx(5), 0);
     lv_obj_set_style_clip_corner(tab_row, true, 0);
     lv_obj_set_flex_flow(tab_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(tab_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -1359,7 +1361,7 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     st.chrome.header_row = header_row;
     lv_obj_remove_style_all(header_row);
     lv_obj_set_width(header_row, Cloud_ContentWidth());
-    lv_obj_set_height(header_row, std::max<int>({kHeaderH, UiFont(UiFontRole::TitleEmphasis)->line_height,
+    lv_obj_set_height(header_row, std::max<int>({kHeaderH, ScreenListTitleFont()->line_height,
                                               2 * UiFont(UiFontRole::Caption)->line_height + UiSy(4)}));
     lv_obj_set_style_bg_opa(header_row, LV_OPA_TRANSP, 0);
     lv_obj_set_flex_flow(header_row, LV_FLEX_FLOW_ROW);
@@ -1387,7 +1389,7 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
 
     st.chrome.section_title = lv_label_create(header_row);
     lv_label_set_text(st.chrome.section_title, LangString_CLOUD_PENDING);
-    lv_obj_set_style_text_font(st.chrome.section_title, UiFont(UiFontRole::TitleEmphasis), 0);
+    lv_obj_set_style_text_font(st.chrome.section_title, ScreenListTitleFont(), 0);
     lv_obj_set_style_text_color(st.chrome.section_title, UiColorForeground(), 0);
     lv_obj_clear_flag(st.chrome.section_title, LV_OBJ_FLAG_CLICKABLE);
 
@@ -1412,7 +1414,7 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     lv_obj_set_style_bg_opa(list_frame, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(list_frame, kListFrameBorderW, 0);
     lv_obj_set_style_border_color(list_frame, UiColorForeground(), 0);
-    lv_obj_set_style_radius(list_frame, kListFrameRadius, 0);
+    lv_obj_set_style_radius(list_frame, 0, 0);
     lv_obj_set_style_pad_all(list_frame, kListFramePad, 0);
     lv_obj_set_flex_flow(list_frame, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(list_frame, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
@@ -1517,7 +1519,7 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     // 页码贴底，对齐壁纸页
     st.chrome.page_lbl = lv_label_create(scr);
     lv_label_set_text(st.chrome.page_lbl, "");
-    lv_obj_set_width(st.chrome.page_lbl, LV_HOR_RES - kPageLblMargin);
+    lv_obj_set_width(st.chrome.page_lbl, UiThemeIsReading() ? Cloud_ContentWidth() : LV_HOR_RES - kPageLblMargin);
     lv_obj_set_style_text_align(st.chrome.page_lbl, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_font(st.chrome.page_lbl, UiFont(), 0);
     lv_obj_set_style_text_color(st.chrome.page_lbl, UiColorForeground(), 0);
@@ -1849,6 +1851,9 @@ static void Cloud_RebootAfterStorageError() {
     });
 }
 
+static bool s_initial_usb=false;
+void CloudScreen::SetInitialUsb(bool usb){s_initial_usb=usb;}
+
 lv_obj_t* CloudScreen::Create() {
     auto& st = s_cloud;
     InvalidateSession();
@@ -1904,14 +1909,12 @@ lv_obj_t* CloudScreen::Create() {
     if (auto* disp = Board::GetInstance().GetDisplay()) {
         disp->SetIdleStatusMode(IdleStatusMode::kClock);
     }
-    if (status.notification_label) {
-        lv_obj_add_flag(status.notification_label, LV_OBJ_FLAG_HIDDEN);
-    }
 
     s_last_user_sync_us = 0;
     BuildCloudMainChrome(scr, status.height);
 #if METALIO_MINIMAL_UI
-    EnterCloudMode(kCloudModeAp);  // Monoleaf: mở thẳng điểm phát Wi-Fi để chép sách từ điện thoại
+    EnterCloudMode(s_initial_usb?kCloudModeUsb:kCloudModeAp);
+    s_initial_usb=false;
 #else
     EnterCloudMode(kCloudModeApp);
 #endif

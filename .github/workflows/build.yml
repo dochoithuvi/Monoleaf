@@ -2,22 +2,86 @@ name: Monoleaf (Metalio E-Ink 4 Plus)
 
 on:
   push:
-    branches: [main]
-  release:
-    types: [published]   # tạo một Release trên GitHub → build lại và đính file .bin vào Release đó
+    branches: [main, 'feat/atelier-0.5.0', 'feat/atelier-1.0', 'release/atelier-1.0.8-rc', 'feat/core-*']
   workflow_dispatch:
 
 permissions:
-  contents: write   # cần để đính file vào Release
+  contents: read
+
+concurrency:
+  group: monoleaf-build-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   # Firmware gốc của Cloud Zao (MIT): https://github.com/CloudZao/Metalio-E-INK4-Plus
   UPSTREAM_REPO: https://github.com/CloudZao/Metalio-E-INK4-Plus
-  UPSTREAM_COMMIT: 6ef40d7c06bffb79fd2571eb8b856accc6781ba4   # v2.0.90
+  UPSTREAM_COMMIT: 72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d   # v2.0.93
   PROFILE: 470-global                                         # Metalio E-Ink 4 Plus, bản quốc tế (Wi-Fi)
 
 jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host library regression tests
+        run: python3 tools/test_library_groups.py
+      - name: Host reader regression and release validation tests
+        run: |
+          python3 tools/test_reader_regressions.py
+          python3 tools/test_external_move_and_shutdown.py
+          python3 tools/test_atelier_binding.py
+          python3 tools/test_compact_font_refresh.py
+          python3 tools/test_display_quality.py
+          python3 tools/test_quick_controls.py
+          python3 tools/test_hyphenation.py
+          python3 tools/test_minimal_layout.py
+          python3 tools/test_reader_shortcuts.py
+          python3 tools/test_opds_wiring.py
+          python3 tools/test_audiobook_wiring.py
+          python3 tools/test_font_fallback.py
+          python3 tools/test_core_153.py
+          python3 tools/test_kosync_reconnect.py
+          python3 tools/test_image_resample.py
+          python3 tools/test_image_dither.py
+          python3 tools/test_gray8_white_push.py
+          python3 tools/test_keyboard_text_entry.py
+          python3 tools/test_home_cover_boot.py
+          python3 tools/test_power_log_wifi.py
+          python3 tools/test_trace_diagnostics.py
+          python3 tools/test_wifi_scan_drop.py
+          python3 tools/test_phase_overlap.py
+          python3 tools/test_cover_boot_diag.py
+          sh tools/run_opds_tests.sh
+          python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
+      - name: Compare reader performance with previous published Atelier release
+        if: github.ref == 'refs/heads/feat/atelier-1.0' || github.ref == 'refs/heads/release/atelier-1.0.8-rc'
+        shell: bash
+        run: |
+          set -euo pipefail
+          public_ver="$(cat VERSION)"
+          build_ver="$(python tools/atelier_build_version.py "$public_ver")"
+          # Baseline = newest tag older than this build (legacy -atelier-test tags included).
+          baseline_tag="$(git ls-remote --tags --refs origin | python3 tools/previous_release_tag.py "$public_ver")"
+          [[ -n "$baseline_tag" ]] || { echo "No earlier release to compare"; exit 1; }
+          echo "Baseline: $baseline_tag"
+          git fetch -q --no-tags --depth 1 origin "refs/tags/$baseline_tag"
+          git show FETCH_HEAD:overlay/main/business/reader/vertical_text.h > "$RUNNER_TEMP/previous-vertical-text.h"
+          python3 tools/test_reader_performance.py --baseline-header "$RUNNER_TEMP/previous-vertical-text.h" --baseline-label "$baseline_tag" | tee reader-performance.txt
+          {
+            echo '### Reader word-wrap performance (host only)'
+            echo '```text'
+            cat reader-performance.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload host performance report
+        if: always() && (github.ref == 'refs/heads/feat/atelier-1.0' || github.ref == 'refs/heads/release/atelier-1.0.8-rc')
+        uses: actions/upload-artifact@v4
+        with:
+          name: reader-performance
+          path: reader-performance.txt
+          if-no-files-found: warn
   build:
+    needs: preflight
     runs-on: ubuntu-24.04
     container: espressif/idf:v6.1   # IDF 6.1.0 như Cloud Zao dùng; 6.1.1 đổi tên API GDMA
     steps:
@@ -38,13 +102,20 @@ jobs:
         shell: bash
         run: |
           cp -a minimal/overlay/. fw/
+          . "$IDF_PATH/export.sh" > /dev/null
+          python -m pip install -q freetype-py fonttools
+          python minimal/tools/build_atelier_fonts.py --base fw/main/assets/fonts/font.fontpack --fonts minimal/fonts/atelier --output fw/main/assets/fonts/font.fontpack
           # Số phiên bản Monoleaf (dạng số, để máy so sánh khi kiểm tra cập nhật trên GitHub Releases)
-          if [ "${{ github.event_name }}" = "release" ]; then ver="${{ github.event.release.tag_name }}"; else ver="$(cat minimal/VERSION)"; fi
+          ver="$(python minimal/tools/atelier_build_version.py "$(cat minimal/VERSION)")"
           ver="${ver#v}"; ver="${ver#V}"
           echo "$ver" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "Bad version: $ver (dùng dạng v0.2.0)"; exit 1; }
           sed -i "s/set(PROJECT_VER \"[^\"]*\")/set(PROJECT_VER \"$ver\")/" fw/CMakeLists.txt
           grep -n PROJECT_VER fw/CMakeLists.txt
           (cd fw && git status --short)
+
+      - name: Phase loop simulation (render_lcd.c with two feeders and a simulated scan)
+        shell: bash
+        run: sh minimal/tools/epd_phase_sim/run.sh fw
 
       - name: Build
         shell: bash
@@ -53,8 +124,41 @@ jobs:
           # esp_mmap_assets cần các gói Python này để đóng gói ảnh (.spng/.qoi)
           python -m pip install -q qoi-conv pillow numpy
           cd fw
+          # Check architecture with real board-specific include paths before compiling.
+          python tools/firmware/build_board.py "$PROFILE" reconfigure || exit $?
+          python tools/checks/check_dependencies.py --root . --compile-commands "build/$PROFILE/compile_commands.json" || exit $?
           python tools/firmware/build_board.py "$PROFILE" 2>&1 | tee ../build.log
           test "${PIPESTATUS[0]}" -eq 0
+
+      - name: List every compile error
+        if: failure()
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          cd "fw/build/$PROFILE" 2>/dev/null || exit 0
+          ninja -k 0 2>&1 | grep -E "error:|undefined reference|multiple definition" | sort -u | head -150 || true
+
+      - name: Size report (largest objects)
+        if: always()
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          cd "fw/build/$PROFILE" 2>/dev/null || exit 0
+          ls -l *.bin || true
+          map=$(ls *.map 2>/dev/null | head -1); [ -n "$map" ] || exit 0
+          python -m esp_idf_size --format csv --files "$map" > "$GITHUB_WORKSPACE/size-files.csv" || true
+          python -m esp_idf_size --archives "$map" | head -40 || true
+          python3 - "$GITHUB_WORKSPACE/size-files.csv" <<'PY' || true
+          import csv, sys
+          rows = list(csv.reader(open(sys.argv[1])))
+          head, body = rows[0], rows[1:]
+          print(head)
+          j = next((k for k, h in enumerate(head) if "total" in h.lower() or "flash" == h.lower().strip()), len(head) - 1)
+          num = lambda v: int(v) if v.strip().lstrip("-").isdigit() else 0
+          body.sort(key=lambda r: -num(r[j]))
+          for r in body[:150]:
+              print(f"{num(r[j]):>9}  {r[0]}")
+          PY
 
       - name: Gộp file .bin đầy đủ
         shell: bash
@@ -67,6 +171,7 @@ jobs:
           python -m esptool --chip esp32s31 merge-bin -o "$GITHUB_WORKSPACE/out/monoleaf-full-$ver.bin" @flash_args
           cp *.bin "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
           cp flash_args "$GITHUB_WORKSPACE/out/"
+          if [ -f sdkconfig ]; then grep -E 'BOOTLOADER_APP_ROLLBACK_ENABLE|CONFIG_APP_ROLLBACK_ENABLE' sdkconfig > "$GITHUB_WORKSPACE/out/rollback-config.txt" || true; fi
           # Từ v0.4: ứng dụng mang tên Monoleaf-app.bin để máy chạy v0.3 trở về trước (phông cũ) không tự cập nhật OTA
           # lên bản cần gói phông mới; gói phông đi kèm riêng để trình cài web ghi mà vẫn giữ cài đặt.
           cp Metalio-E-Ink4-Plus.bin "$GITHUB_WORKSPACE/out/Monoleaf-app.bin"
@@ -83,13 +188,107 @@ jobs:
             build.log
           if-no-files-found: warn
 
-      - name: Đính file vào Release
-        if: github.event_name == 'release'
-        uses: softprops/action-gh-release@v2
+  qualify-candidate:
+    if: github.ref == 'refs/heads/release/atelier-1.0.8-rc'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          tag_name: ${{ github.event.release.tag_name }}
-          files: |
-            out/monoleaf-full-*.bin
-            out/Monoleaf-app.bin
-            out/monoleaf-fonts-*.bin
-            out/ota_data_initial.bin
+          name: monoleaf
+          path: artifact
+      - name: Validate candidate images without publishing
+        run: |
+          ver="$(python tools/atelier_build_version.py "$(cat VERSION)")"
+          python tools/validate_release.py "$ver" "$(python tools/atelier_build_version.py --tag "$(cat VERSION)")" artifact/out candidate
+          (cd candidate && sha256sum *.bin > SHA256SUMS && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atelier-stable-candidate
+          path: candidate/
+
+  publish:
+    if: github.ref == 'refs/heads/feat/atelier-1.0'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: atelier-publish
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: monoleaf
+          path: artifact
+      - uses: actions/download-artifact@v4
+        with:
+          name: reader-performance
+          path: performance
+      - name: Validate and publish versioned firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          public_ver="$(cat VERSION)"
+          ver="$(python tools/atelier_build_version.py "$public_ver")"
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # Older development builds must not be published under existing tags.
+          if [[ "$(git ls-remote origin refs/heads/feat/atelier-1.0 | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "Superseded build; refusing to publish."
+            exit 0
+          fi
+          tag="$(python tools/atelier_build_version.py --tag "$public_ver")"
+          existing="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish 2>/dev/null || true)"
+          if [[ -n "$existing" ]]; then
+            if [[ "$(jq -r .isDraft <<<"$existing")" != true ]]; then
+              echo "Version already published; bump VERSION for a new release."
+              exit 0
+            fi
+            if [[ "$(jq -r .targetCommitish <<<"$existing")" != "$GITHUB_SHA" ]]; then
+              echo "Draft belongs to another commit; review before publishing." >&2
+              exit 1
+            fi
+          fi
+          python -m unittest discover -s tools -p 'test_validate_release.py' -v
+          python3 tools/test_reader_regressions.py
+          python3 tools/test_library_groups.py
+          python tools/validate_release.py "$ver" "$tag" artifact/out release
+          (cd release && sha256sum *.bin > SHA256SUMS && sha256sum --check SHA256SUMS)
+          # Hyphenation patterns for every language, to copy to the microSD card (the built-in ones are already in
+          # the firmware); each language's licence is in NOTICE.
+          mkdir -p sdpack/metalio/e-ink/hyphenation
+          cp hyphenation/*.bin hyphenation/NOTICE hyphenation/LICENSE-MIT-hypher sdpack/metalio/e-ink/hyphenation/
+          (cd sdpack && zip -qr "../release/monoleaf-hyphenation-$public_ver.zip" metalio)
+          notes_file="release-notes.md"
+          notes_src="docs/releases/$public_ver.md"
+          [[ -f "$notes_src" ]] || notes_src="docs/releases/atelier-renumbered/$public_ver.md"
+          if [[ -f "$notes_src" ]]; then
+            cat "$notes_src" > "$notes_file"
+            printf '\n\n' >> "$notes_file"
+          else
+            : > "$notes_file"
+          fi
+          printf '%s\n\n' "Version: $public_ver." >> "$notes_file"
+          {
+            printf '\n## Host performance benchmark (not hardware timings)\n\n'
+            printf '%s\n' '```text'
+            cat performance/reader-performance.txt
+            printf '%s\n\n' '```'
+          } >> "$notes_file"
+          channel="Experimental"
+          publish_flags=(--prerelease)
+          if [[ "$tag" =~ ^v1\.[0-9]+\.[0-9]+$ ]]; then
+            channel="Stable"
+            publish_flags=(--prerelease=false --latest)
+          fi
+          printf '%s\n' "$channel firmware for Metalio E-Ink 4 Plus (470-global). Full BIN for web installer; OTA app only for clients verifying both installed data partitions and SHA-256. Hardware qualification of this build is incomplete. Back up before updating. Source: $GITHUB_SHA" >> "$notes_file"
+          if [[ -z "$existing" ]]; then
+            gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Monoleaf $public_ver" --notes-file "$notes_file"
+          fi
+          gh release upload "$tag" release/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$tag" "${publish_flags[@]}" --draft=false --repo "$GITHUB_REPOSITORY"
+

@@ -16,6 +16,7 @@
 #include "ui/common/drawing/ui_layout.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/home/home_minimal.h"
+#include "sysmgmt/power/standby_presentation.h"
 #include "ui/home/monoleaf_ui.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
@@ -112,7 +113,7 @@ void StandbyClassic_ApplyWeatherUi() {
  * @brief Màn hình chờ tối giản: ngày lớn, một câu ngắn, thẻ "Đang đọc" ở đáy.
  * Không hiện đồng hồ vì màn E-Ink đóng băng khi chờ — giờ sẽ sai ngay sau đó.
  */
-static void StandbyMinimal_BuildUi(lv_obj_t* root) {
+static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
     // Monoleaf phương án C: ngày thật to, thời gian đã đọc hôm nay, thẻ "Đang đọc" bo góc.
     lv_obj_set_style_bg_color(root, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
@@ -122,79 +123,112 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root) {
     StandbyClassic_todos.clear();
     StandbyClassic_State().date_lbl = nullptr;  // không để luồng ngày gốc ghi đè
 
+    // Atelier sleep: artwork, date, reading summary and one horizontal book card.
+    MlAtelierArt(root, false, LV_VER_RES - MlD(132));
     auto* col = MlColumn(root, 0);
     lv_obj_set_size(col, LV_HOR_RES, LV_VER_RES);
-    lv_obj_set_style_pad_hor(col, MlD(24), 0);
+    lv_obj_set_style_pad_hor(col, MlD(20), 0);
     lv_obj_set_style_pad_top(col, MlD(30), 0);
-    lv_obj_set_style_pad_bottom(col, MlD(22), 0);
+    lv_obj_set_style_pad_bottom(col, MlD(24), 0);
 
-    auto* brand = MlLabel(col, "MONOLEAF", MlText::MetaBold);
-    lv_obj_set_style_text_letter_space(brand, MlD(5), 0);
+    auto* brand = MlLabel(col, kMlWordmark, MlText::Hero);
+    lv_obj_set_style_text_letter_space(brand, 0, 0);
+    auto* rule = MlBox(col, true);
+    lv_obj_set_size(rule, MlD(22), MlD(2));
+    lv_obj_set_style_margin_top(rule, MlD(20), 0);
+    auto* hero = MlBox(col, false);
+    lv_obj_set_size(hero, LV_PCT(100), MlD(244));
+    lv_obj_set_style_bg_opa(hero, LV_OPA_TRANSP, 0);
+    MlAtelierArt(hero, true, MlD(65));
 
     time_t now = time(nullptr);
     struct tm tm_info = {};
     const bool valid = localtime_r(&now, &tm_info) != nullptr && tm_info.tm_year >= (2020 - 1900);
-    static const char* kWd[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
-    auto* weekday = MlLabel(col, valid ? kWd[tm_info.tm_wday % 7] : "", MlText::HeroLight);
-    lv_obj_set_style_margin_top(weekday, MlD(60), 0);
-    char day[8] = "--";
-    char month[32] = "";
+    static const char* kWd[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
     if (valid) {
+        auto* weekday = MlLabel(hero, kWd[tm_info.tm_wday % 7], MlText::HeroLight);
+        const int weekday_y = MlD(14);
+        lv_obj_set_pos(weekday, 0, weekday_y);
+        char day[8], month[32];
         std::snprintf(day, sizeof(day), "%d", tm_info.tm_mday);
-        std::snprintf(month, sizeof(month), "Tháng %d, %d", tm_info.tm_mon + 1, tm_info.tm_year + 1900);
+        std::strftime(month, sizeof(month), "%B %Y", &tm_info);
+        auto* numeral = MlLabel(hero, day, MlText::Huge);
+        auto* date = MlLabel(hero, month, MlText::HeroLight);
+        const int month_y = MlD(208);
+        const int weekday_end = weekday_y + MlFont(MlText::HeroLight)->line_height;
+        const int numeral_h = MlFont(MlText::Huge)->line_height;
+        const int numeral_y = weekday_end + std::max(0, (month_y - weekday_end - numeral_h) / 2);
+        lv_obj_set_pos(numeral, 0, numeral_y);
+        lv_obj_set_pos(date, 0, std::max(month_y, numeral_y + numeral_h + static_cast<int>(MlD(8))));
+    } else {
+        auto* unset = MlLabel(hero, "Date not set", MlText::HeroLight);
+        lv_obj_set_pos(unset, 0, MlD(28));
+        auto* tip = MlLabel(hero, "Connect Wi-Fi to set the date.", MlText::Body, MlD(220), LV_LABEL_LONG_WRAP);
+        lv_obj_set_pos(tip, 0, MlD(65));
     }
-    MlLabel(col, day, MlText::Huge);
-    MlLabel(col, month, MlText::Hero);
-    auto* rule = MlBox(col, true);
-    lv_obj_set_size(rule, MlD(56), MlD(3));
-    lv_obj_set_style_margin_top(rule, MlD(20), 0);
 
-    // Thời gian đọc hôm nay (chỉ đọc bộ nhớ, không chạm thẻ nhớ khi đang vào chờ)
     uint32_t today = 0;
-    const BookHomeSnapshotWeekStats week = BookHomeSnapshotLoadWeekStats();
+    const BookHomeSnapshotWeekStats week = powered_off ? BookHomeSnapshotWeekStats{} : BookHomeSnapshotLoadWeekStats();
     if (week.valid && valid) {
-        const uint32_t date = static_cast<uint32_t>((tm_info.tm_year + 1900) * 10000 + (tm_info.tm_mon + 1) * 100 +
-                                                    tm_info.tm_mday);
-        for (int i = 0; i < 7; ++i) {
-            if (week.dates[i] == date) {
-                today = week.seconds[i];
-            }
-        }
+        const uint32_t date = static_cast<uint32_t>((tm_info.tm_year + 1900) * 10000 + (tm_info.tm_mon + 1) * 100 + tm_info.tm_mday);
+        for (int i = 0; i < 7; ++i) if (week.dates[i] == date) today = week.seconds[i];
     }
-    char duration[32];
-    char line[64];
+    char duration[32], line[64];
     MlFormatDuration(today, duration, sizeof(duration));
-    std::snprintf(line, sizeof(line), today >= 60 ? "Hôm nay anh đã đọc %s." : "Hôm nay chưa đọc trang nào.",
-                  duration);
-    auto* note = MlLabel(col, line, MlText::Body, LV_HOR_RES - 2 * MlD(24), LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_margin_top(note, MlD(18), 0);
+    if (!valid) std::snprintf(line, sizeof(line), "Today's reading time unavailable.");
+    else std::snprintf(line, sizeof(line), today >= 60 ? "You read for %s today." : "No reading yet today.", duration);
+    if (!powered_off) MlLabel(col, line, MlText::Body, LV_PCT(100), LV_LABEL_LONG_WRAP);
 
     auto* spacer = MlBox(col, false);
+    lv_obj_set_style_bg_opa(spacer, LV_OPA_TRANSP, 0);
     lv_obj_set_width(spacer, LV_PCT(100));
     lv_obj_set_flex_grow(spacer, 1);
 
     const std::string path = BookHomeSnapshotLoadLatestAbsPath();
     if (!path.empty()) {
-        auto* card = MlCard(col, 16);
-        lv_obj_set_style_pad_row(card, MlD(6), 0);
-        MlLabel(card, "ĐANG ĐỌC", MlText::Caps);
-        const lv_coord_t inner = LV_HOR_RES - 2 * MlD(24) - 2 * MlD(16) - 2 * std::max<lv_coord_t>(2, MlD(1));
-        const std::string title = TitleFromPath(path.c_str());
-        MlLabel(card, title.c_str(), MlText::Title, inner);
-        BookSession::ProgressPeek peek;
-        const bool has = BookProgressCacheTryGet(path.c_str(), peek) && peek.progress_x10 >= 0;
-        auto* row = MlRow(card, 10);
-        lv_obj_set_width(row, LV_PCT(100));
-        MlProgress(row, inner - MlD(64), 8, has ? peek.progress_x10 : 0);
-        char pct[8] = "--";
-        if (has) {
-            std::snprintf(pct, sizeof(pct), "%d%%", std::clamp(peek.progress_x10 / 10, 0, 100));
+        auto* card = MlCard(col, 12);
+        auto* book = MlRow(card, 12);
+        lv_obj_set_width(book, LV_PCT(100));
+        auto* cover = MlBox(book, false);
+        lv_obj_set_size(cover, MlD(84), MlD(116));
+        const bool attached = powered_off ? HomeMinimal_AttachPoweredOffCover(cover, path, MlD(84), MlD(116))
+                                          : HomeMinimal_AttachStandbyCover(cover, path, MlD(84), MlD(116));
+        if (!attached) {
+            auto* placeholder = MlLabel(cover, "EPUB", MlText::Meta);
+            lv_obj_center(placeholder);
         }
-        MlLabel(row, pct, MlText::MetaBold);
+        auto* detail = MlColumn(book, 8);
+        lv_obj_set_width(detail, 0);
+        lv_obj_set_flex_grow(detail, 1);
+        MlLabel(detail, "CURRENTLY READING", MlText::Caps, LV_PCT(100));
+        const std::string title = TitleFromPath(path.c_str());
+        auto* title_label = MlLabel(detail, title.c_str(), MlText::Title, LV_PCT(100), LV_LABEL_LONG_DOT);
+        lv_obj_set_height(title_label, MlD(48));
+        BookSession::ProgressPeek peek{};
+        const bool has = BookProgressCacheTryGet(path.c_str(), peek) && peek.progress_x10 >= 0;
+        auto* row = MlRow(detail, 6);
+        lv_obj_set_width(row, LV_PCT(100));
+        if (has) MlProgress(row, MlD(132), 7, std::clamp(static_cast<int>(peek.progress_x10), 0, 1000));
+        char pct[24] = "Progress unavailable";
+        if (has) std::snprintf(pct, sizeof(pct), "%d%%", std::clamp(peek.progress_x10 / 10, 0, 100));
+        MlLabel(row, pct, MlText::Meta);
     }
-    auto* hint = MlLabel(col, "Nhấn nút nguồn để mở máy", MlText::MetaBold, LV_HOR_RES - 2 * MlD(24));
+    auto* hint = MlLabel(col, powered_off ? "Powered off" : "Press power to wake", MlText::Meta, LV_PCT(100));
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_margin_top(hint, MlD(14), 0);
+    lv_obj_set_style_margin_top(hint, MlD(72), 0);
+}
+
+void UiPinPowerOffCover() {
+    HomeMinimal_PinPowerOffCover(StandbyPresentation::IsActive());
+}
+
+void UiClearPowerOffCover() {
+    HomeMinimal_ClearPowerOffCover();
+}
+
+void MonoleafPoweredOff_BuildUi(lv_obj_t* root) {
+    StandbyMinimal_BuildUi(root, true);
+    // Retain the cover until the power-off transaction completes or rolls back.
 }
 #endif
 
@@ -235,105 +269,17 @@ void StandbyClassic_BuildUi(lv_obj_t* root) {
     lv_obj_clear_flag(spacer, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(spacer, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t* meta_row = lv_obj_create(center);
-    lv_obj_remove_style_all(meta_row);
-    lv_obj_set_width(meta_row, lv_pct(100));
-    lv_obj_set_height(meta_row, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(meta_row, LV_OPA_TRANSP, 0);
-    lv_obj_set_flex_flow(meta_row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(meta_row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(meta_row, kMetaGap, 0);
-    lv_obj_set_style_margin_bottom(meta_row, kSectionGap, 0);
-    lv_obj_clear_flag(meta_row, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(meta_row, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t* date_row = lv_obj_create(meta_row);
-    lv_obj_remove_style_all(date_row);
-    lv_obj_set_size(date_row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(date_row, LV_OPA_TRANSP, 0);
-    lv_obj_set_flex_flow(date_row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(date_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(date_row, kCalendarGap, 0);
-    lv_obj_clear_flag(date_row, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(date_row, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t* cal_icon = lv_image_create(date_row);
-    lv_image_set_src(cal_icon, HomeIconSource("A:ic_s_standby_calendar.spng"));
-    lv_obj_set_size(cal_icon, kCalendarIconW, kCalendarIconH);
-    lv_image_set_inner_align(cal_icon, LV_IMAGE_ALIGN_CONTAIN);
-    lv_obj_clear_flag(cal_icon, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t* date_col = lv_obj_create(date_row);
-    lv_obj_remove_style_all(date_col);
-    lv_obj_set_size(date_col, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(date_col, LV_OPA_TRANSP, 0);
-    lv_obj_set_flex_flow(date_col, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(date_col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(date_col, 4, 0);
-    lv_obj_clear_flag(date_col, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(date_col, LV_OBJ_FLAG_CLICKABLE);
-
-    const lv_font_t* wfont = StandbyClassic_WeatherFont();
-    StandbyClassic_State().date_lbl = lv_label_create(date_col);
-    lv_label_set_text(StandbyClassic_State().date_lbl, LangString_STANDBY_DATE_PLACEHOLDER);
-    lv_obj_set_style_text_font(StandbyClassic_State().date_lbl, wfont, 0);
-    lv_obj_set_style_text_color(StandbyClassic_State().date_lbl, UiColorForeground(), 0);
-    lv_obj_set_style_text_align(StandbyClassic_State().date_lbl, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_clear_flag(StandbyClassic_State().date_lbl, LV_OBJ_FLAG_CLICKABLE);
-
-    StandbyClassic_State().lunar_lbl = lv_label_create(date_col);
-    lv_label_set_text(StandbyClassic_State().lunar_lbl, "");
-    lv_obj_set_style_text_font(StandbyClassic_State().lunar_lbl, wfont, 0);
-    lv_obj_set_style_text_color(StandbyClassic_State().lunar_lbl, UiColorForeground(), 0);
-    lv_obj_set_style_text_align(StandbyClassic_State().lunar_lbl, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_clear_flag(StandbyClassic_State().lunar_lbl, LV_OBJ_FLAG_CLICKABLE);
-
-    StandbyClassic_State().meta_split = lv_obj_create(meta_row);
-    lv_obj_remove_style_all(StandbyClassic_State().meta_split);
-    lv_obj_set_size(StandbyClassic_State().meta_split, kMetaSplitW, kWeatherIcon);
-    lv_obj_set_style_bg_color(StandbyClassic_State().meta_split, UiColorForeground(), 0);
-    lv_obj_set_style_bg_opa(StandbyClassic_State().meta_split, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(StandbyClassic_State().meta_split, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(StandbyClassic_State().meta_split, LV_OBJ_FLAG_HIDDEN);
-
-    StandbyClassic_State().weather_row = lv_obj_create(meta_row);
-    lv_obj_remove_style_all(StandbyClassic_State().weather_row);
-    lv_obj_set_size(StandbyClassic_State().weather_row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(StandbyClassic_State().weather_row, LV_OPA_TRANSP, 0);
-    lv_obj_set_flex_flow(StandbyClassic_State().weather_row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(StandbyClassic_State().weather_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(StandbyClassic_State().weather_row, kWeatherGap, 0);
-    lv_obj_clear_flag(StandbyClassic_State().weather_row, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(StandbyClassic_State().weather_row, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(StandbyClassic_State().weather_row, LV_OBJ_FLAG_HIDDEN);
-
-    StandbyClassic_State().weather_icon = lv_image_create(StandbyClassic_State().weather_row);
-    lv_obj_set_size(StandbyClassic_State().weather_icon, kWeatherIcon, kWeatherIcon);
-    lv_image_set_inner_align(StandbyClassic_State().weather_icon, LV_IMAGE_ALIGN_CONTAIN);
-    lv_obj_clear_flag(StandbyClassic_State().weather_icon, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t* meta = lv_obj_create(StandbyClassic_State().weather_row);
-    lv_obj_remove_style_all(meta);
-    lv_obj_set_size(meta, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(meta, LV_OPA_TRANSP, 0);
-    lv_obj_set_flex_flow(meta, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(meta, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(meta, 4, 0);
-    lv_obj_clear_flag(meta, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(meta, LV_OBJ_FLAG_CLICKABLE);
-
-    StandbyClassic_State().weather_text = lv_label_create(meta);
-    lv_label_set_text(StandbyClassic_State().weather_text, "");
-    lv_obj_set_style_text_font(StandbyClassic_State().weather_text, wfont, 0);
-    lv_obj_set_style_text_color(StandbyClassic_State().weather_text, UiColorForeground(), 0);
-    lv_obj_clear_flag(StandbyClassic_State().weather_text, LV_OBJ_FLAG_CLICKABLE);
-
-    StandbyClassic_State().weather_temp = lv_label_create(meta);
-    lv_label_set_text(StandbyClassic_State().weather_temp, "");
-    lv_obj_set_style_text_font(StandbyClassic_State().weather_temp, wfont, 0);
-    lv_obj_set_style_text_color(StandbyClassic_State().weather_temp, UiColorForeground(), 0);
-    lv_obj_clear_flag(StandbyClassic_State().weather_temp, LV_OBJ_FLAG_CLICKABLE);
+    const auto widgets = WeatherView_CreateDateRow(center, StandbyClassic_WeatherFont(), LangString_STANDBY_DATE_PLACEHOLDER);
+    lv_obj_set_width(widgets.row, lv_pct(100));
+    lv_obj_set_flex_align(widgets.row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_margin_bottom(widgets.row, kSectionGap, 0);
+    StandbyClassic_State().date_lbl = widgets.date_lbl;
+    StandbyClassic_State().lunar_lbl = widgets.lunar_lbl;
+    StandbyClassic_State().meta_split = widgets.meta_split;
+    StandbyClassic_State().weather_row = widgets.weather_row;
+    StandbyClassic_State().weather_icon = widgets.weather_icon;
+    StandbyClassic_State().weather_text = widgets.weather_text;
+    StandbyClassic_State().weather_temp = widgets.weather_temp;
 
     StandbyClassic_State().todo_host = lv_obj_create(center);
     lv_obj_remove_style_all(StandbyClassic_State().todo_host);
@@ -412,6 +358,9 @@ void StandbyClassic_Build(lv_obj_t* root, bool as_overlay) {
     if (root == nullptr) {
         return;
     }
+#if METALIO_MINIMAL_UI
+    HomeMinimal_ClearStandbyCover();
+#endif
     StandbyClassic_as_overlay = as_overlay;
     StandbyClassic_alive = true;
     StandbyClassic_State() = StandbyClassicUiState{};
@@ -430,6 +379,9 @@ void StandbyClassic_StopRuntime() {
 }
 
 void StandbyClassic_Teardown() {
+#if METALIO_MINIMAL_UI
+    HomeMinimal_ClearStandbyCover();
+#endif
     StandbyClassic_StopRuntime();
     StandbyClassic_alive = false;
     StandbyClassic_as_overlay = false;

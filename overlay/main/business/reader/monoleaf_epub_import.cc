@@ -19,6 +19,7 @@
 #include "boards/common/storage/SdCardManager.hpp"
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/book_library.h"
+#include "business/reader/monoleaf_library_groups.h"
 #include "infra/storage/sd_paths.h"
 #include "sysmgmt/tasks/task_executor.h"
 
@@ -82,6 +83,23 @@ static std::string FreeTarget(const char* dir_path, const std::string& name) {
     return {};
 }
 
+// Retain personal folder names when importing books from outside the canonical
+// books directory. Existing canonical files and their reading state are untouched.
+static std::string ImportTargetDirectory(const std::string& source) {
+    const auto relative=ml_library::ImportFolder(source,SD_MOUNT_POINT);
+    std::string dir=SD_PATH_BOOKS;
+    if(relative.empty())return dir;
+    if(!SdIsValidRelativePath(relative.c_str(),SD_WEB_PATH_CAPACITY-1))return {};
+    size_t pos=0;
+    while(pos<relative.size()){
+        const auto slash=relative.find('/',pos);
+        dir+="/"+relative.substr(pos,slash==std::string::npos?std::string::npos:slash-pos);
+        if(dir.size()>=SD_FILE_PATH_CAPACITY||!SdEnsureDir(dir.c_str()))return {};
+        if(slash==std::string::npos)break;
+        pos=slash+1;
+    }
+    return dir;
+}
 static int s_fonts_moved = 0;
 
 static int Scan() {
@@ -143,7 +161,11 @@ static int Scan() {
 
     int moved = 0;
     for (const auto& [from, name] : found) {
-        const std::string to = FreeTarget(SD_PATH_BOOKS, name);
+        if(SdAccessIsQuiescing())break;
+        const auto dir=ImportTargetDirectory(from);
+        if(dir.empty())continue;
+        const std::string to = FreeTarget(dir.c_str(), name);
+        if(to.size()>=SD_FILE_PATH_CAPACITY)continue;
         if (to.empty()) {
             continue;
         }

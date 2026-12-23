@@ -5,6 +5,15 @@
 #include "ui/apps/settings/settings_kosync_tab.h"
 
 #include <atomic>
+#include <ctime>
+#include <memory>
+#include <new>
+#include "ui/home/monoleaf_ui.h"
+#include "ui/home/home_minimal.h"
+#include "business/reader/book_home_snapshot.h"
+#include "business/reader/book_library.h"
+#include "business/reader/book_progress_cache.h"
+#include "business/reader/book_session.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -27,11 +36,16 @@ struct KosyncTabUi {
     lv_obj_t* user_row = nullptr;
     lv_obj_t* password_row = nullptr;
     lv_obj_t* status = nullptr;
+    lv_obj_t* last_sync = nullptr;
+    lv_obj_t* sync_button = nullptr;
+    std::string book_path;
     lv_obj_t* editor = nullptr;    // full-screen text editor panel
     lv_obj_t* keyboard = nullptr;  // on-screen keyboard card
     lv_obj_t* edit_label = nullptr;
     KosyncField field = KosyncField::kServer;
     std::string text;              // text being edited
+    lv_obj_t* match_row = nullptr;
+    bool show_password = false;    // Show/Hide while typing the password
 };
 
 KosyncTabUi s_ui;
@@ -67,9 +81,24 @@ void Refresh() {
     if (s_ui.toggle != nullptr) {
         lv_obj_set_state(s_ui.toggle, LV_STATE_CHECKED, config.enabled);
     }
-    SetRowValue(s_ui.server_row, config.server.empty() ? "Chưa nhập" : config.server.c_str());
-    SetRowValue(s_ui.user_row, config.username.empty() ? "Chưa nhập" : config.username.c_str());
-    SetRowValue(s_ui.password_row, config.userkey.empty() ? "Chưa nhập" : "Đã lưu");
+    SetRowValue(s_ui.server_row, config.server.empty() ? "Not set" : config.server.c_str());
+    SetRowValue(s_ui.user_row, config.username.empty() ? "Not set" : config.username.c_str());
+    SetRowValue(s_ui.password_row, config.userkey.empty() ? "Not set" : "Saved");
+    SetRowValue(s_ui.match_row, config.match_filename ? "File name" : "File content");
+}
+
+// Same two choices as KOReader: Progress sync -> Document matching method.
+void OnMatchClicked(lv_event_t*) {
+    KosyncConfig config = KosyncLoadConfig();
+    config.match_filename = !config.match_filename;
+    if (!KosyncSaveConfig(config)) {
+        SetStatus("Could not save the setting.");
+        return;
+    }
+    SetStatus(config.match_filename
+                  ? "Books now match by file name. Set KOReader to Filename too."
+                  : "Books now match by file content (KOReader default: Binary).");
+    Refresh();
 }
 
 /* ---------- Text editor with the on-screen keyboard ---------- */
@@ -78,13 +107,11 @@ void RefreshEditLabel() {
     if (s_ui.edit_label == nullptr) {
         return;
     }
-    if (s_ui.field == KosyncField::kPassword) {
-        std::string masked(s_ui.text.size(), '*');
-        masked.push_back('|');
+    if (s_ui.field == KosyncField::kPassword && !s_ui.show_password) {
+        const std::string masked(s_ui.text.size(), '*');
         lv_label_set_text(s_ui.edit_label, masked.c_str());
     } else {
-        std::string shown = s_ui.text + "|";
-        lv_label_set_text(s_ui.edit_label, shown.c_str());
+        lv_label_set_text(s_ui.edit_label, s_ui.text.c_str());
     }
 }
 
@@ -99,6 +126,7 @@ void CloseEditor() {
     s_ui.editor = nullptr;
     s_ui.edit_label = nullptr;
     s_ui.text.clear();
+    s_ui.show_password = false;
 }
 
 void SaveEditor() {
@@ -124,7 +152,7 @@ void SaveEditor() {
     const bool saved = KosyncSaveConfig(config);
     CloseEditor();
     Refresh();
-    SetStatus(saved ? "Đã lưu." : "Không lưu được.");
+    SetStatus(saved ? "Saved." : "Could not save.");
 }
 
 void OnKeyboard(ScreenKeyboardEvent event, const char* text, void*) {
@@ -175,20 +203,20 @@ void OpenEditor(lv_obj_t* anchor, KosyncField field) {
     CloseEditor();
     const KosyncConfig config = KosyncLoadConfig();
     s_ui.field = field;
-    const char* title = "Máy chủ";
-    const char* hint = "Ví dụ: https://sync.koreader.rocks";
+    const char* title = "Server";
+    const char* hint = "Example: https://sync.koreader.rocks";
     switch (field) {
         case KosyncField::kServer:
             s_ui.text = config.server;
             break;
         case KosyncField::kUser:
-            title = "Tên đăng nhập";
-            hint = "Tên tài khoản đồng bộ KOReader của anh.";
+            title = "Username";
+            hint = "Your KOReader sync username.";
             s_ui.text = config.username;
             break;
         case KosyncField::kPassword:
-            title = "Mật khẩu";
-            hint = "Máy chỉ lưu mã băm MD5 của mật khẩu, giống KOReader.";
+            title = "Password";
+            hint = "Only the password MD5 hash is stored, as in KOReader.";
             s_ui.text.clear();
             break;
     }
@@ -238,10 +266,19 @@ void OpenEditor(lv_obj_t* anchor, KosyncField field) {
     lv_obj_set_size(buttons, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(buttons, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    MakeButton(buttons, "Huỷ", [](lv_event_t*) { CloseEditor(); });
-    MakeButton(buttons, "Lưu", [](lv_event_t*) { SaveEditor(); });
+    MakeButton(buttons, "Cancel", [](lv_event_t*) { CloseEditor(); });
+    if (field == KosyncField::kPassword) {
+        lv_obj_t* reveal = MakeButton(buttons, "Show", [](lv_event_t* e) {
+            s_ui.show_password = !s_ui.show_password;
+            lv_obj_t* label = lv_obj_get_child(lv_event_get_current_target_obj(e), 0);
+            lv_label_set_text(label, s_ui.show_password ? "Hide" : "Show");
+            RefreshEditLabel();
+        });
+        (void)reveal;
+    }
+    MakeButton(buttons, "Save", [](lv_event_t*) { SaveEditor(); });
 
-    s_ui.keyboard = ScreenKeyboardCreate(screen, OnKeyboard);
+    s_ui.keyboard = ScreenKeyboardCreate(screen, nullptr, OnKeyboard);
     if (s_ui.keyboard != nullptr) {
         ScreenKeyboardReset(s_ui.keyboard);
         lv_obj_move_foreground(s_ui.keyboard);
@@ -256,9 +293,9 @@ void OnToggle(lv_event_t* e) {
     config.enabled = lv_obj_has_state(lv_event_get_current_target_obj(e), LV_STATE_CHECKED);
     KosyncSaveConfig(config);
     if (config.enabled && !KosyncReady(config)) {
-        SetStatus("Nhập máy chủ, tên đăng nhập và mật khẩu để bắt đầu đồng bộ.");
+        SetStatus("Enter server, username and password to start syncing.");
     } else {
-        SetStatus(config.enabled ? "Đã bật đồng bộ." : "Đã tắt đồng bộ.");
+        SetStatus(config.enabled ? "Sync enabled." : "Sync disabled.");
     }
 }
 
@@ -272,16 +309,16 @@ void ShowAuthResult(void* user_data) {
         return;
     }
     if (s_auth_ok) {
-        SetStatus("Kết nối được. Tài khoản đúng.");
+        SetStatus("Connected. Account verified.");
         return;
     }
     char text[96];
     if (s_auth_status == 401 || s_auth_status == 403) {
-        std::snprintf(text, sizeof(text), "Sai tên đăng nhập hoặc mật khẩu (HTTP %d).", s_auth_status);
+        std::snprintf(text, sizeof(text), "Invalid username or password (HTTP %d).", s_auth_status);
     } else if (s_auth_status == 0) {
-        std::snprintf(text, sizeof(text), "Không kết nối được máy chủ. Kiểm tra Wi-Fi và địa chỉ.");
+        std::snprintf(text, sizeof(text), "Cannot connect. Check Wi-Fi and server address.");
     } else {
-        std::snprintf(text, sizeof(text), "Máy chủ trả về HTTP %d.", s_auth_status);
+        std::snprintf(text, sizeof(text), "Server returned HTTP %d.", s_auth_status);
     }
     SetStatus(text);
 }
@@ -289,10 +326,10 @@ void ShowAuthResult(void* user_data) {
 void OnTestClicked(lv_event_t*) {
     const KosyncConfig config = KosyncLoadConfig();
     if (config.server.empty() || config.username.empty() || config.userkey.empty()) {
-        SetStatus("Hãy nhập máy chủ, tên đăng nhập và mật khẩu trước.");
+        SetStatus("Enter server, username and password first.");
         return;
     }
-    SetStatus("Đang kiểm tra...");
+    SetStatus("Checking...");
     const uint32_t generation = s_generation.load();
     const bool scheduled = KosyncRequestAuth(config, [generation](bool ok, int status) {
         s_auth_ok = ok;
@@ -300,8 +337,52 @@ void OnTestClicked(lv_event_t*) {
         ScreenLvAsync(ShowAuthResult, reinterpret_cast<void*>(static_cast<uintptr_t>(generation)));
     });
     if (!scheduled) {
-        SetStatus("Máy đang bận, thử lại sau.");
+        SetStatus("Busy. Try again.");
     }
+}
+
+void UpdateLastSync(){
+    if(!s_ui.last_sync)return;
+    const time_t when=static_cast<time_t>(KosyncLastPushTime(s_ui.book_path));
+    struct tm local{};
+    char text[64]="Not confirmed";
+    if(when>1577836800&&localtime_r(&when,&local))std::strftime(text,sizeof(text),"%b %d, %H:%M",&local);
+    lv_label_set_text(s_ui.last_sync,text);
+}
+struct ManualResult{uint32_t generation;std::string message;};
+void FinishManual(uint32_t generation,const char* message){
+    auto* result=new(std::nothrow) ManualResult{generation,message};
+    if(!result)return;
+    if(!ScreenLvAsync([](void* arg){
+        std::unique_ptr<ManualResult> result(static_cast<ManualResult*>(arg));
+        if(result->generation!=s_generation.load())return;
+        if(s_ui.sync_button)lv_obj_clear_state(s_ui.sync_button,LV_STATE_DISABLED);
+        SetStatus(result->message.c_str());UpdateLastSync();
+    },result))delete result;
+}
+void OnSyncNow(lv_event_t*){
+    if(!KosyncReady(KosyncLoadConfig())){SetStatus("Enable sync and set up your account first.");return;}
+    const auto path=s_ui.book_path;
+    BookSession::ProgressPeek peek{};
+    if(path.empty()||!BookProgressCacheTryGet(path.c_str(),peek)||peek.progress_x10<0){
+        SetStatus("Open your book first to load its reading position.");return;
+    }
+    const auto generation=s_generation.load();
+    const int local=peek.progress_x10;
+    lv_obj_add_state(s_ui.sync_button,LV_STATE_DISABLED);
+    SetStatus("Checking remote progress...");
+    if(!KosyncRequestPull(path,[generation,path,local](bool ok,const KosyncRemote& remote){
+        if(generation!=s_generation.load())return;
+        if(!ok){FinishManual(generation,"Could not check remote progress. Nothing uploaded.");return;}
+        if(remote.found&&remote.permille>local){
+            FinishManual(generation,"Remote position is ahead. Open the book to resume it.");return;
+        }
+        // The manual screen has percentage only. Do not replace an equal remote XPointer.
+        if(remote.found&&remote.permille==local){FinishManual(generation,"Progress already matches.");return;}
+        if(!KosyncRequestPush(path,local,-1,[generation](bool saved){
+            FinishManual(generation,saved?"Reading progress uploaded.":"Upload failed. Try again.");
+        }))FinishManual(generation,"Sync is busy or disabled.");
+    }))FinishManual(generation,"Sync could not start.");
 }
 
 }  // namespace
@@ -311,27 +392,52 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     s_ui = {};
     s_generation.fetch_add(1);
 
-    auto* toggle_section = SettingsCreateSection(page, "Đồng bộ KOReader");
+    auto* hero=MlBox(page,false);
+    lv_obj_set_size(hero,LV_PCT(100),MlD(106));
+    MlAtelierArt(hero,true,0);
+    auto* brand=MlLabel(hero,"monoleaf. sync",MlText::Title);lv_obj_set_pos(brand,MlD(10),MlD(14));
+    auto* intro=MlLabel(hero,"Keep your reading position across devices.",MlText::Key,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(intro,MlD(10),MlD(38));
+    s_ui.book_path=BookHomeSnapshotLoadLatestAbsPath();
+    auto* card=MlCard(page,10);
+    auto* book=MlRow(card,8);lv_obj_set_width(book,LV_PCT(100));
+    auto* cover=MlBox(book,false);lv_obj_set_size(cover,MlD(72),MlD(96));
+    if(!HomeMinimal_AttachCachedCover(cover,s_ui.book_path,MlD(72),MlD(96))){
+        auto* placeholder=MlLabel(cover,"EPUB",MlText::Meta);lv_obj_center(placeholder);
+    }
+    auto* detail=MlColumn(book,4);lv_obj_set_width(detail,0);lv_obj_set_flex_grow(detail,1);
+    MlLabel(detail,"CURRENT BOOK",MlText::Caps);
+    const auto title=s_ui.book_path.empty()?std::string("No book selected"):TitleFromPath(s_ui.book_path.c_str());
+    MlLabel(detail,title.c_str(),MlText::Key,LV_PCT(100),LV_LABEL_LONG_DOT);
+    BookSession::ProgressPeek peek{};
+    const bool known=!s_ui.book_path.empty()&&BookProgressCacheTryGet(s_ui.book_path.c_str(),peek)&&peek.progress_x10>=0;
+    char progress[32]="Progress unavailable";
+    if(known)std::snprintf(progress,sizeof(progress),"%d%% read",peek.progress_x10/10);
+    MlLabel(detail,progress,MlText::Key);
+    if(known)MlProgress(detail,MlD(170),5,peek.progress_x10);
+    auto* toggle_section = SettingsCreateSection(page, "Reading progress");
     auto* toggle_group = SettingsCreateListGroup(toggle_section);
-    s_ui.toggle = SettingsCreateToggle(toggle_group, "Đồng bộ tiến độ đọc", OnToggle);
-    SettingsCreateSectionHint(toggle_section,
-                              "Lưu trang đang đọc khi đóng sách, và hỏi nhảy tới chỗ máy khác đã đọc xa hơn. "
-                              "Dùng được với KOReader và các máy Monoleaf khác.");
-
-    auto* account = SettingsCreateSection(page, "Tài khoản");
+    auto* last_row = SettingsCreateListRow(toggle_group, "Last upload", "Not confirmed", nullptr, 0, false);
+    s_ui.last_sync = RowValueLabel(last_row);
+    UpdateLastSync();
+    s_ui.toggle = SettingsCreateToggle(toggle_group, "Automatic sync", OnToggle);
+    s_ui.sync_button=MlPillButton(page,"Sync now",true,44,OnSyncNow);
+    s_ui.status=SettingsCreateSectionHint(page,"Pulls progress when opening a book; saves changed progress while reading (Wi-Fi woken at most every 15 min) and when closing.");
+    auto* account = SettingsCreateSection(page, "Account");
     auto* group = SettingsCreateListGroup(account);
-    s_ui.server_row = SettingsCreateListRow(group, "Máy chủ", "...", OnFieldClicked,
+    s_ui.server_row = SettingsCreateListRow(group, "Server", "...", OnFieldClicked,
                                             static_cast<intptr_t>(KosyncField::kServer));
     s_ui.user_row =
-        SettingsCreateListRow(group, "Tên đăng nhập", "...", OnFieldClicked, static_cast<intptr_t>(KosyncField::kUser));
-    s_ui.password_row = SettingsCreateListRow(group, "Mật khẩu", "...", OnFieldClicked,
+        SettingsCreateListRow(group, "Username", "...", OnFieldClicked, static_cast<intptr_t>(KosyncField::kUser));
+    s_ui.password_row = SettingsCreateListRow(group, "Password", "...", OnFieldClicked,
                                               static_cast<intptr_t>(KosyncField::kPassword));
-    SettingsCreateListRow(group, "Kiểm tra kết nối", "", OnTestClicked, 0);
+    s_ui.match_row = SettingsCreateListRow(group, "Match books by", "...", OnMatchClicked, 0);
+    SettingsCreateListRow(group, "Test connection", "", OnTestClicked, 0);
 
-    s_ui.status = SettingsCreateSectionHint(account,
-                                            "Tạo tài khoản miễn phí trong KOReader (Tools → Progress sync → "
-                                            "Register) rồi nhập giống hệt ở đây. Vị trí khớp theo phần trăm, "
-                                            "nên KOReader có thể lệch vài dòng.");
+    SettingsCreateSectionHint(account,
+                                            "Create a free KOReader account (Tools → Progress sync → "
+                                            "Register), then enter the same credentials here. Position matches by percentage, "
+                                            "so KOReader may differ by a few lines. Match books by must be the same on every device: "
+                                            "File content = KOReader Binary, File name = KOReader Filename.");
     Refresh();
 }
 

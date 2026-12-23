@@ -28,5 +28,25 @@ bool HomeMinimal_OnPageKey(const char* key, bool long_press);
 /** @brief Ứng dụng được phép mở trong bản tối giản. */
 bool HomeMinimal_AppAllowed(int ui_app_id);
 
-/** @brief Chuỗi giao diện theo ngôn ngữ hệ thống: zh-CN → tiếng Trung, còn lại → tiếng Anh (hoặc Việt). */
+/** @brief English-only UI: keep the legacy call signature for existing call sites. */
 const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh);
+
+// Home short-click actions share the same map as the on-screen icons.
+bool HomeMinimal_HandleBottomKey(int index);
+lv_obj_t* HomeMinimal_CreateKeySettings();
+
+#include <string>
+// UI thread only; never reads SD during standby.
+bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
+// All cover snapshot functions require the display lock; no SD access or decoding.
+bool HomeMinimal_AttachStandbyCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
+void HomeMinimal_ClearStandbyCover();
+void HomeMinimal_PinPowerOffCover(bool from_standby);
+bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
+void HomeMinimal_ClearPowerOffCover();
+
+// Call on UI task after reader first page is presented; no synchronous SD I/O.
+void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author);
+
+// Home style defaults to Minimal; Classic preserves the previous Atelier layout.
+bool HomeMinimal_IsClassic();

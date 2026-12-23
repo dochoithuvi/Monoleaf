@@ -13,6 +13,7 @@
 #include <esp_psram.h>
 #include <freertos/FreeRTOS.h>
 #include <lvgl.h>
+#include "infra/storage/file_size.h"
 #include "sysmgmt/update/firmware_update.h"
 #include "ui/apps/settings/settings_tabs.h"
 #include "assets/lang_config.h"
@@ -26,7 +27,10 @@
 #include "sysmgmt/update/update_presentation.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "infra/monoleaf_config.h"
+#include "infra/monoleaf_version.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/screen_text.h"
+#include "ui/home/monoleaf_ui.h"
 
 static constexpr const char* TAG = "SettingsAbout";
 
@@ -34,6 +38,21 @@ static std::atomic<bool> s_tab_alive{false};
 static std::atomic<uint32_t> s_check_gen{0};
 static std::atomic<bool> s_check_busy{false};
 static bool s_about_prompt = false;  // LVGL task / lock only.
+#if METALIO_MINIMAL_UI
+static lv_obj_t* s_update_status=nullptr;
+static lv_obj_t* s_update_version=nullptr;
+static lv_obj_t* s_update_notes=nullptr;
+static lv_obj_t* s_update_check=nullptr;
+static lv_obj_t* s_update_install=nullptr;
+static FirmwareCheckResult s_update_offer;
+static void UpdatePageStatus(const char* text) {
+    if(s_update_status && lv_obj_is_valid(s_update_status) && text) lv_label_set_text(s_update_status,text);
+}
+static void UpdatePageBusy(bool busy) {
+    if(s_update_check) lv_obj_set_state(s_update_check,LV_STATE_DISABLED,busy);
+    if(s_update_install) lv_obj_set_state(s_update_install,LV_STATE_DISABLED,busy);
+}
+#endif
 
 struct SettingsAboutTabSettingsAboutInfoItem {
     const char* label;
@@ -45,18 +64,6 @@ struct SettingsAboutTabCheckResultMsg {
     uint32_t gen = 0;            // 页面请求代次
     FirmwareCheckResult result;  // 领域查询结果，不截断下载地址
 };
-
-static void FormatBytes(char* out, size_t out_len, uint64_t bytes) {
-    if (bytes >= (1024ull * 1024ull * 1024ull)) {
-        std::snprintf(out, out_len, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
-    } else if (bytes >= (1024ull * 1024ull)) {
-        std::snprintf(out, out_len, "%.1f MB", bytes / (1024.0 * 1024.0));
-    } else if (bytes >= 1024ull) {
-        std::snprintf(out, out_len, "%.0f KB", bytes / 1024.0);
-    } else {
-        std::snprintf(out, out_len, "%llu B", (unsigned long long)bytes);
-    }
-}
 
 static void CollectInfoItems(SettingsAboutTabSettingsAboutInfoItem* items, int* count) {
     const auto* app_desc = esp_app_get_description();
@@ -91,7 +98,7 @@ static void CollectInfoItems(SettingsAboutTabSettingsAboutInfoItem* items, int* 
 
     items[idx].label = LangString_SETTINGS_ABOUT_FW;
     items[idx].firmware_row = true;
-    std::snprintf(items[idx].value, sizeof(items[idx].value), LangString_SETTINGS_ABOUT_FW_VER_FMT, app_desc->version);
+    std::snprintf(items[idx].value, sizeof(items[idx].value), LangString_SETTINGS_ABOUT_FW_VER_FMT, MonoleafDisplayVersion(app_desc->version).c_str());
     ++idx;
 
     items[idx].label = LangString_SETTINGS_ABOUT_BUILD;
@@ -111,7 +118,7 @@ static void CollectInfoItems(SettingsAboutTabSettingsAboutInfoItem* items, int* 
     {
         uint32_t flash_size = 0;
         esp_flash_get_size(nullptr, &flash_size);
-        FormatBytes(items[idx].value, sizeof(items[idx].value), flash_size);
+        FormatFileSize(items[idx].value, sizeof(items[idx].value), flash_size, FileSizeStyle::Bytes);
     }
     ++idx;
 
@@ -121,7 +128,7 @@ static void CollectInfoItems(SettingsAboutTabSettingsAboutInfoItem* items, int* 
         if (psram_total == 0) {
             std::snprintf(items[idx].value, sizeof(items[idx].value), "%s", LangString_SETTINGS_ABOUT_NONE);
         } else {
-            FormatBytes(items[idx].value, sizeof(items[idx].value), psram_total);
+            FormatFileSize(items[idx].value, sizeof(items[idx].value), psram_total, FileSizeStyle::Bytes);
         }
     }
     ++idx;
@@ -130,6 +137,9 @@ static void CollectInfoItems(SettingsAboutTabSettingsAboutInfoItem* items, int* 
 }
 
 static void SetStatusTip(const char* text) {
+#if METALIO_MINIMAL_UI
+    if(s_update_status){UpdatePageStatus(text);return;}
+#endif
     auto* display = Board::GetInstance().GetDisplay();
     if (display != nullptr && text != nullptr) {
         display->SetStatus(text);
@@ -154,6 +164,29 @@ static void AsyncApplyCheckResult(void* p) try {
         return;
     }
 
+#if METALIO_MINIMAL_UI
+    if(s_update_status){
+        s_update_offer=std::move(msg->result);
+        const bool available=s_update_offer.status==FirmwareCheckStatus::Available && !s_update_offer.url.empty();
+        const bool installer=s_update_offer.status==FirmwareCheckStatus::Current && !s_update_offer.version.empty();
+        if(available || installer){
+            const std::string version=std::string("monoleaf. ")+MonoleafDisplayVersion(s_update_offer.version.c_str());
+            lv_label_set_text(s_update_version,version.c_str());
+            UpdatePageStatus(available?"Update available":"New version · USB installer required");
+            lv_label_set_text(s_update_notes,s_update_offer.notes.empty()?"Release notes unavailable.":s_update_offer.notes.c_str());
+            lv_obj_clear_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
+        }else{
+            lv_label_set_text(s_update_version,"No update selected");
+            UpdatePageStatus(s_update_offer.status==FirmwareCheckStatus::Current?"You're up to date.":
+                (!s_update_offer.notes.empty()?s_update_offer.notes.c_str():"Check failed or interrupted. Connect Wi-Fi and retry."));
+            lv_obj_add_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
+        }
+        lv_obj_set_flag(s_update_install,LV_OBJ_FLAG_HIDDEN,!available);
+        s_check_busy.store(false,std::memory_order_release);
+        UpdatePageBusy(false);
+        return;
+    }
+#endif
     if (msg->result.status != FirmwareCheckStatus::Available) {
         SetStatusTip(msg->result.status != FirmwareCheckStatus::Current ? LangString_OTA_CHECK_FAILED
                                                                         : LangString_OTA_ALREADY_LATEST);
@@ -188,6 +221,9 @@ static void AsyncApplyCheckResult(void* p) try {
 } catch (const std::bad_alloc&) {
     s_check_busy.store(false, std::memory_order_release);
     ESP_LOGE(TAG, "operation=present_firmware_check result=no_memory");
+#if METALIO_MINIMAL_UI
+    UpdatePageBusy(false);
+#endif
     SetStatusTip(LangString_OTA_CHECK_FAILED);
 }
 
@@ -201,6 +237,9 @@ static void PostCheckResult(uint32_t gen, FirmwareCheckResult result) {
             if (!posted) {
                 s_check_busy.store(false, std::memory_order_release);
                 SetStatusTip(LangString_OTA_CHECK_FAILED);
+#if METALIO_MINIMAL_UI
+                UpdatePageBusy(false);
+#endif
                 ESP_LOGE(TAG, "operation=present_firmware_check result=dispatch_failed");
             }
         }
@@ -215,10 +254,11 @@ static void OnFirmwareRowClicked(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
         return;
     }
+    lv_event_stop_bubbling(e);
     if (!s_tab_alive.load(std::memory_order_acquire)) {
         return;
     }
-    if (s_check_busy.exchange(true, std::memory_order_acq_rel)) {
+    if (FirmwareUpdate::GetInstance().IsBusy() || s_check_busy.exchange(true, std::memory_order_acq_rel)) {
         return;
     }
     if (OtaConfirmDialog::IsActive()) {
@@ -228,6 +268,16 @@ static void OnFirmwareRowClicked(lv_event_t* e) {
 
     const uint32_t gen = s_check_gen.fetch_add(1, std::memory_order_acq_rel) + 1;
     SetStatusTip(LangString_CHECKING_NEW_VERSION);
+#if METALIO_MINIMAL_UI
+    if(s_update_status){
+        s_update_offer={};
+        lv_obj_add_flag(s_update_install,LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(s_update_version,"Checking...");
+        UpdatePageStatus(Board::GetInstance().IsNetworkReady()?"Checking for updates...":"Connecting to saved Wi-Fi...");
+        UpdatePageBusy(true);
+    }
+#endif
     if (!FirmwareUpdate::GetInstance().RequestVersionCheck(
             [gen] {
                 return s_tab_alive.load(std::memory_order_acquire) &&
@@ -236,12 +286,72 @@ static void OnFirmwareRowClicked(lv_event_t* e) {
             [gen](FirmwareCheckResult result) { PostCheckResult(gen, std::move(result)); })) {
         SetStatusTip(LangString_OTA_CHECK_FAILED);
         s_check_busy.store(false, std::memory_order_release);
+#if METALIO_MINIMAL_UI
+        UpdatePageBusy(false);
+#endif
     }
 }
 
+#if METALIO_MINIMAL_UI
+static void InstallCheckedUpdate(lv_event_t*) {
+    if(!s_update_status || s_update_offer.status!=FirmwareCheckStatus::Available ||
+       s_update_offer.url.empty() || FirmwareUpdate::GetInstance().IsBusy() || s_check_busy.exchange(true,std::memory_order_acq_rel)) return;
+    const auto gen=s_check_gen.load(std::memory_order_acquire);
+    UpdatePageBusy(true);
+    const bool shown=OtaConfirmDialog::ShowAsync(MonoleafDisplayVersion(s_update_offer.current.c_str()).c_str(),
+        MonoleafDisplayVersion(s_update_offer.version.c_str()).c_str(),
+        OtaConfirmDialog::Mode::About,[gen](OtaConfirmDialog::Choice choice){
+            if(gen!=s_check_gen.load(std::memory_order_acquire)) return;
+            s_about_prompt=false;
+            s_check_busy.store(false,std::memory_order_release);
+            UpdatePageBusy(false);
+            if(choice!=OtaConfirmDialog::Choice::Upgrade || !s_update_status) return;
+            if(FirmwareUpdate::GetInstance().RequestFromUrl(s_update_offer.url,s_update_offer.current,s_update_offer.version)){
+                // The full-screen updater owns interaction while busy.
+                // On failure the user can retry from this page without reopening it.
+                UpdatePageStatus("Update requested. Check again if installation fails.");
+            }else UpdatePageStatus("Could not start update. Try again.");
+        });
+    s_about_prompt=shown;
+    if(!shown){
+        s_check_busy.store(false,std::memory_order_release);
+        UpdatePageBusy(false);
+        UpdatePageStatus("Could not open confirmation. Try again.");
+    }
+}
+
+void SettingsSoftwareUpdate_Build(lv_obj_t* page){
+    s_check_gen.fetch_add(1,std::memory_order_acq_rel);
+    s_check_busy.store(false,std::memory_order_release);
+    s_tab_alive.store(true,std::memory_order_release);
+    s_update_offer={};
+    auto* hero=MlBox(page,false);
+    lv_obj_add_event_cb(hero,[](lv_event_t*){SettingsAboutTab_Reset();},LV_EVENT_DELETE,nullptr);
+    lv_obj_set_size(hero,LV_PCT(100),MlD(108));
+    MlAtelierArt(hero,true,0);
+    auto* brand=MlLabel(hero,kMlWordmark,MlText::Hero);
+    lv_obj_set_pos(brand,MlD(12),MlD(12));
+    auto* edition=MlLabel(hero,"Atelier · Test channel",MlText::Meta);
+    lv_obj_set_pos(edition,MlD(12),MlD(45));
+    auto* info=SettingsCreateListGroup(page);
+    SettingsCreateListRow(info,"Current version",MonoleafDisplayVersion(esp_app_get_description()->version).c_str(),nullptr);
+    auto* card=MlCard(page,12);
+    s_update_status=MlLabel(card,"Check for a new release over Wi-Fi.",MlText::Key,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    s_update_version=MlLabel(card,"No update selected",MlText::Title,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    s_update_notes=MlLabel(card,"",MlText::Body,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    lv_obj_add_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
+    s_update_install=MlPillButton(page,"Download & install",true,44,InstallCheckedUpdate);
+    lv_obj_set_width(s_update_install,LV_PCT(100));
+    lv_obj_add_flag(s_update_install,LV_OBJ_FLAG_HIDDEN);
+    s_update_check=MlPillButton(page,"Check for updates",false,44,OnFirmwareRowClicked);
+    lv_obj_set_width(s_update_check,LV_PCT(100));
+    MlLabel(page,"OTA checks font and resource compatibility. If USB is required, use the Web Installer. Back up before updating.",MlText::Meta,LV_PCT(100),LV_LABEL_LONG_WRAP);
+}
+#endif
+
 static lv_obj_t* CreateInfoRow(lv_obj_t* parent, const SettingsAboutTabSettingsAboutInfoItem& item, bool with_divider) {
     auto* row = SettingsCreateListRow(parent, item.label, item.value,
-                                      item.firmware_row ? OnFirmwareRowClicked : nullptr);
+                                      METALIO_MINIMAL_UI ? nullptr : (item.firmware_row ? OnFirmwareRowClicked : nullptr));
     if (!with_divider) {
         lv_obj_set_style_border_width(row, 0, 0);
     }
@@ -264,17 +374,14 @@ void SettingsAboutTab_Build(lv_obj_t* page) {
     for (int i = 0; i < count; ++i) {
         CreateInfoRow(list, items[i], i + 1 < count);
     }
-#if METALIO_MINIMAL_UI
-    // Monoleaf: a visible way to look for a new release on GitHub (tapping the version row does the same).
-    auto* update_section = SettingsCreateSection(page, "Firmware update");
-    auto* update_list = SettingsCreateListGroup(update_section);
-    SettingsCreateListRow(update_list, "Check for updates", "GitHub", OnFirmwareRowClicked);
-    SettingsCreateSectionHint(update_section,
-                              "Needs Wi-Fi. New Monoleaf versions are also offered automatically after start-up.");
-#endif
+
 }
 
 void SettingsAboutTab_Reset() {
+#if METALIO_MINIMAL_UI
+    s_update_status=s_update_version=s_update_notes=s_update_check=s_update_install=nullptr;
+    s_update_offer={};
+#endif
     s_tab_alive.store(false, std::memory_order_release);
     s_check_gen.fetch_add(1, std::memory_order_acq_rel);
     s_check_busy.store(false, std::memory_order_release);

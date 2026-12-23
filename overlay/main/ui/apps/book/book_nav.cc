@@ -10,6 +10,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lvgl.h>
+#include "infra/monoleaf_perf.h"
 #include "business/conversation/conversation_presentation.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_nav.h"
@@ -39,6 +40,8 @@
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_reader_orient.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
+#include "ui/apps/book/settings/book_audiobook_ctrl.h"
+#include "business/audiobook/audiobook_session.h"
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/settings/book_font_multi.h"
@@ -70,7 +73,14 @@ static bool page_work_busy = false;                                  // 仅由 U
 static uint32_t page_work_generation = 0;                            // 在途页面任务接受时的代次
 static int pending_direction = 0;                                    // 成功导航后保留到实际正文发布的移动方向
 static std::vector<std::unique_ptr<ReaderPageResult>> prefetched; // 按位置接管的可选页面
-static int prefetch_failed = 0; // 当前位置已失败的距离，避免无休止重试
+// Remember every failed nearby slot, not only the most recent failure.
+static uint8_t prefetch_failed_mask = 0;
+static uint8_t PrefetchFailureBit(int distance) {
+    if (distance == 0 || distance < -3 || distance > 3) return 0;
+    return static_cast<uint8_t>(1u << (distance < 0 ? distance + 3 : distance + 2));
+}
+static void MarkPrefetchFailed(int distance) { prefetch_failed_mask |= PrefetchFailureBit(distance); }
+static bool PrefetchFailed(int distance) { return (prefetch_failed_mask & PrefetchFailureBit(distance)) != 0; }
 static int prefetch_direction = 1; // 最近一次实际翻页方向
 static std::recursive_mutex prefetch_mutex; // 保护回收回调与 UI 缓存访问
 static std::atomic<bool> prefetch_reclaim_pending{false};
@@ -181,6 +191,7 @@ static bool CanPrefetchReaderPage() {
     const size_t frame = size_t(std::max<int>(0, st.reader.viewport_w)) * std::max<int>(0, st.reader.viewport_h);
     const size_t used = PrefetchBytes();
     return frame && FirmwarePrefetchAllowed() &&
+           used <= 2 * frame && frame <= 2 * frame - used &&
            used + frame <= FirmwarePsramCacheBudget(used) &&
            FirmwarePsramCanAllocate(frame * 2);
 }
@@ -278,7 +289,8 @@ static void BuildBookLibraryPage() {
         return;
     }
     if (shelf.back_root == BookUiState::NavRoot::kHome) {
-        RenderReadingHome();
+        ScreenRequestHome();
+        return;
     } else if (!RenderBookshelfPage()) {
         return;
     }
@@ -462,6 +474,7 @@ void WarnReaderWorkersBusy(const char* where) {
 
 void ReleaseReaderSessionForLeave() {
     MonoleafKosyncOnBookClosing();  // Monoleaf: KOReader sync
+    BookAudiobookLeaveReader();
     CancelReaderPageWork();
     EndReadingTimeTracking();
     StopReaderAutoOrient();
@@ -491,7 +504,7 @@ void ReleaseReaderSessionForLeave() {
     ClearSettingsSheetWidgetRefs();
     StopTtfPollTimer();
     st.ttf.ttf_mode = BookUiState::TtfMode::kNone;
-    st.ttf.ttf_pick.clear();
+    st.ttf.ttf_pick = {};
     st.ttf.ttf_page = 0;
     st.ttf.ttf_size_px = kTtfConvertSizeDefault;
     st.tap.tap_zone_pick_cell = -1;
@@ -694,6 +707,7 @@ bool RequestReaderNavigation(BookNavKind kind, int value) {
         (pending || ready || (page_work_busy && !prefetching && page_work_generation == generation))) {
         return true;
     }
+    if (kind != BookNavKind::kRefresh) MonoleafKosyncOnReaderNavigation();
     pending_kind = kind;
     pending_value = relative ? std::clamp(value, -128, 128) : value;
     if (!relative && kind != BookNavKind::kRefresh) {
@@ -746,6 +760,7 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
             ReaderAutoTurnPageMoved();
             pending_direction = moved;
             prefetch_direction = moved;
+            BookAudiobookNotifyPageChanged(AudiobookSessionWantsResume());
         }
         // 跨章更换分页文件；同章页面可以继续接管已有游标。
         if (result->kind == BookNavKind::kDelta && moved && old_position.chapter == position.chapter) {
@@ -753,8 +768,11 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
                 page->value -= result->value;
             }
             prefetched.erase(std::remove_if(prefetched.begin(), prefetched.end(),
-                                            [](const auto& page) { return page->value == 0; }), prefetched.end());
-            prefetch_failed = 0;
+                                            [](const auto& page) {
+                                                const int distance=page->value*prefetch_direction;
+                                                return distance<=0 || distance>3;
+                                            }), prefetched.end());
+            prefetch_failed_mask = 0;
         } else if (result->kind != BookNavKind::kRefresh) {
             InvalidateReaderPagePrefetch();
         }
@@ -801,6 +819,14 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
         }
     }
     const auto now = esp_timer_get_time();
+    // Monoleaf 1.5.8: background work from the book open waits for this first publish, whatever its outcome.
+    BookRunPostOpenWork();
+    if (ready) {
+        // Monoleaf 1.5.8 trace: every published page, not only the ones over 500 ms.
+        mlperf::Record(mlperf::Stat::PageQueue, ready->queue_us);
+        mlperf::Record(mlperf::Stat::PageWork, ready->navigation_us + ready->raster_us);
+        mlperf::Record(mlperf::Stat::PageTotal, now - ready->started_us);
+    }
     if (ready && now - ready->started_us > 500000) {
         static int64_t last_log = 0;
         static unsigned suppressed = 0;
@@ -822,6 +848,8 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
 }
 
 void PollReaderPageWork() {
+    BookAudiobookPoll();
+    PollReaderAutoTurn();
     static FirmwareCacheReclaimer reclaimer(ReclaimReaderPrefetch, nullptr);
     std::lock_guard<std::recursive_mutex> cache_lock(prefetch_mutex);
     if (prefetch_reclaim_pending.exchange(false)) {
@@ -844,7 +872,7 @@ void PollReaderPageWork() {
         if ((!output->navigation_ready ||
              (!output->chapter_only && (!output->ok || output->raster.empty()))) &&
             !output->deferred && !discard_prefetch) {
-            prefetch_failed = prefetch_value;
+            MarkPrefetchFailed(prefetch_value);
         }
         if (!discard_prefetch && output->token == generation && output->navigation_ready && st.reader.session &&
             ((output->ok && !output->raster.empty()) ||
@@ -869,11 +897,11 @@ void PollReaderPageWork() {
                 try {
                     prefetched.push_back(std::move(output));
                 } catch (const std::bad_alloc&) {
-                    prefetch_failed = prefetch_value;
+                    MarkPrefetchFailed(prefetch_value);
                     ESP_LOGD(kTag, "operation=prefetch stage=retain result=no_memory");
                 }
             } else {
-                prefetch_failed = prefetch_value;
+                MarkPrefetchFailed(prefetch_value);
             }
         }
         output.reset();
@@ -901,7 +929,7 @@ void PollReaderPageWork() {
     const uint32_t resumed = FirmwarePrefetchResumeGeneration();
     if (resumed != resumed_generation && FirmwarePrefetchAllowed() && !ReaderWorkersBusy()) {
         resumed_generation = resumed;
-        prefetch_failed = 0;
+        prefetch_failed_mask = 0;
         if (!pending && st.reader.session && st.reader.session->IsPageImagesMode() &&
             st.reader.session->CanPrefetchPageImage()) {
             StartPageImageWorker();
@@ -930,16 +958,20 @@ void PollReaderPageWork() {
                                   : session.ChapterIndex() > 0;
         const int boundary = prefetch_direction > 0 ? session.PageCount() - session.CurrentPage()
                                                    : -session.CurrentPage() - 1;
-        const bool prepare_chapter = adjacent && !session.HasCurrentPagePreview();
-        for (int offset = 1; size_t(offset) <= prefetched.size() + 3; ++offset) {
-            const int distance = offset == 2 && prepare_chapter ? boundary
-                                 : (offset > 2 && prepare_chapter ? offset - 1 : offset) * prefetch_direction;
+        const bool near_boundary = boundary >= -3 && boundary <= 3;
+        const bool prepare_chapter = adjacent && near_boundary && !session.HasCurrentPagePreview();
+        // When the chapter boundary is distant, prioritize the next two page turns
+        // before preparing the following chapter. Keep existing memory limits.
+        const int chapter_slot = prepare_chapter && (boundary > 2 || boundary < -2) ? 3 : 2;
+        for (int offset = 1; offset <= (prepare_chapter ? 3 : 2); ++offset) {
+            const int distance = offset == chapter_slot && prepare_chapter ? boundary
+                                 : (offset > chapter_slot && prepare_chapter ? offset - 1 : offset) * prefetch_direction;
             const int target = st.reader.session->CurrentPage() + distance;
             if ((!st.reader.session->HasCurrentPagePreview() &&
                  (target < -1 || target > st.reader.session->PageCount()))) {
                 break;
             }
-            if (distance == prefetch_failed) {
+            if (PrefetchFailed(distance)) {
                 continue;
             }
             auto found = std::find_if(prefetched.begin(), prefetched.end(),
@@ -951,7 +983,7 @@ void PollReaderPageWork() {
             const size_t frame = size_t(std::max<int>(0, st.reader.viewport_w)) *
                                  std::max<int>(0, st.reader.viewport_h);
             if (chapter_only ? !FirmwarePsramCanAllocate(frame) : !CanPrefetchReaderPage()) {
-                if (offset == 1 && prepare_chapter) {
+                if (offset < chapter_slot && prepare_chapter) {
                     continue;
                 }
                 break;
@@ -965,7 +997,7 @@ void PollReaderPageWork() {
                 prefetched.erase(found);
             }
             if (!page) {
-                prefetch_failed = distance;
+                MarkPrefetchFailed(distance);
                 ESP_LOGD(kTag, "operation=prefetch stage=create_result result=no_memory");
                 break;
             }
@@ -975,7 +1007,7 @@ void PollReaderPageWork() {
             }
             page->chapter_only = chapter_only;
             if (!page->cursor) {
-                prefetch_failed = distance;
+                MarkPrefetchFailed(distance);
                 ESP_LOGD(kTag, "operation=prefetch stage=create_cursor result=unavailable");
                 break;
             }
@@ -990,7 +1022,7 @@ void PollReaderPageWork() {
                 page_work_busy = prefetching = true;
                 prefetch_value = distance;
             } else {
-                prefetch_failed = distance;
+                MarkPrefetchFailed(distance);
             }
             break;
         }
@@ -1082,6 +1114,7 @@ void PollReaderPageWork() {
     result->token = generation;
     result->started_us = requested_us;
     const bool pixels_ready = cached && !result->raster.empty();
+    ESP_LOGD(kTag, "page cache hit=%d raster_ready=%d", cached ? 1 : 0, pixels_ready ? 1 : 0);
     page_work_generation = generation;
     if (cached) {
         result->queue_us = esp_timer_get_time() - requested_us;
@@ -1122,7 +1155,7 @@ void CancelReaderPageWork() {
 void InvalidateReaderPagePrefetch() {
     std::lock_guard<std::recursive_mutex> cache_lock(prefetch_mutex);
     std::vector<std::unique_ptr<ReaderPageResult>>().swap(prefetched);
-    prefetch_failed = 0;
+    prefetch_failed_mask = 0;
     if (prefetching) {
         discard_prefetch = true;
         CancelReaderPagePreparation();

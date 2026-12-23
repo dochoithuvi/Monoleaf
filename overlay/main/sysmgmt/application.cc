@@ -1,6 +1,7 @@
 #include "infra/monoleaf_config.h"
 #include <new>
 #include <esp_log.h>
+#include <esp_app_desc.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <ssid_manager.h>
@@ -21,6 +22,7 @@
 #include "business/conversation/chat_cloud.h"
 #include "business/conversation/conversation_controller.h"
 #include "business/mcp_tool/mcp_tools.h"
+#include "business/sms/sms_modem.h"
 #include "business/telephony/phone_call.h"
 #include "config.h"
 #include "sdkconfig.h"
@@ -35,6 +37,7 @@
 #include "sysmgmt/system_control.h"
 #include "sysmgmt/system_state.h"
 #include "sysmgmt/tasks/task_executor.h"
+#include "sysmgmt/update/bt_chip_update.h"
 #include "sysmgmt/update/firmware_update.h"
 #include "ui/common/drawing/a2ui/a2ui_img_cache.h"
 #include "ui/common/drawing/display.h"
@@ -221,6 +224,7 @@ bool Application::Start() try {
 #if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
     // 须在模组启动前注册，首次联网即可接收来电
     PhoneCallInit();
+    SmsModemInit();
 #endif
     /* 有已存 WiFi：等保网时长；失败不 SoftAP。无 SSID 跳过联网，到设置→网络机上配网 */
     board.StartNetwork();
@@ -235,8 +239,7 @@ bool Application::Start() try {
 #if METALIO_MINIMAL_UI
     // Monoleaf: hỏi GitHub Releases của Monoleaf (không phải máy chủ Cloud Zao), không kích hoạt AI.
     // Có bản mới thì hiện hộp thoại hỏi; lỗi mạng thì im lặng. Vẫn cập nhật được bằng thẻ nhớ hoặc USB.
-    FirmwareUpdate::GetInstance().CheckVersion();
-    BootStandbyCheckpoint();
+    // Stability candidate: keep network update checks user-initiated; no boot modal.
     TimeServiceSyncNetwork();
     BootStandbyCheckpoint();
 #else
@@ -263,11 +266,18 @@ bool Application::Start() try {
     // Core readiness must not wait for optional weather/checklist HTTP requests.
     SystemState::GetInstance().MarkReady();
     ESP_LOGI(TAG, "Boot core ready; activation polling and PTT enabled");
+    {
+        // Monoleaf 1.5.8 trace: tie each runtime log to the exact image (needed to decode callback addresses).
+        char elf[17]{};
+        esp_app_get_elf_sha256(elf, sizeof(elf));
+        ESP_LOGI(TAG, "Monoleaf build version=%s elf=%s", esp_app_get_description()->version, elf);
+    }
     FirmwareMemoryCheckpoint("boot-complete");
 #if METALIO_MINIMAL_UI
     (void)conversation;  // không chuẩn bị giọng nói: tiết kiệm pin
 #else
     conversation.OnSystemReady();
+    BtChipUpdate::RequestOnBoot();
 #endif
 
     ESP_LOGI(TAG, "Boot background warmup begin");
@@ -346,30 +356,7 @@ void Application::DispatchClockTick() {
     auto& conversation = ConversationController::GetInstance();
     auto& firmware = FirmwareUpdate::GetInstance();
     auto& polling = ActivationPolling::GetInstance();
-#if METALIO_MINIMAL_UI
-    // Monoleaf: if Wi-Fi was not up at boot, look for a new release once it is (every 2 minutes until one check
-    // has succeeded). Never during standby or an update.
-    if (SystemState::GetInstance().IsReady() && tick % 120 == 60 && !firmware.VersionChecked() &&
-        !StandbyPresentation::IsActive() && !firmware.IsBusy() && Board::GetInstance().IsNetworkReady() &&
-        !Board::GetInstance().IsWifiConfigMode() && !activation_work_queued_.exchange(true)) {
-        if (!TaskExecutor::Schedule(
-                [this] {
-                    struct Completion {
-                        std::atomic<bool>& queued;
-                        ~Completion() {
-                            queued.store(false, std::memory_order_release);
-                        }
-                    } completion{activation_work_queued_};
-                    auto& fw = FirmwareUpdate::GetInstance();
-                    if (!StandbyPresentation::IsActive() && !fw.IsBusy() && !fw.VersionChecked()) {
-                        fw.CheckVersion();
-                    }
-                },
-                TaskDomain::Network)) {
-            activation_work_queued_.store(false, std::memory_order_release);
-        }
-    }
-#endif
+
     const bool due = (YunxinBinding::Enabled() ? YunxinBinding::IsDue() : tick % 10 == 0) || polling.HasCheckRequest();
     if (!METALIO_MINIMAL_UI && SystemState::GetInstance().IsReady() && !conversation.IsConfigured() && due &&
         !StandbyPresentation::IsActive() &&

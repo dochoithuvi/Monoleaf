@@ -5,16 +5,17 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <string>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
-#include "sysmgmt/power/policy/power_policy.h"
-#include "infra/tasks/task_create.h"
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
 #include <freertos/task.h>
 #include <lvgl.h>
 #include <unistd.h>
+#include "sysmgmt/power/policy/power_policy.h"
+#include "infra/tasks/task_create.h"
 #include "assets/lang_screen.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/apps/book/shelf/book_shelf_ops.h"
@@ -31,6 +32,7 @@
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "ui/apps/book/book_screen.h"
+#include "ui/home/home_minimal.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/book_text_util.h"
 #include "ui/apps/book/reader/book_auto_turn.h"
@@ -60,6 +62,18 @@ struct OpenWorkerArg : ScreenUiCompletion {
 static std::unique_ptr<OpenWorkerArg> s_deferred_open; // 仅在UI任务持有，待机后恢复呈现
 
 static void AsyncOpenDone(void* user_data);
+
+// Monoleaf 1.5.8: at book open the first page goes before background work. The page job starts in the same UI
+// callback (it used to wait for the next UI poll), and the Home cover prewarm, which reads the card and decodes an
+// image, waits until that page is published (or 3 s at most).
+static constexpr bool kOpenFastFirstPage = true;
+struct PostOpenWork {
+    bool pending = false;
+    uint32_t token = 0;
+    std::string path, title, author;
+    lv_timer_t* fallback = nullptr;
+};
+static PostOpenWork s_post_open;  // UI task only
 
 static UiModal s_window_modal;
 
@@ -140,11 +154,49 @@ static void AsyncOpenDone(void* user_data) {
     st.reader.settings_resume_after_open = false;
     st.reader.read_chrome = BookUiState::ReadChrome::kReading;
     RenderReaderPage();
+    if (kOpenFastFirstPage) {
+        // Create the first page job now instead of on the next UI poll; gates inside still apply.
+        PollReaderPageWork();
+    }
     if (show_settings) {
         ShowReadSettingsSheet(false);
     }
     BeginReadingTimeTracking();
+    if (kOpenFastFirstPage) {
+        s_post_open.pending = true;
+        s_post_open.token = st.reader.open_token.load();
+        s_post_open.path = st.reader.session->Info().path;
+        s_post_open.title = st.reader.session->Title();
+        s_post_open.author = st.reader.session->Author();
+        if (s_post_open.fallback == nullptr) {
+            s_post_open.fallback = lv_timer_create([](lv_timer_t*) {
+                s_post_open.fallback = nullptr;  // one-shot: LVGL deletes it after this run
+                BookRunPostOpenWork();
+            }, 3000, nullptr);
+            if (s_post_open.fallback) {
+                lv_timer_set_repeat_count(s_post_open.fallback, 1);
+            }
+        }
+    } else {
+        HomeMinimal_PrewarmCover(st.reader.session->Info().path,st.reader.session->Title(),st.reader.session->Author());
+    }
     MonoleafKosyncOnBookOpened();  // Monoleaf: KOReader sync
+}
+
+void BookRunPostOpenWork() {
+    if (!s_post_open.pending) {
+        return;
+    }
+    s_post_open.pending = false;
+    if (s_post_open.fallback) {
+        lv_timer_delete(s_post_open.fallback);
+        s_post_open.fallback = nullptr;
+    }
+    const auto& st = Book_State();
+    if (s_post_open.token != st.reader.open_token.load() || !st.reader.session || !st.reader.session->IsOpen()) {
+        return;
+    }
+    HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);
 }
 
 static void ApplyOpenCompletion(ScreenUiCompletion* completion) {
@@ -166,6 +218,7 @@ void OpenBookWorker(void* arg) {
         auto* ctx = static_cast<OpenWorkerArg*>(arg);
         auto& st = Book_State();
         bool ok = false;
+        const int64_t perf_started_us = esp_timer_get_time();
         try {
 
             const uint32_t token_now = st.reader.open_token.load();
@@ -200,7 +253,8 @@ void OpenBookWorker(void* arg) {
             ESP_LOGE(TAG, "operation=open_book stage=execute result=no_memory");
         }
 
-        ESP_LOGI(TAG, "book_open worker done ok=%d", ok ? 1 : 0);
+        ESP_LOGI(TAG, "book_open worker done ok=%d perf ms=%d", ok ? 1 : 0,
+                 static_cast<int>((esp_timer_get_time() - perf_started_us) / 1000));
 
         ctx->ok = ok;
         ctx->info = {};
@@ -209,26 +263,26 @@ void OpenBookWorker(void* arg) {
     vTaskDeleteWithCaps(nullptr);
 }
 
-void BackToLibraryAsync(void* /*user_data*/) {
-    CancelBookDetails();
-    ScreenNavigateReplace(Book_State().shelf.back_root == BookUiState::NavRoot::kShelf
-                              ? CreateBookshelfScreen : BookScreen::Create);
-}
-
 void LeaveReaderToLibraryAsync(void* /*user_data*/) {
-    ReleaseReaderSessionForLeave();
-    BackToLibraryAsync(nullptr);
+    if (Book_State().reader.read_scr != lv_screen_active()) {
+        return;
+    }
+    // 切页落地后由目标页入口或系统导航释放会话，导航取消时保留可用正文。
+    CancelBookDetails();
+    if (Book_State().shelf.back_root == BookUiState::NavRoot::kShelf) {
+        ScreenNavigateReplace(CreateBookshelfScreen);
+    } else {
+        BackToReadingHomeAsync(nullptr);
+    }
 }
 
 void OpenShelfBookAsync(void* user_data) {
-    CancelListCoverFill();
-    CancelShelfDirectory();
     const int index = static_cast<int>(reinterpret_cast<intptr_t>(user_data));
     auto& st = Book_State();
-    if (index < 0 || index >= static_cast<int>(st.shelf.books.size())) {
+    if (st.shelf.list_scr != lv_screen_active() || st.shelf.directory_loading || index < 0 ||
+        index >= static_cast<int>(st.shelf.books.size())) {
         return;
     }
-    st.shelf.selected = index;
     const char* screen = VkKey_ActiveScreen();
     if (screen != nullptr && std::strcmp(screen, kScreenBookshelf) == 0) {
         st.shelf.back_root = BookUiState::NavRoot::kShelf;
@@ -244,7 +298,11 @@ void OpenBookshelfAsync(void* /*user_data*/) {
 }
 
 void BackToReadingHomeAsync(void* /*user_data*/) {
-    ScreenNavigateReplace(BookScreen::Create);
+    const auto& st = Book_State();
+    if (lv_screen_active() != st.shelf.list_scr && lv_screen_active() != st.reader.read_scr) {
+        return;
+    }
+    ScreenRequestHome();  // Monoleaf: one canonical Home
 }
 
 void OnContinueReadingClicked(lv_event_t* e) {
@@ -278,80 +336,40 @@ void OnOpenShelfClicked(lv_event_t* /*e*/) {
     }
 }
 
+// Monoleaf 1.4.5: a single static "Opening..." line, drawn once. No bar and no percentage:
+// each progress step cost a panel refresh that competed with the open worker for time.
 void ShowOpenProgress(int percent) {
+    (void)percent;
     auto& st = Book_State();
     if (st.reader.content == nullptr) {
         return;
     }
-    if (percent < 0) {
-        percent = 0;
+    if (st.reader.open_pct_lbl != nullptr && lv_obj_is_valid(st.reader.open_pct_lbl)) {
+        return;  // already on screen; percentage updates are ignored on purpose
     }
-    if (percent > 100) {
-        percent = 100;
-    }
+    st.reader.open_bar = nullptr;
+    st.reader.open_pct_lbl = nullptr;
+    lv_obj_clean(st.reader.content);
+    // 打开进度 UI 用书库边距；避免阅读页边距档位导致 Book_ContentWidth 溢出
+    ApplyOverlayListContentPads(0);
+    lv_obj_set_style_layout(st.reader.content, LV_LAYOUT_NONE, 0);
+    Book_DisableScroll(st.reader.content);
 
-    const bool need_build = st.reader.open_bar == nullptr || !lv_obj_is_valid(st.reader.open_bar) ||
-                            st.reader.open_pct_lbl == nullptr || !lv_obj_is_valid(st.reader.open_pct_lbl);
+    lv_obj_t* panel = lv_obj_create(st.reader.content);
+    s_window_modal.Bind(panel, nullptr, nullptr, UiModalPolicy::Locked);
+    lv_obj_remove_style_all(panel);
+    lv_obj_set_size(panel, Book_ContentWidth(), LV_SIZE_CONTENT);
+    lv_obj_clear_flag(panel, LV_OBJ_FLAG_CLICKABLE);
+    Book_DisableScroll(panel);
+    lv_obj_center(panel);
 
-    if (need_build) {
-        st.reader.open_bar = nullptr;
-        st.reader.open_pct_lbl = nullptr;
-        lv_obj_clean(st.reader.content);
-        // 打开进度 UI 用书库边距；避免阅读页边距档位导致 Book_ContentWidth 溢出
-        ApplyOverlayListContentPads(0);
-        lv_obj_set_style_layout(st.reader.content, LV_LAYOUT_NONE, 0);
-        Book_DisableScroll(st.reader.content);
-
-        lv_obj_t* panel = lv_obj_create(st.reader.content);
-        s_window_modal.Bind(panel, nullptr, nullptr, UiModalPolicy::Locked);
-        lv_obj_remove_style_all(panel);
-        lv_obj_set_size(panel, Book_ContentWidth(), LV_SIZE_CONTENT);
-        lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(panel, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_row(panel, 18, 0);
-        lv_obj_clear_flag(panel, LV_OBJ_FLAG_CLICKABLE);
-        Book_DisableScroll(panel);
-        lv_obj_center(panel);
-
-        lv_obj_t* title = lv_label_create(panel);
-        lv_label_set_text(title, LangString_BOOK_OPENING);
-        lv_obj_set_style_text_font(title, Book_ListFont(), 0);
-        lv_obj_set_style_text_color(title, UiColorForeground(), 0);
-        lv_obj_clear_flag(title, LV_OBJ_FLAG_CLICKABLE);
-
-        // 轨道：白底黑框；指示器：实心黑块（墨水屏清晰）
-        lv_coord_t bar_w = kOpenBarW;
-        if (bar_w > Book_ContentWidth() - 8) {
-            bar_w = Book_ContentWidth() - 8;
-        }
-        lv_obj_t* bar = lv_bar_create(panel);
-        lv_obj_set_size(bar, bar_w, kOpenBarH);
-        lv_bar_set_range(bar, 0, 100);
-        lv_bar_set_mode(bar, LV_BAR_MODE_NORMAL);
-        lv_obj_set_style_radius(bar, 6, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(bar, UiColorBackground(), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_border_width(bar, 2, LV_PART_MAIN);
-        lv_obj_set_style_border_color(bar, UiColorForeground(), LV_PART_MAIN);
-        lv_obj_set_style_pad_all(bar, 3, LV_PART_MAIN);
-        lv_obj_set_style_radius(bar, 3, LV_PART_INDICATOR);
-        lv_obj_set_style_bg_color(bar, UiColorForeground(), LV_PART_INDICATOR);
-        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
-        lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
-        st.reader.open_bar = bar;
-
-        lv_obj_t* pct = lv_label_create(panel);
-        lv_obj_set_style_text_font(pct, Book_ListFont(), 0);
-        lv_obj_set_style_text_color(pct, UiColorForeground(), 0);
-        lv_obj_set_style_text_align(pct, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_clear_flag(pct, LV_OBJ_FLAG_CLICKABLE);
-        st.reader.open_pct_lbl = pct;
-    }
-
-    lv_bar_set_value(st.reader.open_bar, percent, LV_ANIM_OFF);
-    char buf[16];
-    std::snprintf(buf, sizeof(buf), "%d%%", percent);
-    lv_label_set_text(st.reader.open_pct_lbl, buf);
+    lv_obj_t* title = lv_label_create(panel);
+    lv_label_set_text(title, LangString_BOOK_OPENING);
+    lv_obj_set_style_text_font(title, Book_ListFont(), 0);
+    lv_obj_set_style_text_color(title, UiColorForeground(), 0);
+    lv_obj_clear_flag(title, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(title);
+    st.reader.open_pct_lbl = title;  // marks the opening view as built
 }
 
 void StartOpenWorker(int book_index) try {
@@ -416,9 +434,15 @@ void StartReadAsync(void* user_data) {
     ESP_LOGI(TAG, "start read idx=%d ", index);
     ScreenNavigateReplace([] {
         auto& shelf = Book_State().shelf;
+        if (shelf.directory_loading || shelf.shelf_multi) {
+            return lv_screen_active();
+        }
         if (shelf.selected < 0 || shelf.selected >= static_cast<int>(shelf.books.size())) {
             return BookScreen::Create();
         }
+        // 确认切入正文后再停止目录计数和封面回填，导航取消时保留书架翻页能力。
+        CancelListCoverFill();
+        CancelShelfDirectory();
         return CreateReaderScreen(shelf.books[static_cast<size_t>(shelf.selected)]);
     });
 }

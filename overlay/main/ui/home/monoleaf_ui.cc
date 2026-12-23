@@ -5,6 +5,16 @@
 #include "ui/home/monoleaf_ui.h"
 
 #include <algorithm>
+#include <cmath>
+#include <new>
+#include "infra/image/raster_image.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
+#include "business/reader/monoleaf_epub_import.h"
+#include "ui/home/monoleaf_opds_ui.h"
+#include "ui/apps/cloud/cloud_screen.h"
+#include "ui/common/runtime/input/vk_key_handler.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/widgets/screen_common.h"
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -25,6 +35,123 @@ lv_coord_t MlD(int value) {
     return static_cast<lv_coord_t>((value * LV_HOR_RES + 180) / 360);
 }
 
+// Shared native-pixel L8 artwork; no full-screen bitmap and no image assets in flash.
+void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
+    if (LV_HOR_RES >= LV_VER_RES || UiThemeIsDark()) return;
+    static RasterImage art[2];
+    auto& a = art[header ? 1 : 0];
+    if (a.empty()) {
+        const int w = 684, h = header ? 220 : 260;
+        try { a.pixels.resize(w*h); } catch (const std::bad_alloc&) { return; }
+        a.width=w; a.height=h;
+        const auto smooth=[](float t){
+            t=std::clamp(t,0.0f,1.0f);
+            return t*t*(3.0f-2.0f*t);
+        };
+        // Ordered 4x4 dithering between panel levels, no extra buffer.
+        static constexpr uint8_t bayer[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
+        for(int x=0;x<w;++x) {
+            const float u=x/683.0f;
+            const float r1=h*(0.85f-0.66f*u+0.085f*std::sin(13*u));
+            const float r2=h*(1.12f-0.69f*u+0.075f*std::sin(10*u+1.5f));
+            for(int yy=0;yy<h;++yy) {
+                float v=255;
+                if(header) {
+                    const float dx=x-513,dy=yy-102;
+                    if(dx*dx+dy*dy<88*88) v=119+102*std::clamp((yy-14)/176.0f,0.0f,1.0f);
+                }
+                const float d1=yy-r1,d2=yy-r2;
+                const float mist1=88.0f*smooth((d1+4.0f)/8.0f)*(1.0f-smooth(d1/(h*0.68f)));
+                const float mist2=126.0f*smooth((d2+4.0f)/8.0f)*(1.0f-smooth(d2/(h*0.65f)));
+                v=std::min(v,255.0f-std::max(mist1,mist2));
+                // Both image edges must meet the white canvas with zero visible seam.
+                const float fade=smooth(yy/18.0f)*(1.0f-smooth((yy-h*0.64f)/(h*0.36f-1.0f)));
+                v=255.0f-(255.0f-v)*fade;
+                const int q=std::clamp(int(v/17.0f+(bayer[yy&3][x&3]+0.5f)/16.0f),0,15);
+                a.pixels[yy*w+x]=static_cast<uint8_t>(q*17);
+            }
+        }
+        a.BindDsc();
+    }
+    auto* image=lv_image_create(parent);
+    lv_image_set_src(image,&a.dsc);
+    EpdSetContentRole(image,EpdContentRole::ApplicationImage);
+    lv_obj_add_flag(image,LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_clear_flag(image,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(image,0,y);
+    lv_obj_move_background(image);
+}
+// Firmware introduction: one right-aligned, compact illustration, fully contained
+// within the 86 du banner. The header itself is intentionally undecorated.
+void MlAtelierFirmwareArt(lv_obj_t* parent) {
+    if (LV_HOR_RES >= LV_VER_RES || UiThemeIsDark()) return;
+    static RasterImage art;
+    constexpr int w = 300, h = 163; // Native 684px panel; 86 du = 163 px.
+    if (art.empty()) {
+        try { art.pixels.resize(w*h); } catch (const std::bad_alloc&) { return; }
+        art.width=w; art.height=h;
+        const auto smooth=[](float t){
+            t=std::clamp(t,0.0f,1.0f);
+            return t*t*(3.0f-2.0f*t);
+        };
+        static constexpr uint8_t bayer[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
+        for(int x=0;x<w;++x){
+            const float u=x/static_cast<float>(w-1);
+            const float r1=112-28*u+12*std::sin(6*u+0.5f);
+            const float r2=144-37*u+8*std::sin(8*u+1.3f);
+            const float sides=smooth(x/64.0f)*smooth((w-1-x)/14.0f);
+            for(int y=0;y<h;++y){
+                const float dx=x-204,dy=y-65;
+                const float edge=std::clamp(48.0f-std::sqrt(dx*dx+dy*dy)+0.5f,0.0f,1.0f);
+                const float tone=136+68*std::clamp((y-17)/96.0f,0.0f,1.0f);
+                float v=255-(255-tone)*edge;
+                const float d1=y-r1,d2=y-r2;
+                const float mist1=78*smooth((d1+4)/8)*(1-smooth(d1/80));
+                const float mist2=105*smooth((d2+4)/8)*(1-smooth(d2/62));
+                v=std::min(v,255-std::max(mist1,mist2));
+                const float fade=sides*smooth(y/12.0f)*smooth((h-1-y)/30.0f);
+                v=255-(255-v)*fade;
+                const int q=std::clamp(int(v/17.0f+(bayer[y&3][x&3]+0.5f)/16.0f),0,15);
+                art.pixels[y*w+x]=static_cast<uint8_t>(q*17);
+            }
+        }
+        art.BindDsc();
+    }
+    auto* image=lv_image_create(parent);
+    lv_image_set_src(image,&art.dsc);
+    EpdSetContentRole(image,EpdContentRole::ApplicationImage);
+    lv_obj_add_flag(image,LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_clear_flag(image,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(image,LV_ALIGN_RIGHT_MID,0,0);
+    lv_obj_move_background(image);
+}
+
+// Explicit L8 sun rather than LVGL background gradient: monochrome UI blend
+// otherwise thresholds it to white. Source is prequantized to panel grays.
+void MlAtelierSun(lv_obj_t* parent,int x,int y) {
+    if(UiThemeIsDark())return;
+    static RasterImage sun;
+    constexpr int side=380;
+    if(sun.empty()){
+        try{sun.pixels.resize(side*side);}catch(const std::bad_alloc&){return;}
+        sun.width=side;sun.height=side;
+        constexpr float center=(side-1)*0.5f;
+        for(int yy=0;yy<side;++yy)for(int xx=0;xx<side;++xx){
+            const float dx=xx-center,dy=yy-center;
+            const float edge=std::clamp(center-std::sqrt(dx*dx+dy*dy)+0.5f,0.0f,1.0f);
+            const float tone=85+136*std::clamp(yy/(side*0.94f),0.0f,1.0f);
+            const int v=static_cast<int>(255-(255-tone)*edge+0.5f);
+            sun.pixels[yy*side+xx]=static_cast<uint8_t>(std::clamp((v+8)/17,0,15)*17);
+        }
+        sun.BindDsc();
+    }
+    auto* image=lv_image_create(parent);
+    lv_image_set_src(image,&sun.dsc);
+    EpdSetContentRole(image,EpdContentRole::ApplicationImage);
+    lv_obj_add_flag(image,LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_clear_flag(image,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(image,x,y);
+}
 static lv_coord_t Hairline() {
     return std::max<lv_coord_t>(2, MlD(1));
 }
@@ -68,7 +195,7 @@ lv_obj_t* MlCard(lv_obj_t* parent, int pad_du) {
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(card, UiColorForeground(), 0);
     lv_obj_set_style_border_width(card, Hairline(), 0);
-    lv_obj_set_style_radius(card, MlD(20), 0);
+    lv_obj_set_style_radius(card, MlD(8), 0);
     lv_obj_set_style_pad_all(card, MlD(pad_du), 0);
     return card;
 }
@@ -114,8 +241,9 @@ lv_obj_t* MlProgress(lv_obj_t* parent, lv_coord_t width, int height_du, int perm
     auto* track = MlBox(parent, false);
     lv_obj_set_size(track, width, h);
     lv_obj_set_style_radius(track, h / 2, 0);
-    lv_obj_set_style_border_color(track, UiColorForeground(), 0);
-    lv_obj_set_style_border_width(track, std::max<lv_coord_t>(1, MlD(1)), 0);
+    lv_obj_set_style_bg_color(track, lv_color_hex(0x999999), 0);
+    EpdSetContentRole(track,EpdContentRole::ApplicationImage);
+    lv_obj_set_style_border_width(track, 0, 0);
     lv_obj_set_style_clip_corner(track, true, 0);
     auto* fill = MlBox(track, true);
     lv_obj_set_height(fill, h);
@@ -129,8 +257,7 @@ void MlProgressSet(lv_obj_t* fill, int permille) {
         return;
     }
     lv_obj_t* track = lv_obj_get_parent(fill);
-    lv_obj_update_layout(track);
-    const lv_coord_t w = lv_obj_get_width(track);
+    const lv_coord_t w = lv_obj_get_style_width(track,LV_PART_MAIN);
     lv_obj_set_width(fill, static_cast<lv_coord_t>(static_cast<int64_t>(w) * std::clamp(permille, 0, 1000) / 1000));
 }
 
@@ -140,6 +267,70 @@ static lv_obj_t* CreateLibrary() {
     return MonoleafLibrary_Create();
 }
 
+static lv_obj_t* CreateTransferLanding();
+static void TransferOpen(lv_event_t* e) {
+    const int mode = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if (mode == 2) {
+        const bool queued=MonoleafScheduleEpubImport(0,[](int,int) {
+            ScreenLvAsync([](void*){ScreenShowToast("Import complete. Open Library.");});
+        });
+        ScreenShowToast(queued?"SD scan requested.":"Busy. Try again.");
+        return;
+    }
+    if (mode == 3) {
+        lv_async_call([](void*){ScreenNavigateTo(MonoleafOpds_Create);},nullptr);
+        return;
+    }
+    lv_async_call([](void* arg){
+        CloudScreen::SetInitialUsb(reinterpret_cast<intptr_t>(arg)==0);
+        UiOpenApp(UiAppId::Cloud);
+    },reinterpret_cast<void*>(static_cast<intptr_t>(mode)));
+}
+static lv_obj_t* CreateTransferLanding() {
+    auto* scr=lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(scr,UiColorBackground(),0);
+    lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,0);
+    lv_obj_clear_flag(scr,LV_OBJ_FLAG_SCROLLABLE);
+    ScreenSetIsHome(false);
+    const auto status=ScreenCreateStatusBar(scr);
+    auto* root=MlBox(scr,false);
+    lv_obj_set_pos(root,0,status.height);
+    lv_obj_set_size(root,LV_HOR_RES,LV_VER_RES-status.height);
+    MlAtelierArt(root,true,0);
+    MlAtelierArt(root,false,LV_VER_RES-status.height-260);
+    auto* col=MlColumn(root,16);
+    lv_obj_set_pos(col,MlD(18),MlD(18));
+    lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
+    MlPillButton(col,"‹",false,28,[](lv_event_t*){MlOpenTab(MlTab::Library);});
+    MlLabel(col,"Import",MlText::Page);
+    auto* rule=MlBox(col,true);lv_obj_set_size(rule,MlD(22),2);
+    const char* title[]={"USB-C","monoleaf. Drop","Scan storage","OPDS catalog"};
+    const char* detail[]={"Copy books over USB","Receive books over Wi-Fi · QR","Find new EPUBs on the SD card",
+                          "Calibre, Kavita, Komga… over Wi-Fi"};
+    const char* icons[]={FONT_AWESOME_ANGLE_RIGHT,FONT_AWESOME_WIFI,FONT_AWESOME_IMAGE,FONT_AWESOME_GLOBE};
+    for(int i=0;i<4;++i){
+        auto* card=MlCard(col,14);
+        lv_obj_set_height(card,MlD(90));
+        lv_obj_set_flex_flow(card,LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(card,LV_FLEX_ALIGN_START,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(card,MlD(14),0);
+        auto* icon=lv_label_create(card);
+        lv_label_set_text(icon,icons[i]);
+        lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
+        lv_obj_set_style_text_color(icon,UiColorForeground(),0);
+        lv_obj_set_width(icon,MlD(32));
+        auto* text=MlColumn(card,3);
+        const int tw=LV_HOR_RES-2*MlD(18+14)-MlD(50);
+        MlLabel(text,title[i],MlText::Title,tw);
+        MlLabel(text,detail[i],MlText::Meta,tw,LV_LABEL_LONG_WRAP);
+        lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);
+        HapticAttachClick(card);
+        lv_obj_add_event_cb(card,TransferOpen,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+    }
+    VkKeyScreenDesc keys;keys.factory=CreateTransferLanding;
+    VkKey_AttachScreen(scr,"atelier_transfer",keys);
+    return scr;
+}
 static void RunTab(void* user_data) {
     switch (static_cast<MlTab>(reinterpret_cast<intptr_t>(user_data))) {
         case MlTab::Home:
@@ -149,7 +340,7 @@ static void RunTab(void* user_data) {
             ScreenNavigateTo(CreateLibrary);
             break;
         case MlTab::Transfer:
-            UiOpenApp(UiAppId::Cloud);
+            ScreenNavigateTo(CreateTransferLanding);
             break;
         case MlTab::Settings:
             UiOpenApp(UiAppId::Settings);
@@ -176,7 +367,7 @@ lv_obj_t* MlPillNav(lv_obj_t* parent, MlTab active) {
     lv_obj_set_style_radius(nav, LV_RADIUS_CIRCLE, 0);
     lv_obj_add_flag(nav, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_align(nav, LV_ALIGN_BOTTOM_MID, 0, -MlD(14));
-    const char* names[] = {"Trang chủ", "Thư viện", "Nhập sách", "Cài đặt"};
+    const char* names[] = {"Home", "Library", "Import", "Settings"};
     for (int i = 0; i < 4; ++i) {
         const bool on = i == static_cast<int>(active);
         auto* cell = MlBox(nav, !on ? true : false);
@@ -222,8 +413,8 @@ const char* MlTodayText() {
         text[0] = '\0';
         return text;
     }
-    static const char* const kDays[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
-    std::snprintf(text, sizeof(text), "%s, %d tháng %d", kDays[local.tm_wday % 7], local.tm_mday, local.tm_mon + 1);
+    static const char* const kDays[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    std::snprintf(text, sizeof(text), "%s, %d/%d", kDays[local.tm_wday % 7], local.tm_mday, local.tm_mon + 1);
     return text;
 }
 
@@ -231,12 +422,12 @@ void MlFormatDuration(uint32_t seconds, char* out, size_t size) {
     const uint32_t minutes = seconds / 60;
     if (minutes >= 60) {
         if (minutes % 60 == 0) {
-            std::snprintf(out, size, "%u giờ", static_cast<unsigned>(minutes / 60));
+            std::snprintf(out, size, "%u h", static_cast<unsigned>(minutes / 60));
         } else {
-            std::snprintf(out, size, "%u giờ %u phút", static_cast<unsigned>(minutes / 60),
+            std::snprintf(out, size, "%u h %u min", static_cast<unsigned>(minutes / 60),
                           static_cast<unsigned>(minutes % 60));
         }
     } else {
-        std::snprintf(out, size, "%u phút", static_cast<unsigned>(minutes));
+        std::snprintf(out, size, "%u min", static_cast<unsigned>(minutes));
     }
 }
