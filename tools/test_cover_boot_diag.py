@@ -14,3 +14,12 @@ for line in ('"hero request skipped reason=known_missing', '"hero request skippe
              'card=%lldms decode=%lldms', '"hero apply gen=%u card remounted', '"hero shown"'):
     assert line in home, line
 print("PASS cover boot diagnostics: log survives standby remounts, cover decisions logged")
+
+# 1.6.1 fix: a finished request (even one whose result never reached the screen, as at power-on) no longer holds
+# back Home's next request; an unfinished one holds it back for 10 s at most (was 30 s).
+assert "s_hero_finished.load()<s_pending_gen" in home
+assert "s_pending_until=now+10*1000000LL;s_pending_gen=gen;" in home and "now+30*1000000LL" not in home
+task = home[home.index("const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h"):]
+assert task.index("} finished{gen};") < task.index("if(gen!=s_cover_gen.load())"), "marked finished on every exit"
+assert '"hero result gen=%u not queued to the screen"' in home
+print("PASS cover after power-on: finished requests release Home, 10 s cap")

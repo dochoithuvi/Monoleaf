@@ -105,6 +105,10 @@ static std::atomic<uint32_t> s_cover_gen{0}; // latest cover request, survives s
 static std::string s_pending_hero;
 static unsigned s_pending_mount=0;
 static int64_t s_pending_until=0;
+// Monoleaf 1.6.1: the request a pending path stands for, and the newest request whose task has ended (with or
+// without a result reaching the screen). A finished request no longer holds back the next one.
+static uint32_t s_pending_gen=0;
+static std::atomic<uint32_t> s_hero_finished{0};
 static unsigned s_fonts_checked_generation = 0;
 
 const char* HomeMinimal_Text(const char* /*vi*/, const char* en, const char* /*zh*/) {
@@ -314,16 +318,22 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
     if(path.empty()||max_w<=0||max_h<=0||HeroMatches(path))return;
     const auto mount=SdAccessMountGeneration();
     const auto now=esp_timer_get_time();
-    if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until){
+    if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until&&
+       s_hero_finished.load()<s_pending_gen){
         ESP_LOGI(kTag,"hero request skipped reason=pending left=%lldms",static_cast<long long>((s_pending_until-now)/1000));
         return;
     }
     const auto gen=s_cover_gen.fetch_add(1)+1;
     ESP_LOGI(kTag,"hero request gen=%u mount=%u %dx%d",static_cast<unsigned>(gen),mount,max_w,max_h);
-    s_pending_hero=path;s_pending_mount=mount;s_pending_until=now+30*1000000LL;
+    s_pending_hero=path;s_pending_mount=mount;s_pending_until=now+10*1000000LL;s_pending_gen=gen;
     // Image domain, as the stock reading home does for its covers: the Storage queue is busy at power-on
     // (font install, card scan, library index), which left Home without its cover until the reader warmed it.
     const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h,mount,title,author,queued=now]{
+        // Every way out of this task marks the request finished, so Home can ask again on its next retry.
+        struct Finished{uint32_t gen;~Finished(){
+            uint32_t seen=s_hero_finished.load();
+            while(seen<gen&&!s_hero_finished.compare_exchange_weak(seen,gen)){}
+        }} finished{gen};
         if(gen!=s_cover_gen.load()){ESP_LOGI(kTag,"hero task gen=%u dropped (newer request)",static_cast<unsigned>(gen));return;}
         const int64_t started=esp_timer_get_time();
         const char* outcome="no_cover";
@@ -417,7 +427,8 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
         if(gen!=s_cover_gen.load()){ESP_LOGI(kTag,"hero result gen=%u dropped (newer request)",static_cast<unsigned>(gen));return;}
         auto& cover=result->image;
         AtelierBindCover(cover.pixels.data(),cover.pixels.size(),cover.width,cover.height);
-        auto* raw=result.release();if(!ScreenLvAsync(ApplyCover,raw))delete raw;
+        auto* raw=result.release();
+        if(!ScreenLvAsync(ApplyCover,raw)){delete raw;ESP_LOGW(kTag,"hero result gen=%u not queued to the screen",static_cast<unsigned>(gen));}
     },TaskDomain::Image);
     if(!scheduled){s_pending_hero.clear();s_pending_until=0;ESP_LOGW(kTag,"hero request not scheduled");}
 }
