@@ -24,6 +24,7 @@ assert 'const char* presets[]={"Minimal","Immersive","Classic"}' in sheet
 assert "ApplyInformationGeometry(area);" in sheet
 assert "ScreenFrontlightHide();UiOpenApp(UiAppId::Settings);" in quick
 assert "ScreenFrontlightSetHomeSettingsAction" not in screen
+assert "ScreenFrontlightSetHomeSettingsAction" not in quick
 assert '#include "ui/home/' not in quick
 # Native portrait coordinates: cover, title (two lines), author, progress and MRU cards do not overlap.
 # Match the actual coordinates, rather than just asserting disconnected numbers.

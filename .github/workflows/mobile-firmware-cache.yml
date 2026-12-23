@@ -1,0 +1,64 @@
+name: Mobile firmware download cache
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mobile-firmware-cache.yml']
+  release:
+    types: [published, edited]
+  # Releases published by the build workflow use GITHUB_TOKEN, which does not
+  # fire the release event above; workflow_run does, so new firmware is mirrored
+  # right after it is published instead of waiting for the hourly schedule.
+  workflow_run:
+    workflows: ['Monoleaf (Metalio E-Ink 4 Plus)']
+    types: [completed]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: mobile-firmware-cache
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Cache published release binaries by SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.raw
+          # Release catalog for the installer: served from raw.githubusercontent, so
+          # visitors never hit the 60-requests-per-hour GitHub API limit (shared IPs).
+          jq -s 'flatten | map(select(.draft==false and .published_at!=null)) | map({tag_name,published_at,prerelease,draft,assets:[.assets[] | select(.name|test("^monoleaf-full-[a-zA-Z0-9._-]+\\.bin$")) | {name,state,size,digest,browser_download_url}]}) | map(select(.assets|length>0))' releases.raw > catalog.json
+          jq -e 'length>0' catalog.json > /dev/null
+          jq -sr 'flatten | map(select(.draft==false)) | .[] | .tag_name as $tag | .assets[] | select(.name|test("^monoleaf-full-[a-zA-Z0-9._-]+\\.bin$")) | select(.digest!=null and (.digest|test("^sha256:[a-f0-9]{64}$"))) | [$tag,.name,.digest[7:],(.size|tostring)] | @tsv' < releases.raw > list
+          mkdir cache
+          cd cache
+          git init -b mobile-firmware-cache
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config user.name 'github-actions[bot]'
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code origin refs/heads/mobile-firmware-cache >/dev/null; then
+            git fetch --depth=1 origin mobile-firmware-cache
+            git reset --hard FETCH_HEAD
+          fi
+          while IFS=$'\t' read -r tag name hash size; do
+            [[ "$size" -le 16777216 && "$size" -ge 524288 ]] || continue
+            if [[ -f "$hash.bin" ]] && echo "$hash  $hash.bin" | sha256sum -c --status; then continue; fi
+            temp=$(mktemp -d)
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$temp"
+            test "$(stat -c%s "$temp/$name")" = "$size"
+            echo "$hash  $temp/$name" | sha256sum -c -
+            mv "$temp/$name" "$hash.bin"
+            rmdir "$temp"
+          done < ../list
+          # Publish the catalog only after every listed image is mirrored above.
+          cp ../catalog.json catalog.json
+          git add -- '*.bin' catalog.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Cache verified public Monoleaf full images and release catalog"
+            git push origin HEAD:refs/heads/mobile-firmware-cache
+          fi

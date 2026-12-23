@@ -12,6 +12,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -142,6 +143,8 @@ Response Open(Lane lane, const OpdsCatalog& catalog, std::string url, const char
                 return r;
             }
             url = ml_opds::ResolveUrl(url, location);
+            digest.clear();  // the answer was for the old address; the new one may ask again
+            digest_tried = false;
             ESP_LOGI(kTag, "operation=open redirect status=%d", status);
             continue;
         }
@@ -354,9 +357,21 @@ struct FeedJob {
     std::function<void(OpdsPage)> done;
 
     void operator()() {
+        OpdsPage page;
+        try {
+            page = Fetch();
+        } catch (const std::bad_alloc&) {
+            // Without an answer the screen would stay on "Loading…".
+            ESP_LOGE(kTag, "operation=browse result=no_memory");
+            page = OpdsPage{};
+            page.error = "Not enough memory. Try again.";
+        }
+        done(std::move(page));
+    }
+
+    OpdsPage Fetch() {
         if (terms.empty()) {
-            done(FetchPage(catalog, url));
-            return;
+            return FetchPage(catalog, url);
         }
         if (search.empty() && !description.empty()) {
             PowerNeedHold network_hold(PowerNeed::OtaDownload);
@@ -372,10 +387,9 @@ struct FeedJob {
         if (search.empty()) {
             OpdsPage page;
             page.error = "This catalog does not offer search.";
-            done(std::move(page));
-            return;
+            return page;
         }
-        done(FetchPage(catalog, ml_opds::BuildSearchUrl(search, terms)));
+        return FetchPage(catalog, ml_opds::BuildSearchUrl(search, terms));
     }
 };
 
@@ -570,7 +584,15 @@ struct DownloadJob {
     std::function<void(OpdsDownloadResult)> done;
 
     void operator()() {
-        OpdsDownloadResult result = DownloadNow(catalog, entry, progress);
+        OpdsDownloadResult result;
+        try {
+            result = DownloadNow(catalog, entry, progress);
+        } catch (const std::bad_alloc&) {
+            // Without this the flag below would block every later download until a restart.
+            ESP_LOGE(kTag, "operation=download result=no_memory");
+            result = OpdsDownloadResult{};
+            result.error = "Not enough memory. Try again.";
+        }
         s_downloading.store(false);
         done(std::move(result));
     }

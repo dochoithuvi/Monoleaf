@@ -9,6 +9,9 @@
  * the exact percentage. Books are identified like KOReader's default ("binary" partial MD5 of the file), or,
  * optionally, like KOReader's "Filename" method (MD5 of the file name), for copies whose bytes differ.
  *
+ * Sync takes at most one place on the shared network worker: it carries the latest pull and the latest position of each
+ * book. A position that could not be uploaded for want of a connection is kept in RAM and sent with the next one.
+ *
  * All network work runs on TaskDomain::Network, file hashing on TaskDomain::Storage. Callbacks run on those worker
  * threads; UI code must hop back to the LVGL thread itself.
  */
@@ -44,18 +47,33 @@ struct KosyncRemote {
     std::string device;       // device name that saved it
     bool same_device = false; // saved by this device
     bool network_unavailable = false; // only the pre-request network readiness check failed
+    bool outdated = false;    // nothing new: the position the reader went back from, or older than one read here offline
 };
 
-/** @brief Fetch the saved position of a book: done(ok, remote). */
+/** @brief Fetch the saved position of a book: done(ok, remote). Only the latest pull counts; an earlier one ends with ok=false. */
 bool KosyncRequestPull(const std::string& book_path, std::function<void(bool ok, const KosyncRemote& remote)> done);
 
+/** @brief End the running or waiting pull (its done gets ok=false), so it does not hold up later uploads. Any thread. */
+void KosyncCancelPull();
+
 /**
- * @brief Upload the position of a book (fire and forget).
+ * @brief Upload the position of a book (fire and forget). A newer position of the same book replaces a waiting one.
+ * @param done first outcome; after a connection failure the position is still kept and sent later.
  * @param chapter_index 0-based spine index of the current chapter (for the KOReader XPointer); -1 if unknown.
  * @param only_if_connected do not wake the network: skip with done(false) unless it is connected right now.
  */
 bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
                        std::function<void(bool)> done = {}, bool only_if_connected = false);
+
+/** @brief Send positions that could not be uploaded before. Cheap when there are none; call it while online. */
+void KosyncRetryPushes();
+
+/**
+ * @brief Remember the position the reader went back from, so a server that keeps the furthest one cannot undo it.
+ * @param permille where the reader is now.
+ * @param highest furthest position the server may hold from this reading; -1 forgets the book's entry.
+ */
+void KosyncNotePosition(const std::string& book_path, int permille, int highest);
 
 /** @brief true when the network is connected right now (a push would not have to wake Wi-Fi). Any thread. */
 bool KosyncNetworkConnected();

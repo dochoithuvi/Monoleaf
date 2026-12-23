@@ -12,7 +12,7 @@ quick = (ROOT / "ui/common/widgets/screen_frontlight.cc").read_text()
 
 # KoSync: both requests use the configured document id; Filename = md5(base name) like KOReader.
 assert "PartialMd5(book_path);" not in kosync.split("std::string KosyncDocumentId", 1)[1].split("/* ---------- HTTP", 1)[1]
-assert kosync.count("KosyncDocumentId(config") == 2
+assert kosync.count("KosyncDocumentId(config") == 3  # pull, push, position left behind
 assert 'settings.GetBool("match_fn", false)' in kosync and 'settings.SetBool("match_fn"' in kosync
 assert "book_path.find_last_of('/')" in kosync and "KosyncMd5Hex(name)" in kosync
 assert '"Match books by"' in kosync_ui and "OnMatchClicked" in kosync_ui

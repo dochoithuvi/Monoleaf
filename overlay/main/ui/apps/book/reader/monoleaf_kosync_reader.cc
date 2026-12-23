@@ -7,10 +7,14 @@
  *  - whenever Wi-Fi is already connected (for something else), at most once a minute: costs no extra radio time;
  *  - otherwise Wi-Fi is woken for it at most once every 15 minutes of reading, and only if pages were turned.
  * This also covers the automatic power-off after standby. A failed background push stops background pushes
- * until the next open; closing the book still pushes.
+ * until the next open; closing the book still pushes. A position that could not be sent goes out when Wi-Fi is next on.
+ *
+ * Going back in a book sticks: the furthest position of this reading is noted, and a server that still answers it
+ * does not move the book forward again.
  */
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -39,6 +43,8 @@ struct OpenSync {
     uint32_t token = 0;
     uint32_t revision = 0; // navigation since pull started (UI thread only)
     int baseline = -1;
+    int highest = -1;      // furthest position the server may have from this reading
+    bool pulling = false;
     bool retry_pending = false;
     bool retry_used = false;
     bool closing = false;
@@ -50,7 +56,7 @@ int s_last_pushed_permille = -1;
 lv_timer_t* s_periodic_timer = nullptr;
 uint32_t s_last_push_ms = 0;              // lv_tick of the last push attempt, or of the open
 bool s_periodic_paused = false;           // a background push failed: wait for the next open (spares Wi-Fi)
-std::atomic<bool> s_push_failed{false};   // set by the network worker, read on the UI thread
+std::atomic<uint32_t> s_push_failed{0};   // open token of the failed push; set by a worker, read on the UI thread
 char s_note[96];
 
 struct PullResult {
@@ -72,6 +78,7 @@ void ApplyPull(void* data) {
     auto& st = Book_State();
     if (s_open.closing || s_open.path != result->path || s_open.token != result->token ||
         st.reader.open_token.load() != result->token) return;
+    s_open.pulling = false;
     if (!result->ok) {
         // Retry only a readiness failure, not authentication/server errors.
         // Never enable Wi-Fi implicitly or move a book after the user navigated.
@@ -80,16 +87,22 @@ void ApplyPull(void* data) {
         return;
     }
     if(!result->remote.found) return;
+    if (result->remote.outdated || result->remote.same_device) {
+        ESP_LOGI(kTag, "operation=auto_pull result=kept_local reason=%s remote=%d",
+                 result->remote.outdated ? "outdated" : "same_device", result->remote.permille);
+        return;
+    }
     // An asynchronous response must never move a different book or interrupt
     // navigation already requested by the reader while the network was waking.
     if (!ReaderReady() || st.reader.session->Info().path != result->path ||
-        s_revision != result->revision || result->remote.same_device) return;
+        s_revision != result->revision) return;
     if (st.reader.session->ReadingProgressX10() == result->remote.permille) return;
     // Another device's server position is authoritative on an untouched fresh
     // open, even if the user moved backwards there.
     if (RequestReaderNavigation(BookSession::NavigationKind::kProgress, result->remote.permille)) {
         s_open.revision = s_revision; // do not echo an automatic pull back on close
-        s_open.baseline = result->remote.permille;
+        s_open.baseline = s_open.highest = result->remote.permille;
+        KosyncNotePosition(result->path, result->remote.permille, -1);  // a new position: nothing left behind
         HideReadChrome();
         RequestRenderReaderPage();
         const char* from = result->remote.device.empty() ? "another device" : result->remote.device.c_str();
@@ -109,7 +122,8 @@ void StopPeriodicPush() {
 
 /** A failed push must not count as sent, and background pushes stop until the next open. */
 void TakePushFailure() {
-    if (s_push_failed.exchange(false)) {
+    const uint32_t failed = s_push_failed.exchange(0);
+    if (failed != 0 && failed == s_open.token) {  // not one of a book closed before
         s_last_pushed_permille = -1;
         s_periodic_paused = true;
         ESP_LOGI(kTag, "operation=push result=failed periodic=paused");
@@ -136,8 +150,13 @@ void PushCurrent(const char* reason, bool only_if_connected) {
     const std::string path = st.reader.session->Info().path;
     const int permille = st.reader.session->ReadingProgressX10();
     const int chapter = st.reader.session->Info().format == BookFormat::kEpub ? st.reader.session->ChapterIndex() : -1;
+    const uint32_t token = s_open.token;
     s_last_push_ms = lv_tick_get();
-    if (KosyncRequestPush(path, permille, chapter, [](bool ok) { if (!ok) s_push_failed.store(true); },
+    if (s_open.path == path) {
+        s_open.highest = std::max(s_open.highest, permille);
+        KosyncNotePosition(path, permille, s_open.highest);
+    }
+    if (KosyncRequestPush(path, permille, chapter, [token](bool ok) { if (!ok) s_push_failed.store(token); },
                           only_if_connected)) {
         s_last_pushed_path = path;
         s_last_pushed_permille = permille;
@@ -177,21 +196,26 @@ void MonoleafKosyncOnBookOpened() {
     if (!st.reader.session || !st.reader.session->IsOpen()) return;
     const std::string path = st.reader.session->Info().path;
     const uint32_t token = st.reader.open_token.load(), revision = s_revision;
-    s_open = {path, token, revision, st.reader.session->ReadingProgressX10()};
+    const int position = st.reader.session->ReadingProgressX10();
+    s_open = {path, token, revision, position, position};
     s_last_pushed_path.clear();
     s_last_pushed_permille = -1;
     s_periodic_paused = false;
-    s_push_failed.store(false);
+    s_push_failed.store(0);
     StopPeriodicPush();
     monoleaf_network::SetOnlineObserver(MonoleafKosyncOnNetworkReady);
     if (SchedulePull(path,token,revision)) {  // sync is on and set up
+        s_open.pulling = true;
         s_last_push_ms = lv_tick_get();
         s_periodic_timer = lv_timer_create(OnPeriodicPush, kCheckMs, nullptr);
     }
 }
 
 void MonoleafKosyncOnNetworkReady() {
-    if(!s_open.retry_pending || s_open.retry_used || s_open.closing) return;
+    if(!s_open.retry_pending || s_open.retry_used || s_open.closing) {
+        KosyncRetryPushes();
+        return;
+    }
     const auto& st=Book_State();
     if(st.reader.open_token.load()!=s_open.token || s_revision!=s_open.revision) {
         s_open.retry_pending=false;
@@ -201,12 +225,15 @@ void MonoleafKosyncOnNetworkReady() {
     s_open.retry_pending=false;
     s_open.retry_used=true;
     ESP_LOGI(kTag,"operation=auto_pull result=retry_network_ready");
-    SchedulePull(s_open.path,s_open.token,s_open.revision);
+    s_open.pulling=SchedulePull(s_open.path,s_open.token,s_open.revision);
 }
 
 void MonoleafKosyncOnBookClosing() {
-    monoleaf_network::SetOnlineObserver(nullptr);
     StopPeriodicPush();
+    if (s_open.pulling) {
+        s_open.pulling=false;
+        KosyncCancelPull();  // its answer is useless now and would hold up the upload
+    }
     s_open.closing=true;
     s_open.retry_pending=false;
     PushCurrent("close", false);

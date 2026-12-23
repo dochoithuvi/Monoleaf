@@ -49,6 +49,10 @@ jobs:
           python3 tools/test_power_log_wifi.py
           python3 tools/test_trace_diagnostics.py
           python3 tools/test_wifi_scan_drop.py
+          python3 tools/test_phase_overlap.py
+          python3 tools/test_cover_boot_diag.py
+          python3 tools/test_crisp_text.py
+          python3 tools/test_sd_retry.py
           sh tools/run_opds_tests.sh
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
       - name: Compare reader performance with previous published Atelier release
@@ -110,6 +114,10 @@ jobs:
           sed -i "s/set(PROJECT_VER \"[^\"]*\")/set(PROJECT_VER \"$ver\")/" fw/CMakeLists.txt
           grep -n PROJECT_VER fw/CMakeLists.txt
           (cd fw && git status --short)
+
+      - name: Phase loop simulation (render_lcd.c with two feeders and a simulated scan)
+        shell: bash
+        run: sh minimal/tools/epd_phase_sim/run.sh fw
 
       - name: Build
         shell: bash

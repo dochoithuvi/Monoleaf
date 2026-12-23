@@ -58,3 +58,54 @@ assert 'if (seed)' in client and 'OpdsMigrateCatalogs(out, revision)' in client
 assert 'if (ok) ok = settings.SetInt("defaults_rev", kOpdsDefaultsRevision)' in client
 print("PASS one-time default catalog migration guards")
 
+# Out of memory in a worker: the screen still gets an answer and later downloads are not blocked.
+import subprocess
+import tempfile
+
+feed_job = client[client.index("struct FeedJob {"):client.index("bool OpdsFetchFeed(")].rsplit("}  // namespace", 1)[0]
+download_job = client[client.index("struct DownloadJob {"):client.index("bool OpdsDownload(const")].rsplit("}  // namespace", 1)[0]
+source = r'''
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <new>
+#include <string>
+#define ESP_LOGE(...) ((void)0)
+struct OpdsCatalog {}; struct OpdsPage { bool ok = false; std::string error, url; };
+struct OpdsDownloadResult { bool ok = false; std::string error; };
+namespace ml_opds { struct Entry {};
+static std::string ParseOpenSearch(const std::string&, const std::string&) { return "t"; }
+static std::string BuildSearchUrl(const std::string& s, const std::string& t) { return s + t; } }
+enum { kBrowse }; enum class PowerNeed { OtaDownload }; struct PowerNeedHold { PowerNeedHold(PowerNeed) {} ~PowerNeedHold() {} };
+struct Http { void Close() {} }; struct Response { std::unique_ptr<Http> http; std::string url; };
+static Response Open(int, const OpdsCatalog&, const std::string&, const char*) { return {}; }
+static bool ReadBody(int, Http&, std::string&, std::string&) { return true; }
+static bool no_memory = true;
+static OpdsPage FetchPage(const OpdsCatalog&, const std::string& url) { if (no_memory) throw std::bad_alloc(); return {true, "", url}; }
+static OpdsDownloadResult DownloadNow(const OpdsCatalog&, const ml_opds::Entry&, const std::function<void(int, uint64_t)>&) {
+    if (no_memory) { throw std::bad_alloc(); } return {true, ""}; }
+static std::atomic<bool> s_downloading{false};
+''' + feed_job + download_job + r'''
+int main() {
+    int answers = 0; OpdsPage page; OpdsDownloadResult got;
+    auto keep = [&](OpdsPage p) { ++answers; page = std::move(p); };
+    FeedJob{{}, "u", {}, {}, {}, keep}(); assert(answers == 1 && !page.ok && !page.error.empty());
+    s_downloading = true;
+    DownloadJob{{}, {}, {}, [&](OpdsDownloadResult r) { ++answers; got = std::move(r); }}();
+    assert(answers == 2 && !got.ok && !got.error.empty() && !s_downloading);
+    no_memory = false;
+    FeedJob{{}, "u", {}, {}, {}, keep}(); assert(page.ok && page.url == "u");
+    FeedJob{{}, "u", "s=", {}, "x", keep}(); assert(page.ok && page.url == "s=x");
+    FeedJob{{}, "u", {}, {}, "x", keep}(); assert(!page.ok && !page.error.empty() && answers == 5);
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cc, exe = Path(temp) / "opds.cc", Path(temp) / "opds"
+    cc.write_text(source)
+    subprocess.run(["g++", "-std=c++17", "-Wall", str(cc), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+redirect = client[client.index("url = ml_opds::ResolveUrl(url, location);"):]
+assert "digest.clear();" in redirect[:250] and "digest_tried = false;" in redirect[:250]
+print("PASS OPDS jobs always answer; a redirect may be challenged again")

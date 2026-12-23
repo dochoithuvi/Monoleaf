@@ -46,6 +46,7 @@
 #include "business/reader/book_reader_prefs.h"
 #include "business/reader/book_tap_zones.h"
 #include "ui/common/widgets/screen_common.h"
+#include "boards/common/storage/sd_access.h"
 #include "sysmgmt/power/standby_presentation.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "sysmgmt/system_notice.h"
@@ -307,6 +308,52 @@ bool Application::Start() try {
     return false;
 }
 
+// Monoleaf: the card used to be mounted only during start-up, so one inserted or swapped later stayed unseen until a
+// restart. While no card is mounted (or the mounted one stopped answering), look for one: every 10 seconds for the
+// first minute, then once a minute, because each search powers the bus and costs a worker stack.
+static void RetrySdCard() {
+    static constexpr unsigned kEagerSearches = 6;
+    static std::atomic<bool> queued{false};
+    static std::atomic<unsigned> failures{0};
+    static unsigned skipped = 0;
+    const auto& card = SdCardManager::GetInstance();
+    if (card.IsMounted() && !card.HasIoError()) {
+        failures.store(0);
+        return;
+    }
+    if (failures.load() >= kEagerSearches && ++skipped % 6 != 0) {
+        return;
+    }
+    if (queued.exchange(true)) {
+        return;
+    }
+    if (!TaskExecutor::Schedule(
+            [] {
+                struct Completion {
+                    ~Completion() { queued.store(false); }  // also when the job runs out of memory
+                } completion;
+                static bool format_reported = false;
+                if (SdCardManager::GetInstance().RetryMount()) {
+                    failures.store(0);
+                    format_reported = false;
+                    UserConfigRetry();
+                    UiReportSdCard(true);
+                    return;
+                }
+                if (!SdCardManager::GetInstance().IsMounted()) {
+                    failures.fetch_add(1);
+                }
+                const auto status = SdAccessStatus();
+                if (!format_reported && status.stage == StorageStage::Mount && status.platform_error == ESP_FAIL) {
+                    format_reported = true;
+                    UiReportSdCard(false);
+                }
+            },
+            TaskDomain::Storage)) {
+        queued.store(false);
+    }
+}
+
 void Application::DispatchClockTick() {
     AgingTestPoll();
     const int tick = clock_ticks_.fetch_add(1) + 1;
@@ -327,6 +374,9 @@ void Application::DispatchClockTick() {
                 this, false)) {
             status_work_queued_.store(false);
         }
+    }
+    if (SystemState::GetInstance().IsReady() && tick % 10 == 0 && !StandbyPresentation::IsActive()) {
+        RetrySdCard();
     }
     if (SystemState::GetInstance().IsReady() && tick % 30 == 0 && !StandbyPresentation::IsActive() &&
         !storage_retry_queued_.exchange(true)) {

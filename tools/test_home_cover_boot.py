@@ -81,4 +81,50 @@ apply = home[home.index("static void ApplyCover("):home.index("static void Reque
 remount = apply[apply.index("if(result->mount!=SdAccessMountGeneration()){"):]
 assert remount.index("s.cover_retry_us=0;") < remount.index("return;"), "retry at once after a remount"
 assert "s.cover_retry_us=result->final?INT64_MAX:" in apply, "no timer retries for a settled cover"
+
+# 1.6.2: a saved cover is posted before the book is opened for its title and author, and the text that comes later
+# reaches the screen and the cached cover.
+later = request.index("if(details_later)LoadHeroDetails(path,mount);")
+assert request.index("ScreenLvAsync(ApplyCover,raw)") < later
+assert "details_later=info.format==BookFormat::kEpub&&author.empty()&&!result->image.empty();" in request
+details = home[home.index("struct HeroDetails {"):home.index("// Warm the next Home/standby after the reader")]
+source = r'''
+#include <cassert>
+#include <cstdint>
+#include <memory>
+#include <new>
+#include <string>
+#define ESP_LOGI(tag,format,value) ((void)(value))
+static unsigned mount_now=1; static bool card=true, opens=true, quiet=false; static int title_sets=0, author_sets=0;
+static unsigned SdAccessMountGeneration(){return mount_now;} static bool SdAccessIsQuiescing(){return quiet;}
+struct SdAccessTransaction{explicit operator bool()const{return card;}};
+static int64_t esp_timer_get_time(){return 0;}
+struct EpubDocument{bool Open(const char*,bool){return opens;}std::string Title(){return "Real title";}std::string Author(){return "Author";}void Close(){}};
+struct Label{std::string text;}; struct Home{bool root=true;std::string path="a";Label* title=nullptr;Label* author=nullptr;} s;
+struct Hero{std::string path="a",title,author;unsigned mount=1;} s_hero;
+static bool HeroMatches(const std::string& p){return s_hero.path==p&&s_hero.mount==mount_now;}
+static const char* lv_label_get_text(Label* l){return l->text.c_str();}
+static void lv_label_set_text(Label* l,const char* t){l->text=t;++author_sets;}
+static void SetHomeTitle(const std::string& t){s.title->text=t;++title_sets;}
+static bool ScreenLvAsync(void(*f)(void*),void* a){f(a);return true;}
+''' + details + r'''
+int main(){
+    Label title{"file name"},author; s.title=&title;s.author=&author;
+    LoadHeroDetails("a",1);
+    assert(title.text=="Real title"&&author.text=="Author"&&s_hero.author=="Author"&&title_sets==1&&author_sets==1);
+    LoadHeroDetails("a",1);assert(title_sets==1&&author_sets==1);         // same text: no extra refresh
+    s.path="b";author.text="Other";LoadHeroDetails("a",1);assert(author.text=="Other");  // another book on Home
+    s.path="a";s_hero.author.clear();
+    card=false;LoadHeroDetails("a",1);card=true;opens=false;LoadHeroDetails("a",1);opens=true;
+    quiet=true;LoadHeroDetails("a",1);quiet=false;LoadHeroDetails("a",7);
+    assert(s_hero.author.empty()&&author_sets==1);
+    s.root=false;LoadHeroDetails("a",1);assert(s_hero.author=="Author");   // Home closed: kept for the next one
+}
+'''
+with tempfile.TemporaryDirectory() as tmp:
+    cc = Path(tmp) / "details.cc"
+    cc.write_text(source)
+    subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", str(cc), "-o",
+                    str(Path(tmp) / "details")], check=True)
+    subprocess.run([str(Path(tmp) / "details")], check=True)
 print("home cover boot ok")

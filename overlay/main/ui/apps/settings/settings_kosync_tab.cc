@@ -374,7 +374,7 @@ void OnSyncNow(lv_event_t*){
     if(!KosyncRequestPull(path,[generation,path,local](bool ok,const KosyncRemote& remote){
         if(generation!=s_generation.load())return;
         if(!ok){FinishManual(generation,"Could not check remote progress. Nothing uploaded.");return;}
-        if(remote.found&&remote.permille>local){
+        if(remote.found&&!remote.outdated&&remote.permille>local){
             FinishManual(generation,"Remote position is ahead. Open the book to resume it.");return;
         }
         // The manual screen has percentage only. Do not replace an equal remote XPointer.
