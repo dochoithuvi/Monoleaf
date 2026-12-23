@@ -277,7 +277,7 @@ static void SetHomeTitle(const std::string& title) {
 static bool ShowCachedHero() {
     if(!HeroMatches(s.path)||!s.cover||s.cover_ready)return s.cover_ready;
     if(s.title&&!s_hero.title.empty())SetHomeTitle(s_hero.title);
-    if(s.author)lv_label_set_text(s.author,s_hero.author.c_str());
+    if(s.author&&!s_hero.author.empty())lv_label_set_text(s.author,s_hero.author.c_str());
     if(!HomeMinimal_AttachCachedCover(s.cover,s.path,s.cover_w,s.cover_h))return false;
     if(s.fallback)lv_obj_add_flag(s.fallback,LV_OBJ_FLAG_HIDDEN);
     s.cover_ready=true;
@@ -310,6 +310,41 @@ static void ApplyCover(void* user_data) {
     }catch(const std::bad_alloc&){return;}
     if(current)ShowCachedHero();
 }
+// The book's own title and author, read after its cover is already on the screen. Kept with the cached cover even
+// when a newer request was made meanwhile; labels change only when the text does.
+struct HeroDetails {
+    std::string path, title, author;
+    unsigned mount = 0;
+};
+static void ApplyHeroDetails(void* user_data) {
+    std::unique_ptr<HeroDetails> details(static_cast<HeroDetails*>(user_data));
+    if(details->mount!=SdAccessMountGeneration())return;
+    if(HeroMatches(details->path)){
+        if(!details->title.empty())s_hero.title=details->title;
+        if(!details->author.empty())s_hero.author=details->author;
+    }
+    if(!s.root||details->path!=s.path)return;
+    if(s.title&&!details->title.empty()&&details->title!=lv_label_get_text(s.title))SetHomeTitle(details->title);
+    if(s.author&&!details->author.empty()&&details->author!=lv_label_get_text(s.author))
+        lv_label_set_text(s.author,details->author.c_str());
+}
+static void LoadHeroDetails(const std::string& path,unsigned mount){
+    auto details=std::unique_ptr<HeroDetails>(new(std::nothrow) HeroDetails);
+    if(!details)return;
+    const int64_t started=esp_timer_get_time();
+    {
+        SdAccessTransaction transaction;
+        if(!transaction||SdAccessIsQuiescing()||mount!=SdAccessMountGeneration())return;
+        EpubDocument epub;
+        if(!epub.Open(path.c_str(),false))return;
+        details->path=path;details->mount=mount;
+        details->title=epub.Title();details->author=epub.Author();
+        epub.Close();
+    }
+    ESP_LOGI(kTag,"hero details ok ms=%lld",static_cast<long long>((esp_timer_get_time()-started)/1000));
+    auto* raw=details.release();
+    if(!ScreenLvAsync(ApplyHeroDetails,raw))delete raw;
+}
 // Warm the next Home/standby after the reader has presented its first page.
 // Reuse the existing on-card cover sidecar, rather than introducing a second
 // persistent cache format. Never decode the book on the UI thread.
@@ -341,6 +376,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
         if(!result)return;
         result->gen=gen;result->path=path;result->mount=mount;
         int64_t card_wait_us=0;
+        bool details_later=false;
         {
             const int64_t card_begin=esp_timer_get_time();
             SdAccessTransaction transaction;
@@ -375,7 +411,10 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                     if(LoadSavedCover(path,max_w,max_h,result->image))outcome="saved";
                 }
                 bool decoded=false;
-                if(info.format==BookFormat::kEpub&&(result->image.empty()||author.empty())){
+                // A saved cover is shown at once; opening the book for its title and author comes after it.
+                details_later=info.format==BookFormat::kEpub&&author.empty()&&!result->image.empty();
+                if(details_later&&title.empty())result->title.clear();
+                if(info.format==BookFormat::kEpub&&result->image.empty()){
                     EpubDocument epub;
                     if(epub.Open(path.c_str(),false)){
                         if(!epub.Title().empty())result->title=epub.Title();
@@ -429,6 +468,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
         AtelierBindCover(cover.pixels.data(),cover.pixels.size(),cover.width,cover.height);
         auto* raw=result.release();
         if(!ScreenLvAsync(ApplyCover,raw)){delete raw;ESP_LOGW(kTag,"hero result gen=%u not queued to the screen",static_cast<unsigned>(gen));}
+        if(details_later)LoadHeroDetails(path,mount);
     },TaskDomain::Image);
     if(!scheduled){s_pending_hero.clear();s_pending_until=0;ESP_LOGW(kTag,"hero request not scheduled");}
 }
