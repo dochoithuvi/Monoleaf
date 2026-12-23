@@ -8,6 +8,7 @@
 #include <vector>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include "sysmgmt/power/policy/power_policy.h"
 #include "infra/tasks/task_create.h"
 #include <freertos/FreeRTOS.h>
@@ -47,7 +48,9 @@ struct BookFontRuntimeFontReload {
     char base_file[SD_FILE_NAME_CAPACITY]{};               // 接受请求时的偏好名
     int size = 0, base_size = 0;                           // 请求字号和原偏好字号
     uint32_t token = 0;                                    // 请求代次
+    int64_t started_us = 0;                                // 从请求入队到加载完成
     bool selected = false, unchanged = false, ok = false;  // 待应用选择、无需重开和加载结果
+    bool initial = false;                                 // 首次打开书本，失败时保留回退字体
     TtfRuntime* ttf = nullptr;                             // 尚未发布的矢量字体
     epdfont_t* ef = nullptr;                               // 尚未发布的位图字体
     std::atomic<bool> done{false};                         // 工作任务完成后交由 UI 接入
@@ -73,9 +76,19 @@ static void LoadFont(void* data) {
                     if (job.unchanged) {
                         job.ok = true;
                     } else if (job.size > 0) {
-                        job.ok = (job.ttf = TtfRuntimeOpen(job.path, job.size)) != nullptr;
+                        job.ttf = TtfRuntimeOpen(job.path, job.size);
                         if (job.ttf) {
                             MlAttachReaderFallbacks(job.ttf, job.path);  // Monoleaf: Thai, Japanese, Latin
+                            job.ok = true;
+                        } else if (job.initial) {
+                            // Keep the bitmap fallback when the preferred TTF is unavailable on initial load.
+                            job.ef = epdfont_open(kBookFontPath);
+                            if (!job.ef) {
+                                job.ef = epdfont_open(kBookFontPathAlt);
+                            }
+                            job.ok = job.ef != nullptr || Book_ItemFont() != nullptr;
+                        } else {
+                            job.ok = false;
                         }
                     } else {
                         job.ef = epdfont_open(job.path);
@@ -94,6 +107,8 @@ static void LoadFont(void* data) {
             job.ok = false;
             ESP_LOGE("BookFont", "operation=load stage=execute result=no_memory");
         }
+        ESP_LOGI(TAG, "operation=font_load result=%d duration_ms=%lld", job.ok ? 1 : 0,
+                 static_cast<long long>((esp_timer_get_time() - job.started_us) / 1000));
         job.done.store(true, std::memory_order_release);
         BookRequestUiWork();
     }
@@ -128,6 +143,8 @@ const lv_font_t* BookLayoutFont() {
     return s_ttf_font ? TtfRuntimeLayoutFont(s_ttf_font) : BookFont();
 }
 
+// Waking up and reopening after a settings change need the font at once: with a stand-in font the open chapter
+// would be laid out again when the real one arrived.
 void EnsureBookFont() {
     BookReaderPrefsEnsureLoaded();
     if (s_epdfont != nullptr || s_ttf_font != nullptr) {
@@ -156,6 +173,13 @@ void EnsureBookFont() {
     } else {
         ESP_LOGI(TAG, "bitmap font loaded glyphs=%u bpp=%u", static_cast<unsigned>(epdfont_glyph_count(s_epdfont)),
                  epdfont_get_bpp(s_epdfont));
+    }
+}
+
+void BeginBookFontLoad() {
+    BookReaderPrefsEnsureLoaded();
+    if (s_epdfont == nullptr && s_ttf_font == nullptr && !BookFontReloadBusy()) {
+        StartBookFontReload();
     }
 }
 
@@ -246,9 +270,11 @@ bool StartBookFontReload() {
         return false;
     }
     job->selected = s_prepared_file[0] != '\0';
+    job->initial = !job->selected && !s_ttf_font && !s_epdfont;
     job->size = job->selected ? s_prepared_size : BookReaderPrefsFontSize();
     job->base_size = BookReaderPrefsFontSize();
     job->token = s_font_request;
+    job->started_us = esp_timer_get_time();
     std::snprintf(job->file, sizeof(job->file), "%s", job->selected ? s_prepared_file : BookReaderPrefsFontFile());
     std::snprintf(job->base_file, sizeof(job->base_file), "%s", BookReaderPrefsFontFile());
     std::snprintf(job->path, sizeof(job->path), "%s/%s", job->size > 0 ? SD_PATH_FONT_SRC : SD_PATH_FONTS, job->file);
@@ -269,7 +295,10 @@ BookFontReloadResult PollBookFontReload(bool apply) {
         return BookFontReloadResult::kPending;
     }
     auto job = std::move(s_reload);
-    if (!apply || job->token != s_font_request || job->base_size != BookReaderPrefsFontSize() ||
+    const auto& state = Book_State();
+    const bool initial_active = job->initial && state.reader.content && state.reader.session &&
+                                !state.reader.deferred_cleanup && !state.reader.standby_paused;
+    if ((!apply && !initial_active) || job->token != s_font_request || job->base_size != BookReaderPrefsFontSize() ||
         std::strcmp(job->base_file, BookReaderPrefsFontFile()) != 0) {
         return BookFontReloadResult::kDiscarded;
     }
@@ -282,8 +311,11 @@ BookFontReloadResult PollBookFontReload(bool apply) {
         BookReaderPrefsSetFontFile(job->file, job->size);
     }
     ClearPreparedFont();
+    if (job->unchanged) {
+        return BookFontReloadResult::kDiscarded;
+    }
     const auto& session = Book_State().reader.session;
-    if (!job->unchanged && !(session && session->IsPageImagesMode())) {
+    if (!(session && session->IsPageImagesMode())) {
         if (s_retired_ttf || s_retired_ef) {
             TtfRuntimeClose(s_ttf_font);
             if (s_epdfont) {

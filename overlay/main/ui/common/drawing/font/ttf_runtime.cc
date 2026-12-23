@@ -5,6 +5,8 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <string>
+#include <vector>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -35,6 +37,8 @@ static constexpr size_t kCacheWays = 4;
 static constexpr size_t kPrewarmBatch = 32;
 static constexpr uint32_t kWorkerStack = 48 * 1024;
 static constexpr int64_t kErrorLogIntervalUs = 5 * 1000 * 1000;
+static constexpr int64_t kRequestTimeoutUs = 5 * 1000 * 1000;
+static constexpr int64_t kSlowFontRequestTimeoutUs = 30 * 1000 * 1000;
 // Monoleaf: fallback faces. A cached glyph value carries its face in the top byte (0 = main font), so the metric,
 // advance and bitmap caches work unchanged; glyph value 0 still means "no face has this character".
 static constexpr size_t kMaxFallbacks = 3;
@@ -80,6 +84,39 @@ struct TtfRuntimeRequest {
     bool ok = false;                               // 操作结果
 };
 
+// Queue entries own copied request storage. Flash-backed fallback font data is
+// borrowed and must outlive the runtime. The caller and worker each hold a
+// reference; state arbitration lets a timed-out caller leave without invalidating
+// the worker's request or output buffers.
+struct TtfRuntimeQueuedRequest {
+    TtfRuntimeRequest request{};
+    std::atomic<unsigned> references{1};
+    std::atomic<int> state{0};  // 0=waiting, 1=completed, 2=abandoned
+    SemaphoreHandle_t done = nullptr;
+    std::atomic<bool> cancel_requested{false};
+    bool pooled = false;
+    std::atomic<bool> in_use{false};
+    std::string path_storage;
+    std::vector<uint8_t> data_storage;
+    std::vector<uint32_t> codepoints_storage;
+    TtfRuntimeMetric metric_storage{};
+    lv_draw_buf_t bitmap_storage{};
+    std::vector<uint8_t> bitmap_data;
+};
+
+static void ReleaseQueuedRequest(TtfRuntimeQueuedRequest* queued) {
+    if (queued->references.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+        if (queued->pooled) {
+            queued->in_use.store(false, std::memory_order_release);
+        } else {
+            if (queued->done) {
+                vSemaphoreDelete(queued->done);
+            }
+            delete queued;
+        }
+    }
+}
+
 struct TtfRuntime {
     bool system_ui = false;                                // 系统界面使用较小的可选缓存
     lv_font_t font{};                                       // 提供给正文渲染和 LVGL 的字体
@@ -94,7 +131,7 @@ struct TtfRuntime {
     bool rendered = false;                                  // 当前字形是否已生成位图
     std::atomic<bool> io_failed{false};                     // 本次 FreeType 操作的文件读取状态
     QueueHandle_t queue = nullptr;                          // 同步请求队列
-    SemaphoreHandle_t done = nullptr;                       // 单个请求的完成通知
+    TtfRuntimeQueuedRequest* request_slots[2] = {nullptr, nullptr};
     TaskHandle_t task = nullptr;                            // 使用独立大栈的字体任务
     std::unique_ptr<FirmwareCacheReclaimer> reclaimer; // 关闭字体前注销回收入口
     std::mutex mutex;                                       // 串行化 UI 和排版任务的请求与缓存访问
@@ -599,21 +636,156 @@ static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
 
 static void Worker(void* context) {
     auto& font = *static_cast<TtfRuntime*>(context);
-    TtfRuntimeRequest* request = nullptr;
-    while (xQueueReceive(font.queue, &request, portMAX_DELAY) == pdTRUE) {
-        request->ok = Execute(font, *request);
-        xSemaphoreGive(font.done);
+    TtfRuntimeQueuedRequest* queued = nullptr;
+    while (xQueueReceive(font.queue, &queued, portMAX_DELAY) == pdTRUE) {
+        try {
+            queued->request.ok = Execute(font, queued->request);
+        } catch (const std::bad_alloc&) {
+            queued->request.ok = false;
+            queued->request.error = FT_Err_Out_Of_Memory;
+        } catch (...) {
+            queued->request.ok = false;
+            queued->request.error = FT_Err_Invalid_Argument;
+        }
+        int expected = 0;
+        if (queued->state.compare_exchange_strong(expected, 1)) {
+            xSemaphoreGive(queued->done);
+            ReleaseQueuedRequest(queued);  // worker reference
+        } else {
+            ReleaseQueuedRequest(queued);  // abandoned caller reference
+            ReleaseQueuedRequest(queued);  // worker reference
+        }
     }
     vTaskDeleteWithCaps(nullptr);
 }
 
-static bool Send(TtfRuntime& font, TtfRuntimeRequest& request) {
-    auto* pointer = &request;
-    if (xQueueSend(font.queue, &pointer, portMAX_DELAY) != pdTRUE ||
-        xSemaphoreTake(font.done, portMAX_DELAY) != pdTRUE) {
-        ReportError(font, "worker synchronization", FT_Err_Invalid_Argument);
+static TtfRuntimeQueuedRequest* AcquireQueuedRequest(TtfRuntime& font) {
+    for (auto* slot : font.request_slots) {
+        if (!slot) {
+            continue;
+        }
+        bool expected = false;
+        if (slot->in_use.compare_exchange_strong(expected, true)) {
+            slot->state.store(0);
+            slot->cancel_requested.store(false);
+            slot->references.store(1);
+            while (xSemaphoreTake(slot->done, 0) == pdTRUE) {
+            }
+            return slot;
+        }
+    }
+    return new (std::nothrow) TtfRuntimeQueuedRequest;
+}
+
+static bool Send(TtfRuntime& font, TtfRuntimeRequest& request, bool wait_forever = false) {
+    auto* queued = AcquireQueuedRequest(font);
+    if (!queued) {
+        ReportError(font, "request allocation", FT_Err_Out_Of_Memory);
         return false;
     }
+    if (!queued->pooled) {
+        queued->done = xSemaphoreCreateBinary();
+        if (!queued->done) {
+            ReleaseQueuedRequest(queued);
+            ReportError(font, "request semaphore", FT_Err_Out_Of_Memory);
+            return false;
+        }
+    }
+    try {
+        queued->request = request;
+        if (request.path) {
+            queued->path_storage = request.path;
+            queued->request.path = queued->path_storage.c_str();
+        }
+        // kAddFallback uses flash-backed data whose lifetime is the face lifetime.
+        // FT_New_Memory_Face keeps the original pointer, so do not copy it here.
+        if (request.data && request.data_size &&
+            request.operation != TtfRuntimeOperation::kAddFallback) {
+            queued->data_storage.assign(request.data, request.data + request.data_size);
+            queued->request.data = queued->data_storage.data();
+            queued->request.data_size = queued->data_storage.size();
+        }
+        if (request.codepoints && request.count) {
+            queued->codepoints_storage.assign(request.codepoints, request.codepoints + request.count);
+            queued->request.codepoints = queued->codepoints_storage.data();
+            queued->request.count = queued->codepoints_storage.size();
+        }
+        if (request.metric) {
+            queued->request.metric = &queued->metric_storage;
+        }
+        if (request.bitmap) {
+            queued->bitmap_storage = *request.bitmap;
+            queued->bitmap_data.resize(request.bitmap->data_size);
+            queued->bitmap_storage.data = queued->bitmap_data.data();
+            queued->request.bitmap = &queued->bitmap_storage;
+        }
+        queued->request.cancelled = &queued->cancel_requested;
+    } catch (const std::bad_alloc&) {
+        ReleaseQueuedRequest(queued);
+        ReportError(font, "request allocation", FT_Err_Out_Of_Memory);
+        return false;
+    } catch (...) {
+        ReleaseQueuedRequest(queued);
+        ReportError(font, "request copy", FT_Err_Invalid_Argument);
+        return false;
+    }
+
+    queued->references.store(2);  // caller and worker
+    auto* pointer = queued;
+    const TickType_t queue_wait = wait_forever ? portMAX_DELAY : pdMS_TO_TICKS(1000);
+    if (xQueueSend(font.queue, &pointer, queue_wait) != pdTRUE) {
+        queued->references.store(1);
+        ReleaseQueuedRequest(queued);
+        ReportError(font, "worker queue", FT_Err_Invalid_Argument);
+        return false;
+    }
+
+    const int64_t started_us = esp_timer_get_time();
+    const bool extended_font_request =
+        request.operation == TtfRuntimeOperation::kOpen ||
+        request.operation == TtfRuntimeOperation::kAddFallback;
+    const int64_t timeout_us = extended_font_request ? kSlowFontRequestTimeoutUs : kRequestTimeoutUs;
+    for (;;) {
+        if (request.cancelled && request.cancelled->load()) {
+            queued->cancel_requested.store(true);
+        }
+        const TickType_t wait = wait_forever ? portMAX_DELAY : pdMS_TO_TICKS(20);
+        if (xSemaphoreTake(queued->done, wait) == pdTRUE) {
+            break;
+        }
+        if (!wait_forever && esp_timer_get_time() - started_us >= timeout_us) {
+            queued->cancel_requested.store(true);
+            int expected = 0;
+            if (queued->state.compare_exchange_strong(expected, 2)) {
+                ReportError(font, "worker synchronization", FT_Err_Invalid_Argument);
+                return false;  // the worker releases both references
+            }
+            // Completion won the race; collect its result before releasing our reference.
+            if (xSemaphoreTake(queued->done, portMAX_DELAY) == pdTRUE) {
+                break;
+            }
+        }
+    }
+
+    request.ok = queued->request.ok;
+    request.error = queued->request.error;
+    if (request.metric && queued->request.metric) {
+        *request.metric = queued->metric_storage;
+    }
+    if (request.bitmap && queued->request.bitmap) {
+        auto* output = request.bitmap;
+        auto* source = &queued->bitmap_storage;
+        const size_t bytes = std::min<size_t>(output->data_size, source->data_size);
+        if (output->data && source->data && bytes) {
+            std::memcpy(output->data, source->data, bytes);
+        }
+        auto* data = output->data;
+        const size_t data_size = output->data_size;
+        *output = *source;
+        output->data = data;
+        output->data_size = data_size;
+    }
+    ReleaseQueuedRequest(queued);  // caller reference
     if (font.reclaim_pending.exchange(false)) {
         ReleaseRuntimeBitmaps(font);
     }
@@ -738,14 +910,25 @@ TtfRuntime* TtfRuntimeOpen(const char* path, int size_px, TtfRuntimeUse use, int
     font->bitmaps = static_cast<TtfRuntimeBitmap*>(
         FirmwareAllocatePsram(kBitmapCount * sizeof(TtfRuntimeBitmap)));
     font->queue = xQueueCreate(1, sizeof(TtfRuntimeRequest*));
-    font->done = xSemaphoreCreateBinary();
-    if (!font->metrics || !font->bitmaps || !font->queue || !font->done) {
+    if (!font->metrics || !font->bitmaps || !font->queue) {
         ESP_LOGE(TAG, "font metrics or synchronization allocation failed size=%d", size_px);
         TtfRuntimeClose(font);
         return nullptr;
     }
     std::fill_n(font->metrics, kMetricCount, TtfRuntimeMetric{});
     std::fill_n(font->bitmaps, kBitmapCount, TtfRuntimeBitmap{});
+    for (auto& slot : font->request_slots) {
+        slot = new (std::nothrow) TtfRuntimeQueuedRequest;
+        if (!slot) {
+            continue;
+        }
+        slot->pooled = true;
+        slot->done = xSemaphoreCreateBinary();
+        if (!slot->done) {
+            delete slot;
+            slot = nullptr;
+        }
+    }
     // FreeType 栅格化统一放在独立 PSRAM 栈，避免增加 UI 和所有排版任务的栈。
     if (FirmwareCreateTask(Worker, system_ui ? "ui_ttf" : "book_ttf", kWorkerStack, font, tskIDLE_PRIORITY + 2, &font->task, 0,
                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
@@ -811,14 +994,25 @@ void TtfRuntimeClose(TtfRuntime* font) {
     font->reclaimer.reset();
     if (font->task) {
         TtfRuntimeRequest request{TtfRuntimeOperation::kClose};
-        Send(*font, request);
+        if (!Send(*font, request, true)) {
+            // The worker may still own a request. Retain the context instead of
+            // freeing it from under that worker.
+            ESP_LOGE(TAG, "font close request failed; retaining worker context");
+            return;
+        }
         vTaskDeleteWithCaps(font->task);
+        font->task = nullptr;
     }
     if (font->queue) {
         vQueueDelete(font->queue);
     }
-    if (font->done) {
-        vSemaphoreDelete(font->done);
+    for (auto* slot : font->request_slots) {
+        if (slot) {
+            if (slot->done) {
+                vSemaphoreDelete(slot->done);
+            }
+            delete slot;
+        }
     }
     heap_caps_free(font->advances);
     heap_caps_free(font->metrics);

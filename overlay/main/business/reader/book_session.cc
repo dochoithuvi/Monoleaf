@@ -850,11 +850,26 @@ static void LogProgressFailure(const char* stage) {
     }
 }
 
+static void LogSlowProgressTiming(const char* stage, int64_t duration_us) {
+    if (duration_us < 100000) return;
+    static std::atomic<int64_t> last_us{0};
+    static std::atomic<unsigned> suppressed{0};
+    const int64_t now = esp_timer_get_time();
+    auto previous = last_us.load();
+    if ((previous == 0 || now - previous >= 5000000) && last_us.compare_exchange_strong(previous, now)) {
+        ESP_LOGW(TAG, "operation=save_progress stage=%s result=slow duration_ms=%lld suppressed=%u", stage,
+                 static_cast<long long>(duration_us / 1000), suppressed.exchange(0));
+    } else {
+        ++suppressed;
+    }
+}
+
 struct BookSessionProgressWrite {
     SdAccessDeferredTransaction access;  // 排队期间阻止卸卡
     std::string path;                    // 进度记录路径
     std::string book;                    // 对应书籍路径
     BookSessionProgressBlob blob{};          // 排队时捕获的完整快照
+    int64_t queued_us = 0;                   // 排队时间，用于定位存储延迟
 };
 
 static std::mutex book_file_mu;
@@ -900,6 +915,10 @@ static bool HasRecoverableProgressWrite(const BookSessionProgressWrite& job, con
 }
 
 static void PersistProgressWrite(BookSessionProgressWrite& job) {
+    struct TimingGuard {
+        int64_t started_us = esp_timer_get_time();
+        ~TimingGuard() { LogSlowProgressTiming("total", esp_timer_get_time() - started_us); }
+    } timing_guard;
     SdAccessTransaction transaction(job.access);
     if (!transaction) {
         errno = EBUSY;
@@ -926,8 +945,11 @@ static void PersistProgressWrite(BookSessionProgressWrite& job) {
                 stage = "prepare";
                 temporary_path = job.path + ".tmp";
                 stage = "write";
+                const int64_t write_started_us = esp_timer_get_time();
                 const bool committed =
                     WriteFileAtomic(job.path.c_str(), reinterpret_cast<const uint8_t*>(&job.blob), sizeof(job.blob));
+                const int64_t write_duration_us = esp_timer_get_time() - write_started_us;
+                LogSlowProgressTiming("write", write_duration_us);
                 if (!committed && !HasRecoverableProgressWrite(job, temporary_path.c_str())) {
                     return;
                 }
@@ -982,7 +1004,10 @@ static void DrainProgressWrites() {
             progress_inflight = job.get();
         }
         BookSessionProgressInFlightGuard inflight_guard;
+        const int64_t lock_started_us = esp_timer_get_time();
+        LogSlowProgressTiming("queue", lock_started_us - job->queued_us);
         std::lock_guard<std::mutex> file_lock(book_file_mu);
+        LogSlowProgressTiming("file_lock", esp_timer_get_time() - lock_started_us);
         PersistProgressWrite(*job);
     }
 }
@@ -996,7 +1021,12 @@ static bool QueueProgressWrite(const std::string& path, const std::string& book,
     job->path = path;
     job->book = book;
     job->blob = blob;
+    job->queued_us = esp_timer_get_time();
     std::lock_guard<std::mutex> lock(progress_write_mu);
+    if (progress_inflight && progress_inflight->path == path &&
+        std::memcmp(&progress_inflight->blob, &blob, sizeof(blob)) == 0) {
+        return true;
+    }
     bool merged = false;
     for (auto& queued : progress_writes) {
         if (queued->path == path) {

@@ -9,6 +9,13 @@ ROOT = Path(__file__).resolve().parents[1] / "overlay/main"
 home = (ROOT / "ui/home/home_minimal.cc").read_text()
 
 request = home[home.index("static void RequestHero("):home.index("void HomeMinimal_PrewarmCover(")]
+jobs = (ROOT / "business/reader/monoleaf_epub_jobs.cc").read_text()
+library = (ROOT / "ui/home/monoleaf_library.cc").read_text()
+assert "epub.DecodeCoverImageToL8(max_w,max_h,result->image)" in request
+assert "if(gen==s_cover_gen.load())SaveBookCoverSidecarFromL8" in request
+assert "cover_options.generation = &s_cover_epoch" in library
+assert "EpubCoverGenerationChanged(options)" in jobs
+assert jobs.rindex("EpubCoverGenerationChanged(options)") < jobs.index("SaveBookCoverSidecarFromL8")
 assert "},TaskDomain::Image);" in request, "hero cover runs beside the boot-time storage jobs"
 assert "TaskDomain::Storage" not in request
 # Every early exit before the decode is named in the log line.
@@ -34,6 +41,31 @@ assert loads.index("MlCoverMemoKnownMissing(s.path)") < loads.index("RequestHero
 known = memo_src[memo_src.index("bool MlCoverMemoKnownMissing("):]
 assert "std::try_to_lock" in known, "the UI thread never waits on the memo file"
 assert "heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < kDefiniteFreePsram" in memo_src
+
+# Recent covers use the saved-cover memo path before the shared decoder, and retain retry handling.
+recent_memo = home[home.index("static bool LoadRecentCoverFromMemo"):home.index("static void LoadRecentCovers(int w,int h){")]
+assert "MlCoverMemoFind" in recent_memo and "LoadSavedCover" in recent_memo
+assert "definitely_missing = out.empty()" in recent_memo
+recent_load = home[home.index("static void LoadRecentCovers(int w,int h){"):home.index("static void OnRecentClicked")]
+assert recent_load.index("LoadRecentCoverFromMemo") < recent_load.index("BookCoverLoader_LoadBookDetailCover")
+assert "s_recent_pending_mask" in home and "s_recent_retry_us" in home
+
+# Transient recent-cover failures are retried, while definitive missing covers are not retried.
+retry_helper = home[home.index("static void ScheduleRecentCoverRetry"):home.index("static void ApplyRecentCover")]
+assert "definitely_missing" in retry_helper and "s_recent_retry_us.store" in retry_helper
+apply_recent = home[home.index("static void ApplyRecentCover"):home.index("static bool LoadRecentCoverFromMemo")]
+assert "ScheduleRecentCoverRetry(*result)" in apply_recent
+assert "result->definitely_missing" in home
+# Retries are per slot, bounded with backoff, and never reload a visible cover.
+assert "kMaxRecentCoverRetries" in retry_helper
+assert "s_recent_retry_count[slot].store(next)" in retry_helper
+assert "kRecentCoverRetryBaseUs << (next - 1)" in retry_helper
+assert "RecentCoverReady(i)" in recent_load
+assert "s_recent_retry_count[i].load()>=kMaxRecentCoverRetries" in recent_load
+assert "errno==ENOENT" in recent_load and "errno==ENOTDIR" in recent_load
+assert "guard.definitely_missing=true" in recent_load
+assert "s_recent_cover_ready_mask.fetch_or" in apply_recent
+assert "if(!decoded&&!SdAccessIsQuiescing())result->definitely_missing=true;" in recent_load
 
 # The shared loader (library, shelf, recent covers) uses the memo before opening the book.
 loader_src = (ROOT / "business/reader/book_cover_sidecar.cc").read_text()

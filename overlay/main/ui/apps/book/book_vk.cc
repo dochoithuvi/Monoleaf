@@ -344,6 +344,7 @@ void BookScreen::PollStandbyWork() {
     }
     st.reader.standby_paused = st.reader.standby_detached = false;
     BookApplyDeferredOpenResult();
+    ResumeQueuedReaderOpen();
     const bool return_to_ttf = s_ttf_return_after_standby;
     s_ttf_return_after_standby = false;
     if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings && st.settings.reader_tab == 1) {

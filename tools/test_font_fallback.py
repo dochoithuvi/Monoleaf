@@ -37,6 +37,13 @@ assert "FindGlyph(font, codepoint)" in runtime.split("static TtfRuntimeMetric* L
 assert "metric.glyph = FindGlyph(font, codepoint);" in runtime
 assert "font.face->glyph" not in runtime  # every glyph slot is read from the glyph's own face
 assert "FT_New_Memory_Face(font.library, request.data" in runtime
+# Flash-backed fallback data keeps the caller's pointer for the face lifetime.
+send = runtime.split("static bool Send(", 1)[1].split("static bool GetMetrics", 1)[0]
+assert re.search(r"request\.operation != TtfRuntimeOperation::kAddFallback", send)
+assert "kSlowFontRequestTimeoutUs" in send
+assert "request.operation == TtfRuntimeOperation::kOpen ||" in send
+assert "request.operation == TtfRuntimeOperation::kAddFallback;" in send
+assert "esp_timer_get_time() - started_us >= timeout_us" in send
 assert "FT_Set_Pixel_Sizes(face, 0, font.size_px)" in runtime
 assert "FT_Done_Face(font.fallbacks[i])" in runtime.split("TtfRuntimeOperation::kClose", 1)[1]
 assert "TtfRuntimeAddFallback(TtfRuntime* font, const char* path)" in header
@@ -51,8 +58,31 @@ assert "reader_sources[kReaderSources]" in face and "last_reader_source" not in 
 assert book_font.count("TtfRuntimeOpen(") == 3
 assert book_font.count("MlAttachReaderFallbacks(") == 3
 assert "MlAttachReaderFallbacks(job.ttf, job.path)" in book_font
-assert "MlAttachReaderFallbacks(s_ttf_font, path)" in book_font
 assert "MlAttachReaderFallbacks(prepared, path)" in book_font
+# The first open of a book loads the font in the background and the open worker waits for the result.
+begin = book_font.split("void BeginBookFontLoad()", 1)[1].split("bool PrepareBookFont", 1)[0]
+assert "StartBookFontReload();" in begin and "TtfRuntimeOpen(" not in begin and "epdfont_open(" not in begin
+# Waking from standby and reopening after a settings change use the font right away. Loaded in the background there,
+# the open chapter would first get a stand-in font and then be laid out again on every wake.
+ensure = book_font.split("void EnsureBookFont()", 1)[1].split("void BeginBookFontLoad()", 1)[0]
+assert "StartBookFontReload" not in ensure and "TtfRuntimeOpen(path" in ensure and "epdfont_open(kBookFontPath)" in ensure
+reload_font = book_font.split("bool ReloadBookFont() {", 1)[1].split("bool StartBookFontReload() {", 1)[0]
+assert "EnsureBookFont();" in reload_font and "BeginBookFontLoad" not in reload_font
+body = (ROOT / "ui/apps/book/reader/book_reader_body.cc").read_text()
+create = body.split("lv_obj_t* CreateReaderScreen(", 1)[1]
+assert "BeginBookFontLoad();" in create and "EnsureBookFont();" not in create and "QueueReaderOpen();" in create
+wake = (ROOT / "ui/apps/book/book_vk.cc").read_text().split("void BookScreen::PollStandbyWork() {", 1)[1]
+assert wake.index("EnsureBookFont();") < wake.index("session->SetFont(BookLayoutFont(), BookFont());")
+# A book whose first open was cut off by standby is opened after waking; a failed open is not repeated by itself.
+assert wake.index("standby_paused = st.reader.standby_detached = false;") < wake.index("ResumeQueuedReaderOpen();")
+opener = (ROOT / "ui/apps/book/reader/book_open_worker.cc").read_text()
+start = opener.split("void StartOpenWorkerWhenFontReady() {", 1)[1].split("\n}", 1)[0]
+assert "if (!s_open_queued ||" in start and "BookFontReloadBusy()" in start
+assert start.index("s_open_queued = false;") < start.index("StartOpenWorker(st.shelf.selected);")
+vector_load = book_font.split("} else if (job.size > 0) {", 1)[1].split("} else {", 1)[0]
+assert "job.initial" in vector_load
+assert "epdfont_open(kBookFontPath)" in vector_load
+assert "epdfont_open(kBookFontPathAlt)" in vector_load
 
 # Selection: card fonts in fonts_ttf (macOS "._" files skipped), Thai built in, Japanese only from the card.
 assert "opendir(SD_PATH_FONT_SRC)" in fallback and "name[0] == '.'" in fallback
