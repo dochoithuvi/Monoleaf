@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -101,6 +102,10 @@ static HomeUi s;
 static std::atomic<uint32_t> s_recent_epoch{0};
 static std::atomic<uint32_t> s_recent_pending_mask{0};
 static std::atomic<int64_t> s_recent_retry_us{0};
+static std::atomic<uint32_t> s_recent_cover_ready_mask{0};
+static std::atomic<unsigned> s_recent_retry_count[3] = {0, 0, 0};
+static constexpr unsigned kMaxRecentCoverRetries = 3;
+static constexpr int64_t kRecentCoverRetryBaseUs = 1000000LL;
 static void LoadRecentCovers(int w, int h);
 bool HomeMinimal_IsClassic(){return BookHomeSnapshotClassicHome();}
 static std::atomic<bool> s_loading{false};
@@ -706,27 +711,48 @@ struct RecentCoverResult {
     bool definitely_missing = false;
     RasterImage image;
 };
+static bool RecentCoverReady(int slot) {
+    return slot >= 0 && slot < 3 &&
+           (s_recent_cover_ready_mask.load() & (1u << slot));
+}
+static void ScheduleRecentCoverRetry(int slot, uint32_t epoch, bool definitely_missing) {
+    if (slot < 0 || slot >= 3 || epoch != s_recent_epoch.load() ||
+        !s.root || !s.minimal || definitely_missing || RecentCoverReady(slot)) return;
+    const unsigned retries = s_recent_retry_count[slot].load();
+    if (retries >= kMaxRecentCoverRetries) return;
+    const unsigned next = retries + 1;
+    s_recent_retry_count[slot].store(next);
+    const int64_t delay = kRecentCoverRetryBaseUs << (next - 1);
+    s_recent_retry_us.store(esp_timer_get_time() + delay);
+}
 static void ScheduleRecentCoverRetry(const RecentCoverResult& result) {
-    if (result.epoch != s_recent_epoch.load() || !s.root || !s.minimal || result.definitely_missing) return;
-    s_recent_retry_us.store(esp_timer_get_time()+1000000);
+    ScheduleRecentCoverRetry(result.slot, result.epoch, result.definitely_missing);
 }
 static void ApplyRecentCover(void* arg){
     std::unique_ptr<RecentCoverResult> result(static_cast<RecentCoverResult*>(arg));
     const int i=result->slot;
+    if(i<0||i>=3)return;
     const bool same_epoch=result->epoch==s_recent_epoch.load();
     if(same_epoch)s_recent_pending_mask.fetch_and(~(1u<<i));
+    if(result->definitely_missing){
+        if(same_epoch)s_recent_retry_count[i].store(kMaxRecentCoverRetries);
+        return;
+    }
     if(result->mount!=SdAccessMountGeneration()||result->image.empty()){
         ScheduleRecentCoverRetry(*result);
         return;
     }
-    if(result->epoch!=s_recent_epoch.load()||!s.root||!s.minimal||i<0||i>=3||!s.recent_covers[i])return;
+    if(result->epoch!=s_recent_epoch.load()||!s.root||!s.minimal||!s.recent_covers[i])return;
     auto* cover=s.recent_covers[i];
     try{
         auto image=std::make_shared<RasterImage>(std::move(result->image));
-        if(AttachHeroImage(cover,image,lv_obj_get_width(cover)-4,lv_obj_get_height(cover)-4))
+        if(AttachHeroImage(cover,image,lv_obj_get_width(cover)-4,lv_obj_get_height(cover)-4)){
+            s_recent_cover_ready_mask.fetch_or(1u<<i);
+            s_recent_retry_count[i].store(0);
             lv_obj_add_flag(s.recent_fallbacks[i],LV_OBJ_FLAG_HIDDEN);
-        else
+        }else{
             ScheduleRecentCoverRetry(*result);
+        }
     }catch(const std::bad_alloc&){
         ScheduleRecentCoverRetry(*result);
     }
@@ -757,6 +783,10 @@ static void LoadRecentCovers(int w,int h){
         const auto path=s.recent_paths[i];
         if(path.empty())continue;
         const uint32_t bit=1u<<i;
+        if(RecentCoverReady(i)||s_recent_retry_count[i].load()>=kMaxRecentCoverRetries){
+            s_recent_pending_mask.fetch_and(~bit);
+            continue;
+        }
         if(s_recent_pending_mask.load()&bit)continue;
         s_recent_pending_mask.fetch_or(bit);
         const bool scheduled=TaskExecutor::Schedule([epoch,mount,i,path,w,h]{
@@ -764,10 +794,15 @@ static void LoadRecentCovers(int w,int h){
                 uint32_t epoch;
                 int slot;
                 bool handed_off = false;
+                bool definitely_missing = false;
                 ~Guard() {
                     if(!handed_off&&epoch==s_recent_epoch.load()){
                         s_recent_pending_mask.fetch_and(~(1u<<slot));
-                        s_recent_retry_us.store(esp_timer_get_time()+1000000);
+                        if(definitely_missing){
+                            s_recent_retry_count[slot].store(kMaxRecentCoverRetries);
+                        }else{
+                            ScheduleRecentCoverRetry(slot,epoch,false);
+                        }
                     }
                 }
             } guard{epoch,i};
@@ -778,9 +813,14 @@ static void LoadRecentCovers(int w,int h){
             {
                 SdAccessTransaction transaction;
                 struct stat st{};
-                if(!transaction||SdAccessIsQuiescing()||mount!=SdAccessMountGeneration()||stat(path.c_str(),&st)!=0)return;
+                if(!transaction||SdAccessIsQuiescing()||mount!=SdAccessMountGeneration())return;
+                if(stat(path.c_str(),&st)!=0){
+                    if(errno==ENOENT||errno==ENOTDIR)guard.definitely_missing=true;
+                    return;
+                }
                 if(MlAudioIsPath(path)){
-                    MlAudioDecodeCover(path,w,h,result->image);
+                    const bool decoded=MlAudioDecodeCover(path,w,h,result->image);
+                    if(!decoded&&!SdAccessIsQuiescing())result->definitely_missing=true;
                 }else{
                 BookInfo info;info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
                 info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
@@ -792,19 +832,20 @@ static void LoadRecentCovers(int w,int h){
                         CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
                     }
                 }
-                }
                 result->definitely_missing = result->image.empty() &&
                     (result->definitely_missing ||
                      ListThumbnailUnavailable(path.c_str(),static_cast<size_t>(st.st_size),st.st_mtime));
+                }
             }
             if(epoch!=s_recent_epoch.load())return;
+            guard.definitely_missing=result->definitely_missing;
             auto* raw=result.release();
             if(!ScreenLvAsync(ApplyRecentCover,raw))delete raw;
             else guard.handed_off=true;
         },TaskDomain::Storage);
         if(!scheduled){
             s_recent_pending_mask.fetch_and(~bit);
-            s_recent_retry_us.store(esp_timer_get_time()+1000000);
+            ScheduleRecentCoverRetry(i,epoch,false);
             ESP_LOGW(kTag,"recent cover task scheduling failed slot=%d",i);
         }
     }
@@ -1122,6 +1163,8 @@ void HomeMinimal_Stop() {
     s_recent_epoch.fetch_add(1);
     s_recent_pending_mask.store(0);
     s_recent_retry_us.store(0);
+    s_recent_cover_ready_mask.store(0);
+    for(int i=0;i<3;++i)s_recent_retry_count[i].store(0);
     BindingDispatchSetHomeShortcutHandler(nullptr);
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
