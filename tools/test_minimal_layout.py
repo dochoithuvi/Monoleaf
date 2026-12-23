@@ -1,6 +1,7 @@
 """Source and native geometry guards; not a replacement for physical E-Ink qualification."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 root=Path(__file__).resolve().parents[1]/"overlay/main"
 home=(root/"ui/home/home_minimal.cc").read_text()
@@ -17,7 +18,7 @@ assert "std::string recent_paths[3]" in home and "path==s.path||n>=3" in home
 assert "BookHomeSnapshotLoadRecentAbsPaths(recent_paths)" in home
 assert "ScreenFrontlightShow();" in home and "OnLibraryClicked" in home
 assert "classic?status.height:0" in screen
-assert 'GetInt("home_classic",0)' in snap and 'SetInt("home_classic",classic?1:0)' in snap
+assert 'GetInt("home_classic",0)' in snap and 'SetInt("home_classic",static_cast<int>(style))' in snap
 assert "kDefaultFooterMask = kBookReaderFooterPercent | kBookReaderFooterPages" in prefs
 assert "kDefaultFooterLayout = kBookReaderFooterBottom" in prefs
 assert 'const char* presets[]={"Minimal","Immersive","Classic"}' in sheet
@@ -117,3 +118,5 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(glyph_dir),str(source),"-o",str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
 print("PASS Minimal/Classic Home, native A8 glyph coverage, buffer bounds and toolbar geometry")
+# The third Home style has its own geometry and Library checks.
+subprocess.run([sys.executable,str(Path(__file__).with_name("test_one_book.py"))],check=True)

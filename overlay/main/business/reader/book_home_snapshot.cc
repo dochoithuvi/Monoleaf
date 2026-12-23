@@ -34,7 +34,7 @@ struct BookHomeSnapshotDayRecord {
 
 static std::mutex s_mu;
 static bool s_hydrated = false;
-static std::atomic<bool> s_classic_home{false};
+static std::atomic<HomeStyle> s_home_style{HomeStyle::Minimal};
 static std::atomic<bool> s_home_style_loaded{false};
 static bool s_recent_dirty = false;  // 内存中的最近阅读记录已修改，首次加载不得用旧 NVS 数据覆盖
 static std::string s_recent_rel[kBookHomeSnapshotRecentMax];
@@ -281,8 +281,9 @@ static bool HydrateLocked() {
     }
     Settings settings(kNvsNs, false);
     if(!s_home_style_loaded.load()){
-        const bool classic=settings.GetInt("home_classic",0)==1;
-        if(!settings.ReadFailed()){s_classic_home.store(classic);s_home_style_loaded.store(true);}
+        const int saved=settings.GetInt("home_classic",0);
+        const auto style=saved==1?HomeStyle::Classic:saved==2?HomeStyle::OneBook:HomeStyle::Minimal;
+        if(!settings.ReadFailed()){s_home_style.store(style);s_home_style_loaded.store(true);}
     }
     const std::string sec = settings.GetString(kKeyHsSec, "0");
     const std::string days = settings.GetString(kKeyHsDays);
@@ -576,12 +577,12 @@ void BookHomeSnapshotUpdateFinishedCount(bool old_finished, bool finished) {
     SchedulePersist(false, true);
 }
 
-bool BookHomeSnapshotClassicHome(){return s_classic_home.load();}
-bool BookHomeSnapshotSaveClassicHome(bool classic){
+HomeStyle BookHomeSnapshotHomeStyle(){return s_home_style.load();}
+bool BookHomeSnapshotSaveHomeStyle(HomeStyle style){
     std::lock_guard<std::mutex> lock(s_mu);
     Settings settings(kNvsNs,true);
-    if(!settings.SetInt("home_classic",classic?1:0)||!settings.Commit())return false;
-    s_classic_home.store(classic);
+    if(!settings.SetInt("home_classic",static_cast<int>(style))||!settings.Commit())return false;
+    s_home_style.store(style);
     s_home_style_loaded.store(true);
     return true;
 }

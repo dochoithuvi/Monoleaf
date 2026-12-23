@@ -50,3 +50,7 @@ void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,c
 
 // Home style defaults to Minimal; Classic preserves the previous Atelier layout.
 bool HomeMinimal_IsClassic();
+// One book: a single cover on Home, and a cover grid in the Library.
+bool HomeMinimal_IsOneBook();
+// UI task: the next Home asks for its cover again, at the size the new style shows.
+void HomeMinimal_OnStyleChanged();

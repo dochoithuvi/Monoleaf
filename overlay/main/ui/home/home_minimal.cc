@@ -52,6 +52,7 @@
 #include "business/reader/book_reader_prefs.h"
 #include "infra/storage/sd_paths.h"
 #include "ui/home/monoleaf_ui.h"
+#include "ui/home/monoleaf_one_book.h"
 #include "ui/home/monoleaf_audiobooks.h"
 #include "business/reader/monoleaf_audio.h"
 
@@ -86,6 +87,9 @@ struct HomeUi {
     int64_t cover_retry_us = 0;
     lv_coord_t track_height = 0;
     bool minimal = false;
+    bool one = false;                 // One book style
+    lv_obj_t* page_edges[one_book::kEdges] = {};
+    int cover_shown_w = 0, cover_shown_h = 0;  // the cover as drawn, or the plain title card
     std::string recent_paths[3];
     lv_obj_t* recent_covers[3] = {};
     lv_obj_t* recent_fallbacks[3] = {};
@@ -98,7 +102,9 @@ struct HomeUi {
 
 static HomeUi s;
 static std::atomic<uint32_t> s_recent_epoch{0};
-bool HomeMinimal_IsClassic(){return BookHomeSnapshotClassicHome();}
+bool HomeMinimal_IsClassic(){return BookHomeSnapshotHomeStyle()==HomeStyle::Classic;}
+// Laid out for the portrait panel only; a turned screen keeps the scalable Minimal layout.
+bool HomeMinimal_IsOneBook(){return BookHomeSnapshotHomeStyle()==HomeStyle::OneBook&&LV_HOR_RES<LV_VER_RES;}
 static std::atomic<bool> s_loading{false};
 static std::atomic<int64_t> s_retry_at{0};
 static std::atomic<uint32_t> s_cover_gen{0}; // latest cover request, survives screen changes
@@ -146,6 +152,10 @@ static void OnLibraryClicked(lv_event_t*) {
     MlOpenTab(MlTab::Library);
 }
 
+static void OnImportClicked(lv_event_t*) {
+    MlOpenTab(MlTab::Transfer);
+}
+
 /* ---------- Ảnh bìa thật (nạp trên luồng Storage, dùng chung bộ nhớ đệm bìa với kệ sách) ---------- */
 
 struct CoverResult {
@@ -174,6 +184,44 @@ static bool LoadSavedCover(const std::string& path, int max_w, int max_h, Raster
     return false;
 }
 
+// One book: the page edges beside the cover, redrawn only when their number or the cover's size changes.
+static void RefreshPageEdges(){
+    if(!s.one||!s.page_edges[0])return;
+    const int shown=MlAudioIsPath(s.path)?0:one_book::PageEdges(s.shown_x10);
+    for(int i=0;i<one_book::kEdges;++i){
+        const auto box=one_book::PageEdge(i,s.cover_shown_w,s.cover_shown_h);
+        lv_obj_set_pos(s.page_edges[i],box.x,box.y);
+        lv_obj_set_size(s.page_edges[i],box.w,box.h);
+        lv_obj_set_flag(s.page_edges[i],LV_OBJ_FLAG_HIDDEN,i>=shown);
+    }
+}
+// The title on the plain card that stands in for a missing cover.
+static void SetOneBookCardTitle(const std::string& title){
+    if(!s.fallback||s.cover_ready)return;
+    const lv_coord_t width=one_book::kCoverW-2*one_book::kCardPad, limit=one_book::kCoverH-260;
+    const auto letter=lv_obj_get_style_text_letter_space(s.fallback,LV_PART_MAIN);
+    const auto gap=lv_obj_get_style_text_line_space(s.fallback,LV_PART_MAIN);
+    const lv_font_t* font=MlFont(MlText::Page);
+    lv_point_t measured{};
+    lv_text_get_size(&measured,title.c_str(),font,letter,gap,width,LV_TEXT_FLAG_NONE);
+    if(measured.y>limit){
+        font=MlFont(MlText::Hero);
+        lv_text_get_size(&measured,title.c_str(),font,letter,gap,width,LV_TEXT_FLAG_NONE);
+    }
+    lv_obj_set_style_text_font(s.fallback,font,0);
+    lv_obj_set_height(s.fallback,std::clamp<lv_coord_t>(measured.y,1,limit));
+    lv_label_set_text(s.fallback,title.c_str());
+}
+// A cover arrived: the card, with its title and author, gives way to the cover and the caption below it.
+static void ShowOneBookCover(){
+    if(!s.one)return;
+    if(s.title)lv_obj_clear_flag(s.title,LV_OBJ_FLAG_HIDDEN);
+    if(s.author){
+        lv_obj_set_pos(s.author,one_book::kMargin,one_book::kAuthorY);
+        lv_obj_set_width(s.author,one_book::kPanelW-2*one_book::kMargin);
+    }
+    RefreshPageEdges();
+}
 struct CoverPin {
     std::string path;
     std::shared_ptr<RasterImage> image;
@@ -204,7 +252,7 @@ static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>&
     auto* hold=new(std::nothrow) std::shared_ptr<RasterImage>(std::move(shown));
     if(!hold)return false;
     const auto& image=**hold;
-    if (parent==s.cover && image.width>=96 && image.height>=96) {
+    if (parent==s.cover && !s.one && image.width>=96 && image.height>=96) {
         const int w=image.width*scale/256, h=image.height*scale/256;
         // Flat bands below the book instead of a blurred full-area shadow.
         for (int layer=3; layer>=1; --layer) {
@@ -224,6 +272,14 @@ static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>&
     EpdSetContentRole(obj,EpdContentRole::Cover);
     lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(obj);
+    if(parent==s.cover&&s.one){
+        // One book: the cover stands on the bottom line, at the left. LVGL scales around the image centre, so the
+        // widget is moved by half of what the scale adds.
+        const int w=image.width*scale/256, h=image.height*scale/256;
+        lv_obj_set_style_border_width(parent,0,0);
+        lv_obj_align(obj,LV_ALIGN_BOTTOM_LEFT,(w-image.width)/2,(image.height-h)/2);
+        s.cover_shown_w=w;s.cover_shown_h=h;
+    }
     return true;
 }
 bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h) {
@@ -255,6 +311,11 @@ bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,
 // Prefer the existing large, high-quality title font. Only fall back for long
 // titles that would overflow two lines or the available Home geometry.
 static void SetHomeTitle(const std::string& title) {
+    if(s.one){
+        if(s.title)lv_label_set_text(s.title,title.c_str());
+        SetOneBookCardTitle(title);
+        return;
+    }
     if (!s.title || s.title_width <= 0 || s.title_height_limit <= 0) return;
     const auto letter=lv_obj_get_style_text_letter_space(s.title,LV_PART_MAIN);
     const auto gap=lv_obj_get_style_text_line_space(s.title,LV_PART_MAIN);
@@ -281,6 +342,7 @@ static bool ShowCachedHero() {
     if(!HomeMinimal_AttachCachedCover(s.cover,s.path,s.cover_w,s.cover_h))return false;
     if(s.fallback)lv_obj_add_flag(s.fallback,LV_OBJ_FLAG_HIDDEN);
     s.cover_ready=true;
+    ShowOneBookCover();
     ESP_LOGI(kTag,"hero shown");
     return true;
 }
@@ -473,7 +535,8 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
     if(!scheduled){s_pending_hero.clear();s_pending_until=0;ESP_LOGW(kTag,"hero request not scheduled");}
 }
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author){
-    RequestHero(path,416,592,title,author);
+    if(HomeMinimal_IsOneBook())RequestHero(path,one_book::kCoverW,one_book::kCoverH,title,author);
+    else RequestHero(path,416,592,title,author);
 }
 static void LoadCovers(int max_w,int max_h){
     if(s.path.empty()||ShowCachedHero()||esp_timer_get_time()<s.cover_retry_us)return;
@@ -548,6 +611,7 @@ static void SetProgress(int progress_x10, uint32_t seconds) {
             if(filled)lv_obj_clear_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
             else lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
         }
+        if(s.one&&one_book::PageEdges(previous)!=one_book::PageEdges(progress_x10))RefreshPageEdges();
     }
     // The displayed duration has minute precision; seconds alone cannot change it.
     const uint32_t minutes=seconds/60;
@@ -822,6 +886,39 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         }
     }else LoadRecentCovers(X(140),Y(200));
 }
+// One book: the current cover as large as the panel allows, how much is left of it, and nothing else. The front
+// buttons keep their Home actions; quick settings open with a swipe down from the top.
+static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
+    using namespace one_book;
+    s.one=true;
+    cover_w=kCoverW+4;cover_h=kCoverH+4;  // HomeMinimal_Build takes 4 px off for the frame of the other styles
+    s.cover_shown_w=kCoverW;s.cover_shown_h=kCoverH;
+    const bool audio=MlAudioIsPath(s.path);
+    const auto title=s.path.empty()?std::string("Add your first book"):audio?MlAudioTitle(s.path):TitleFromPath(s.path.c_str());
+    s.cover=MlBox(root,false);
+    lv_obj_set_size(s.cover,kCoverW,kCoverH);lv_obj_set_pos(s.cover,kMargin,kCoverY);
+    lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);lv_obj_set_style_border_width(s.cover,3,0);
+    lv_obj_add_flag(s.cover,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    s.fallback=MlLabel(s.cover,"",MlText::Page,kCoverW-2*kCardPad,LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(s.fallback,kCardPad-3,84);  // inside the card's 3 px border
+    lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(s.cover);
+    lv_obj_add_event_cb(s.cover,s.path.empty()?OnImportClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
+    s.title=MlLabel(root,"",MlText::Hero,kPanelW-2*kMargin-kPercentW,LV_LABEL_LONG_DOT);
+    lv_obj_set_height(s.title,lv_font_get_line_height(MlFont(MlText::Hero)));
+    lv_obj_set_pos(s.title,kMargin,kCaptionY);lv_obj_add_flag(s.title,LV_OBJ_FLAG_HIDDEN);
+    s.author=MlLabel(root,s.path.empty()?"Tap to import.":audio?MlAudioSubtitle(s.path).c_str():"",MlText::Body,
+                     kCoverW-2*kCardPad,LV_LABEL_LONG_DOT);
+    const auto line=lv_font_get_line_height(MlFont(MlText::Body));
+    lv_obj_set_height(s.author,line);
+    lv_obj_set_pos(s.author,kMargin+kCardPad,kCoverY+kCoverH-kCardPad-line);
+    SetHomeTitle(title);
+    if(s.path.empty())return;
+    s.percent=MlLabel(root,"--",MlText::HeroLight,kPercentW);
+    lv_obj_set_pos(s.percent,kPanelW-kMargin-kPercentW,kCaptionY);
+    lv_obj_set_style_text_align(s.percent,LV_TEXT_ALIGN_RIGHT,0);
+    for(auto*& edge:s.page_edges)edge=MlBox(root,true);
+    RefreshPageEdges();
+}
 static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& cover_w,int& cover_h) {
     const auto X=[width](int v){return static_cast<lv_coord_t>(v*width/684);};
     const auto Y=[height](int v){return static_cast<lv_coord_t>(v*height/1150);};
@@ -1030,7 +1127,8 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     if(!activity.empty())s.path=activity.front();
 
     int cover_w=0,cover_h=0;
-    if(status_height==0)BuildReadingHome(s.root,width,height,cover_w,cover_h);
+    if(HomeMinimal_IsOneBook())BuildOneBook(s.root,cover_w,cover_h);
+    else if(status_height==0)BuildReadingHome(s.root,width,height,cover_w,cover_h);
     else BuildAtelier(s.root,width,height,cover_w,cover_h);
     s.cover_w=cover_w-4;s.cover_h=cover_h-4;
     LoadCovers(s.cover_w,s.cover_h);
@@ -1050,6 +1148,13 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     MonoleafScheduleEpubImport(15000, OnImported);
     s.timer = lv_timer_create(OnTimer, kRefreshMs, nullptr);
     ESP_LOGI(kTag, "built has_recent=%d", !s.path.empty());
+}
+
+void HomeMinimal_OnStyleChanged() {
+    // The styles show the cover at different sizes: the shared cover is decoded again instead of being stretched.
+    s_hero=HeroCache{};
+    s_pending_hero.clear();
+    s_cover_gen.fetch_add(1);
 }
 
 void HomeMinimal_Stop() {
