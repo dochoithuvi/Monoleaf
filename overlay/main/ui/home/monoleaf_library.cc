@@ -583,7 +583,9 @@ static void ShowOneBookPage() {
         lv_obj_set_flag(s.empty,LV_OBJ_FLAG_HIDDEN,!show);
     }
     char text[32];
-    std::snprintf(text,sizeof(text),"%d / %d",s.page+1,PageCount());
+    // A single page needs no number.
+    if(PageCount()>1)std::snprintf(text,sizeof(text),"%d / %d",s.page+1,PageCount());
+    else text[0]='\0';
     lv_label_set_text(s.page_label,s.loaded?text:"Reading SD card...");
     lv_obj_set_flag(s.arrows[0],LV_OBJ_FLAG_HIDDEN,!s.loaded||s.page==0);
     lv_obj_set_flag(s.arrows[1],LV_OBJ_FLAG_HIDDEN,!s.loaded||s.page+1>=PageCount());
