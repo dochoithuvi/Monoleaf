@@ -346,6 +346,15 @@ void SettingsSoftwareUpdate_Build(lv_obj_t* page){
     s_update_check=MlPillButton(page,"Check for updates",false,44,OnFirmwareRowClicked);
     lv_obj_set_width(s_update_check,LV_PCT(100));
     MlLabel(page,"OTA checks font and resource compatibility. If USB is required, use the Web Installer. Back up before updating.",MlText::Meta,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    // Already known from the daily look: say so, and fetch its details at once when that needs no Wi-Fi change.
+    auto& firmware=FirmwareUpdate::GetInstance();
+    const auto notice=firmware.Notice();
+    if(notice.version.empty())return;
+    lv_label_set_text(s_update_version,("monoleaf. "+MonoleafDisplayVersion(notice.version.c_str())).c_str());
+    UpdatePageStatus("New version available. Tap Check for updates to get it.");
+    firmware.MarkNoticeOpened();
+    if(Board::GetInstance().IsNetworkReady()&&!firmware.IsBusy()&&!firmware.IsChecking())
+        lv_obj_send_event(s_update_check,LV_EVENT_CLICKED,nullptr);
 }
 #endif
 

@@ -33,6 +33,9 @@ with tempfile.TemporaryDirectory() as d:
             if(!std::filesystem::is_regular_file(path))return false;
             image.file=path;return true;
         }
+        inline bool DecodeImageToL8(const unsigned char* data,size_t n,int,int,RasterImage& image){
+            image.file="inside:"+std::string(reinterpret_cast<const char*>(data),n);return true;
+        }
     """)
     write("infra/storage/sd_paths.h", f'''
         #pragma once
@@ -68,6 +71,45 @@ with tempfile.TemporaryDirectory() as d:
             template<class F> static bool Schedule(F f,TaskDomain){f();return true;}
         };
     """)
+    # Synthetic ID3v2 tags in the three versions, with the layouts that real taggers write.
+    import struct
+    safe = lambda n: bytes((n >> s) & 127 for s in (21, 14, 7, 0))
+    unsync = lambda b: b.replace(b"\xff\x00", b"\xff\x00\x00").replace(b"\xff\xe0", b"\xff\x00\xe0")
+    def tag(version, body, flags=0): return b"ID3" + bytes([version, 0, flags]) + safe(len(body)) + body + b"\xff\xfbmusic"
+    def f3(name, body, flags=0): return name + struct.pack(">IH", len(body), flags) + body
+    def f4(name, body, flags=0): return name + safe(len(body)) + struct.pack(">H", flags) + body
+    def apic(image, kind=3, encoding=0, text=b""): return bytes([encoding]) + b"image/jpeg\0" + bytes([kind]) + text + (b"\0\0" if encoding == 1 else b"\0") + image
+    title = b"\0A long enough title"
+    pad = bytes(64)
+    tags = {
+        "v3": (tag(3, f3(b"TIT2", title) + f3(b"APIC", apic(b"PICTURE-V3")) + pad), "PICTURE-V3"),
+        "v3_front_last": (tag(3, f3(b"APIC", apic(b"ICON-FIRST", 1)) + f3(b"APIC", apic(b"FRONT-LAST")) + pad), "FRONT-LAST"),
+        "v3_utf16": (tag(3, f3(b"APIC", apic(b"PICTURE-16", 3, 1, "Bìa".encode("utf-16")))), "PICTURE-16"),
+        "v3_extended": (tag(3, struct.pack(">I", 6) + bytes(6) + f3(b"APIC", apic(b"PICTURE-EX")), 0x40), "PICTURE-EX"),
+        "v3_unsync": (tag(3, unsync(f3(b"TIT2", title) + f3(b"APIC", apic(b"\xff\x00JPEG\xff\xe0END"))), 0x80), b"\xff\x00JPEG\xff\xe0END"),
+        "v4": (tag(4, f4(b"TIT2", b"\3" + b"x" * 200) + f4(b"APIC", apic(b"PICTURE-V4" + b"." * 300))), "PICTURE-V4" + "." * 300),
+        "v4_length": (tag(4, f4(b"APIC", safe(40) + unsync(apic(b"\xff\xe0PICTURE")), 0x03)), b"\xff\xe0PICTURE"),
+        "v2": (tag(2, b"TT2" + b"\0\0\x14" + title[:20] + b"PIC" + b"\0\0\x12" + b"\0JPG\3\0" + b"PICTURE-V2.."), "PICTURE-V2.."),
+        "none": (tag(3, f3(b"TIT2", title) + pad), None),
+        "compressed": (tag(3, f3(b"APIC", apic(b"SQUEEZED.."), 0x80)), None),
+        "too_long": (tag(3, b"APIC" + struct.pack(">IH", 1 << 30, 0) + apic(b"CUT.......")), None),
+        "cut": (tag(3, f3(b"APIC", apic(b"P" * 500)))[:200], None),
+        "empty": (b"", None), "no_tag": (b"\xff\xfb" * 40, None), "bad_size": (b"ID3\3\0\0\xff\xff\xff\xff" + pad, None),
+        "unended_text": (tag(3, f3(b"APIC", b"\0" + b"m" * 40)), None),
+    }
+    checks = ""
+    (tmp / "tags").mkdir()
+    for name, (data, image) in tags.items():
+        (tmp / "tags" / (name + ".mp3")).write_bytes(data)
+        literal = None if image is None else "".join("\\%03o" % c for c in (image.encode() if isinstance(image, str) else image))
+        size = 0 if image is None else len(image)
+        checks += f'fs::copy_file("{tmp}/tags/{name}.mp3",cards+"{name}.mp3");assert(MlAudioDecodeCover(cards+"{name}.mp3",60,80,image)=={str(image is not None).lower()});'
+        if image is not None: checks += f'assert(image.file=="inside:"+std::string("{literal}",{size}));'
+        checks += "\n"
+    # Every truncation of a valid tag is refused or read inside its bytes (built with the address sanitizer).
+    whole = tags["v3_unsync"][0]
+    for n in range(0, len(whole), 3): (tmp / "tags" / f"t{n}.mp3").write_bytes(whole[:n])
+    checks += f'for(int n=0;n<{len(whole)};n+=3){{const auto p=cards+"t"+std::to_string(n)+".mp3";fs::copy_file("{tmp}/tags/t"+std::to_string(n)+".mp3",p);MlAudioDecodeCover(p,60,80,image);}}'
     write("test.cc", """
         #include "monoleaf_audio.h"
         #include "boards/common/storage/sd_access.h"
@@ -100,11 +142,28 @@ with tempfile.TemporaryDirectory() as d:
             assert(!MlAudioResume(a,pos,dur));
             RasterImage image;assert(MlAudioDecodeCover(c,60,80,image)&&image.file==book+"/cover.jpeg");
             assert(!MlAudioDecodeCover(flat,60,80,image));
+            // Author / Book / chapters: two books, not one; the folder above names the shelf; an ordinary number is a part.
+            const std::string cards=SD_MOUNT_POINT "/audiobooks/";
+            const std::string x=cards+"Nam Cao/Chí Phèo/01.mp3",y=cards+"Nam Cao/Lão Hạc/Phần 2/01.mp3",z=cards+"Nam Cao/Lão Hạc/Phần 10/01.mp3";
+            file(x);file(y);file(z);
+            assert(MlAudioTitle(x)=="Chí Phèo"&&MlAudioShelf(x)=="Nam Cao"&&MlAudioTitle(y)=="Lão Hạc"&&MlAudioShelf(z)=="Nam Cao");
+            assert(MlAudioShelf(a).empty()&&MlAudioShelf(flat).empty());
+            assert((MlAudioChapters(z)==std::vector<std::string>{y,z})&&(MlAudioChapters(x)==std::vector<std::string>{x}));
+            // A chapter beside the folders of other books does not take them in, and a part never leaves the root.
+            const std::string loose=cards+"Nam Cao/intro.mp3",part=cards+"CD 1/01.mp3";
+            file(loose);file(part);
+            assert((MlAudioChapters(loose)==std::vector<std::string>{loose})&&MlAudioTitle(part)=="CD 1");
+            assert(MlAudioLibrary(MlAudioScan({},&ready)).size()==6);
+            // Any picture beside the chapters is the cover, a known name wins; without one the MP3 itself is read.
+            file(cards+"Nam Cao/Chí Phèo/zz.png");assert(MlAudioDecodeCover(x,60,80,image)&&image.file.ends_with("/zz.png"));
+            file(cards+"Nam Cao/Chí Phèo/Folder.JPG");assert(MlAudioDecodeCover(x,60,80,image)&&image.file.ends_with("/Folder.JPG"));
+            assert(!MlAudioDecodeCover(y,60,80,image));
+            TAGS
             available=false;assert(MlAudioScan({},&ready).empty()&&!ready);
             available=true;quiescing=true;assert(MlAudioScan({},&ready).empty()&&!ready);
             quiescing=false;fs::remove_all(SD_MOUNT_POINT);assert(MlAudioScan({},&ready).empty()&&ready);
         }
-    """)
-    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(tmp),"-I",str(reader),str(reader/"monoleaf_audio.cc"),str(tmp/"test.cc"),"-o",str(tmp/"test")],check=True)
+    """.replace("TAGS", checks))
+    subprocess.run(["g++","-std=c++20","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all","-I",str(tmp),"-I",str(reader),str(reader/"monoleaf_audio.cc"),str(tmp/"test.cc"),"-o",str(tmp/"test")],check=True)
     subprocess.run([str(tmp/"test")],check=True)
-print("PASS audiobook dual roots, natural chapter ordering, grouping, cover lookup, recent activity and SD unavailable vs empty")
+print("PASS audiobook dual roots, natural chapter ordering, grouping by author/book/part, cover lookup, covers inside MP3 tags, recent activity and SD unavailable vs empty")

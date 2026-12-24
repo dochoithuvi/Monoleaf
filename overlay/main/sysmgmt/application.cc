@@ -240,7 +240,7 @@ bool Application::Start() try {
 #if METALIO_MINIMAL_UI
     // Monoleaf: hỏi GitHub Releases của Monoleaf (không phải máy chủ Cloud Zao), không kích hoạt AI.
     // Có bản mới thì hiện hộp thoại hỏi; lỗi mạng thì im lặng. Vẫn cập nhật được bằng thẻ nhớ hoặc USB.
-    // Stability candidate: keep network update checks user-initiated; no boot modal.
+    // No check and no dialog at boot: Home looks once a day while Wi-Fi is on and shows one line (FirmwareUpdate::PollNotice).
     TimeServiceSyncNetwork();
     BootStandbyCheckpoint();
 #else

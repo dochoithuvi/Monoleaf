@@ -96,7 +96,7 @@ void Render() {
         return;
     }
     const bool list = !s.loading && s.list.ok;
-    lv_label_set_text(s.subtitle, "All with Vietnamese letters");
+    lv_label_set_text(s.subtitle, "The best fonts for reading books");
     const std::string status = s.loading ? "Loading…" : s.list.ok ? "" : s.list.error;
     lv_label_set_text(s.status, status.c_str());
     lv_obj_set_flag(s.status, LV_OBJ_FLAG_HIDDEN, status.empty());

@@ -38,6 +38,32 @@ assert "profile >= 2 || ota_progress" in refresh
 assert "state_unknown" in refresh
 print("PASS Clear with AA, pixel-aware DU/GL, periodic GC and recovery preserved")
 
+# Files of one family share a card, whatever names their download gave them; the page buttons are finger-sized.
+import subprocess
+import tempfile
+naming = sheet[sheet.index("static std::pair<std::string,std::string> MlFontName("):sheet.index('// File-style family name -> readable label')]
+with tempfile.TemporaryDirectory() as tmp:
+    (Path(tmp) / "n.cc").write_text("""
+#include <cassert>
+#include <cctype>
+#include <cstring>
+#include <string>
+#include <utility>
+static bool IsTtfFileName(const char* n){const auto l=strlen(n);return l>4&&(!strcmp(n+l-4,".ttf")||!strcmp(n+l-4,".otf"));}
+""" + naming + """
+static void Is(const char* file,const char* family,const char* style){const auto n=MlFontName(file);assert(n.first==family&&n.second==style);}
+int main(){
+    Is("/x/Bitter-VariableFont_wght.ttf","Bitter","Regular");Is("Bitter-Italic-VariableFont_wght.ttf","Bitter","Italic");
+    Is("Lora[wght].ttf","Lora","Regular");Is("Lora-Italic[wght].ttf","Lora","Italic");Is("Literata-Bold (2).ttf","Literata","Bold (2)");
+    Is("Be Vietnam Pro Regular.ttf","Be Vietnam Pro","Regular");Is("Readerly_BI.ttf","Readerly","Bold Italic");
+    Is("Source (Test).ttf","Source (Test)","Regular");Is("[odd].ttf","[odd]","Regular");Is(" (2).ttf"," (2)","Regular");Is("A ().ttf","A ()","Regular");
+    Is("Old (2).ef","Old (2)","");
+}
+""")
+    subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", str(Path(tmp) / "n.cc"), "-o", tmp + "/n"], check=True)
+    subprocess.run([tmp + "/n"], check=True)
+assert "UiSy(batch_count > 1 && !landscape ? 54 : 34)" in sheet and "std::max<int>(UiSx(76),pager_h)" in sheet
+
 # "Get fonts": the list and files in fonts/library, and the real downloader on a host with a fake server and card.
 import hashlib
 import subprocess

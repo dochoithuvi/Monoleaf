@@ -1019,24 +1019,12 @@ static lv_obj_t* RoundIconButton(lv_obj_t* parent, const char* symbol, lv_event_
     return button;
 }
 
-// A word that acts as a button: no frame, with a finger-sized touch area around it.
-static lv_obj_t* WordButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, intptr_t arg = 0) {
-    auto* box = MlBox(parent, false);
-    lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
-    auto* label = MlLabel(box, text, MlText::Body);
-    lv_obj_center(label);
-    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
-    HapticAttachClick(box);
-    lv_obj_add_event_cb(box, cb, LV_EVENT_CLICKED, reinterpret_cast<void*>(arg));
-    return box;
-}
-
 static void BuildOneBookLibrary(lv_obj_t* scr) {
     using namespace one_book;
     auto* root = MlBox(scr, false);
     lv_obj_set_size(root, LV_HOR_RES, LV_VER_RES);
 
-    // Books  Authors  Collections            Search
+    // Books  Authors  Collections             Audio
     s.tab_row = MlBox(root, false);
     lv_obj_set_pos(s.tab_row, kMargin, kTabsY);
     lv_obj_set_size(s.tab_row, kPanelW - 2 * kMargin - kWordW, kTabsH);
@@ -1047,7 +1035,7 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
         lv_point_t bold{};
         lv_text_get_size(&bold, names[i], MlFont(MlText::BodyBold), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         const lv_coord_t width = static_cast<lv_coord_t>(bold.x) + kWordGap;
-        auto* tab = WordButton(s.tab_row, names[i], OnFilter, i);
+        auto* tab = MlWordButton(s.tab_row, names[i], OnFilter, i);
         s.tab_labels[i] = lv_obj_get_child(tab, 0);
         lv_obj_set_pos(tab, x, 0);
         lv_obj_set_size(tab, width, kTabsH);
@@ -1055,7 +1043,7 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
         x += width;
     }
     const lv_coord_t bold_line = lv_font_get_line_height(MlFont(MlText::BodyBold));
-    s.group_back = WordButton(root, "", [](lv_event_t*) { LeaveGroup(); });
+    s.group_back = MlWordButton(root, "", [](lv_event_t*) { LeaveGroup(); });
     lv_obj_set_pos(s.group_back, kMargin, kTabsY);
     lv_obj_set_size(s.group_back, kPanelW - 2 * kMargin - kWordW, kTabsH);
     auto* group = lv_obj_get_child(s.group_back, 0);
@@ -1063,11 +1051,12 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
     lv_label_set_long_mode(group, LV_LABEL_LONG_DOT);
     lv_obj_set_size(group, kPanelW - 2 * kMargin - kWordW, bold_line);
     lv_obj_add_flag(s.group_back, LV_OBJ_FLAG_HIDDEN);
-    auto* search = WordButton(root, "Search", OnSearch);
-    lv_obj_set_pos(search, kPanelW - kMargin - kWordW, kTabsY);
-    lv_obj_set_size(search, kWordW, kTabsH);
-    s.search_label = lv_obj_get_child(search, 0);
-    lv_obj_align(s.search_label, LV_ALIGN_RIGHT_MID, 0, 0);
+    auto* audio = MlWordButton(root, "Audio", [](lv_event_t*) {
+        lv_async_call([](void*) { ScreenNavigateReplace(MonoleafAudiobooks_Create); }, nullptr);
+    });
+    lv_obj_set_pos(audio, kPanelW - kMargin - kWordW, kTabsY);
+    lv_obj_set_size(audio, kWordW, kTabsH);
+    lv_obj_align(lv_obj_get_child(audio, 0), LV_ALIGN_RIGHT_MID, 0, 0);
 
     for (int i = 0; i < kPerPage; ++i) {
         const Box tile = Tile(i);
@@ -1100,14 +1089,13 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
     lv_obj_set_pos(s.empty, kMargin, kGridY + 20);
     lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
 
-    // Audio            ‹  1 / 6  ›            Import
-    auto* audio = WordButton(root, "Audio", [](lv_event_t*) {
-        lv_async_call([](void*) { ScreenNavigateReplace(MonoleafAudiobooks_Create); }, nullptr);
-    });
-    lv_obj_set_pos(audio, kMargin, kPagerY);
-    lv_obj_set_size(audio, kWordW, kPagerH);
-    lv_obj_align(lv_obj_get_child(audio, 0), LV_ALIGN_LEFT_MID, 0, 0);
-    auto* import = WordButton(root, "Import", OnTransfer);
+    // Search            ‹  1 / 6  ›            Import
+    auto* search = MlWordButton(root, "Search", OnSearch);
+    lv_obj_set_pos(search, kMargin, kPagerY);
+    lv_obj_set_size(search, kWordW, kPagerH);
+    s.search_label = lv_obj_get_child(search, 0);
+    lv_obj_align(s.search_label, LV_ALIGN_LEFT_MID, 0, 0);
+    auto* import = MlWordButton(root, "Import", OnTransfer);
     lv_obj_set_pos(import, kPanelW - kMargin - kWordW, kPagerY);
     lv_obj_set_size(import, kWordW, kPagerH);
     lv_obj_align(lv_obj_get_child(import, 0), LV_ALIGN_RIGHT_MID, 0, 0);
@@ -1117,7 +1105,7 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
     lv_obj_set_pos(s.page_label, (kPanelW - kPageLabelW) / 2, kPagerY + (kPagerH - line) / 2);
     lv_obj_set_style_text_align(s.page_label, LV_TEXT_ALIGN_CENTER, 0);
     for (int i = 0; i < 2; ++i) {
-        s.arrows[i] = WordButton(root, i ? "›" : "‹", i ? OnNext : OnPrev);
+        s.arrows[i] = MlWordButton(root, i ? "›" : "‹", i ? OnNext : OnPrev);
         lv_obj_set_size(s.arrows[i], kArrowW, kPagerH);
         lv_obj_set_pos(s.arrows[i], ArrowX(i), kPagerY);
         lv_obj_add_flag(s.arrows[i], LV_OBJ_FLAG_HIDDEN);

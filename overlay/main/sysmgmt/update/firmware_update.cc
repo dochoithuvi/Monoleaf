@@ -4,6 +4,7 @@
 #include "infra/diagnostics/firmware_memory.h"
 #include <cerrno>
 #include <cstring>
+#include <ctime>
 #include <cJSON.h>
 #include <climits>
 #include <utility>
@@ -40,11 +41,13 @@
 #include "infra/network/device_config_client.h"
 #include "infra/ota/firmware_ignore.h"
 #include "infra/storage/sd_paths.h"
+#include "infra/storage/settings.h"
 #include "sysmgmt/system_control.h"
 #include "sysmgmt/system_state.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "ui/common/drawing/display.h"
+#include "sysmgmt/update/update_notice.h"
 #include "sysmgmt/update/update_presentation.h"
 #include "sysmgmt/power/standby_presentation.h"
 #include "sysmgmt/system_notice.h"
@@ -153,7 +156,7 @@ static bool HexDigest(const char* value) {
     return true;
 }
 
-FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& still_needed) try {
+FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& still_needed, bool may_connect) try {
     FirmwareCheckResult result;
     result.current = esp_app_get_description()->version;
     auto cancelled = [&] {
@@ -170,7 +173,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     // Only an explicit on-device check may enable the user's Wi-Fi switch.
     // Boot checks must never turn it on or interfere with local file transfer.
     if (!board.IsNetworkReady()) {
-        if (!still_needed) { result.status=FirmwareCheckStatus::Deferred; return result; }
+        if (!still_needed || !may_connect) { result.status=FirmwareCheckStatus::Deferred; return result; }
         if (NetworkSettingsCurrentType()!=NetworkType::WIFI || board.IsWifiConfigMode()) {
             result.notes="Connect to Wi-Fi before checking for updates."; return result;
         }
@@ -376,7 +379,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     return {};
 }
 #else
-FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& still_needed) try {
+FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& still_needed, bool may_connect) try {
     FirmwareCheckResult result;
     result.current = esp_app_get_description()->version;
     auto cancelled = [&] {
@@ -428,15 +431,21 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
 #endif
 
 bool FirmwareUpdate::RequestVersionCheck(std::function<bool()> still_needed,
-                                         std::function<void(FirmwareCheckResult)> completed) try {
+                                         std::function<void(FirmwareCheckResult)> completed) {
+    return StartCheck(std::move(still_needed), std::move(completed), true);
+}
+
+bool FirmwareUpdate::StartCheck(std::function<bool()> still_needed, std::function<void(FirmwareCheckResult)> completed,
+                                bool may_connect) try {
     bool idle = false;
     if (!completed || !checking_.compare_exchange_strong(idle, true)) {
         return false;
     }
     if (!TaskExecutor::Schedule(
-            [this, still_needed = std::move(still_needed), completed = std::move(completed)]() {
+            [this, may_connect, still_needed = std::move(still_needed), completed = std::move(completed)]() {
                 FirmwareCheckOccupancy occupancy{checking_};
-                auto result = QueryVersion(still_needed);
+                auto result = QueryVersion(still_needed, may_connect);
+                StoreNotice(result);
                 completed(std::move(result));
             },
             TaskDomain::Network)) {
@@ -448,6 +457,72 @@ bool FirmwareUpdate::RequestVersionCheck(std::function<bool()> still_needed,
     checking_.store(false, std::memory_order_release);
     ESP_LOGE(TAG, "operation=request_firmware_check result=no_memory");
     return false;
+}
+
+/* ---------- The quiet notice of a new release ---------- */
+void FirmwareUpdate::LoadNotice() {
+    if (notice_loaded_) return;
+    notice_loaded_ = true;
+    Settings stored("ml_update", false);
+    notice_.version = stored.GetString("version");
+    notice_.opened = stored.GetBool("opened");
+    notice_checked_ = stored.GetInt("checked");
+    bool newer = false;
+    // Installed meanwhile, by whichever way: nothing left to say.
+    if (!FirmwareVersionIsNewer(esp_app_get_description()->version, notice_.version, newer) || !newer) notice_ = {};
+}
+
+FirmwareNotice FirmwareUpdate::Notice() {
+    std::lock_guard<std::mutex> lock(notice_mutex_);
+    LoadNotice();
+    return notice_;
+}
+
+void FirmwareUpdate::MarkNoticeOpened() {
+    std::lock_guard<std::mutex> lock(notice_mutex_);
+    LoadNotice();
+    if (notice_.version.empty() || notice_.opened) return;
+    notice_.opened = true;
+    notice_revision_.fetch_add(1, std::memory_order_acq_rel);
+    Settings stored("ml_update", true);
+    if (!stored.SetBool("opened", true) || !stored.Commit()) ESP_LOGW(TAG, "operation=store_notice result=failed");
+}
+
+void FirmwareUpdate::StoreNotice(const FirmwareCheckResult& result) {
+    const int64_t uptime = esp_timer_get_time();
+    if (result.status == FirmwareCheckStatus::Deferred || result.status == FirmwareCheckStatus::Failed) {
+        notice_not_before_.store(uptime + (result.status == FirmwareCheckStatus::Failed
+                                               ? update_notice::kFailedUs : update_notice::kInterruptedUs));
+        return;
+    }
+    notice_not_before_.store(uptime + update_notice::kDay * 1000000);
+    // Also a release that needs the USB installer: the page says so. No version: the running one is the latest.
+    std::lock_guard<std::mutex> lock(notice_mutex_);
+    LoadNotice();
+    const int64_t clock = std::time(nullptr);
+    if (clock >= update_notice::kClockSet) notice_checked_ = clock;
+    const bool changed = notice_.version != result.version;
+    if (changed) {
+        notice_ = {result.version, false};
+        notice_revision_.fetch_add(1, std::memory_order_acq_rel);
+    }
+    Settings stored("ml_update", true);
+    bool saved = stored.SetInt("checked", static_cast<int32_t>(notice_checked_));
+    if (changed) saved = stored.SetString("version", notice_.version) && stored.SetBool("opened", false) && saved;
+    if (!saved || !stored.Commit()) ESP_LOGW(TAG, "operation=store_notice result=failed");
+}
+
+void FirmwareUpdate::PollNotice(std::function<bool()> still_quiet) {
+    const int64_t uptime = esp_timer_get_time();
+    if (!still_quiet || uptime < notice_not_before_.load() || uptime < update_notice::kSettleUs || IsBusy() ||
+        IsChecking() || !Board::GetInstance().IsNetworkReady()) return;
+    {
+        std::lock_guard<std::mutex> lock(notice_mutex_);
+        LoadNotice();
+        if (!update_notice::Due(notice_checked_, std::time(nullptr), uptime, notice_not_before_.load())) return;
+    }
+    notice_not_before_.store(uptime + update_notice::kInterruptedUs);  // also when the queue has no room
+    StartCheck(std::move(still_quiet), [](FirmwareCheckResult) {}, false);
 }
 
 bool FirmwareUpdate::CheckVersion() try {

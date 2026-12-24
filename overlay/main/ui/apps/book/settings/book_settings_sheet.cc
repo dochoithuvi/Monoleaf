@@ -1749,6 +1749,17 @@ static std::pair<std::string,std::string> MlFontName(const std::string& file) {
     std::string stem=file.substr(file.find_last_of('/')+1);
     const auto dot=stem.rfind('.');
     if(dot!=std::string::npos) stem.resize(dot);
+    // "Bitter-Italic-VariableFont_wght", "Lora[wght]" and a second download "Literata (2)" belong to their family.
+    std::string copy;
+    if(IsTtfFileName(file.c_str())){
+        const auto open=stem.rfind(" (");
+        if(open!=std::string::npos&&open>0&&stem.back()==')'&&stem.size()-open>=4&&stem.size()-open<=5&&
+           stem.find_first_not_of("0123456789",open+2)==stem.size()-1){copy=stem.substr(open);stem.resize(open);}
+        for(const char* mark:{"-VariableFont","_VariableFont","["}){
+            const auto at=stem.find(mark);
+            if(at!=std::string::npos&&at>0)stem.resize(at);
+        }
+    }
     std::string low=stem;
     for(char& c:low)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     // Only vector fonts: bitmap filenames also encode a fixed size.
@@ -1764,7 +1775,7 @@ static std::pair<std::string,std::string> MlFontName(const std::string& file) {
             size_t end=low.size()-n;
             if(low[end-1]!='-' && low[end-1]!='_' && low[end-1]!=' ')continue;
             while(end&&(stem[end-1]=='-'||stem[end-1]=='_'||stem[end-1]==' '))--end;
-            if(end)return {stem.substr(0,end),style.label};
+            if(end)return {stem.substr(0,end),style.label+copy};
         }
         // Short style codes used by some packs: Readerly_R, Readerly_B, Readerly_I, Readerly_BI.
         static constexpr Style codes[]={{"bi","Bold Italic"},{"r","Regular"},{"b","Bold"},{"i","Italic"}};
@@ -1773,10 +1784,10 @@ static std::pair<std::string,std::string> MlFontName(const std::string& file) {
             if(low.size()<=n+1||low.compare(low.size()-n,n,code.suffix)!=0)continue;
             const char sep=low[low.size()-n-1];
             if(sep!='_'&&sep!='-')continue;
-            return {stem.substr(0,low.size()-n-1),code.label};
+            return {stem.substr(0,low.size()-n-1),code.label+copy};
         }
     }
-    return {stem,IsTtfFileName(file.c_str())?"Regular":""};
+    return {stem,IsTtfFileName(file.c_str())?"Regular"+copy:""};
 }
 // File-style family name -> readable label: "BeVietnamPro" -> "Be Vietnam Pro",
 // "my_font-name" -> "My font name", "bevietnampro" -> "Bevietnampro".
@@ -1922,7 +1933,8 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
     const auto* emphasis = UiFont(UiFontRole::CaptionEmphasis);
     const int line = std::max<int>(font->line_height, emphasis->line_height);
     const int batch_count = FontListPageCount();
-    const int pager_h = std::max<int>(UiSy(34), line + UiSy(6));
+    // With several pages of fonts the buttons get a finger-sized lane, taken from the height of the cards.
+    const int pager_h = std::max<int>(UiSy(batch_count > 1 && !landscape ? 54 : 34), line + UiSy(6));
     const int row_h = std::max<int>(UiSy(40), line + UiSy(12));
     // Reserve separate lanes even when the active family is on another page.
     const int list_h = std::max<int>(1, lv_obj_get_content_height(body) - pager_h -
@@ -1930,26 +1942,35 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
     const int rows = std::clamp((list_h + gap) / (row_h + gap), 1, landscape ? 2 : 3);
     const int card_h = std::max(row_h, (list_h + gap) / rows - gap);
     auto* section=SheetBox(body,width,pager_h);
-    auto* heading=SheetLabel(section,"Typeface",UiFont(UiFontRole::CaptionEmphasis));
-    lv_obj_align(heading,LV_ALIGN_LEFT_MID,0,0);
-    auto* get=SheetButton(section,"Get fonts",UiSx(112),pager_h,[](lv_event_t* e){
+    auto* get=SheetButton(section,"Get fonts",UiSx(120),pager_h,[](lv_event_t* e){
         lv_event_stop_bubbling(e);
         if(!Book_State().reader.opening.load())OpenReadingFontStore();
     },0,false);
     lv_obj_set_style_border_width(get,1,0);
     ScreenFitLabel(lv_obj_get_child(get,0),UiSx(100),pager_h-4,font);
     lv_obj_center(lv_obj_get_child(get,0));
-    lv_obj_align(get,LV_ALIGN_RIGHT_MID,0,0);
-    if(batch_count>1){
-        lv_obj_align_to(get,heading,LV_ALIGN_OUT_RIGHT_MID,UiSx(8),0);
-        const int aw=std::max<int>(UiSx(42),pager_h);
-        auto* next=AtelierChevron(section,aw,pager_h,FontFamilyPage,1,1,!settings.font_scan_loading&&settings.font_list_page+1<batch_count);
+    lv_obj_align(get,batch_count>1?LV_ALIGN_LEFT_MID:LV_ALIGN_RIGHT_MID,0,0);
+    if(batch_count<=1){
+        auto* heading=SheetLabel(section,"Typeface",UiFont(UiFontRole::CaptionEmphasis));
+        lv_obj_align(heading,LV_ALIGN_LEFT_MID,0,0);
+    }else{
+        // Get fonts          [  <  ]  2 / 3  [  >  ]
+        const int aw=std::max<int>(UiSx(76),pager_h);
+        const auto frame=[](lv_obj_t* button,bool enabled){
+            lv_obj_set_style_border_width(button,2,0);lv_obj_set_style_radius(button,UiSx(8),0);
+            lv_obj_set_style_border_color(button,enabled?UiColorForeground():AtelierTrack(),0);
+        };
+        const bool more=!settings.font_scan_loading&&settings.font_list_page+1<batch_count;
+        const bool less=!settings.font_scan_loading&&settings.font_list_page>0;
+        auto* next=AtelierChevron(section,aw,pager_h,FontFamilyPage,1,1,more);
+        frame(next,more);
         lv_obj_align(next,LV_ALIGN_RIGHT_MID,0,0);
         char page[24];std::snprintf(page,sizeof(page),"%d / %d",settings.font_list_page+1,batch_count);
-        auto* count=SheetLabel(section,page,font);
-        lv_obj_align_to(count,next,LV_ALIGN_OUT_LEFT_MID,-UiSx(2),0);
-        auto* prev=AtelierChevron(section,aw,pager_h,FontFamilyPage,-1,-1,!settings.font_scan_loading&&settings.font_list_page>0);
-        lv_obj_align_to(prev,count,LV_ALIGN_OUT_LEFT_MID,-UiSx(2),0);
+        auto* count=SheetLabel(section,page,emphasis);
+        lv_obj_align_to(count,next,LV_ALIGN_OUT_LEFT_MID,-UiSx(12),0);
+        auto* prev=AtelierChevron(section,aw,pager_h,FontFamilyPage,-1,-1,less);
+        frame(prev,less);
+        lv_obj_align_to(prev,count,LV_ALIGN_OUT_LEFT_MID,-UiSx(12),0);
     }
     auto* list=SheetBox(body,width,list_h);
     struct Family{std::string name;std::vector<int> members;};

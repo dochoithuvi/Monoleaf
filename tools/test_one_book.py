@@ -44,6 +44,17 @@ assert "lv_obj_add_event_cb(word,OnHomeKeyClick," in one
 assert one.index("OnHomeKeyClick") < one.index("if(s.path.empty())return;"), "the words also show without a book"
 assert "RefreshClock" not in home[home.index("static void BuildAtelier("):]
 
+# The streak shares the clock's line at the right margin, and the page about a new release is one line that starts hidden.
+assert "lv_obj_align(s.streak,LV_ALIGN_TOP_RIGHT,-kMargin,kClockY);" in one
+assert one.index("s.streak=MlRow(root,4);") < one.index("if(s.path.empty())return;")
+assert "AddNotice(root,0,kNoticeY,kPanelW,kNoticeH," in one
+# Audio took the corner of Search, which moved to the bottom; the Audio page keeps the words of the Library in place.
+assert grid.index('"Audio"') < grid.index("lv_obj_set_pos(audio, kPanelW - kMargin - kWordW, kTabsY);") < grid.index("lv_obj_set_pos(search, kMargin, kPagerY);")
+audio = (root / "ui/home/monoleaf_audiobooks.cc").read_text()
+listing = audio[audio.index("void BuildOneBookList("):audio.index("bool OnListKey(")]
+for action in ("OpenBooks", "Rescan", "TurnList", "MlTab::Transfer"):
+    assert action in listing, action
+
 # Library: the real fitting code fills the tile for every shape of cover, so the covers of a row have one height.
 assert "const auto fit=s.one?ThumbnailFit::Cover:ThumbnailFit::Contain;" in library
 load = library[library.index("static void LoadVisibleCovers("):library.index("static void ShowOneBookPage(")]
@@ -109,6 +120,8 @@ int main() {
     // Clock, cover, title, author and words follow each other down the page without touching (42 and 30 px fonts).
     assert(kClockY >= 0 && kClockY + 50 <= kCoverY);
     assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kPagerY);
+    // The line about a new release lies between the author and the words, and is tall enough to touch.
+    assert(kNoticeY >= kAuthorY + 38 && kNoticeH >= 70 && kNoticeY + kNoticeH <= kPagerY);
     // One word per front key: on the panel, apart, tall and wide enough to touch, and over its own key.
     const int key_x[] = {70, 439, 614};
     for (int i = 0; i < 3; ++i) {
@@ -125,7 +138,13 @@ int main() {
         for (int j = 0; j < i; ++j) assert(Apart(Tile(i), Tile(j)) && Apart(GroupRow(i), GroupRow(j)));
     }
     assert(kPagerY + kPagerH <= kPanelH);
-    // Pager: Audio | previous | 1 / 6 | next | Import, touch areas about 7 mm (84 px) or more.
+    // Audiobooks: rows between the words and the pager, cover inside its row, room for two lines of text (42 + 25 px fonts).
+    for (int i = 0; i < kAudioRows; ++i) {
+        const Box b = AudioRow(i);
+        assert(Inside(b) && b.y >= kTabsY + kTabsH && b.y + b.h <= kPagerY && b.h >= 84 && kAudioArtH < b.h && kAudioArtW < b.w / 4);
+        for (int j = 0; j < i; ++j) assert(Apart(b, AudioRow(j)));
+    }
+    // Pager: Search | previous | 1 / 6 | next | Import, touch areas about 7 mm (84 px) or more.
     assert(kMargin + kWordW <= ArrowX(0) && ArrowX(0) + kArrowW <= ArrowX(1) && ArrowX(1) + kArrowW <= kPanelW - kMargin - kWordW);
     assert(kArrowW >= 80 && kPagerH >= 80 && kTabsH >= 80 && kWordW >= 80 && kTileW >= 80);
 }

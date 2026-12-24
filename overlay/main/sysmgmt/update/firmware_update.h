@@ -2,6 +2,7 @@
 #include <atomic>
 #include <string>
 #include <functional>
+#include <mutex>
 
 enum class FirmwareCheckStatus {
     Deferred,   // 系统暂停、已有查询或页面已经退出
@@ -16,6 +17,12 @@ struct FirmwareCheckResult {
     std::string version;                                       // 可用固件版本
     std::string url;                                           // 下载地址，不得输出日志
     std::string notes; // bounded release notes for the dedicated update page
+};
+
+/** @brief A newer release the device already knows about. */
+struct FirmwareNotice {
+    std::string version;  // empty when the running version is the latest known one
+    bool opened = false;  // its page was opened: Home does not mention it again
 };
 
 class FirmwareUpdate {
@@ -34,6 +41,25 @@ public:
 
     /** @brief 在网络工作线程查询版本；结果回调在该线程调用，页面需自行转交 UI 线程 */
     bool RequestVersionCheck(std::function<bool()> still_needed, std::function<void(FirmwareCheckResult)> completed);
+
+    /**
+     * @brief Looks for a new release at most once a day, and only when Wi-Fi is already connected: it never turns
+     *        Wi-Fi on, never downloads and never opens a dialog. Cheap to call often.
+     * @param still_quiet called on the network thread; false (a book was opened) stops the check.
+     */
+    void PollNotice(std::function<bool()> still_quiet);
+
+    /** @brief What is known without going online. */
+    FirmwareNotice Notice();
+
+    /** @brief The user opened the update page for the current notice. */
+    void MarkNoticeOpened();
+
+    /** @brief Changes whenever Notice() does; never 0. */
+    unsigned NoticeRevision() const { return notice_revision_.load(std::memory_order_acquire); }
+
+    /** @brief Whether a version check is queued or running. */
+    bool IsChecking() const { return checking_.load(std::memory_order_acquire); }
 
     /** @brief 查询本次启动的版本检查是否已处理 */
     bool VersionChecked() const;
@@ -54,7 +80,11 @@ public:
 
 private:
     FirmwareUpdate() = default;
-    FirmwareCheckResult QueryVersion(const std::function<bool()>& still_needed);
+    FirmwareCheckResult QueryVersion(const std::function<bool()>& still_needed, bool may_connect = true);
+    bool StartCheck(std::function<bool()> still_needed, std::function<void(FirmwareCheckResult)> completed,
+                    bool may_connect);
+    void LoadNotice();  // notice_mutex_ held
+    void StoreNotice(const FirmwareCheckResult& result);
     bool UpgradeFromUrl(const std::string& url, const std::string& current_version, const std::string& new_version);
     void FinishUpgrade();
     bool PrepareExecution();
@@ -63,5 +93,11 @@ private:
     bool restore_conversation_ = false;         // 仅升级执行任务访问
     std::atomic<bool> busy_{false};             // 包含已入队但尚未开始的升级
     std::atomic<bool> checking_{false};         // 查询的排队和执行占用，与镜像写入独立
+    std::mutex notice_mutex_;                   // guards the four fields below
+    FirmwareNotice notice_;
+    int64_t notice_checked_ = 0;                // clock of the last answer, seconds
+    bool notice_loaded_ = false;
+    std::atomic<unsigned> notice_revision_{1};
+    std::atomic<int64_t> notice_not_before_{0};  // uptime, microseconds
     std::atomic<bool> version_checked_{false};  // 有界检查已处理，取消不置位
 };

@@ -215,6 +215,17 @@ lv_obj_t* MlLabel(lv_obj_t* parent, const char* text, MlText style, lv_coord_t w
     return label;
 }
 
+lv_obj_t* MlWordButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, intptr_t arg) {
+    auto* box = MlBox(parent, false);
+    lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
+    auto* label = MlLabel(box, text, MlText::Body);
+    lv_obj_center(label);
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(box);
+    lv_obj_add_event_cb(box, cb, LV_EVENT_CLICKED, reinterpret_cast<void*>(arg));
+    return box;
+}
+
 lv_obj_t* MlPillButton(lv_obj_t* parent, const char* text, bool filled, int height_du, lv_event_cb_t cb,
                        void* user_data) {
     auto* button = MlBox(parent, filled);

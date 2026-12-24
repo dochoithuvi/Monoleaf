@@ -10,10 +10,11 @@ namespace one_book {
 
 inline constexpr int kPanelW = 684, kPanelH = 1216, kMargin = 36;
 
-// Home: the time, one cover, the page edges still to read beside it, two lines of text, and the words of the front keys.
+// Home: the time and the reading streak, one cover, the page edges still to read beside it, two lines of text, and the words of the front keys.
 inline constexpr int kClockY = 20, kClockW = 160;
 inline constexpr int kCoverW = 548, kCoverH = 822, kCoverY = 78;
 inline constexpr int kCaptionY = 924, kAuthorY = 990, kPercentW = 140;
+inline constexpr int kNoticeY = 1032, kNoticeH = 76;  // "Update 1.6.5 available", only when there is one
 inline constexpr int kCardPad = 56;
 inline constexpr int kEdges = 12, kEdgePitch = 5, kEdgeW = 2, kEdgeGap = 4, kEdgeInset = 6;
 
@@ -38,7 +39,7 @@ inline constexpr int kGridCols = 3, kGridRows = 3, kPerPage = kGridCols * kGridR
 inline constexpr int kTileW = 188, kTileH = 282, kTileGapX = 24, kTileGapY = 30, kGridY = 136;
 inline constexpr int kTabsY = 30, kTabsH = 84, kGroupRowH = 102;
 inline constexpr int kPagerY = 1108, kPagerH = 88;
-inline constexpr int kWordW = 130, kWordGap = 34;  // Search, Audio, Import; space after a list name
+inline constexpr int kWordW = 130, kWordGap = 34;  // Audio, Search, Import; space after a list name
 inline constexpr int kPageLabelW = 300, kArrowW = 84, kArrowGap = 56;
 /** @brief Left edge of the previous (0) and next (1) arrow, either side of "1 / 6". */
 inline int ArrowX(int i) {
@@ -51,6 +52,12 @@ inline Box Tile(int i) {
 }
 inline Box GroupRow(int i) {
     return {kMargin, kGridY + i * kGroupRowH, kPanelW - 2 * kMargin, kGroupRowH};
+}
+
+// Audiobooks: the same words and pager as the Library, with seven taller rows and the cover at the right.
+inline constexpr int kAudioRows = 7, kAudioRowH = 132, kAudioArtW = 88, kAudioArtH = 116;
+inline Box AudioRow(int i) {
+    return {kMargin, kGridY + i * kAudioRowH, kPanelW - 2 * kMargin, kAudioRowH};
 }
 
 // Home: one word above each front key, on the line where the Library has its own words. The outer two start at the

@@ -1,3 +1,4 @@
+#include "sysmgmt/update/firmware_update.h"
 #include "ui/home/home_minimal.h"
 #include "ui/home/monoleaf_fonts.h"
 #include "ui/home/monoleaf_ui.h"
@@ -223,6 +224,9 @@ static ScreenFactory FactoryForTab(SettingsTab id) {
     }
     if (id == SettingsTab::kBluetooth) {
         return SettingsScreen::CreateBluetooth;
+    }
+    if (id == SettingsTab::kSoftwareUpdate) {
+        return SettingsScreen::CreateSoftwareUpdate;
     }
     if (id == SettingsTab::kTest) {
         return SettingsScreen::CreateTest;
@@ -696,8 +700,11 @@ static void ShowHome(){
     const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
                          FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI,FONT_AWESOME_ARROWS_ROTATE};
     constexpr int order[]={5,0,1,2,3,4,6};
+    // The version stays here until it is installed, also after Home stopped mentioning it.
+    auto update=FirmwareUpdate::GetInstance().Notice().version;
+    if(!update.empty())update=MonoleafDisplayVersion(update.c_str())+" available";
     for(int i:order){
-        auto* row=SettingsCreateListRow(group,kAtelierCategories[i],"",OnAtelierCategory,i);
+        auto* row=SettingsCreateListRow(group,kAtelierCategories[i],i==6?update.c_str():"",OnAtelierCategory,i);
         lv_obj_set_style_min_height(row,MlD(43),0);
         auto* icon=lv_label_create(row);
         lv_label_set_text(icon,icons[i]);lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
@@ -963,6 +970,11 @@ lv_obj_t* SettingsScreen::CreateBluetooth() {
 
 lv_obj_t* SettingsScreen::CreateTest() {
     s_pending_tab = SettingsTab::kTest;
+    return CreateInternal();
+}
+
+lv_obj_t* SettingsScreen::CreateSoftwareUpdate() {
+    s_pending_tab = SettingsTab::kSoftwareUpdate;
     return CreateInternal();
 }
 

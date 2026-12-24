@@ -28,6 +28,7 @@
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
 #include "business/reader/epub_document.h"
+#include "infra/monoleaf_version.h"
 #include "infra/storage/settings.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/runtime/input/binding_dispatch.h"
@@ -38,6 +39,7 @@
 #include "infra/image/image_decode.h"
 #include "infra/image/raster_image.h"
 #include "sysmgmt/tasks/task_executor.h"
+#include "sysmgmt/update/firmware_update.h"
 #include "ui/application_ui.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/apps/settings/settings_screen.h"
@@ -76,6 +78,8 @@ struct HomeUi {
     lv_obj_t* streak_number = nullptr;
     lv_obj_t* streak_caption = nullptr;
     int shown_streak = -2;
+    lv_obj_t* notice = nullptr;       // "Update 1.6.5": hidden unless there is a new release
+    unsigned shown_notice = 0;
     int64_t streak_refresh_us = 0;    // "Đã đọc 3 giờ 12 phút"
     lv_obj_t* title = nullptr;
     lv_coord_t title_width = 0, title_height_limit = 0;
@@ -674,7 +678,7 @@ static void RefreshProgress() {
 }
 
 static void RefreshStreak() {
-    if(!s.streak||MlAudioIsPath(s.path))return;
+    if(!s.streak||(!s.one&&MlAudioIsPath(s.path)))return;
     const auto now=esp_timer_get_time();
     if(now<s.streak_refresh_us)return;
     s.streak_refresh_us=now+60*1000000LL;
@@ -703,13 +707,44 @@ static void RefreshClock() {
     if(std::strcmp(lv_label_get_text(s.clock),text)!=0)lv_label_set_text(s.clock,text);
 }
 
+// A new release is only mentioned here, in one line, until its page was opened once. Never a dialog over a book.
+static std::atomic<bool> s_quiet{false};  // Home is what is shown; any other page stops the daily look
+static void AddNotice(lv_obj_t* parent,int x,int y,int w,int h,lv_align_t align,int inset){
+    s.notice=MlWordButton(parent,"",[](lv_event_t*){
+        lv_async_call([](void*){ScreenNavigateTo(SettingsScreen::CreateSoftwareUpdate);},nullptr);
+    });
+    lv_obj_set_pos(s.notice,x,y);lv_obj_set_size(s.notice,w,h);
+    auto* label=lv_obj_get_child(s.notice,0);
+    lv_obj_set_style_text_font(label,MlFont(MlText::MetaBold),0);
+    lv_obj_align(label,align,inset,0);
+    lv_obj_add_flag(s.notice,LV_OBJ_FLAG_HIDDEN);
+}
+static void RefreshNotice(){
+    if(!s.notice)return;
+    auto& firmware=FirmwareUpdate::GetInstance();
+    const unsigned revision=firmware.NoticeRevision();
+    if(revision==s.shown_notice)return;
+    s.shown_notice=revision;
+    const auto notice=firmware.Notice();
+    const bool show=!notice.version.empty()&&!notice.opened;
+    if(show){
+        const auto text="Update "+MonoleafDisplayVersion(notice.version.c_str())+(s.one?" available ›":" ›");
+        lv_label_set_text(lv_obj_get_child(s.notice,0),text.c_str());
+    }
+    lv_obj_set_flag(s.notice,LV_OBJ_FLAG_HIDDEN,!show);
+}
+
 static void OnTimer(lv_timer_t*) {
     if (s.root == nullptr || lv_obj_get_screen(s.root) != lv_screen_active()) {
+        s_quiet.store(false);
         return;
     }
+    s_quiet.store(true);
+    if(s.notice)FirmwareUpdate::GetInstance().PollNotice([]{return s_quiet.load();});
     RefreshProgress();
     RefreshStreak();
     RefreshClock();
+    RefreshNotice();
     if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
     if(s_recent_retry_us.load()&&esp_timer_get_time()>=s_recent_retry_us.load())LoadRecentCovers(s.recent_cover_w,s.recent_cover_h);
 }
@@ -942,6 +977,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     auto* menu=MlBox(root,false);lv_obj_set_size(menu,X(86),Y(68));pos(menu,562,8);
     lv_obj_add_flag(menu,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(menu);
     lv_obj_add_event_cb(menu,[](lv_event_t*){ScreenFrontlightShow();},LV_EVENT_CLICKED,nullptr);
+    AddNotice(root,X(280),Y(8),X(272),Y(68),LV_ALIGN_RIGHT_MID,0);
     // Draw a true chevron (no font fallback dependency).
     static const lv_point_precise_t arrow[]={{0,0},{12,12},{24,0}};
     auto* chevron=lv_line_create(menu);lv_line_set_points(chevron,arrow,3);
@@ -1034,6 +1070,13 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     s.clock=MlLabel(root,"",MlText::Body,kClockW);
     lv_obj_set_height(s.clock,line);lv_obj_set_pos(s.clock,kMargin,kClockY);
     RefreshClock();
+    // As in Classic, at the right of the clock's line; hidden while there is no streak.
+    s.streak=MlRow(root,4);
+    lv_obj_set_height(s.streak,line);lv_obj_align(s.streak,LV_ALIGN_TOP_RIGHT,-kMargin,kClockY);
+    s.streak_number=MlLabel(s.streak,"",MlText::MetaBold);
+    s.streak_caption=MlLabel(s.streak,"reading streak",MlText::Meta);
+    lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
+    AddNotice(root,0,kNoticeY,kPanelW,kNoticeH,LV_ALIGN_LEFT_MID,kMargin);
     for(int i=0;i<3;++i){
         const Box place=KeyWord(i);
         auto* word=MlBox(root,false);
@@ -1086,6 +1129,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     s.percent=MlLabel(root,"--",MlText::HeroLight,X(154)); pos(s.percent,514,448);
     s.read_time=MlLabel(root,"",MlText::Meta,X(152),LV_LABEL_LONG_WRAP); pos(s.read_time,514,532);
     s.author=MlLabel(root,"",MlText::Meta,X(608),LV_LABEL_LONG_DOT); pos(s.author,38,719);
+    AddNotice(root,X(470),Y(634),X(214),Y(76),LV_ALIGN_LEFT_MID,X(24));
     lv_obj_set_style_text_letter_space(s.author,2,0);
     if(MlAudioIsPath(s.path))lv_label_set_text(s.author,MlAudioSubtitle(s.path).c_str());
     // Flow with the actual title height: a short title must not reserve two lines.
@@ -1267,6 +1311,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     LoadCovers(s.cover_w,s.cover_h);
     RefreshProgress();
     RefreshStreak();
+    RefreshNotice();
     if(!s_keymap_loaded.load()) {
         TaskExecutor::Schedule([] {
             Settings prefs("monoleaf",false);
@@ -1297,6 +1342,7 @@ void HomeMinimal_Stop() {
     s_recent_cover_ready_mask.store(0);
     for(int i=0;i<3;++i)s_recent_retry_count[i].store(0);
     BindingDispatchSetHomeShortcutHandler(nullptr);
+    s_quiet.store(false);
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
     }
