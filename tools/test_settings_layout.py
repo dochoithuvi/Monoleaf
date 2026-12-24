@@ -40,6 +40,10 @@ assert "SettingsTab::kPager" in connections and "SettingsTab::kPager" not in but
 assert connections.index("kWifi") < connections.index("kBluetooth") < connections.index("kPager") < connections.index("USB / monoleaf. Drop")
 assert "kRowHeight = UiSy(64)" in common and "UiSy(51)" not in common
 assert "std::clamp<int>(left/" in screen
+# The first page has the letters and icons of the pages inside: SettingsCreateListRow sets the text, one constant the icons.
+first = screen[screen.index("static void ShowHome(){"):].split("#else")[0]
+assert "HeroLight" not in first and "AddIcon(row,icons[i],kIconSize);" in first and "kHomeIconSize" not in screen
+assert "MlFont(MlText::MetaBold)" in first, "a new version stays marked"
 
 if len(sys.argv) > 1:
     from PIL import Image, ImageDraw

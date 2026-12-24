@@ -65,8 +65,7 @@
 LV_FONT_DECLARE(font_awesome_30_1);
 
 static constexpr const char* kScreenId = "settings";
-static constexpr int kIconSize = UiSx(34);  // rows of a list
-static constexpr int kHomeIconSize = UiSx(42);  // the first page of Settings
+static constexpr int kIconSize = UiSx(34);  // the first page and the pages inside alike
 
 enum class SettingsTab : int {
     kHome = -1,  // 分组首页
@@ -749,9 +748,8 @@ static void ShowHome(){
     for(int i:order){
         auto* row=SettingsCreateListRow(group,kAtelierCategories[i],i==6?update.c_str():"",OnAtelierCategory,i);
         lv_obj_set_style_min_height(row,row_height,0);
-        lv_obj_set_style_text_font(lv_obj_get_child(row,0),MlFont(MlText::HeroLight),0);
         if(i==6&&!update.empty())lv_obj_set_style_text_font(lv_obj_get_child(row,1),MlFont(MlText::MetaBold),0);
-        AddIcon(row,icons[i],kHomeIconSize);
+        AddIcon(row,icons[i],kIconSize);
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId,SettingsScreen::Create);
