@@ -1189,7 +1189,7 @@ static void KeyCycle(lv_event_t* e) {
     s_key_draft=(s_key_draft&~(3<<(2*i)))|(next<<(2*i)); RefreshDraft();
 }
 static void KeyReset(lv_event_t*) {s_key_draft=kDefaultKeys; RefreshDraft();}
-static void KeyBack(lv_event_t*) {MlOpenTab(MlTab::Settings);}
+static void KeyBack(lv_event_t*) {lv_async_call([](void*){ScreenNavigateBack();},nullptr);}
 static void KeyNative(lv_event_t*) {lv_async_call([](void*){ScreenNavigateTo(SettingsScreen::CreateKeys);},nullptr);}
 static void KeySave(lv_event_t*) {
     if(!s_keymap_loaded.load()||s_keymap_saving.exchange(true)) {ScreenShowToast("Busy. Try again.");return;}

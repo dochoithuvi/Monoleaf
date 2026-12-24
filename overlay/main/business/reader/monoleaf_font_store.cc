@@ -65,7 +65,7 @@ void CancelLane(Lane lane) {
 std::unique_ptr<Http> Open(Lane lane, const std::string& name, std::string& error) {
     auto& board = Board::GetInstance();
     if (board.IsWifiConfigMode() || !board.EnsureNetworkReady(kNetworkWaitMs) || board.GetNetwork() == nullptr) {
-        error = "Wi-Fi is not connected. Connect in Settings › Wi-Fi and try again.";
+        error = "Wi-Fi is not connected. Connect in Settings › Connections › Wi-Fi and try again.";
         return {};
     }
     auto http = board.GetNetwork()->CreateHttp(0);

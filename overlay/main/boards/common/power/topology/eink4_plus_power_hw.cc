@@ -29,15 +29,9 @@
 
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG_ENABLED
 #include <hal/usb_serial_jtag_ll.h>
-
-extern "C" bool usb_serial_jtag_is_connected(void);
 #endif
 
 #define TAG "PowerHw"
-
-#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG_ENABLED
-static constexpr int kUsjReviveWaitConnectedMs = 800;
-#endif
 
 static std::atomic<int> s_main_rail_state{-1};  // -1=未知，0=关闭，1=开启；策略与联网任务共享
 static bool s_sd_parked = false;
@@ -109,14 +103,9 @@ static void ReviveUsjAfterSdRestore(void) {
     usb_serial_jtag_ll_phy_set_defaults();
     usb_serial_jtag_ll_phy_enable_pad(true);
 
-    int waited = 0;
-    while (waited < kUsjReviveWaitConnectedMs && !usb_serial_jtag_is_connected()) {
-        vTaskDelay(pdMS_TO_TICKS(20));
-        waited += 20;
-    }
-    esp_rom_printf("PowerHw: usj revive after SD conn=%d wait=%d\n", usb_serial_jtag_is_connected() ? 1 : 0, waited);
-    ESP_LOGI(TAG, "usj revive after SD conn=%d waited=%dms", usb_serial_jtag_is_connected() ? 1 : 0, waited);
-    fflush(stdout);
+    // Monoleaf: do not wait for a computer to answer. On battery none ever does, and that cost 800 ms on every wake and
+    // every power-off, with the card held. The console connects by itself; the log on the card misses nothing.
+    ESP_LOGI(TAG, "usj revive after SD, no wait");
     #endif
 }
 

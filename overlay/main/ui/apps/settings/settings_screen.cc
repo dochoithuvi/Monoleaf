@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <esp_log.h>
 #include <esp_app_desc.h>
 #include "wifi_station.h"
@@ -100,6 +101,7 @@ struct SettingsTabEntry {
 
 static void BuildWifiPage(lv_obj_t* page);
 static lv_obj_t* CreateCellularSettings();
+static lv_obj_t* CreateFontSettings();
 
 static const char* s_keys_tab_name = nullptr;
 static const char* s_font_tab_name = nullptr;
@@ -154,6 +156,7 @@ struct SettingsShellUi {
 static SettingsShellUi s_ui;
 static UiPageLifecycle s_page_lifecycle;
 static SettingsTab s_pending_tab = SettingsTab::kHome;
+static int s_pending_category = -1;  // Monoleaf: page of rows to open in place of the first one
 static lv_obj_t* s_settings_scr = nullptr;
 
 static void RefreshWifiPanel() {
@@ -214,6 +217,9 @@ static int TabIndexOf(SettingsTab id) {
 static ScreenFactory FactoryForTab(SettingsTab id) {
     if (id == SettingsTab::kCellular) {
         return CreateCellularSettings;
+    }
+    if (id == SettingsTab::kFont) {
+        return CreateFontSettings;  // Monoleaf: Back from Get fonts
     }
     if (id == SettingsTab::kWifi) {
         return SettingsScreen::CreateNetwork;
@@ -483,7 +489,7 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
 
 static void ShowHome();
 static void ShowAtelierCategory(int cat);
-static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Wi-Fi & Bluetooth","Software update"};
+static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Connections","Software update"};
 static void OnAtelierCategory(lv_event_t* e) {
     lv_async_call([](void* arg){
         const int cat=static_cast<int>(reinterpret_cast<intptr_t>(arg));
@@ -494,6 +500,24 @@ static void OnAtelierCategory(lv_event_t* e) {
         ShowAtelierCategory(cat);
     },lv_event_get_user_data(e));
 }
+// The page of rows a setting is on; -1 for the settings that are on the first page.
+static int CategoryOfTab(SettingsTab id){
+    switch(id){
+        case SettingsTab::kScreen: case SettingsTab::kFont: case SettingsTab::kFrontlight: return 0;
+        case SettingsTab::kKeys: case SettingsTab::kHaptic: return 1;
+        case SettingsTab::kAbout: case SettingsTab::kPower: case SettingsTab::kDateTime: case SettingsTab::kLanguage:
+        case SettingsTab::kLog: return 4;
+        case SettingsTab::kWifi: case SettingsTab::kBluetooth: case SettingsTab::kPager: case SettingsTab::kCellular: return 5;
+        default: return -1;
+    }
+}
+// Back from a screen opened on such a page (Import, Front buttons) returns to that page, not to the first one.
+template<int kCategory> static lv_obj_t* CreateOnCategory(){
+    s_pending_category=kCategory;
+    return SettingsScreen::Create();
+}
+static constexpr ScreenFactory kCategoryFactories[]={CreateOnCategory<0>,CreateOnCategory<1>,SettingsScreen::Create,
+    SettingsScreen::Create,CreateOnCategory<4>,CreateOnCategory<5>};
 static void AtelierTitle(const char* title){
     SettingsScreen::SetTitle(title);
     lv_obj_set_style_text_font(s_ui.title,MlFont(MlText::Page),0);
@@ -584,6 +608,17 @@ static lv_obj_t* DisplayChoice(lv_obj_t* row,const char* text,bool active,lv_eve
     lv_obj_set_style_text_font(lv_obj_get_child(button,0),MlFont(MlText::BodyBold),0);
     return button;
 }
+static void SelectLibraryView(lv_event_t* e){
+    MonoleafSetLibraryList(reinterpret_cast<intptr_t>(lv_event_get_user_data(e))!=0);
+    auto* selected=lv_event_get_current_target_obj(e);
+    auto* row=lv_obj_get_parent(selected);
+    for(uint32_t i=0;i<lv_obj_get_child_count(row);++i){
+        auto* button=lv_obj_get_child(row,i);
+        const bool active=button==selected;
+        lv_obj_set_style_bg_color(button,active?UiColorForeground():UiColorBackground(),0);
+        lv_obj_set_style_text_color(lv_obj_get_child(button,0),active?UiColorBackground():UiColorForeground(),0);
+    }
+}
 static std::atomic<bool> s_home_style_saving{false};
 static void SelectHomeStyle(lv_event_t* e){
     const auto style=static_cast<HomeStyle>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
@@ -609,7 +644,12 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     for(int i=0;i<3;++i){
         DisplayChoice(choices,names[i],style==static_cast<HomeStyle>(i),SelectHomeStyle,i);
     }
-    SettingsCreateSectionHint(page,"Minimal hides the status bar and shows recent covers. Classic keeps the original Atelier Home. One book shows only the current cover, and the Library as covers. Swipe down from the top for quick settings. Front buttons still work in all three.");
+    SettingsCreateSectionHint(page,"Minimal hides the status bar and shows recent covers. Classic keeps the original Atelier Home. One book shows only the current cover. Swipe down from the top for quick settings. Front buttons still work in all three.");
+    auto* library=SettingsCreateSection(page,"Library view");
+    auto* views=MlRow(library,6);lv_obj_set_width(views,LV_PCT(100));
+    DisplayChoice(views,"Covers",!MonoleafLibraryList(),SelectLibraryView,0);
+    DisplayChoice(views,"List",MonoleafLibraryList(),SelectLibraryView,1);
+    SettingsCreateSectionHint(page,"List shows titles and authors only. Covers shows the book covers.");
     auto* preview=MlBox(page,false);
     lv_obj_set_size(preview,LV_PCT(100),MlD(112));lv_obj_set_style_radius(preview,MlD(7),0);
     lv_obj_set_style_border_width(preview,1,0);lv_obj_set_style_border_color(preview,UiColorForeground(),0);
@@ -679,6 +719,7 @@ static void ShowAtelierCategory(int cat){
             break;
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
+    VkKey_SetScreenFactory(kScreenId,kCategoryFactories[cat]);
 }
 static void ShowHome(){
 #if METALIO_MINIMAL_UI
@@ -919,6 +960,7 @@ static lv_obj_t* CreateInternal() {
 
     const SettingsTab open_tab = s_pending_tab;
     s_pending_tab = SettingsTab::kHome;
+    const int open_category = std::exchange(s_pending_category, -1);
 
     ScreenSetIsHome(false);
     VkKeyScreenDesc keys{FactoryForTab(open_tab)};
@@ -926,10 +968,13 @@ static lv_obj_t* CreateInternal() {
     keys.on_page_key = OnSettingsPageKey;
     keys.on_key_long_press = OnSettingsLongKey;
     VkKey_AttachScreen(scr, kScreenId, keys);
-    if (open_tab == SettingsTab::kHome) {
-        ShowHome();
-    } else {
+    if (open_tab != SettingsTab::kHome) {
+        s_ui.atelier_category = CategoryOfTab(open_tab);
         ShowTab(TabIndexOf(open_tab));
+    } else if (open_category >= 0) {
+        ShowAtelierCategory(open_category);
+    } else {
+        ShowHome();
     }
     ESP_LOGI(TAG, "settings ready tabs=%d open=%d haptic=%d", kTabCount, (int)open_tab, HapticIsEnabled() ? 1 : 0);
     s_page_lifecycle.Bind(scr, {[] {
@@ -947,6 +992,11 @@ static lv_obj_t* CreateInternal() {
 
 static lv_obj_t* CreateCellularSettings() {
     s_pending_tab = SettingsTab::kCellular;
+    return CreateInternal();
+}
+
+static lv_obj_t* CreateFontSettings() {
+    s_pending_tab = SettingsTab::kFont;
     return CreateInternal();
 }
 
@@ -989,6 +1039,7 @@ lv_obj_t* SettingsScreen::CreateCurrent() {
     const auto home_offset = s_ui.home_offset;
     const auto offset = lv_obj_get_scroll_y(s_ui.content_page);
     s_pending_tab = s_ui.active_tab < 0 ? SettingsTab::kHome : kTabs[s_ui.active_tab].id;
+    s_pending_category = s_ui.active_tab < 0 ? s_ui.atelier_category : -1;
     TearDownActiveTab();
     auto* screen = CreateInternal();
     s_ui.home_offset = home_offset;

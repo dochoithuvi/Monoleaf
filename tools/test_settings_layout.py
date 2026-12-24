@@ -35,7 +35,7 @@ assert "s->kind != Stroke::kEnd" in screen
 
 category = screen[screen.index("static void ShowAtelierCategory(int cat){"):screen.index("static void ShowHome(){")]
 buttons, connections = category.split("case 1:")[1].split("case 4:")[0], category.split("case 5:")[1]
-assert '"Wi-Fi & Bluetooth"' in screen and "Wi-Fi & USB" not in screen
+assert '"Connections"' in screen and "Wi-Fi & Bluetooth" not in screen
 assert "SettingsTab::kPager" in connections and "SettingsTab::kPager" not in buttons, "the page turner is in one place"
 assert connections.index("kWifi") < connections.index("kBluetooth") < connections.index("kPager") < connections.index("USB / monoleaf. Drop")
 assert "kRowHeight = UiSy(64)" in common and "UiSy(51)" not in common

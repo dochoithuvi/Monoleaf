@@ -178,8 +178,10 @@ bool Application::Start() try {
     // The 470 SD logger exports crashes on its existing internal-stack worker.
 
     SystemState::GetInstance().PublishDevice(kDeviceStateStarting);
+#if !METALIO_MINIMAL_UI  // Monoleaf: nothing uses a camera, so do not spend start time looking for one
     // 在本地启动阶段检测摄像头，不依赖联网或云端初始化。
     board.GetCamera();
+#endif
 
     /* Setup the display */
     auto display = board.GetDisplay();

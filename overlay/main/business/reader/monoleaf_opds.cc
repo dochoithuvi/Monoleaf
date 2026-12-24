@@ -92,7 +92,7 @@ Response Open(Lane lane, const OpdsCatalog& catalog, std::string url, const char
     Response r;
     auto& board = Board::GetInstance();
     if (board.IsWifiConfigMode() || !board.EnsureNetworkReady(kNetworkWaitMs)) {
-        r.error = "Wi-Fi is not connected. Connect in Settings › Wi-Fi and try again.";
+        r.error = "Wi-Fi is not connected. Connect in Settings › Connections › Wi-Fi and try again.";
         return r;
     }
     auto* network = board.GetNetwork();

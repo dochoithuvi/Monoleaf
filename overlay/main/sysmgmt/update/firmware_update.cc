@@ -178,7 +178,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
             result.notes="Connect to Wi-Fi before checking for updates."; return result;
         }
         if (SsidManager::GetInstance().GetSsidList().empty()) {
-            result.notes="No saved Wi-Fi. Add a network in Settings > Wi-Fi & Bluetooth, then retry."; return result;
+            result.notes="No saved Wi-Fi. Add a network in Settings > Connections > Wi-Fi, then retry."; return result;
         }
         const int64_t close_deadline=esp_timer_get_time()+3000000;
         while (!WifiSetupIsClosed() && !cancelled() && esp_timer_get_time()<close_deadline)

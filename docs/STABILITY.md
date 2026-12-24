@@ -89,3 +89,14 @@ At the owner’s request, skip publishing 1.0.8 and offer its validated candidat
 ## Image rendering quality candidate (on 1.5.3)
 
 Area-averaged image scaling in every decoder and blue-noise dithering of pictures to the panel's 16 greys (Settings → Display → Smooth image tones, on by default). Host tests and the firmware build pass. On hardware there has been one visual check of an earlier build on one device, with the test book written by `tools/build_render_test_epub.py`; nothing was measured and that is not a qualification. The changes and the hardware checks required before any release claim are in [RENDER_QUALITY.md](RENDER_QUALITY.md). Waveforms, refresh routing, refresh intervals, anti-aliasing defaults and the partition layout are unchanged; no device speed-up is claimed.
+
+## 1.7.0 — list view, wake on key down
+
+Host tests (`tools/test_library_list.py`, `tools/test_wake_start.py`) and a build only. To record on a device, on battery and with a USB cable:
+
+- Power key: a tap, a one-second press and a 3 s hold from light sleep; the hold must still switch off, a shorter press must neither switch off nor go back to sleep. Repeat right after the reader went to sleep and with a book, the Library and Audiobooks open. The log has "power key down … -> wake", "light on after standby" and the wake-to-page time.
+- Front light after a wake: comes back at the brightness it had, stays off when it was off, and stays off on the way to power off. Check auto power off from sleep as well.
+- USB: the serial console and file transfer still work when the cable is plugged in before, during and after sleep, now that nothing waits for the computer.
+- Cold start into the last book: "Opening your book", then the page, with no ghost of the first on the second. Also with no card and with the last book deleted.
+- Library list in all three Home layouts: long titles, no author, 0 / 1 / 7 / 9 / many books, search, authors, collections, a new card with many unread EPUB files (page turns and opening a book while titles are read), and a file replaced under the same name.
+- Back from Import and Front buttons, opened from Home, Library, Audiobooks and Settings.

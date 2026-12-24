@@ -21,6 +21,8 @@
 #include "business/reader/book_tap_zones.h"
 #include "business/wallpaper/wallpaper_active.h"
 #include "ui/common/drawing/font/ui_fonts.h"
+#include "ui/common/drawing/ui_theme.h"
+#include "ui/home/monoleaf_ui.h"
 #include "business/conversation/conversation_presentation.h"
 #include "ui/apps/settings/settings_test/settings_test_screens.h"
 #include "boards/common/board/board.h"
@@ -167,6 +169,18 @@ static void PollApplicationNavigation() {
     }
 }
 
+// Monoleaf: shown at once when the device starts into the last book. The power-off picture used to stay until the book was
+// laid out, a few seconds in which nothing told that the device was on.
+static lv_obj_t* CreateOpeningPage() {
+    auto* screen = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(screen, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(MlLabel(screen, kMlWordmark, MlText::Hero), LV_ALIGN_CENTER, 0, -MlD(18));
+    lv_obj_align(MlLabel(screen, "Opening your book", MlText::Body), LV_ALIGN_CENTER, 0, MlD(18));
+    return screen;
+}
+
 static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool cellular_hardware,
                                    DisplayUiScreenFactory& pending) {
     s_cellular_hardware = cellular_hardware;
@@ -183,7 +197,7 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
     }
     if (defer_restore && BookScreen::LoadBootResume()) {
         pending = BookScreen::CreateBootResume;
-        return lv_obj_create(nullptr);
+        return CreateOpeningPage();
     }
     return HomeScreen::Create();
 }

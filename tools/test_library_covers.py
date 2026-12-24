@@ -15,12 +15,12 @@ def cut(start, end):
 
 ui = cut("struct Book {", "struct LibraryUi {")
 control = cut("// Shared by the page on screen and its cover job.", "static std::atomic<bool> s_progress_loading")
-covers = cut("static int PageCount() {", "// One book: nine covers (a title card until")
+covers = cut("static int PageCount() {", "// As SetTextIfNew: LVGL also")
 cache = (ROOT / "business/reader/list_thumbnail_cache.cc").read_text()
 cache = "\n".join(line for line in cache.splitlines() if not line.startswith("#include"))
 header = (ROOT / "business/reader/list_thumbnail_cache.h").read_text().replace('#include "reader_types.h"', "")
-page = cut("static void ShowPage() {", "static void ApplyScan(void* user_data) {")
-one = cut("static void ShowOneBookPage() {", "static void ShowPage() {")
+page = cut("static void ShowPageContent() {", "static void ApplyScan(void* user_data) {")
+one = cut("static void ShowOneBookPage() {", "static void ShowPageContent() {")
 assert "    LeaveCoverPage();\n    std::fill(std::begin(s.covers)" in page
 assert page.count("if(!ShowKeptCover(i,") == 2 and one.count("if(ShowKeptCover(i,s.books[idx]->path))continue;") == 1
 assert one.index("lv_obj_clean(tile.cover);") < one.index("if(ShowKeptCover(")
@@ -184,7 +184,7 @@ static constexpr int kMaxRows = one_book::kPerPage;
 UI
 namespace ml_library { struct Group { std::string cover_path; }; }
 struct Library {
-    lv_obj_t* screen = nullptr; bool one = true; RowUi rows[kMaxRows]; ShownCover covers[kMaxRows];
+    lv_obj_t* screen = nullptr; bool one = true, list = false; RowUi rows[kMaxRows]; ShownCover covers[kMaxRows];
     std::vector<Book*> books; std::vector<Book> all; std::vector<ml_library::Group> groups; int page = 0; bool names = false;
 } s;
 static bool GroupList() { return s.names; }
@@ -296,6 +296,8 @@ int main() {
     for (auto& row : s.rows) lv_obj_clean(row.cover);
     s.one = false; s.names = true; s.groups = {{"/b0"}, {""}, {"/b2"}};
     Show(0); TaskExecutor::RunAll(); assert(Pictures() == 2 && Show(0) == 2); TaskExecutor::RunAll();
+    // The same as a list of titles: no cover is asked for.
+    s.list = true; LoadVisibleCovers(); s.names = false; LoadVisibleCovers(); assert(TaskExecutor::jobs.empty());
     for (auto& row : s.rows) Drop(row.cover);
     std::puts("PASS Library covers: kept covers at once, one refresh for the rest, neighbours prepared, stops on leaving");
 }

@@ -14,9 +14,11 @@ namespace monoleaf_status_detail {
 inline std::atomic<int> battery_percent{-1};
 inline std::atomic<int> ui_antialias{-1};
 inline std::atomic<int> image_dither{-1};
+inline std::atomic<int> library_list{-1};
 inline constexpr const char* kBatteryPercentKey = "bat_pct";
 inline constexpr const char* kUiAntialiasKey = "ui_aa";
 inline constexpr const char* kImageDitherKey = "img_dither";
+inline constexpr const char* kLibraryListKey = "lib_list";
 }  // namespace monoleaf_status_detail
 
 /** Battery percentage next to the battery icon. Off by default: less to look at while reading. */
@@ -83,6 +85,25 @@ inline void MonoleafSetImageDither(bool on) {
     image_dither.store(on ? 1 : 0, std::memory_order_relaxed);
     Settings settings("monoleaf", true);
     settings.SetInt(kImageDitherKey, on ? 1 : 0);
+}
+
+/** The Library as a plain list of titles and authors instead of covers, in every Home layout. Off by default. */
+inline bool MonoleafLibraryList() {
+    using namespace monoleaf_status_detail;
+    int value = library_list.load(std::memory_order_relaxed);
+    if (value < 0) {
+        Settings settings("monoleaf");
+        value = settings.GetInt(kLibraryListKey, 0) != 0 ? 1 : 0;
+        library_list.store(value, std::memory_order_relaxed);
+    }
+    return value != 0;
+}
+
+inline void MonoleafSetLibraryList(bool list) {
+    using namespace monoleaf_status_detail;
+    library_list.store(list ? 1 : 0, std::memory_order_relaxed);
+    Settings settings("monoleaf", true);
+    settings.SetInt(kLibraryListKey, list ? 1 : 0);
 }
 
 /**

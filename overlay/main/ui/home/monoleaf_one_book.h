@@ -63,6 +63,18 @@ inline Box GroupRow(int i) {
     return {kMargin, kGridY + i * kGroupRowH, kPanelW - 2 * kMargin, kGroupRowH};
 }
 
+// Library as a list (Settings > Display > Library view): title and author, the progress at the right. Nine rows on the
+// places of GroupRow() here; seven below the taller header of the other two styles.
+inline constexpr int kListStatusW = 110, kListRows = 7, kListRowH = 106, kListLineGap = 4;
+/** @brief Row height below a header, `space` high with the pager already taken off. */
+inline int ListRowHeight(int space) {
+    return std::min(kListRowH, space / kListRows);
+}
+/** @brief Offset of the title (0) and the author (1) from the middle of the row, for their line heights. */
+inline int ListLineY(int line, int title_h, int author_h) {
+    return line ? (title_h + kListLineGap) / 2 : -(author_h + kListLineGap) / 2;
+}
+
 // Audiobooks: the same words and pager as the Library, with seven taller rows and the cover at the right.
 inline constexpr int kAudioRows = 7, kAudioRowH = 132, kAudioArtW = 88, kAudioArtH = 116;
 inline Box AudioRow(int i) {

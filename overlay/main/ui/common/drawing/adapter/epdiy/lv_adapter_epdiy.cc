@@ -739,12 +739,14 @@ bool LvAdapterEpdiy::Init(bool cellular_hardware) {
     if (!startup) {
         return false;
     }
+    lv_screen_load(startup);
+    // Monoleaf: the page shown while the last book opens is drawn too, then nothing until the book is there. The panel
+    // refreshes on its own task, so opening the book does not wait for it.
+    if (!RefreshDisplayNow(s_disp, true) && !boot_resume_factory_) {
+        return false;
+    }
     if (boot_resume_factory_) {
         FreezeFlush(true);
-    }
-    lv_screen_load(startup);
-    if (!boot_resume_factory_ && !RefreshDisplayNow(s_disp, true)) {
-        return false;
     }
 
     {

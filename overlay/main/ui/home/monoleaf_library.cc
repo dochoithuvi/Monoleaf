@@ -5,6 +5,7 @@
  * The list is read from metalio/e-ink/books on the Storage task (recently read first, then by title) and shown four
  * books per page. Page keys and the ‹ › buttons turn pages; tapping a book opens it.
  * With the One book Home style the same list is shown as nine covers per page, and groups as nine names.
+ * With Settings > Display > Library view > List every page is rows of title, author and progress, without covers.
  */
 #include "ui/home/monoleaf_library.h"
 #include "ui/home/monoleaf_cover_page.h"
@@ -26,6 +27,7 @@
 #include "business/reader/list_thumbnail_cache.h"
 #include "infra/image/raster_image.h"
 #include "infra/monoleaf_perf.h"
+#include "infra/monoleaf_status_prefs.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include <memory>
 #include <mutex>
@@ -76,6 +78,7 @@ struct Book {
     std::string title;
     std::string author;
     bool indexed = false;
+    bool checked = false;  // list: the file was compared with the title and author kept for it
     // Screen-local progress survives eviction from the shared 64-book cache.
     int progress_x10 = -2;
 };
@@ -105,9 +108,10 @@ struct LibraryUi {
     lv_obj_t* page_label = nullptr;
     lv_obj_t* empty = nullptr;
     bool one = false;                 // One book style: cover grid
+    bool list = false;                // rows of text in place of covers, in any style
     RowUi rows[kMaxRows];
     ShownCover covers[kMaxRows];
-    RowUi names[one_book::kPerPage];  // One book: author and collection rows (title, status)
+    RowUi names[one_book::kPerPage];  // rows of text (title, author, status): the list, and One book's groups
     lv_obj_t* tab_labels[4] = {};  // One book: also Audio, which is a page of its own
     lv_obj_t* tab_row = nullptr;
     lv_obj_t* search_label = nullptr;
@@ -138,7 +142,7 @@ struct LibraryUi {
 
 static LibraryUi s;
 static int PerPage() {
-    return s.one ? one_book::kPerPage : kListRows;
+    return s.one ? one_book::kPerPage : s.list ? one_book::kListRows : kListRows;
 }
 static std::atomic<uint32_t> s_generation{0};
 
@@ -323,6 +327,8 @@ struct ScanResult {
 static void ApplyScan(void* user_data);
 static void ApplyFilter();
 static void EnsureIndex();
+static void RefreshProgress();
+static void SetTextIfNew(lv_obj_t* label,const std::string& text);
 static constexpr const char* kNoBooks = "No books. Copy EPUB files to the SD card or tap Import.";
 static bool GroupList(){return s.filter!=0 && s.group_key.empty();}
 static bool GroupsPending(){return s.filter!=0 && std::any_of(s.all.begin(),s.all.end(),[](const Book& b){return !b.indexed;});}
@@ -389,8 +395,13 @@ static void LoadMissingProgress(const std::vector<std::string>& paths) {
     const bool scheduled = TaskExecutor::Schedule(
         [paths]() {
             struct Guard {
+                bool done = false;
                 ~Guard() {
                     s_progress_loading.store(false);
+                    // Show it now and not at the next look of the timer, up to a second later.
+                    if (done) ScreenLvAsync([](void*) {
+                        if (s.screen != nullptr && s.screen == lv_screen_active() && s.loaded) RefreshProgress();
+                    }, nullptr);
                 }
             } guard;
             SdAccessTransaction transaction;
@@ -400,6 +411,7 @@ static void LoadMissingProgress(const std::vector<std::string>& paths) {
             for (const auto& path : paths) {
                 BookProgressCacheUpsert(path.c_str(), BookSession::PeekProgress(path.c_str()));
             }
+            guard.done = true;
         },
         TaskDomain::Storage);
     if (!scheduled) {
@@ -439,6 +451,14 @@ static void SetRowProgress(RowUi& row, int x10, bool known) {
     }
 }
 
+// List: the progress at the right end of a row; empty while it is not known yet.
+static std::string ListStatus(int x10, bool known) {
+    if (!known) return {};
+    if (x10 <= 0) return "New";
+    if (x10 >= 995) return "Done";
+    return std::to_string(std::max(1, x10 / 10)) + "%";
+}
+
 static bool IsReading(int x10) {
     return x10 > 0 && x10 < 995;
 }
@@ -459,11 +479,11 @@ static void RefreshSubtitle() {
 
 static void RefreshProgress() {
     // One book: the grid shows covers only, so the card is not read for progress.
-    if(s.one||GroupList()){if(s.timer)lv_timer_pause(s.timer);return;}
+    if((s.one&&!s.list)||GroupList()){if(s.timer)lv_timer_pause(s.timer);return;}
     std::vector<std::string> missing;
     for (int i = 0; i < PerPage(); ++i) {
         const int index = s.page * PerPage() + i;
-        if (index >= static_cast<int>(s.books.size()) || !s.rows[i].row) continue;
+        if (index >= static_cast<int>(s.books.size()) || !(s.list ? s.names[i].row : s.rows[i].row)) continue;
         auto& book = *s.books[index];
         BookSession::ProgressPeek peek;
         if (BookProgressCacheTryGet(book.path.c_str(), peek)) {
@@ -472,12 +492,10 @@ static void RefreshProgress() {
                 book.progress_x10 = peek.progress_x10;
             }
         }
-        if (book.progress_x10 == -2) {
-            SetRowProgress(s.rows[i], -1, false);
-            missing.push_back(book.path);
-        } else {
-            SetRowProgress(s.rows[i], book.progress_x10, true);
-        }
+        const bool known = book.progress_x10 != -2;
+        if (!known) missing.push_back(book.path);
+        if (s.list) SetTextIfNew(s.names[i].status, ListStatus(book.progress_x10, known));
+        else SetRowProgress(s.rows[i], known ? book.progress_x10 : -1, known);
     }
     RefreshSubtitle();
     // Poll only while visible rows are waiting for Storage. When all are
@@ -730,7 +748,7 @@ static std::vector<std::string> CoverPathsOfPage(int page) {
 }
 static void LoadVisibleCovers() {
     const bool group_covers=GroupList();
-    if(s.one&&group_covers)return;  // names only
+    if(s.list||(s.one&&group_covers))return;  // text only: the card is not read for covers, nor for the next page's
     CoverJob job;
     job.paths=CoverPathsOfPage(s.page);
     if(std::none_of(job.paths.begin(),job.paths.end(),[](const std::string& path){return !path.empty();})) return;
@@ -746,25 +764,108 @@ static void LoadVisibleCovers() {
     const auto run=[job=std::move(job)]{RunCoverJob(job);};
     if(!TaskExecutor::Schedule(run,TaskDomain::Image))TaskExecutor::Schedule(run,TaskDomain::Storage);
 }
+// As SetTextIfNew: LVGL also redraws an object whose flag is set to what it is already.
+static void HideIfNew(lv_obj_t* obj,bool hidden) {
+    if(lv_obj_has_flag(obj,LV_OBJ_FLAG_HIDDEN)!=hidden)lv_obj_set_flag(obj,LV_OBJ_FLAG_HIDDEN,hidden);
+}
+// Rows of text: a title over its author, or alone in the middle of the row.
+static void SetTextRow(RowUi& row,const std::string& title,const std::string& author,const std::string& status) {
+    SetTextIfNew(row.title,title);
+    SetTextIfNew(row.author,author);
+    SetTextIfNew(row.status,status);
+    if(lv_obj_has_flag(row.author,LV_OBJ_FLAG_HIDDEN)!=author.empty()){
+        lv_obj_set_flag(row.author,LV_OBJ_FLAG_HIDDEN,author.empty());
+        lv_obj_align(row.title,LV_ALIGN_LEFT_MID,0,author.empty()?0:one_book::ListLineY(0,
+            lv_font_get_line_height(MlFont(MlText::Title)),lv_font_get_line_height(MlFont(MlText::Meta))));
+    }
+}
+static void ShowTextRows() {
+    const bool groups=GroupList();
+    const bool shown=s.list||groups;
+    const size_t count=groups?s.groups.size():s.books.size();
+    for(int i=0;i<PerPage();++i){
+        auto& row=s.names[i];
+        const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
+        const bool used=shown&&idx<count;
+        HideIfNew(row.row,!used);
+        if(!used)continue;
+        if(groups)SetTextRow(row,s.groups[idx].label,"",std::to_string(s.groups[idx].count));
+        else SetTextRow(row,s.books[idx]->title,s.books[idx]->author,
+                        ListStatus(s.books[idx]->progress_x10,s.books[idx]->progress_x10!=-2));
+    }
+}
+static lv_obj_t* CreateTextRow(lv_obj_t* parent,int i,lv_coord_t w,lv_coord_t h) {
+    auto& row=s.names[i];
+    row.row=MlBox(parent,false);
+    lv_obj_set_size(row.row,w,h);
+    const lv_coord_t title_h=lv_font_get_line_height(MlFont(MlText::Title));
+    const lv_coord_t author_h=lv_font_get_line_height(MlFont(MlText::Meta));
+    row.title=MlLabel(row.row,"",MlText::Title,w-one_book::kListStatusW,LV_LABEL_LONG_DOT);
+    lv_obj_set_height(row.title,title_h);
+    lv_obj_align(row.title,LV_ALIGN_LEFT_MID,0,0);
+    row.author=MlLabel(row.row,"",MlText::Meta,w-one_book::kListStatusW,LV_LABEL_LONG_DOT);
+    lv_obj_set_height(row.author,author_h);
+    lv_obj_align(row.author,LV_ALIGN_LEFT_MID,0,one_book::ListLineY(1,title_h,author_h));
+    lv_obj_add_flag(row.author,LV_OBJ_FLAG_HIDDEN);
+    row.status=MlLabel(row.row,"",MlText::Body);
+    lv_obj_align(row.status,LV_ALIGN_RIGHT_MID,0,0);
+    return row.row;
+}
+// List: the cover jobs that notice a replaced book file do not run, so each page looks once whether the title and author
+// kept for its books are still those of the files. Books that changed are read again.
+static void CheckListedFiles() {
+    if(!s.list||s.filter!=0||!s.loaded)return;
+    std::vector<std::string> paths;
+    for(int i=0;i<PerPage();++i){
+        const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
+        if(idx>=s.books.size())break;
+        auto& book=*s.books[idx];
+        if(!book.indexed||book.checked||DetectFormatByPath(book.path.c_str())!=BookFormat::kEpub)continue;
+        book.checked=true;
+        paths.push_back(book.path);
+    }
+    if(paths.empty())return;
+    struct Changed{uint32_t generation;std::vector<std::string> paths;};
+    const auto generation=s_generation.load();
+    TaskExecutor::Schedule([generation,paths=std::move(paths)]{
+        auto changed=std::unique_ptr<Changed>(new(std::nothrow) Changed{generation,{}});
+        if(!changed)return;
+        {
+            SdAccessTransaction transaction;
+            if(!transaction||SdAccessIsQuiescing())return;
+            for(const auto& path:paths){
+                if(generation!=s_generation.load())return;
+                struct stat st{};
+                std::string title,author;
+                if(stat(path.c_str(),&st)==0&&!MetaLookup(path,static_cast<size_t>(st.st_size),title,author))
+                    changed->paths.push_back(path);
+            }
+        }
+        if(changed->paths.empty())return;
+        auto* raw=changed.release();
+        if(!ScreenLvAsync([](void* data){
+            std::unique_ptr<Changed> result(static_cast<Changed*>(data));
+            if(!s.screen||result->generation!=s_generation.load())return;
+            for(auto& book:s.all)
+                if(std::find(result->paths.begin(),result->paths.end(),book.path)!=result->paths.end())book.indexed=false;
+            s.index_pos=0;
+            EnsureIndex();
+        },raw))delete raw;
+    },TaskDomain::Storage);
+}
 // One book: nine covers (a title card until a cover is there, or for good when the book has none), or nine names.
 static void ShowOneBookPage() {
     const bool names=GroupList();
     const size_t count=names?s.groups.size():s.books.size();
-    for(int i=0;i<PerPage();++i){
+    ShowTextRows();
+    for(int i=0;i<PerPage()&&!s.list;++i){
         const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
-        const bool used=idx<count;
+        const bool used=!names&&idx<count;
         auto& tile=s.rows[i];
-        auto& name=s.names[i];
-        lv_obj_set_flag(tile.row,LV_OBJ_FLAG_HIDDEN,names||!used);
-        lv_obj_set_flag(name.row,LV_OBJ_FLAG_HIDDEN,!names||!used);
+        lv_obj_set_flag(tile.row,LV_OBJ_FLAG_HIDDEN,!used);
         tile.title=nullptr;
         lv_obj_clean(tile.cover);
         if(!used)continue;
-        if(names){
-            lv_label_set_text(name.title,s.groups[idx].label.c_str());
-            lv_label_set_text(name.status,std::to_string(s.groups[idx].count).c_str());
-            continue;
-        }
         if(ShowKeptCover(i,s.books[idx]->path))continue;
         auto* card=MlBox(tile.cover,false);
         lv_obj_set_size(card,one_book::kTileW,one_book::kTileH);
@@ -788,19 +889,14 @@ static void ShowOneBookPage() {
     lv_label_set_text(s.page_label,s.loaded?text:"Reading SD card...");
     lv_obj_set_flag(s.arrows[0],LV_OBJ_FLAG_HIDDEN,!s.loaded||s.page==0);
     lv_obj_set_flag(s.arrows[1],LV_OBJ_FLAG_HIDDEN,!s.loaded||s.page+1>=PageCount());
-    if(s.timer)lv_timer_pause(s.timer);
+    RefreshProgress();  // list only
     LoadVisibleCovers();
 }
-static void ShowPage() {
-    if (s.screen == nullptr) {
-        return;
-    }
-    s.page = std::clamp(s.page, 0, PageCount() - 1);
-    LeaveCoverPage();
-    std::fill(std::begin(s.covers),std::end(s.covers),ShownCover{});
+static void ShowPageContent() {
     if(s.one){ShowOneBookPage();return;}
+    if(s.list)ShowTextRows();
     if(GroupList()) {
-        for(int i=0;i<PerPage();++i){
+        for(int i=0;i<PerPage()&&!s.list;++i){
             auto& row=s.rows[i];const size_t idx=s.page*PerPage()+i;
             lv_obj_set_flag(row.row,LV_OBJ_FLAG_HIDDEN,idx>=s.groups.size());
             if(idx>=s.groups.size())continue;
@@ -824,7 +920,7 @@ static void ShowPage() {
         LoadVisibleCovers();
         return;
     }
-    for (int i = 0; i < PerPage(); ++i) {
+    for (int i = 0; i < PerPage() && !s.list; ++i) {
         RowUi& row = s.rows[i];
         const int index = s.page * PerPage() + i;
         if (index >= static_cast<int>(s.books.size())) {
@@ -858,6 +954,20 @@ static void ShowPage() {
     lv_label_set_text(s.page_label, s.loaded ? text : "Reading SD card...");
     RefreshProgress();
     LoadVisibleCovers();
+}
+static void ShowPage() {
+    if (s.screen == nullptr) {
+        return;
+    }
+    s.page = std::clamp(s.page, 0, PageCount() - 1);
+    LeaveCoverPage();
+    std::fill(std::begin(s.covers),std::end(s.covers),ShownCover{});
+    ShowPageContent();
+    if(s.list&&!GroupList()){
+        // Titles and authors otherwise come with the covers.
+        CheckListedFiles();
+        EnsureIndex();
+    }
 }
 
 static void ApplyScan(void* user_data) {
@@ -976,7 +1086,12 @@ static void IndexNext();
 static void ApplyIndex(void* arg){
     std::unique_ptr<IndexBatch> batch(static_cast<IndexBatch*>(arg));
     if(!s.screen||batch->generation!=s_generation.load())return;
-    if(!batch->ok){s.indexing=false;ScreenShowToast("SD card not ready. Tap the group tab to retry.");return;}
+    if(!batch->ok){
+        s.indexing=false;
+        // The list reads titles by itself and tries again with the next page.
+        if(s.filter!=0||!s.query.empty())ScreenShowToast("SD card not ready. Tap the group tab to retry.");
+        return;
+    }
     for(size_t i=0;i<batch->books.size();++i){
         const size_t idx=batch->start+i;
         if(idx<s.all.size()&&s.all[idx].path==batch->books[i].path) {
@@ -985,18 +1100,29 @@ static void ApplyIndex(void* arg){
             s.all[idx]=std::move(batch->books[i]);
         }
     }
-    s.index_pos=batch->start+batch->books.size();
+    if(s.list&&!GroupList())ShowTextRows();
     IndexNext();
 }
 static void IndexNext(){
     if(!s.screen||!s.indexing)return;
     while(s.index_pos<s.all.size()&&s.all[s.index_pos].indexed)++s.index_pos;
     if(s.index_pos>=s.all.size()){s.indexing=false;if(s.filter!=0||!s.query.empty())ApplyFilter();return;}
-    const size_t start=s.index_pos,end=std::min(start+size_t(12),s.all.size());
+    size_t start=s.index_pos,size=12;
+    // List: the books on screen first.
+    if(s.list&&!GroupList())for(int i=0;i<PerPage();++i){
+        const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
+        if(idx>=s.books.size())break;
+        if(s.books[idx]->indexed)continue;
+        start=static_cast<size_t>(s.books[idx]-s.all.data());
+        size=static_cast<size_t>(PerPage()-i);
+        break;
+    }
+    const size_t end=std::min(start+size,s.all.size());
     std::vector<Book> books(s.all.begin()+start,s.all.begin()+end);
     const auto generation=s_generation.load();
     // The whole list is rewritten on every save: do that once per 96 books and at the end, not per batch.
-    const bool last=std::all_of(s.all.begin()+end,s.all.end(),[](const Book& b){return b.indexed;});
+    const auto indexed=[](const Book& b){return b.indexed;};
+    const bool last=std::all_of(s.all.begin(),s.all.begin()+start,indexed)&&std::all_of(s.all.begin()+end,s.all.end(),indexed);
     if(!TaskExecutor::Schedule([generation,start,last,books=std::move(books)]() mutable {
         if(generation!=s_generation.load())return;
         auto batch=std::unique_ptr<IndexBatch>(new(std::nothrow) IndexBatch{generation,start,std::move(books),false});
@@ -1009,12 +1135,12 @@ static void IndexNext(){
                     if(generation!=s_generation.load())return;
                     if(!b.indexed&&DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){
                         std::string title,author;
-                        if(MetaLookup(b.path,0,title,author)){
+                        struct stat st{};
+                        const size_t size=stat(b.path.c_str(),&st)==0?static_cast<size_t>(st.st_size):0;
+                        if(MetaLookup(b.path,size,title,author)){
                             if(!title.empty())b.title=title;
                             b.author=author;
                         }else{
-                            struct stat st{};
-                            const size_t size=stat(b.path.c_str(),&st)==0?static_cast<size_t>(st.st_size):0;
                             EpubDocument doc;
                             if(doc.Open(b.path.c_str(),false)){
                                 if(!doc.Title().empty())b.title=doc.Title();
@@ -1030,7 +1156,7 @@ static void IndexNext(){
             }
         }
         auto* raw=batch.release();if(!ScreenLvAsync(ApplyIndex,raw))delete raw;
-    },TaskDomain::Storage)){s.indexing=false;ScreenShowToast("Busy. Try again.");}
+    },TaskDomain::Storage)){s.indexing=false;if(s.filter!=0||!s.query.empty())ScreenShowToast("Busy. Try again.");}
 }
 static void EnsureIndex(){
     if(!s.loaded||s.indexing||std::none_of(s.all.begin(),s.all.end(),[](const Book& b){return !b.indexed;}))return;
@@ -1232,26 +1358,22 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
     lv_obj_add_flag(s.group_back, LV_OBJ_FLAG_HIDDEN);
 
     for (int i = 0; i < kPerPage; ++i) {
-        const Box tile = Tile(i);
         auto& row = s.rows[i];
-        row.row = MlBox(root, false);
-        lv_obj_set_pos(row.row, tile.x, tile.y);
-        lv_obj_set_size(row.row, tile.w, tile.h);
-        lv_obj_add_flag(row.row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-        row.cover = MlBox(row.row, false);
-        lv_obj_set_size(row.cover, tile.w, tile.h);
-        lv_obj_add_flag(row.cover, LV_OBJ_FLAG_OVERFLOW_VISIBLE);  // the hairline around a cover
+        if (!s.list) {
+            const Box tile = Tile(i);
+            row.row = MlBox(root, false);
+            lv_obj_set_pos(row.row, tile.x, tile.y);
+            lv_obj_set_size(row.row, tile.w, tile.h);
+            lv_obj_add_flag(row.row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+            row.cover = MlBox(row.row, false);
+            lv_obj_set_size(row.cover, tile.w, tile.h);
+            lv_obj_add_flag(row.cover, LV_OBJ_FLAG_OVERFLOW_VISIBLE);  // the hairline around a cover
+        }
         const Box line = GroupRow(i);
-        auto& name = s.names[i];
-        name.row = MlBox(root, false);
-        lv_obj_set_pos(name.row, line.x, line.y);
-        lv_obj_set_size(name.row, line.w, line.h);
-        name.title = MlLabel(name.row, "", MlText::Title, line.w - 110, LV_LABEL_LONG_DOT);
-        lv_obj_set_height(name.title, lv_font_get_line_height(MlFont(MlText::Title)));
-        lv_obj_align(name.title, LV_ALIGN_LEFT_MID, 0, 0);
-        name.status = MlLabel(name.row, "", MlText::Body);
-        lv_obj_align(name.status, LV_ALIGN_RIGHT_MID, 0, 0);
-        for (auto* target : {row.row, name.row}) {
+        auto* name = CreateTextRow(root, i, line.w, line.h);
+        lv_obj_set_pos(name, line.x, line.y);
+        for (auto* target : {row.row, name}) {
+            if (target == nullptr) continue;
             lv_obj_add_flag(target, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_add_flag(target, LV_OBJ_FLAG_HIDDEN);
             HapticAttachClick(target);
@@ -1306,6 +1428,7 @@ lv_obj_t* MonoleafLibrary_Create() {
     }
     s = LibraryUi{};
     s.one = HomeMinimal_IsOneBook();
+    s.list = MonoleafLibraryList();
     s.filter = std::exchange(s_open_filter, 0);
     std::vector<std::string> recent;
     BookHomeSnapshotLoadRecentAbsPaths(recent);
@@ -1391,7 +1514,19 @@ lv_obj_t* MonoleafLibrary_Create() {
     const lv_coord_t cover_w = MlD(73);
     const lv_coord_t right_w = MlD(45);
     const lv_coord_t text_w = inner_w - cover_w - MlD(10);
-    for (int i = 0; i < PerPage(); ++i) {
+    if (s.list) {
+        // Header, media, titles (as high as the Back pill), tabs, the pager, the gaps between them and this card's own.
+        const int taken = MlD(50) + 2 * MlD(28) + MlD(34) + MlD(40) + 5 * MlD(6) + MlD(8) + 2 * MlD(2);
+        const int row_h = one_book::ListRowHeight(LV_VER_RES - status.height - taken);
+        for (int i = 0; i < PerPage(); ++i) {
+            auto* row = CreateTextRow(card, i, inner_w, row_h);
+            lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+            HapticAttachClick(row);
+            lv_obj_add_event_cb(row, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        }
+    }
+    for (int i = 0; i < PerPage() && !s.list; ++i) {
         RowUi& row = s.rows[i];
         row.row = MlRow(card, 10);
         lv_obj_set_size(row.row, LV_PCT(100), MlD(86));
