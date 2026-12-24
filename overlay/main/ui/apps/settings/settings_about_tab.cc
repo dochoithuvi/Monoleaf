@@ -331,7 +331,9 @@ void SettingsSoftwareUpdate_Build(lv_obj_t* page){
     MlAtelierArt(hero,true,0);
     auto* brand=MlLabel(hero,kMlWordmark,MlText::Hero);
     lv_obj_set_pos(brand,MlD(12),MlD(12));
-    auto* edition=MlLabel(hero,"Atelier · Test channel",MlText::Meta);
+    // Releases are plain X.Y.Z; anything else is a build made for a test.
+    const bool release=std::strspn(esp_app_get_description()->version,"0123456789.")==std::strlen(esp_app_get_description()->version);
+    auto* edition=MlLabel(hero,release?"Stable · A quieter way to read.":"Test build",MlText::Meta);
     lv_obj_set_pos(edition,MlD(12),MlD(45));
     auto* info=SettingsCreateListGroup(page);
     SettingsCreateListRow(info,"Current version",MonoleafDisplayVersion(esp_app_get_description()->version).c_str(),nullptr);

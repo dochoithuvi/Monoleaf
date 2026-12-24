@@ -12,7 +12,8 @@ static constexpr const char* TAG = "MonoleafEpubJobs";
 
 namespace {
 bool EpubCoverGenerationChanged(const MonoleafEpubCoverOptions& options) {
-    return options.generation && options.generation->load() != options.expected_generation;
+    return (options.abort && options.abort->load()) ||
+           (options.generation && options.generation->load() != options.expected_generation);
 }
 }  // namespace
 
@@ -72,7 +73,7 @@ MonoleafEpubJobResult MonoleafLoadEpubMetadataAndCover(
         RasterImage auth;
         const int decode_w = options.decode_at_requested_size ? max_w : kCoverSidecarTargetW;
         const int decode_h = options.decode_at_requested_size ? max_h : kCoverSidecarTargetH;
-        const bool decoded = doc.DecodeCoverImageToL8(decode_w, decode_h, auth);
+        const bool decoded = doc.DecodeCoverImageToL8(decode_w, decode_h, auth, options.abort);
         doc.Close();
         if (!decoded || auth.empty()) {
             return result;

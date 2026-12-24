@@ -7,6 +7,7 @@
  * With the One book Home style the same list is shown as nine covers per page, and groups as nine names.
  */
 #include "ui/home/monoleaf_library.h"
+#include "ui/home/monoleaf_cover_page.h"
 #include "ui/home/monoleaf_audiobooks.h"
 
 #include <algorithm>
@@ -18,11 +19,13 @@
 #include <cstring>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include "business/reader/epub_document.h"
 #include "business/reader/book_cover_sidecar.h"
 #include "business/reader/monoleaf_epub_jobs.h"
 #include "business/reader/list_thumbnail_cache.h"
 #include "infra/image/raster_image.h"
+#include "infra/monoleaf_perf.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include <memory>
 #include <mutex>
@@ -89,6 +92,13 @@ struct RowUi {
     int shown = -3;
 };
 
+// The cover a tile already shows, with the version of the book file it was made from.
+struct ShownCover {
+    bool shown = false;
+    size_t bytes = 0;
+    int64_t mtime = 0;
+};
+
 struct LibraryUi {
     lv_obj_t* screen = nullptr;
     lv_obj_t* subtitle = nullptr;
@@ -96,6 +106,7 @@ struct LibraryUi {
     lv_obj_t* empty = nullptr;
     bool one = false;                 // One book style: cover grid
     RowUi rows[kMaxRows];
+    ShownCover covers[kMaxRows];
     RowUi names[one_book::kPerPage];  // One book: author and collection rows (title, status)
     lv_obj_t* tab_labels[4] = {};  // One book: also Audio, which is a page of its own
     lv_obj_t* tab_row = nullptr;
@@ -243,6 +254,25 @@ static void MetaSave() {
     }
 }
 static std::atomic<uint32_t> s_cover_epoch{0};
+// Shared by the page on screen and its cover job. The flags are only ever set, by the UI task except `prefetching`.
+struct CoverControl {
+    std::atomic<bool> abort{false};
+    std::atomic<bool> no_prefetch{false};
+    std::atomic<bool> prefetching{false};
+};
+static std::shared_ptr<CoverControl> s_cover_control;  // UI task
+// The covers being loaded are no longer wanted: also ends a decode in progress, which can take a second or two.
+static void LeaveCoverPage() {
+    s_cover_epoch.fetch_add(1);
+    if (s_cover_control) s_cover_control->abort.store(true);
+    s_cover_control.reset();
+}
+// A book is opening: covers of neighbouring pages wait, those on screen are still finished.
+static void StopCoverPrefetch() {
+    if (!s_cover_control) return;
+    s_cover_control->no_prefetch.store(true);
+    if (s_cover_control->prefetching.load()) s_cover_control->abort.store(true);
+}
 static std::atomic<bool> s_progress_loading{false};
 static std::string s_pending_open;
 
@@ -467,32 +497,22 @@ static int PageCount() {
 }
 
 struct LibraryCoverResult {
-    uint32_t epoch = 0;
     int row = 0;
-    bool group_cover = false;
     RasterImage image;
     std::string title, author;
+};
+struct LibraryCoverBatch {
+    uint32_t epoch = 0;
+    bool group_cover = false;
+    std::vector<LibraryCoverResult> covers;
 };
 static void FreeLibraryCover(lv_event_t* e) {
     delete static_cast<RasterImage*>(lv_event_get_user_data(e));
 }
-static void ApplyLibraryCover(void* data) {
-    std::unique_ptr<LibraryCoverResult> r(static_cast<LibraryCoverResult*>(data));
-    if(!s.screen || r->epoch!=s_cover_epoch.load() || r->row<0 || r->row>=PerPage()) return;
-    auto& row=s.rows[r->row];
-    const size_t idx=static_cast<size_t>(s.page*PerPage()+r->row);
-    if(r->group_cover) {
-        if(!GroupList() || idx>=s.groups.size())return;
-        // Only replace the thumbnail, never the group name or book count.
-    } else {
-        if(GroupList() || idx>=s.books.size())return;
-        auto& book = *s.books[idx];
-        if(!r->title.empty()){if(row.title)lv_label_set_text(row.title,r->title.c_str());book.title=r->title;}
-        if(!r->author.empty()){if(row.author)lv_label_set_text(row.author,r->author.c_str());book.author=r->author;}
-    }
-    if(r->image.empty() || !row.cover) return;
-    auto* img=new(std::nothrow) RasterImage(std::move(r->image));
-    if(!img) return;
+static bool PlaceCover(RowUi& row,RasterImage&& image) {
+    if(image.empty() || !row.cover) return false;
+    auto* img=new(std::nothrow) RasterImage(std::move(image));
+    if(!img) return false;
     img->BindDsc();
     if(s.one)row.title=nullptr;  // the title card is part of the cover box cleaned here
     lv_obj_clean(row.cover);
@@ -509,17 +529,195 @@ static void ApplyLibraryCover(void* data) {
         lv_obj_set_style_outline_color(obj,UiColorForeground(),0);
         lv_obj_set_style_outline_opa(obj,LV_OPA_COVER,0);
     }
+    return true;
 }
-static void LoadVisibleCovers() {
-    const bool group_covers=GroupList();
-    const uint32_t epoch=s_cover_epoch.load();
-    if(s.one&&group_covers)return;  // names only
-    const int w=s.one?one_book::kTileW:MlD(73)-4, h=s.one?one_book::kTileH:MlD(86)-4;
+// Setting a label to the text it has still redraws it on the panel.
+static void SetTextIfNew(lv_obj_t* label,const std::string& text) {
+    if(label&&text!=lv_label_get_text(label))lv_label_set_text(label,text.c_str());
+}
+static void ApplyLibraryCover(LibraryCoverResult& r,bool group_cover) {
+    if(r.row<0 || r.row>=PerPage()) return;
+    auto& row=s.rows[r.row];
+    const size_t idx=static_cast<size_t>(s.page*PerPage()+r.row);
+    if(group_cover) {
+        if(!GroupList() || idx>=s.groups.size())return;
+        // Only replace the thumbnail, never the group name or book count.
+    } else {
+        if(GroupList() || idx>=s.books.size())return;
+        auto& book = *s.books[idx];
+        if(!r.title.empty()&&r.title!=book.title){SetTextIfNew(row.title,r.title);book.title=r.title;}
+        if(!r.author.empty()&&r.author!=book.author){SetTextIfNew(row.author,r.author);book.author=r.author;}
+    }
+    PlaceCover(row,std::move(r.image));
+}
+static void ApplyLibraryCovers(void* data) {
+    std::unique_ptr<LibraryCoverBatch> batch(static_cast<LibraryCoverBatch*>(data));
+    if(!s.screen || batch->epoch!=s_cover_epoch.load()) return;
+    for(auto& cover:batch->covers)ApplyLibraryCover(cover,batch->group_cover);
+}
+
+struct CoverSize { int w, h; ThumbnailFit fit; };
+static CoverSize LibraryCoverSize() {
     // One book: every cover fills its tile, so that a row has one height. The list keeps whole covers.
-    const auto fit=s.one?ThumbnailFit::Cover:ThumbnailFit::Contain;
+    if(s.one)return {one_book::kTileW,one_book::kTileH,ThumbnailFit::Cover};
+    return {MlD(73)-4,MlD(86)-4,ThumbnailFit::Contain};
+}
+// A cover still in memory is part of the first picture of the page; the card is not read for it.
+static bool ShowKeptCover(int i,const std::string& path) {
+    s.covers[i]={};
+    if(path.empty())return false;
+    const auto size=LibraryCoverSize();
+    RasterImage image;
+    ShownCover kept;
+    if(!GetListThumbnailNow(path.c_str(),size.w,size.h,image,size.fit,kept.bytes,kept.mtime) ||
+       !PlaceCover(s.rows[i],std::move(image)))return false;
+    kept.shown=true;
+    s.covers[i]=kept;
+    return true;
+}
+
+struct CoverStats { int shown=0, memory=0, saved=0, book=0; };
+struct CoverJob {
+    uint32_t epoch = 0;
+    std::shared_ptr<CoverControl> control;
+    CoverSize size{};
+    bool group = false;
+    std::vector<std::string> paths, next, previous;  // the page on screen and its neighbours
+    std::vector<ShownCover> shown;
+    bool Cancelled() const { return epoch!=s_cover_epoch.load() || control->abort.load(); }
+};
+static bool HasSavedCover(const std::string& path) {
+    char saved[SD_FILE_PATH_CAPACITY];
+    return BookCoverSidecarPath(path.c_str(),saved,sizeof(saved)) && access(saved,F_OK)==0;
+}
+// One cover, and the title and author of a book not seen before. Opening the book takes a second or two, so that is
+// only done when may_open_book.
+static cover_page::Step LoadCover(const CoverJob& job,const std::string& path,const ShownCover& shown,bool may_open_book,
+                                  LibraryCoverResult& result,CoverStats& stats,bool& new_metadata) {
+    using cover_page::Step;
+    if(job.Cancelled())return Step::Stop;
+    if(path.empty())return Step::Nothing;  // the placeholder stays
+    const int w=job.size.w,h=job.size.h;
+    const auto fit=job.size.fit;
+    SdAccessTransaction transaction;
+    if(!transaction || SdAccessIsQuiescing())return Step::Stop;
+    struct stat st{};
+    if(stat(path.c_str(),&st)!=0)return Step::Nothing;
+    BookInfo info;
+    info.path=path;info.title=TitleFromPath(info.path.c_str());
+    info.format=DetectFormatByPath(info.path.c_str());
+    info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
+    bool metadata_loaded=false;
+    if(!job.group){
+        result.title=info.title;
+        std::string title,author;
+        metadata_loaded=MetaLookup(info.path,info.file_size,title,author);
+        if(metadata_loaded){
+            if(!title.empty())result.title=title;
+            result.author=author;
+        }
+    }
+    const bool need_metadata=!job.group && !metadata_loaded && info.format==BookFormat::kEpub;
+    const bool current=shown.shown && shown.bytes==info.file_size && shown.mtime==static_cast<int64_t>(info.mtime);
+    const bool in_memory=!current && GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit) &&
+                         !result.image.empty();
+    const bool have_cover=current || in_memory || ListThumbnailUnavailable(info.path.c_str(),info.file_size,info.mtime);
+    const bool saved=!have_cover && HasSavedCover(info.path);
+    if(!may_open_book && (need_metadata || (!have_cover && !saved)))return Step::Later;
+    if(job.Cancelled())return Step::Stop;
+    MonoleafEpubCoverOptions options;
+    options.generation=&s_cover_epoch;
+    options.expected_generation=job.epoch;
+    options.abort=&job.control->abort;
+    options.fit=fit;
+    if(have_cover){
+        if(need_metadata)MonoleafLoadEpubMetadataAndCover(info,w,h,nullptr,options);
+    }else{
+        bool loaded=false;
+        bool opened=false;
+        if(need_metadata){
+            const auto epub=MonoleafLoadEpubMetadataAndCover(info,w,h,&result.image,options);
+            opened=epub.opened;
+            loaded=epub.cover_ready && !result.image.empty();
+        }
+        if(!opened)loaded=BookCoverLoader_LoadBookDetailCover(info,w,h,result.image,fit,&job.control->abort) &&
+                          !result.image.empty();
+        if(job.Cancelled())return Step::Stop;
+        if(loaded)CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit);
+    }
+    if(job.Cancelled())return Step::Stop;
+    if(!job.group){
+        if(!info.title.empty() && !metadata_loaded)result.title=info.title;
+        if(!info.author.empty() && !metadata_loaded)result.author=info.author;
+        if(need_metadata){
+            MetaStore(info.path,info.file_size,result.title,result.author);
+            new_metadata=true;
+        }
+    }
+    if(current)++stats.shown;
+    else if(in_memory)++stats.memory;
+    else if(!result.image.empty())++(saved&&!need_metadata?stats.saved:stats.book);
+    return job.group&&result.image.empty()?Step::Nothing:Step::Ready;
+}
+static void RunCoverJob(const CoverJob& job) {
+    const int64_t started_us=esp_timer_get_time();
+    const auto elapsed_ms=[started_us]{return static_cast<int>((esp_timer_get_time()-started_us)/1000);};
+    CoverStats stats;
+    bool new_metadata=false;
+    int updates=0,first_ms=0;
+    std::unique_ptr<LibraryCoverBatch> batch;
+    const bool finished=cover_page::Run(static_cast<int>(job.paths.size()),
+        [&](int i,bool may_open_book){
+            LibraryCoverResult result;
+            result.row=i;
+            const auto step=LoadCover(job,job.paths[i],job.shown[i],may_open_book,result,stats,new_metadata);
+            if(step!=cover_page::Step::Ready)return step;
+            if(!batch)batch.reset(new LibraryCoverBatch{job.epoch,job.group,{}});
+            batch->covers.push_back(std::move(result));
+            return step;
+        },
+        [&]{
+            const bool drawn=std::any_of(batch->covers.begin(),batch->covers.end(),
+                                         [](const LibraryCoverResult& r){return !r.image.empty();});
+            auto* raw=batch.release();
+            if(!ScreenLvAsync(ApplyLibraryCovers,raw)){delete raw;return;}
+            if(drawn&&updates++==0)first_ms=elapsed_ms();
+        },
+        []{return esp_timer_get_time();});
+    if(!finished)return;
+    ESP_LOGI("MlPerf","library covers page=%u kept=%d memory=%d saved=%d book=%d first=%dms all=%dms updates=%d",
+             static_cast<unsigned>(job.paths.size()),stats.shown,stats.memory,stats.saved,stats.book,first_ms,elapsed_ms(),
+             updates);
+    // The next page, then the previous one, so that turning to it shows its covers at once. Only while all of them fit in
+    // memory together, or they would push out the page on screen.
+    job.control->prefetching.store(true);
+    const size_t each=static_cast<size_t>(job.size.w)*job.size.h;
+    size_t pages=job.paths.size();
+    CoverStats ahead;
+    bool stopped=false;
+    for(const auto* page:{&job.next,&job.previous}){
+        pages+=page->size();
+        if(stopped||!ListThumbnailsFit(pages*each))break;
+        for(const auto& path:*page){
+            if(job.control->no_prefetch.load()){stopped=true;break;}
+            LibraryCoverResult unused;
+            // Books of the page before were opened when it was shown.
+            if(LoadCover(job,path,{},page==&job.next,unused,ahead,new_metadata)==cover_page::Step::Stop){stopped=true;break;}
+        }
+    }
+    if(ahead.saved||ahead.book)ESP_LOGI("MlPerf","library covers ahead saved=%d book=%d until=%dms",ahead.saved,ahead.book,
+                                        elapsed_ms());
+    if(new_metadata)TaskExecutor::Schedule([]{
+        SdAccessTransaction transaction;
+        if(transaction && !SdAccessIsQuiescing()) MetaSave();
+    },TaskDomain::Storage);
+}
+static std::vector<std::string> CoverPathsOfPage(int page) {
     std::vector<std::string> paths;
+    if(page<0||page>=PageCount())return paths;
+    const bool group_covers=GroupList();
     for(int i=0;i<PerPage();++i) {
-        const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
+        const size_t idx=static_cast<size_t>(page*PerPage()+i);
         if(group_covers) {
             if(idx>=s.groups.size())break;
             paths.push_back(s.groups[idx].cover_path);
@@ -528,70 +726,25 @@ static void LoadVisibleCovers() {
             paths.push_back(s.books[idx]->path);
         }
     }
-    if(std::none_of(paths.begin(),paths.end(),[](const std::string& path){return !path.empty();})) return;
-    TaskExecutor::Schedule([paths,epoch,w,h,fit,group_covers] {
-        for(int i=0;i<static_cast<int>(paths.size());++i) {
-            if(epoch!=s_cover_epoch.load()) return;
-            if(paths[i].empty())continue; // Retain the placeholder and row index.
-            auto result=std::unique_ptr<LibraryCoverResult>(new(std::nothrow) LibraryCoverResult);
-            if(!result) return;
-            result->epoch=epoch; result->row=i;result->group_cover=group_covers;
-            {
-                SdAccessTransaction transaction;
-                if(!transaction || SdAccessIsQuiescing()) return;
-                struct stat st{};
-                if(stat(paths[i].c_str(),&st)!=0) continue;
-                BookInfo info;
-                info.path=paths[i];info.title=TitleFromPath(info.path.c_str());
-                info.format=DetectFormatByPath(info.path.c_str());
-                info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
-                bool metadata_loaded=false;
-                if(!group_covers){
-                    result->title=info.title;
-                    std::string title,author;
-                    metadata_loaded=MetaLookup(info.path,info.file_size,title,author);
-                    if(metadata_loaded){
-                        if(!title.empty())result->title=title;
-                        result->author=author;
-                    }
-                }
-                if(epoch!=s_cover_epoch.load()) return;
-                const bool thumbnail_loaded = GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image,fit);
-                MonoleafEpubCoverOptions cover_options;
-                cover_options.generation = &s_cover_epoch;
-                cover_options.expected_generation = epoch;
-                cover_options.fit = fit;
-                if(!thumbnail_loaded) {
-                    if(!group_covers && !metadata_loaded && info.format==BookFormat::kEpub) {
-                        const auto job = MonoleafLoadEpubMetadataAndCover(info,w,h,&result->image,cover_options);
-                        if(job.cover_ready && !result->image.empty()) {
-                            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image,fit);
-                        } else if(!job.opened && BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,fit) &&
-                                  !result->image.empty()) {
-                            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image,fit);
-                        }
-                    } else if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,fit) &&
-                              !result->image.empty()) {
-                        CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result->image,fit);
-                    }
-                } else if(!group_covers && !metadata_loaded && info.format==BookFormat::kEpub) {
-                    MonoleafLoadEpubMetadataAndCover(info,w,h,nullptr,cover_options);
-                }
-                if(!group_covers){
-                    if(!info.title.empty())result->title=info.title;
-                    if(!info.author.empty())result->author=info.author;
-                    if(!metadata_loaded&&info.format==BookFormat::kEpub){
-                        MetaStore(info.path,info.file_size,result->title,result->author);
-                    }
-                }
-            }
-            if(epoch!=s_cover_epoch.load()) return;
-            auto* raw=result.release();
-            if(!ScreenLvAsync(ApplyLibraryCover,raw)) delete raw;
-        }
-        SdAccessTransaction transaction;
-        if(transaction && !SdAccessIsQuiescing()) MetaSave();
-    },TaskDomain::Storage);
+    return paths;
+}
+static void LoadVisibleCovers() {
+    const bool group_covers=GroupList();
+    if(s.one&&group_covers)return;  // names only
+    CoverJob job;
+    job.paths=CoverPathsOfPage(s.page);
+    if(std::none_of(job.paths.begin(),job.paths.end(),[](const std::string& path){return !path.empty();})) return;
+    job.next=CoverPathsOfPage(s.page+1);
+    job.previous=CoverPathsOfPage(s.page-1);
+    job.shown.assign(s.covers,s.covers+job.paths.size());
+    job.epoch=s_cover_epoch.load();
+    job.size=LibraryCoverSize();
+    job.group=group_covers;
+    s_cover_control=std::make_shared<CoverControl>();
+    job.control=s_cover_control;
+    // Not behind the card writes of the Storage task; there only when the image task has no room.
+    const auto run=[job=std::move(job)]{RunCoverJob(job);};
+    if(!TaskExecutor::Schedule(run,TaskDomain::Image))TaskExecutor::Schedule(run,TaskDomain::Storage);
 }
 // One book: nine covers (a title card until a cover is there, or for good when the book has none), or nine names.
 static void ShowOneBookPage() {
@@ -612,6 +765,7 @@ static void ShowOneBookPage() {
             lv_label_set_text(name.status,std::to_string(s.groups[idx].count).c_str());
             continue;
         }
+        if(ShowKeptCover(i,s.books[idx]->path))continue;
         auto* card=MlBox(tile.cover,false);
         lv_obj_set_size(card,one_book::kTileW,one_book::kTileH);
         lv_obj_set_style_border_color(card,UiColorForeground(),0);
@@ -642,7 +796,8 @@ static void ShowPage() {
         return;
     }
     s.page = std::clamp(s.page, 0, PageCount() - 1);
-    s_cover_epoch.fetch_add(1);
+    LeaveCoverPage();
+    std::fill(std::begin(s.covers),std::end(s.covers),ShownCover{});
     if(s.one){ShowOneBookPage();return;}
     if(GroupList()) {
         for(int i=0;i<PerPage();++i){
@@ -651,7 +806,9 @@ static void ShowPage() {
             if(idx>=s.groups.size())continue;
             const auto& group=s.groups[idx];
             lv_obj_clean(row.cover);
-            auto* icon=MlLabel(row.cover,s.filter==1?"A":"Folder",MlText::Title);lv_obj_center(icon);
+            if(!ShowKeptCover(i,group.cover_path)){
+                auto* icon=MlLabel(row.cover,s.filter==1?"A":"Folder",MlText::Title);lv_obj_center(icon);
+            }
             lv_label_set_text(row.title,group.label.c_str());
             lv_label_set_text(row.author,(std::to_string(group.count)+(group.count==1?" book":" books")).c_str());
             lv_obj_add_flag(row.sub,LV_OBJ_FLAG_HIDDEN);
@@ -676,8 +833,10 @@ static void ShowPage() {
         }
         lv_obj_remove_flag(row.row, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clean(row.cover);
-        auto* placeholder=MlLabel(row.cover,"EPUB",MlText::MetaBold);
-        lv_obj_center(placeholder);
+        if(!ShowKeptCover(i,s.books[index]->path)){
+            auto* placeholder=MlLabel(row.cover,"EPUB",MlText::MetaBold);
+            lv_obj_center(placeholder);
+        }
         lv_label_set_text(row.author, s.books[index]->author.c_str());
         lv_label_set_text(row.title, s.books[index]->title.c_str());
         lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
@@ -948,6 +1107,7 @@ static void OnRowClicked(lv_event_t* e) {
         return;
     }
     s_pending_open = s.books[index]->path;
+    StopCoverPrefetch();
     if (lv_async_call(OpenPendingAsync, nullptr) != LV_RESULT_OK) {
         s_pending_open.clear();
     }
@@ -1140,7 +1300,7 @@ static void FinishCreate(lv_obj_t* scr) {
 
 lv_obj_t* MonoleafLibrary_Create() {
     s_generation.fetch_add(1);
-    s_cover_epoch.fetch_add(1);
+    LeaveCoverPage();
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
     }
@@ -1161,7 +1321,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         [](lv_event_t* e) {
             if (lv_event_get_target(e) == s.screen) {
                 s_generation.fetch_add(1);
-                s_cover_epoch.fetch_add(1);
+                LeaveCoverPage();
                 if (s.timer != nullptr) {
                     lv_timer_delete(s.timer);
                 }

@@ -13,7 +13,7 @@ jobs = (ROOT / "business/reader/monoleaf_epub_jobs.cc").read_text()
 library = (ROOT / "ui/home/monoleaf_library.cc").read_text()
 assert "epub.DecodeCoverImageToL8(max_w,max_h,result->image)" in request
 assert "if(gen==s_cover_gen.load())SaveBookCoverSidecarFromL8" in request
-assert "cover_options.generation = &s_cover_epoch" in library
+assert "options.generation=&s_cover_epoch;" in library and "options.abort=&job.control->abort;" in library
 assert "EpubCoverGenerationChanged(options)" in jobs
 assert jobs.rindex("EpubCoverGenerationChanged(options)") < jobs.index("SaveBookCoverSidecarFromL8")
 assert "},TaskDomain::Image);" in request, "hero cover runs beside the boot-time storage jobs"

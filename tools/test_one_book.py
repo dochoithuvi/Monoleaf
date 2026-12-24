@@ -24,9 +24,9 @@ assert "if(HomeMinimal_IsOneBook())BuildOneBook(s.root,cover_w,cover_h);\n    el
 prewarm = home[home.index("void HomeMinimal_PrewarmCover("):]
 assert "RequestHero(path,one_book::kCoverW,one_book::kCoverH,title,author);" in prewarm[:400]
 # Library: the title label dies with the card that the cover replaces, so its pointer is dropped first.
-apply = library[library.index("static void ApplyLibraryCover("):library.index("static void LoadVisibleCovers(")]
+apply = library[library.index("static bool PlaceCover("):library.index("struct CoverSize {")]
 assert apply.index("if(s.one)row.title=nullptr;") < apply.index("lv_obj_clean(row.cover);")
-assert "if(row.title)lv_label_set_text(row.title" in apply and "if(row.author)lv_label_set_text(row.author" in apply
+assert "SetTextIfNew(row.title," in apply and "SetTextIfNew(row.author," in apply and "if(label&&text!=" in apply
 page = library[library.index("static void ShowOneBookPage("):library.index("static void ShowPage() {")]
 assert page.index("tile.title=nullptr;") < page.index("lv_obj_clean(tile.cover);")
 # Everything the list form offers is still reachable.
@@ -57,9 +57,9 @@ for action in ("MonoleafLibrary_OneBookWords(root,3,", "MonoleafLibrary_OpenList
     assert action in listing, action
 
 # Library: the real fitting code fills the tile for every shape of cover, so the covers of a row have one height.
-assert "const auto fit=s.one?ThumbnailFit::Cover:ThumbnailFit::Contain;" in library
-load = library[library.index("static void LoadVisibleCovers("):library.index("static void ShowOneBookPage(")]
-assert load.count("result->image,fit)") == 6 and "cover_options.fit = fit;" in load
+assert "if(s.one)return {one_book::kTileW,one_book::kTileH,ThumbnailFit::Cover};" in library
+load = library[library.index("static cover_page::Step LoadCover("):library.index("static void ShowOneBookPage(")]
+assert load.count("result.image,fit") == 3 and "options.fit=fit;" in load
 sidecar = (root / "business/reader/book_cover_sidecar.cc").read_text()
 fit_code = sidecar[sidecar.index("static bool HasGrayPixels("):sidecar.index("bool BookCoverFitImage(")]
 fit_source = r"""
