@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.6.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.5)**
+> **Updating to [Monoleaf 1.6.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.7)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -26,7 +26,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 | Screen | What it does |
 | --- | --- |
 | Home | Cover, title, author, progress, reading time and streak, with shortcuts that line up with the device buttons. |
-| Reader | Adjustable fonts, spacing, margins, text weight, hyphenation and reading information. |
+| Reader | Adjustable fonts, spacing, margins, text weight, hyphenation, italic and bold words and reading information. |
 | Library | Books and audiobooks with cover thumbnails. |
 | One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it in Settings. |
 | Audiobooks | Local MP3 files, one folder for each book (`Author/Book` works too), with the cover from the MP3 file or a picture in the folder, seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
@@ -101,6 +101,8 @@ Only the reading position is synced, not books or settings. It can be approximat
 
 | Version | Highlights |
 | --- | --- |
+| [1.6.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.7) | Italic and bold words in EPUB books, light sleep after 1, 2 or 5 minutes, larger Settings, Wi-Fi & Bluetooth page with the page turner. |
+| [1.6.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.6) | Evenly spaced Library line with Audio, audiobook covers kept in memory, volumes of a series as separate books. |
 | [1.6.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.5) | Automatic audiobook covers, folders by author and book, new release notice on Home, larger font page buttons. |
 | [1.6.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.4) | One book Home and Library style, Get fonts, faster book opening and typing. |
 | [1.6.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.3) | KOReader Sync keeps your place when you go back and copes with poor Wi-Fi; Settings entry in quick settings on every screen. |
