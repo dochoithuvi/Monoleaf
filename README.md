@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.7.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.0)**
+> **Updating to [Monoleaf 1.7.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.1)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -101,6 +101,7 @@ Only the reading position is synced, not books or settings. It can be approximat
 
 | Version | Highlights |
 | --- | --- |
+| [1.7.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.1) | Opening quotes and brackets stay with their word at the end of a line. |
 | [1.7.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.0) | Library as a list, wakes when the power key goes down, front light first, Connections page, Back from Import returns to the page before. |
 | [1.6.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.9) | Library covers appear sooner and together, neighbouring pages prepared ahead. |
 | [1.6.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.8) | Power off with a book open fixed, light sleep no longer held off by a still contact on the screen. |
