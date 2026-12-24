@@ -9,6 +9,7 @@
 #include "book_read_error.h"
 #include "infra/image/image_decode.h"
 #include "config.h"
+#include "monoleaf_text_styles.h"
 
 enum class BookFormat : uint8_t {
     kUnknown = 0,
@@ -40,6 +41,7 @@ struct ContentBlock {
     bool chapter_title = false;             // 章名段：分页后加粗居中；可含「第N章」换行接章节名
     bool continuation = false;              // 同一段正文的后续片段
     bool continues = false;                 // 此片段之后同一段正文还有内容
+    std::vector<TextStyleRun> styles;       // Monoleaf: italic and bold, by byte of `text`; none before the first run
 };
 
 using ContentBlockSink = std::function<bool(ContentBlock&&)>;  // 同步消费正文，返回 false 停止读取
@@ -64,6 +66,7 @@ struct PageItem {
     bool justify = false;  // 容量折行的正文续行或续列，允许按对齐设置拉伸；段末和章名不拉伸
     bool hyphenated = false; // 行末包含排版添加的连字符，不属于源正文
     bool centered = false; // 居中显示正文占位文字，不使用章名样式
+    std::vector<TextStyleRun> styles; // Monoleaf: italic and bold, by byte of `text`; empty for plain text
 };
 
 struct Page {

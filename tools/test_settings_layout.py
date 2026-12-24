@@ -60,3 +60,18 @@ if len(sys.argv) > 1:
                 draw.ellipse(box, fill=0) if kind == "D" else draw.arc(box, v[3], v[4] if v[4] > v[3] else v[4] + 360, fill=0, width=w)
     sheet.resize((sheet.width // k * 2, sheet.height // k * 2), Image.LANCZOS).save(sys.argv[1])
 print("PASS settings: one connections page, large rows and switches, icons inside their grid")
+
+# Light sleep after 1, 2 or 5 minutes; 5 is the default, and a stored value that is no option gives the default.
+main = root.parents[2]
+header = (main / "sysmgmt/power/policy/power_policy.h").read_text()
+policy = (main / "sysmgmt/power/policy/power_policy.cc").read_text()
+private = (main / "sysmgmt/power/policy/power_policy_priv.h").read_text()
+power = (root / "settings_power_tab.cc").read_text()
+assert "kPowerPolicyIdleStandbyOptionsSec[] = {60, 120, BOARD_IDLE_TO_STANDBY_SECONDS};" in header
+assert "int power_policy_idle_to_standby_sec = BOARD_IDLE_TO_STANDBY_SECONDS;" in policy
+assert "NormalizeIdleStandbySec(settings.GetInt(kIdleStandbyNvsKey, BOARD_IDLE_TO_STANDBY_SECONDS))" in policy
+assert "settings.SetInt(kIdleStandbyNvsKey, guard.idle)" in policy and "!idle_ok" in policy
+assert "static_cast<int64_t>(power_policy_idle_to_standby_sec) * 1000000LL" in private
+assert len(re.search(r'kIdleStandbyNvsKey = "(\w+)"', policy)[1]) <= 15, "NVS key length"
+assert "BOARD_IDLE_TO_STANDBY_SECONDS" not in power and "SetIdleToStandbySec(sec)" in power
+print("PASS light sleep: 1, 2 or 5 minutes, saved, 5 by default")

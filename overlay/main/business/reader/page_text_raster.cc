@@ -93,6 +93,35 @@ static void BlitGlyphA8(RasterImage& img, int dst_x, int dst_y, const uint8_t* a
     }
 }
 
+// Monoleaf: italic words lean about 12 degrees around the baseline, with the coverage split between two pixels so that
+// stems stay smooth. `above` is the number of glyph rows over the baseline.
+static constexpr int kItalicLean = 54;  // 256ths of a pixel for each row
+
+static int ItalicShift(int above, int row) {
+    return (2 * (above - row) - 1) * kItalicLean / 2;
+}
+
+static void BlitGlyphItalic(RasterImage& img, int dst_x, int dst_y, const uint8_t* a8, int box_w, int box_h,
+                            uint32_t stride, bool antialias, int above) {
+    const int bottom = std::min<int>(box_h, static_cast<int>(img.height) - dst_y);
+    for (int gy = std::max(0, -dst_y); gy < bottom; ++gy) {
+        const uint8_t* src = a8 + static_cast<size_t>(gy) * stride;
+        const int shift = ItalicShift(above, gy);
+        const int x0 = dst_x + (shift >> 8), part = shift & 255;
+        auto* dst = img.pixels.data() + static_cast<size_t>(dst_y + gy) * img.width;
+        const int right = std::min<int>(box_w + 1, static_cast<int>(img.width) - x0);
+        for (int gx = std::max(0, -x0); gx < right; ++gx) {
+            const unsigned c = ((gx < box_w ? src[gx] : 0) * (256 - part) + (gx > 0 ? src[gx - 1] : 0) * part + 128) >> 8;
+            auto& pixel = dst[x0 + gx];
+            if (antialias) {
+                pixel = (unsigned(pixel) * (255 - c) + 127) / 255;
+            } else if (MonoInk(c)) {
+                pixel = 0;
+            }
+        }
+    }
+}
+
 // 字形重叠合成后统一加深灰边；整块黑白像素无需重写。
 static bool FinishTextRaster(RasterImage& image, bool antialias, int strength,
                              const std::atomic<bool>* cancelled) {
@@ -158,7 +187,7 @@ static void DrawUnderline(RasterImage& img, int x0, int x1, int y, int mode) {
 static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int line_top, const char* utf8, bool faux_bold,
                          int* out_end_x, bool vertical, bool antialias, int* out_ink_bottom,
                          const TextLineSpacing& spacing, int letter_gap,
-                         const std::atomic<bool>* cancelled) {
+                         const std::atomic<bool>* cancelled, const std::vector<TextStyleRun>* styles = nullptr) {
     if (font == nullptr || utf8 == nullptr) {
         return false;
     }
@@ -180,6 +209,9 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
     const int above_gap = 1 + font->line_height / 32;
     int ink_bottom = -1;
 
+    size_t next_style = 0;  // Monoleaf: italic and bold words
+    uint8_t text_style = 0;
+
     int glyph_index = 0;
     TextSpacingState spacing_state;
     // Unjustified lines without shrink do not need per-glyph spacing observations.
@@ -192,6 +224,10 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         const size_t n = Utf8Next(p, left, &cp);
         if (n == 0) {
             break;
+        }
+        while (styles && next_style < styles->size() &&
+               (*styles)[next_style].begin <= static_cast<size_t>(p - reinterpret_cast<const uint8_t*>(utf8))) {
+            text_style = (*styles)[next_style++].style;
         }
         p += n;
         left -= n;
@@ -289,9 +325,21 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
                 }
                 above_top = std::min(above_top, gy);
             }
-            BlitGlyphA8(img, gx, gy, a8, gdsc.box_w, gdsc.box_h, stride, antialias, rotate, rotated_height);
-            if (faux_bold) {
-                BlitGlyphA8(img, gx + 1, gy, a8, gdsc.box_w, gdsc.box_h, stride, antialias, rotate, rotated_height);
+            const int thicker = (text_style & kTextBold) != 0 ? (font->line_height >= 44 ? 2 : 1) : faux_bold ? 1 : 0;
+            if ((text_style & kTextItalic) != 0 && !vertical && !ReaderWideGlyph(cp)) {
+                const int above = line_top + static_cast<int>(font->line_height - font->base_line) - gy;
+                if (gx >= 0 && gx + box_w <= img.width) {
+                    // The top of a letter at the end of a full line would lean out of the page.
+                    gx = std::min(gx, static_cast<int>(img.width) - box_w - thicker - ((ItalicShift(above, 0) + 255) >> 8));
+                    gx = std::max(gx, -(ItalicShift(above, box_h - 1) >> 8));
+                }
+                for (int dx = 0; dx <= thicker; ++dx) {
+                    BlitGlyphItalic(img, gx + dx, gy, a8, gdsc.box_w, gdsc.box_h, stride, antialias, above);
+                }
+            } else {
+                for (int dx = 0; dx <= thicker; ++dx) {
+                    BlitGlyphA8(img, gx + dx, gy, a8, gdsc.box_w, gdsc.box_h, stride, antialias, rotate, rotated_height);
+                }
             }
             if (font->release_glyph != nullptr) {
                 font->release_glyph(font, &gdsc);
@@ -451,7 +499,7 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
         const bool underline = !item.chapter_title && (underline_mode == 1 || underline_mode == 2);
         const int line_y = y + layout.TextOffset(row);
         if (!DrawUtf8Line(out, font, text_x, line_y, txt, item.chapter_title, underline ? &end_x : nullptr,
-                          false, antialias, underline ? &ink_bottom : nullptr, spacing, style.letter_gap, cancelled)) {
+                          false, antialias, underline ? &ink_bottom : nullptr, spacing, style.letter_gap, cancelled, &item.styles)) {
             out.Reset();
             return false;
         }
@@ -517,7 +565,7 @@ bool RasterPageVerticalTextToL8(const Page& page, const lv_font_t* font, int spa
                                                  style.justify && item.justify && !item.chapter_title,
                                                  true, style.letter_gap);
         if (!DrawUtf8Line(out, font, column_x, top, item.text.c_str(), item.chapter_title, nullptr, true, antialias,
-                          nullptr, spacing, style.letter_gap, cancelled)) {
+                          nullptr, spacing, style.letter_gap, cancelled, &item.styles)) {
             out.Reset();
             return false;
         }

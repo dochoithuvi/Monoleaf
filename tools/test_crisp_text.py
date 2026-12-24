@@ -26,7 +26,7 @@ assert "line.color = mono ? UiColorForeground() : lv_color_hex(0xaaaaaa);" in tr
 assert "line.round_start = line.round_end = !mono;" in track
 
 # One ink rule for reading text and black/white labels.
-assert raster.count("MonoInk(") == 2 and not re.search(r">=\s*128", raster)
+assert raster.count("MonoInk(") == 3 and not re.search(r">=\s*128", raster)
 assert "TYPE_LABEL ? kMonoInkCoverage - 1 : 127" in policy
 
 # Both choosers offer Crisp next to the three smooth strengths; nothing turns anti-aliasing back on by itself.

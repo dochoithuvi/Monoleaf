@@ -28,7 +28,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 | Screen | Experience |
 | --- | --- |
 | Home | Real book cover, adaptive title, author, reading streak, progress and duration; Continue, Library and Settings shortcuts aligned with the device controls. |
-| Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, and adjustable reading information. |
+| Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, italic and bold words of EPUB books, and adjustable reading information. |
 | Library | Browse books and audiobooks with cover thumbnails. |
 | Audiobooks | Play local MP3 files, drag to seek, skip back 15 seconds or ahead 30 seconds, and adjust playback speed from 0.75× to 2×. Set a sleep timer or resume the last chapter. |
 | Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |

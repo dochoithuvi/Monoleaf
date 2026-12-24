@@ -133,7 +133,8 @@ static bool FlushLineToPage(std::string& line, BookPageStore& pages, Page& cur, 
                             bool chapter_title = false, bool para_gap_before = false,
                             uint32_t source_block = UINT32_MAX, uint32_t source_begin = 0, uint32_t source_end = 0,
                             bool justify = false, bool hyphenated = false, bool centered = false,
-                            uint32_t source_chapter = 0, uint64_t source_progress = 0) {
+                            uint32_t source_chapter = 0, uint64_t source_progress = 0,
+                            const std::vector<TextStyleRun>* styles = nullptr) {
     if (line.empty()) {
         return true;
     }
@@ -165,6 +166,10 @@ static bool FlushLineToPage(std::string& line, BookPageStore& pages, Page& cur, 
         item.justify = justify && !chapter_title && !centered;
         item.hyphenated = hyphenated;
         item.centered = centered;
+        if (styles && !styles->empty()) {
+            // The bytes of a line are those of the source from source_begin on; an added hyphen keeps the last style.
+            item.styles = text_styles::Cut(*styles, source_begin, line.size());
+        }
         item.text = std::move(line);
         line.clear();
         cur.items.push_back(std::move(item));
@@ -3071,6 +3076,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     bool illustration_placeholder = false;
     size_t glyphs = 0;
     bool page_limit_reached = false;
+    std::vector<TextStyleRun> styles;  // Monoleaf: italic and bold of the current block, by source offset
     ZipReader image_source;
     auto flush_line = [&](bool title, bool justify = false, bool hyphenated = false) {
         if (line.empty()) {
@@ -3092,7 +3098,8 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         const lv_coord_t gap = first_line ? ReaderParagraphGap(para_gap_, previous_title) : 0;
         const bool ok = FlushLineToPage(line, built, cur, y, layout, row, gap, indent, title, first_line, block_index,
                                         illustration_placeholder ? 0 : line_begin, illustration_placeholder ? 1 : offset,
-                                        justify, hyphenated, illustration_placeholder, raw_chapter, block_content_offset + line_begin);
+                                        justify, hyphenated, illustration_placeholder, raw_chapter, block_content_offset + line_begin,
+                                        illustration_placeholder ? nullptr : &styles);
         if ((preview && !built.empty()) || built.size() >= page_limit) {
             page_limit_reached = true;
         }
@@ -3170,8 +3177,15 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
             offset = 0;
             first_line = true;
             line_w = 0;
+            styles.clear();
         }
         const uint32_t chunk_offset = offset;
+        if (!styles.empty() && styles.back().style != 0 && (block.styles.empty() || block.styles.front().begin != 0)) {
+            styles.push_back({chunk_offset, 0});  // each part of a long paragraph starts plain
+        }
+        for (const auto& run : block.styles) {
+            styles.push_back({chunk_offset + run.begin, run.style});
+        }
         block_content_offset = content_offset - chunk_offset;
         content_offset += block.kind == ContentKind::kImage ? 1 : block.text.size();
         if (range) {
@@ -3507,7 +3521,13 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         EnsureChapterTitleInBlocks(title, chapter + 1, initial, &inserted);
         removed = initial.size() == (inserted ? 1u : 0u);
         if (epub && !removed) {
-            displayed_first = initial[inserted ? 1 : 0].text;
+            auto& shown = initial[inserted ? 1 : 0];
+            displayed_first = shown.text;
+            if (displayed_first != raw_first) {
+                for (auto& run : shown.styles) {
+                    run.begin = EpubFirstSourceOffset(raw_first, displayed_first, run.begin);
+                }
+            }
         }
         for (size_t i = 0; i < initial.size(); ++i) {
             // 旧逻辑兼容：保留生成标题所占的块编号，既有 EPUB 书签仍指向原文。
@@ -3527,7 +3547,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         if (ebook) {
             ok = ebook->StreamChapterBlocks(ebook_spine_[chapter], sink);
         } else if (epub) {
-            ok = epub->StreamChapterBlocks(chapter, sink, anchors, cancelled);
+            ok = epub->StreamChapterBlocks(chapter, sink, anchors, cancelled, true);
         }
         if ((page_limit_reached || range_complete) && !interrupted()) {
             ok = true;
