@@ -498,6 +498,25 @@ struct VerticalBreakState {
     }
 };
 
+/**
+ * @brief Monoleaf: whether a word that does not fit has to be split here instead of moving to the next line: the line is
+ * empty, or holds only marks that belong to the word (an opening quote or bracket), which would be left alone.
+ * @param at_word break state after the first letter of the word
+ */
+inline bool ReaderWordOpensLine(std::string_view line, const VerticalBreakState& at_word) {
+    if (at_word.valid && !line.empty()) {
+        return false;
+    }
+    for (size_t pos = 0; pos < line.size();) {
+        uint32_t cp = 0;
+        pos += ReaderUtf8Decode(line, pos, &cp);
+        if (ReaderEnglishLetter(cp)) {
+            return false;  // "example.com" wider than the line: still better cut before "com" than inside it
+        }
+    }
+    return true;
+}
+
 /** @brief 将横排单双引号映射为竖排使用的直角引号，其他码点保持原值 */
 inline uint32_t VerticalGlyph(uint32_t cp) {
     switch (cp) {

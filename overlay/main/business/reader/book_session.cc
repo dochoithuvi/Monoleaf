@@ -3116,6 +3116,38 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         }
         return false;
     };
+    // Ends the line at an allowed break; what stood after it opens the next line.
+    auto cut_line = [&](const VerticalBreakState& at, bool title) {
+        const uint32_t cut = at.offset;
+        std::string tail = line.substr(at.text_size);
+        line.resize(at.text_size);
+        const uint32_t end = offset;
+        offset = cut;
+        size_t lead = 0;
+        while (!vertical_writing_ && lead < tail.size() && (tail[lead] == ' ' || tail[lead] == '\t')) {
+            ++lead;
+        }
+        if (!flush_line(title, true))
+            return false;
+        line = tail.substr(lead);
+        line_begin = cut + static_cast<uint32_t>(lead);
+        offset = end;
+        for (size_t j = 0; j < line.size();) {
+            if (interrupted())
+                return false;
+            uint32_t tail_cp = 0;
+            const size_t count =
+                Utf8Next(reinterpret_cast<const uint8_t*>(line.data()) + j, line.size() - j, &tail_cp);
+            if (!count)
+                return false;
+            if (!vertical_writing_)
+                ObserveTextGlyph(spacing, glyph_font_, tail_cp, text_style_.letter_gap);
+            breaks.Observe(tail_cp, line_begin + j, j, !vertical_writing_);
+            line_w += LayoutGlyphWidth(tail_cp);
+            j += count;
+        }
+        return true;
+    };
     bool first = true, inserted = false, removed = false;
     std::string raw_first, displayed_first;
     std::vector<BookSourcePosition> epub_breaks;
@@ -3305,8 +3337,11 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     const int used = line.empty() && first_line && !block.chapter_title ? LayoutIndentWidth() : line_w;
                     const std::string_view word = std::string_view(block.text).substr(i, english_end - i);
                     const auto glyph_width = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
+                    VerticalBreakState at_word = breaks;
+                    at_word.Observe(cp, offset, line.size(), true);
+                    const bool opens_line = ReaderWordOpensLine(line, at_word);
                     auto plan = ReaderPlanEnglishBreak(word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                                       line.empty(), glyph_width, text_style_.hyphenation);
+                                                       opens_line, glyph_width, text_style_.hyphenation);
                     if (hyph.valid() && (plan.move_word || plan.prefix < word.size())) {
                         // The word does not fit: look up its Liang points once, then plan again with them.
                         if (!hyph_ready) {
@@ -3317,11 +3352,13 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                         if (hyph_points.count != 0) {
                             const ReaderBreakPoints points{hyph_points.at, hyph_points.count, i - hyph_begin};
                             plan = ReaderPlanEnglishBreak(word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                                          line.empty(), glyph_width, text_style_.hyphenation, &points);
+                                                          opens_line, glyph_width, text_style_.hyphenation, &points);
                         }
                     }
                     if (plan.move_word) {
-                        if (!flush_line(block.chapter_title, true)) {
+                        // An opening quote or bracket goes with its word: end the line at the last allowed break.
+                        if (!(at_word.valid && at_word.offset < offset ? cut_line(at_word, block.chapter_title)
+                                                                       : flush_line(block.chapter_title, true))) {
                             return false;
                         }
                         english_end = i;
@@ -3342,34 +3379,8 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                                                                                         candidate_spacing))) ||
                                       line.size() + n > kMaxLineSourceBytes)) {
                     if (candidate.valid && candidate.offset < offset) {
-                        const uint32_t cut = candidate.offset;
-                        std::string tail = line.substr(candidate.text_size);
-                        line.resize(candidate.text_size);
-                        const uint32_t end = offset;
-                        offset = cut;
-                        size_t lead = 0;
-                        while (!vertical_writing_ && lead < tail.size() && (tail[lead] == ' ' || tail[lead] == '\t')) {
-                            ++lead;
-                        }
-                        if (!flush_line(block.chapter_title, true))
+                        if (!cut_line(candidate, block.chapter_title))
                             return false;
-                        line = tail.substr(lead);
-                        line_begin = cut + static_cast<uint32_t>(lead);
-                        offset = end;
-                        for (size_t j = 0; j < line.size();) {
-                            if (interrupted())
-                                return false;
-                            uint32_t tail_cp = 0;
-                            const size_t count =
-                                Utf8Next(reinterpret_cast<const uint8_t*>(line.data()) + j, line.size() - j, &tail_cp);
-                            if (!count)
-                                return false;
-                            if (!vertical_writing_)
-                                ObserveTextGlyph(spacing, glyph_font_, tail_cp, text_style_.letter_gap);
-                            breaks.Observe(tail_cp, line_begin + j, j, !vertical_writing_);
-                            line_w += LayoutGlyphWidth(tail_cp);
-                            j += count;
-                        }
                     } else if (!flush_line(block.chapter_title, true))
                         return false;
                 }
@@ -4153,6 +4164,21 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
         return 1;
     };
 
+    // Ends the line after text_size bytes and reads on from their source offset; returns as flush_line.
+    auto cut_line = [&](size_t text_size, uint32_t source) -> int {
+        line.resize(text_size);
+        const int fr = flush_line(true);
+        if (fr > 0 && !stream.Seek(source)) {
+            ESP_LOGE(TAG, "operation=line_wrap stage=rewind errno=%d", errno);
+            error_ = BookReadError::kFileIo;
+            return -1;
+        }
+        english_remaining = 0;
+        english_prefix = SIZE_MAX;
+        hyph_split = false;
+        return fr;
+    };
+
     uint32_t cp = 0;
     uint32_t goff = 0;
     uint16_t glen = 0;
@@ -4235,8 +4261,11 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 hyph_ready = false;
             }
             const auto glyph_width = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
+            VerticalBreakState at_word = breaks;
+            at_word.Observe(cp, goff, line.size(), true);
+            const bool opens_line = ReaderWordOpensLine(line, at_word);
             auto plan = ReaderPlanEnglishBreak(english_word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                               line.empty(), glyph_width, text_style_.hyphenation);
+                                               opens_line, glyph_width, text_style_.hyphenation);
             if (hyph.valid() && (plan.move_word || plan.prefix < english_word.size())) {
                 if (!hyph_ready) {
                     hyph_points = ReaderHyphenateWord(hyph, hyph_word);
@@ -4245,7 +4274,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 if (hyph_points.count != 0) {
                     const ReaderBreakPoints points{hyph_points.at, hyph_points.count, hyph_base};
                     plan = ReaderPlanEnglishBreak(english_word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                                  line.empty(), glyph_width, text_style_.hyphenation, &points);
+                                                  opens_line, glyph_width, text_style_.hyphenation, &points);
                 }
             }
             if (!plan.move_word && plan.prefix < english_word.size()) {
@@ -4253,16 +4282,13 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 hyph_split = true;
             }
             if (plan.move_word) {
-                const int fr = flush_line(true);
+                // An opening quote or bracket goes with its word: end the line at the last allowed break.
+                const bool earlier = at_word.valid && at_word.offset < goff;
+                const int fr = cut_line(earlier ? at_word.text_size : line.size(), earlier ? at_word.offset : goff);
                 if (fr == 0) {
                     break;
                 }
                 if (fr < 0) {
-                    return false;
-                }
-                if (!stream.Seek(goff)) {
-                    ESP_LOGE(TAG, "operation=english_wrap stage=rewind errno=%d", errno);
-                    error_ = BookReadError::kFileIo;
                     return false;
                 }
                 continue;
@@ -4288,11 +4314,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
               (vertical_writing_ || !CanFitTrailingPunctuation(cp, line_w + cw, viewport_w_, candidate_spacing))) ||
              line.size() + utf8_bytes > kMaxLineSourceBytes)) {
             const bool rewind = candidate.valid && candidate.offset < goff;
-            const uint32_t cut = rewind ? candidate.offset : goff;
-            if (rewind) {
-                line.resize(candidate.text_size);
-            }
-            const int fr = flush_line(true);
+            const int fr = rewind ? cut_line(candidate.text_size, candidate.offset) : flush_line(true);
             if (fr == 0) {
                 break;
             }
@@ -4300,12 +4322,6 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 return false;
             }
             if (rewind) {
-                if (!stream.Seek(cut)) {
-                    error_ = BookReadError::kFileIo;
-                    return false;
-                }
-                english_remaining = 0;
-                english_prefix = SIZE_MAX;
                 continue;
             }
             if (!vertical_writing_ && (cp == ' ' || cp == '\t')) {

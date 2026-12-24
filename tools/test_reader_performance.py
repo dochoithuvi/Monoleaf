@@ -20,8 +20,8 @@ assert "ReaderPlanEnglishBreak" in baseline
 reader = (header.parent / "book_session.cc").read_text()
 prefs = (header.parent / "book_reader_prefs.cc").read_text()
 # 1.5.0: each path plans once without Liang points, then again with them when the word does not fit.
-assert reader.count("line.empty(), glyph_width, text_style_.hyphenation);") == 2
-assert reader.count("line.empty(), glyph_width, text_style_.hyphenation, &points);") == 2
+assert reader.count("opens_line, glyph_width, text_style_.hyphenation);") == 2
+assert reader.count("opens_line, glyph_width, text_style_.hyphenation, &points);") == 2
 assert "ReaderHyphenationFingerprint(h, vertical_writing_, text_style_.hyphenation)" in reader
 assert 'settings.GetInt("hyphenation", 1)' in prefs  # 1.5.0: on by default (book language)
 assert 'settings.SetInt("hyphenation", p->ival)' in prefs

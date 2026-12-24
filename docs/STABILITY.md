@@ -100,3 +100,7 @@ Host tests (`tools/test_library_list.py`, `tools/test_wake_start.py`) and a buil
 - Cold start into the last book: "Opening your book", then the page, with no ghost of the first on the second. Also with no card and with the last book deleted.
 - Library list in all three Home layouts: long titles, no author, 0 / 1 / 7 / 9 / many books, search, authors, collections, a new card with many unread EPUB files (page turns and opening a book while titles are read), and a file replaced under the same name.
 - Back from Import and Front buttons, opened from Home, Library, Audiobooks and Settings.
+
+## 1.7.1 — opening quotes stay with their word
+
+Host test (`tools/test_line_breaks.py`, which compiles the line loops of `book_session.cc`) and a build only. Page layouts are not kept on the card between openings, so no cache version changes. To check on a device: the reported EPUB page at several text sizes, justified and with hyphenation on and off; a TXT book; that the last page, a bookmark and a percentage saved with 1.7.0 open on the same text; page turn and book opening times against 1.7.0.
