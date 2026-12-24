@@ -42,12 +42,13 @@ static bool s_crash_erase_pending = false;  // 当前 SD 副本已持久化，�
 static size_t s_write_pos = 0;
 static bool s_position_known = false;  // write position found at the first mount since power-on
 static bool s_ready = false;  // all file operations/mount transitions share s_file_mu
-static std::atomic<bool> s_enabled{true};
+static std::atomic<bool> s_enabled{true};  // until SdLogWriter_Start() reads the setting
 static std::atomic<bool> s_persist{false};
 static std::atomic<bool> s_started{false};
 static std::atomic<bool> s_clearing{false};
 static std::atomic<unsigned> s_dropped{0};
 static vprintf_like_t s_previous = nullptr;
+static std::atomic<bool> s_capturing{false};
 
 // No logging, allocations, filesystem access, or blocking mutex in this hook.
 static int CaptureLog(const char* fmt, va_list args) {
@@ -324,6 +325,12 @@ static void Writer(void*) {
     }
 }
 
+void SdLogWriter_BeginCapture() {
+    if (!s_capturing.exchange(true)) {
+        s_previous = esp_log_set_vprintf(CaptureLog);
+    }
+}
+
 void SdLogWriter_Start() {
     bool expected = false;
     if (!s_started.compare_exchange_strong(expected, true)) {
@@ -333,6 +340,12 @@ void SdLogWriter_Start() {
         Settings settings("display", false);
         s_enabled.store(settings.GetBool("sd_log", true));
     }
+    if (!s_enabled.load()) {
+        // Switched off: the lines kept since power-on are not written later either.
+        portENTER_CRITICAL(&s_ring_mux);
+        s_head = s_tail = s_used = 0;
+        portEXIT_CRITICAL(&s_ring_mux);
+    }
     // 日志任务优先级高于缩略图解码，避免持有 s_file_mu 时延迟刷屏。
     if (FirmwareCreateTask(Writer, "sd_log", 4096, nullptr, 6, nullptr, 0,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) != pdPASS) {
@@ -340,7 +353,7 @@ void SdLogWriter_Start() {
         ESP_LOGE("SdLog", "writer task allocation failed");
         return;
     }
-    s_previous = esp_log_set_vprintf(CaptureLog);
+    SdLogWriter_BeginCapture();
 }
 
 void SdLogWriter_LockForDisplayRefresh() {

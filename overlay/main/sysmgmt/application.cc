@@ -147,6 +147,7 @@ void Application::BootStandbyCheckpoint() {
 }
 
 bool Application::Start() try {
+    SdLogWriter_BeginCapture();
     UiInitializeApplications();
     bool expected = false;
     if (!started_.compare_exchange_strong(expected, true)) {

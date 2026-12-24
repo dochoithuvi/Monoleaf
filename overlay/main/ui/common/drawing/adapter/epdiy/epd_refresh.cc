@@ -344,7 +344,13 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
         const int64_t power_up_begin = esp_timer_get_time();
         epd_poweron();
         panel_powered = true;
-        mlperf::Record(mlperf::Stat::EpdPowerUp, esp_timer_get_time() - power_up_begin);
+        const int64_t power_up_us = esp_timer_get_time() - power_up_begin;
+        mlperf::Record(mlperf::Stat::EpdPowerUp, power_up_us);
+        // A power-on that was tried again (100 ms apart) otherwise leaves only the failed try in the log.
+        if (power_up_us >= 100 * 1000) {
+            ESP_LOGW(TAG, "panel power-on result=%s ms=%lld", epd_board_adapter_pmic_ok() ? "ok" : "failed",
+                     static_cast<long long>(power_up_us / 1000));
+        }
     }
     const int64_t scan_begin = esp_timer_get_time();
     if (startup_frame) {
