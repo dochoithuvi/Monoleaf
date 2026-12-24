@@ -67,6 +67,8 @@ inline bool KosyncRequestPush(const std::string&,int,int,std::function<void(bool
 inline int cancels=0,retries=0,note_permille=0,note_highest=0;
 inline void KosyncCancelPull() { ++cancels; if(pending) { auto f=std::move(pending); pending=nullptr; f(false,{}); } }
 inline void KosyncRetryPushes() { ++retries; }
+inline bool config_loaded=true;
+inline bool KosyncConfigLoaded() { return config_loaded; }
 inline void KosyncNotePosition(const std::string&,int permille,int highest) { note_permille=permille; note_highest=highest; }
 inline bool RequestReaderNavigation(BookSession::NavigationKind,int target) {
     ++jumps; state.reader.session->progress=target; MonoleafKosyncOnReaderNavigation(); return true;
@@ -157,7 +159,8 @@ int main(){
     Open();Remote(100);state.reader.session->progress=170;MonoleafKosyncOnReaderNavigation();
     connected=false;MonoleafKosyncOnPowerOff();assert(pushes==before+6 && offline_skips==1 && live_timer==nullptr);
     Open();Remote(100);state.reader.session->progress=180;MonoleafKosyncOnReaderNavigation();
-    connected=true;MonoleafKosyncOnPowerOff();assert(pushes==before+7);
+    connected=true;config_loaded=false;MonoleafKosyncOnPowerOff();assert(pushes==before+6);  // would read flash
+    config_loaded=true;MonoleafKosyncOnPowerOff();assert(pushes==before+7);
     // Going back from 40% to 10%: the server answers its old 40% again and the book stays at 10%.
     Open();Remote(400);assert(state.reader.session->progress==400);
     state.reader.session->progress=100;MonoleafKosyncOnReaderNavigation();
@@ -319,6 +322,8 @@ static void Other(const std::string& book,double at,long long when){
 static KosyncRemote Pull(const std::string& book){
     KosyncRemote got;int calls=0;assert(KosyncRequestPull(book,[&](bool ok,const KosyncRemote& r){++calls;assert(ok);got=r;}));Settle();assert(calls==1);return got;
 }
+// As the settings page does it: the client answers from RAM after its first read.
+static void Enable(bool on){auto c=KosyncLoadConfig();c.enabled=on;assert(KosyncSaveConfig(c));}
 static double Place(const std::string& book){return sim::place[Id(book)];}
 int main(){
     sim::nvs={{"enabled","1"},{"user","reader"},{"key","k"},{"match_fn","1"}};
@@ -369,9 +374,9 @@ int main(){
     // A refusal is final, a server fault is kept; switching sync off drops what is kept.
     sim::status=401;assert(KosyncRequestPush("four",1,0,{}));Settle();assert(s_pushes.empty());
     sim::status=503;assert(KosyncRequestPush("four",1,0,{}));Settle();assert(s_pushes.size()==1);
-    sim::nvs["enabled"]="0";sim::now_us+=kMaxRetryGapUs*2;KosyncRetryPushes();Settle();assert(s_pushes.empty());
+    Enable(false);sim::now_us+=kMaxRetryGapUs*2;KosyncRetryPushes();Settle();assert(s_pushes.empty());
     // No room on the network worker: the pull is answered, the upload kept.
-    sim::nvs["enabled"]="1";sim::status=200;
+    Enable(true);sim::status=200;
     for(int i=0;i<4;++i)assert(TaskExecutor::Schedule([]{},TaskDomain::Network));
     ended=false;assert(KosyncRequestPull("b1",[&](bool ok,const KosyncRemote&){ended=!ok;}));Storage();assert(ended);
     assert(KosyncRequestPush("b1",300,0,{}));Storage();assert(s_pushes.size()==1);Settle();

@@ -180,6 +180,9 @@ public:
      */
     void SetNetGraceSec(int sec);
 
+    /** @brief Monoleaf: seconds since the last input, for the power log */
+    int GetIdleSec() const;
+
     /** @brief Monoleaf: seconds without input before light sleep */
     int GetIdleToStandbySec() const;
 

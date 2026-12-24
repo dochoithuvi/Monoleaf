@@ -241,5 +241,8 @@ void MonoleafKosyncOnBookClosing() {
 
 void MonoleafKosyncOnPowerOff() {
     StopPeriodicPush();
+    // Runs on the power-off task, whose stack is in PSRAM: reading the settings from flash here restarts the device.
+    // Opening the book has loaded them; without them there is nothing to upload with.
+    if (!KosyncConfigLoaded()) return;
     PushCurrent("power_off", true);
 }

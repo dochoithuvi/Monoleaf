@@ -919,6 +919,16 @@ void PowerPolicy::SetNetGraceSec(int sec) {
     StartPowerSettingsWriter();
 }
 
+int PowerPolicy::GetIdleSec() const {
+    if (power_policy_mu == nullptr) {
+        return 0;
+    }
+    xSemaphoreTake(power_policy_mu, portMAX_DELAY);
+    const int64_t idle_us = InactiveUsLocked();
+    xSemaphoreGive(power_policy_mu);
+    return static_cast<int>(idle_us / 1000000);
+}
+
 int PowerPolicy::GetIdleToStandbySec() const {
     if (power_policy_mu == nullptr) {
         return power_policy_idle_to_standby_sec;

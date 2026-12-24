@@ -27,8 +27,15 @@ struct KosyncConfig {
     bool match_filename = false;  // KOReader "Filename" document matching instead of "Binary"
 };
 
-/** @brief Load the saved configuration from NVS. */
+/**
+ * @brief The saved configuration. Read from NVS once, then kept in RAM.
+ *
+ * Until KosyncConfigLoaded() this reads flash, which a task with its stack in PSRAM must never do: the flash driver
+ * asserts and the device restarts. The power-off task is such a task.
+ */
 KosyncConfig KosyncLoadConfig();
+/** @brief true once KosyncLoadConfig() answers from RAM. Any task. */
+bool KosyncConfigLoaded();
 /** @brief Save the configuration to NVS. */
 bool KosyncSaveConfig(const KosyncConfig& config);
 /** @brief md5(text) as lower-case hex, used to turn a password into the kosync user key. */

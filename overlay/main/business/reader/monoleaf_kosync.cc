@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <vector>
 #include <cJSON.h>
 #include <esp_log.h>
@@ -145,7 +146,19 @@ std::string KosyncMd5Hex(const std::string& text) {
 
 /* ---------- Configuration ---------- */
 
+namespace {
+std::mutex s_config_mutex;
+std::optional<KosyncConfig> s_config;  // what NVS holds; empty until read, and after a save that failed
+}  // namespace
+
+bool KosyncConfigLoaded() {
+    std::lock_guard<std::mutex> lock(s_config_mutex);
+    return s_config.has_value();
+}
+
 KosyncConfig KosyncLoadConfig() {
+    std::lock_guard<std::mutex> lock(s_config_mutex);
+    if (s_config) return *s_config;
     KosyncConfig config;
     Settings settings(kNamespace, false);
     config.enabled = settings.GetBool("enabled", false);
@@ -153,17 +166,22 @@ KosyncConfig KosyncLoadConfig() {
     config.username = settings.GetString("user", "");
     config.userkey = settings.GetString("key", "");
     config.match_filename = settings.GetBool("match_fn", false);
+    if (!settings.ReadFailed()) s_config = config;
     return config;
 }
 
 bool KosyncSaveConfig(const KosyncConfig& config) {
+    std::lock_guard<std::mutex> lock(s_config_mutex);
+    s_config.reset();
     Settings settings(kNamespace, true);
     bool ok = settings.SetBool("enabled", config.enabled);
     ok = settings.SetString("server", config.server) && ok;
     ok = settings.SetString("user", config.username) && ok;
     ok = settings.SetString("key", config.userkey) && ok;
     ok = settings.SetBool("match_fn", config.match_filename) && ok;
-    return settings.Commit() && ok;
+    if (!settings.Commit() || !ok) return false;
+    s_config = config;
+    return true;
 }
 
 bool KosyncReady(const KosyncConfig& config) {

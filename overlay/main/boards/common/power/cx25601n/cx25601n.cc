@@ -13,10 +13,11 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "cx25601n.h"
+#include "power_trace.h"
+#include "boards/common/power/power_hw.h"
 #include "infra/tasks/task_create.h"
 #include "boards/common/display/frontlight.h"
 #include "boards/common/power/battery_gauge/battery_gauge.h"
-#include "boards/common/storage/sd_access.h"
 #include "wifi_station.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/power/power_lifecycle.h"
@@ -167,49 +168,43 @@ static void kick_recharge(int32_t vbat, uint32_t vreg_target) {
 }
 
 /**
- * Monoleaf: what the battery gauge measures while running on battery, one line every 5 minutes and one for each standby.
- * Log only; it is the baseline that power changes are compared with. Current is a sample every 10 s, so short panel
- * refreshes are missed; the change of remaining_mah between lines includes them.
+ * Monoleaf: what the battery gauge measures while running on battery, one line every 5 minutes awake and one for each
+ * light sleep. Log only; it is the baseline that power changes are compared with. Current is a sample every 10 s, so
+ * short panel refreshes are missed; the change of remaining between lines includes them.
  */
 static void trace_power(bool on_battery) {
-    static int64_t sum = 0;
-    static int32_t lowest = 0, highest = 0;
-    static uint32_t samples = 0;
-    static int64_t since = 0;
-    static bool standby = false;
-    const int64_t now = esp_timer_get_time();
-    const bool standby_now = SdAccessIsQuiescing();
-    // No line during standby itself: writing would be a cost of its own.
-    const bool changed = !on_battery || standby_now != standby;
-    if (samples && (changed || (!standby && now - since >= 300LL * 1000000))) {
-        int level = 0;
-        bool charging = false, discharging = false;
-        BatteryGauge::Sample gauge;
-        BatteryGauge::GetInstance().GetBatteryLevel(level, charging, discharging, &gauge);
-        ESP_LOGI("MlPower", "state=%s window=%us n=%u avg=%ldmA min=%ldmA max=%ldmA vbat=%umV remaining=%umAh wifi=%d light=%u",
-                 standby ? "standby" : "awake", static_cast<unsigned>((now - since) / 1000000),
-                 static_cast<unsigned>(samples), static_cast<long>(sum / samples), static_cast<long>(lowest),
-                 static_cast<long>(highest), static_cast<unsigned>(gauge.mv), static_cast<unsigned>(gauge.remaining_mah),
-                 WifiStation::GetInstance().IsConnected() ? 1 : 0,
-                 static_cast<unsigned>(Frontlight::GetInstance().target_brightness()));
-        samples = 0;
-    }
-    if (changed) {
-        samples = 0;
-        standby = standby_now;
-    }
+    static power_trace::Trace trace;
+    auto& gauge = BatteryGauge::GetInstance();
     int16_t ma = 0;
-    if (!on_battery || !BatteryGauge::GetInstance().ReadCurrentMa(ma)) return;
-    const int32_t drawn = -static_cast<int32_t>(ma);  // the gauge counts charging as positive
-    if (samples == 0) {
-        since = now;
-        sum = 0;
-        lowest = highest = drawn;
+    int level = 0;
+    bool charging = false, discharging = false;
+    BatteryGauge::Sample sample;
+    if (!on_battery || !gauge.ReadCurrentMa(ma) ||
+        !gauge.GetBatteryLevel(level, charging, discharging, &sample)) {
+        trace.Reset();
+        return;
     }
-    sum += drawn;
-    lowest = std::min(lowest, drawn);
-    highest = std::max(highest, drawn);
-    ++samples;
+    // The gauge counts charging as positive.
+    const auto out = trace.Add(esp_timer_get_time(), pdTICKS_TO_MS(static_cast<int64_t>(xTaskGetTickCount())) * 1000,
+                               -static_cast<int32_t>(ma), sample.remaining_mah, power_hw_cpu_freq_get() > 100);
+    if (const auto& awake = out.awake; awake.samples != 0) {
+        ESP_LOGI("MlPower", "state=awake window=%us n=%u avg=%ldmA min=%ldmA max=%ldmA vbat=%umV remaining=%umAh wifi=%d "
+                 "light=%u fast_cpu=%u/%u idle=%ds",
+                 static_cast<unsigned>((awake.until_us - awake.since_us) / 1000000), static_cast<unsigned>(awake.samples),
+                 static_cast<long>(awake.sum_ma / awake.samples), static_cast<long>(awake.lowest_ma),
+                 static_cast<long>(awake.highest_ma), static_cast<unsigned>(sample.mv),
+                 static_cast<unsigned>(awake.remaining_mah), WifiStation::GetInstance().IsConnected() ? 1 : 0,
+                 static_cast<unsigned>(Frontlight::GetInstance().target_brightness()),
+                 static_cast<unsigned>(awake.fast_cpu), static_cast<unsigned>(awake.samples),
+                 PowerPolicy::GetInstance().GetIdleSec());
+    }
+    if (const auto& sleep = out.sleep; sleep.slept_us != 0) {
+        // Whole mAh only: a short sleep often reads as 0.
+        ESP_LOGI("MlPower", "state=asleep time=%us used=%dmAh remaining=%umAh",
+                 static_cast<unsigned>(sleep.slept_us / 1000000),
+                 static_cast<int>(sleep.before_mah) - static_cast<int>(sleep.after_mah),
+                 static_cast<unsigned>(sleep.after_mah));
+    }
 }
 
 static void charger_vreg_task(void* arg) {

@@ -18,6 +18,8 @@ User photographs and feedback document real-device use of earlier Atelier builds
 | Area | Required test | Proposed acceptance criteria |
 | --- | --- | --- |
 | Boot and shutdown | 20 cold starts, 20 sleep/wake cycles, 10 shutdowns | No unexpected resets, hang, vendor shutdown image or lost reading position |
+| Power off with a book open | Turn pages, then power off from the book, from standby and by auto shutdown; sync off, on, and on without Wi-Fi | The device stays off, no restart and no new `metalio_coredump.elf`; the book reopens at its page |
+| Resting contact | A finger or case edge left still on the glass for 2 minutes in a book, light sleep at 1 minute | Sleep starts about 75 s after the contact stopped moving; long presses, slow drags and the next touch work |
 | Wi-Fi | 20 on/off and reconnect cycles; wrong password, router off, weak signal, no credentials, Drop and return to STA | No unexpected resets; errors recover without reboot; saved network reconnects |
 | Software update | Check with Wi-Fi off/on, no saved network, rate limit, network loss, navigate away during check | Stays in page or cancels safely; no spontaneous Home navigation, no stuck disabled button |
 | New release notice | Home with Wi-Fi on and off, no Internet, open a book during the check, standby, open the update page | At most one answered check a day, Wi-Fi never turned on by it, no dialog, no wake; the line on Home goes away once the page was opened |
