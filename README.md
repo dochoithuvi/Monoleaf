@@ -32,7 +32,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 | Library | Browse books and audiobooks with cover thumbnails. |
 | Audiobooks | Play local MP3 files, drag to seek, skip back 15 seconds or ahead 30 seconds, and adjust playback speed from 0.75× to 2×. Set a sleep timer or resume the last chapter. |
 | Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
-| Settings | Wi-Fi & Bluetooth (with the page turner and USB), Display, Buttons, Sync, Import, System and Software update as separate categories. |
+| Settings | Connections (Wi-Fi and Bluetooth, with the page turner and USB), Display, Buttons, Sync, Import, System and Software update as separate categories. |
 | Import | Transfer files over USB or Wi-Fi, scan the microSD card, or browse OPDS catalogs. |
 | Sync | KOReader-compatible reading-position synchronization with confirmed upload status. |
 
