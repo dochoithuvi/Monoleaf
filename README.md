@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.6.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.4)**
+> **Updating to [Monoleaf 1.6.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.5)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -28,8 +28,8 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 | Home | Cover, title, author, progress, reading time and streak, with shortcuts that line up with the device buttons. |
 | Reader | Adjustable fonts, spacing, margins, text weight, hyphenation and reading information. |
 | Library | Books and audiobooks with cover thumbnails. |
-| One book | Optional Home and Library style: the time, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it in Settings. |
-| Audiobooks | Local MP3 files with seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
+| One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it in Settings. |
+| Audiobooks | Local MP3 files, one folder for each book (`Author/Book` works too), with the cover from the MP3 file or a picture in the folder, seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
 | Sleep | Calendar date, reading summary, current book and progress. |
 | Import | USB or Wi-Fi transfer, microSD scan, and OPDS catalogs (Project Gutenberg and Unglue.it by default). |
 | Sync | KOReader-compatible reading-position sync. |
@@ -52,7 +52,7 @@ Use only images for the Metalio E-Ink 4 Plus international model, and never flas
 
 ### Update over Wi-Fi
 
-**Settings → Software update** checks GitHub Releases only when you ask, shows the release notes and verifies the download with SHA-256. It offers an update only when the installed font and resource partitions match. If they do not, use the Web Installer and never force the OTA.
+**Settings → Software update** checks GitHub Releases, shows the release notes and verifies the download with SHA-256. From 1.6.5, Home also looks for a new release at most once a day, only while Wi-Fi is already connected, and mentions it in one line. Nothing is downloaded until you choose to install it. It offers an update only when the installed font and resource partitions match. If they do not, use the Web Installer and never force the OTA.
 
 ### Full flash backup and restore
 
@@ -101,6 +101,7 @@ Only the reading position is synced, not books or settings. It can be approximat
 
 | Version | Highlights |
 | --- | --- |
+| [1.6.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.5) | Automatic audiobook covers, folders by author and book, new release notice on Home, larger font page buttons. |
 | [1.6.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.4) | One book Home and Library style, Get fonts, faster book opening and typing. |
 | [1.6.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.3) | KOReader Sync keeps your place when you go back and copes with poor Wi-Fi; Settings entry in quick settings on every screen. |
 | [1.6.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.2) | microSD cards detected without a restart, one text setting (Crisp, Strong, Medium, Light), cover, OPDS and Sync fixes. |
