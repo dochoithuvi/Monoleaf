@@ -104,3 +104,15 @@ Host tests (`tools/test_library_list.py`, `tools/test_wake_start.py`) and a buil
 ## 1.7.1 — opening quotes stay with their word
 
 Host test (`tools/test_line_breaks.py`, which compiles the line loops of `book_session.cc`) and a build only. Page layouts are not kept on the card between openings, so no cache version changes. To check on a device: the reported EPUB page at several text sizes, justified and with hyphenation on and off; a TXT book; that the last page, a bookmark and a percentage saved with 1.7.0 open on the same text; page turn and book opening times against 1.7.0.
+
+## 1.7.2 — Library covers in the first picture
+
+Host tests (`tools/test_library_covers.py`, `tools/test_image_rows.py`, `tools/test_settings_layout.py`, `tools/test_log_ring.py`) only. The aim is that all covers of a Library page are seen within 1 s of the tap; it is an aim and not a result until these are recorded on a device, with the number of books and the card noted:
+
+- `library covers seen page=… covers=a/b after=…ms` is the time from opening the page to the end of the panel refresh that shows its covers. Record it (median and worst of at least ten) for: Home shown for 10 s first; tapped at once after a wake; tapped at once after switching on; the next and previous page; a page of books that were never opened, in each Home layout.
+- `library ready page=…` and `library covers page=… quick=…ms` tell where the time went: covers already in memory, or read from the card. If the reading takes longer than the 500 ms the first picture waits, covers saved at the size of the tile are the next thing to try.
+- The first picture of the Library must never be missing or late by more than half a second: an empty card, no card, a card taken out, back pressed at once, the power key pressed at once, sleep during the wait.
+- Preparing on Home: opening a book, a key and the touch of a tile react as with 1.7.1 while it runs with many new books on the card; free internal memory and PSRAM with 500 and more books; current on Home until it is done, and in sleep, against 1.7.1; books copied over Wi-Fi and USB appear in the Library.
+- Pictures from the same reader for wallpapers and covers in A2L8, EBGR and A2I1, against 1.7.1.
+- Panel power: how often `PMIC power-on retry` is followed by `panel power-on result=ok`. The front light is driven by its own pins and not over the bus of the panel's power chip (read in the source, not measured), so it is not a likely cause.
+- Log: the first lines after switching on are from before the board starts; with the log switched off, nothing is written.

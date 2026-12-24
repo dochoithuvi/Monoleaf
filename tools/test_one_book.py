@@ -57,7 +57,7 @@ for action in ("MonoleafLibrary_OneBookWords(root,3,", "MonoleafLibrary_OpenList
     assert action in listing, action
 
 # Library: the real fitting code fills the tile for every shape of cover, so the covers of a row have one height.
-assert "if(s.one)return {one_book::kTileW,one_book::kTileH,ThumbnailFit::Cover};" in library
+assert "if(one)return {one_book::kTileW,one_book::kTileH,ThumbnailFit::Cover};" in library
 load = library[library.index("static cover_page::Step LoadCover("):library.index("static void ShowOneBookPage(")]
 assert load.count("result.image,fit") == 3 and "options.fit=fit;" in load
 sidecar = (root / "business/reader/book_cover_sidecar.cc").read_text()

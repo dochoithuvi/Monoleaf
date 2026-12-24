@@ -54,6 +54,7 @@ void MonoleafPoweredOff_BuildUi(lv_obj_t* root);
 #include "sysmgmt/device_state.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
+#include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/drawing/display_orient.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
@@ -204,6 +205,11 @@ static bool RefreshDisplayNow(lv_display_t* display, bool wait = false) {
 }
 
 static void DisplayRefreshTimer(lv_timer_t* timer) {
+    // Monoleaf: a page that is about to get its covers is drawn once, with them.
+    if (frame_hold::Active()) {
+        lv_timer_ready(timer);
+        return;
+    }
     // 仅推迟实际绘制；输入、异步结果回收及其他定时器继续执行。
     if (!RenderDisplay(static_cast<lv_display_t*>(lv_timer_get_user_data(timer)), false) &&
         !s_freeze_updates.load(std::memory_order_relaxed)) {

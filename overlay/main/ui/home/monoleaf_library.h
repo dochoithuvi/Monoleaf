@@ -9,6 +9,15 @@
 /** @brief Screen factory for ScreenNavigateTo. */
 lv_obj_t* MonoleafLibrary_Create();
 
+/**
+ * @brief UI task, about once a second while Home is what is shown and its own covers are done: puts the covers of the
+ *        Library's first page in memory, so that it opens with them, then makes the covers and titles that books on the
+ *        card do not have yet, a book at a time. Does nothing when all is ready.
+ */
+void MonoleafLibrary_GetReady();
+/** @brief UI task: Home is left, a book is opening or the device goes to sleep. Ends the work of GetReady(). */
+void MonoleafLibrary_StopGettingReady();
+
 /** @brief The next MonoleafLibrary_Create starts with books (0), authors (1) or collections (2). */
 void MonoleafLibrary_OpenList(int filter);
 

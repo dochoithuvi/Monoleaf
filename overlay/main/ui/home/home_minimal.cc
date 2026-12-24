@@ -57,6 +57,8 @@
 #include "ui/home/monoleaf_ui.h"
 #include "ui/home/monoleaf_one_book.h"
 #include "ui/home/monoleaf_audiobooks.h"
+#include "ui/home/monoleaf_library.h"
+#include "ui/common/runtime/page_lifecycle.h"
 #include "business/reader/monoleaf_audio.h"
 
 LV_FONT_DECLARE(font_awesome_30_1);
@@ -152,6 +154,7 @@ static lv_obj_t* CreatePendingBook() {
 }
 
 static void OpenPendingAsync(void*) {
+    MonoleafLibrary_StopGettingReady();  // the book comes first
     ScreenNavigateTo(CreatePendingBook);
 }
 
@@ -747,6 +750,8 @@ static void OnTimer(lv_timer_t*) {
     RefreshNotice();
     if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
     if(s_recent_retry_us.load()&&esp_timer_get_time()>=s_recent_retry_us.load())LoadRecentCovers(s.recent_cover_w,s.recent_cover_h);
+    // The covers of Home itself come first.
+    if((s.cover_ready||s_hero_finished.load()>=s_pending_gen)&&!s_recent_pending_mask.load())MonoleafLibrary_GetReady();
 }
 
 /* ---------- Dựng giao diện ---------- */
@@ -1280,6 +1285,8 @@ static void InstallFontsOnce() {
     }
 }
 
+static UiPageLifecycle s_page;  // tells when the device goes to sleep
+
 void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     HomeMinimal_Stop();
     BindingDispatchSetHomeShortcutHandler(HomeMinimal_HandleBottomKey);
@@ -1297,6 +1304,14 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
             }
         },
         LV_EVENT_DELETE, nullptr);
+
+    UiPageHooks hooks;
+    hooks.power = [](UiPagePowerEvent event) {
+        if (event == UiPagePowerEvent::PauseImages || event == UiPagePowerEvent::PauseApplications) {
+            MonoleafLibrary_StopGettingReady();
+        }
+    };
+    s_page.Bind(s.root, hooks);
 
     s.path = BookHomeSnapshotLoadLatestAbsPath();
     std::vector<std::string> activity;BookHomeSnapshotLoadRecentAbsPaths(activity);
@@ -1343,6 +1358,7 @@ void HomeMinimal_Stop() {
     for(int i=0;i<3;++i)s_recent_retry_count[i].store(0);
     BindingDispatchSetHomeShortcutHandler(nullptr);
     s_quiet.store(false);
+    MonoleafLibrary_StopGettingReady();
     if (s.timer != nullptr) {
         lv_timer_delete(s.timer);
     }

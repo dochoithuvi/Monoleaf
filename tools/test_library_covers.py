@@ -1,6 +1,6 @@
-"""Library covers: kept covers are in the first picture of a page, the others arrive together, and neighbouring pages
-are prepared. Compiles the real cover code of monoleaf_library.cc and list_thumbnail_cache.cc with a small stand-in for
-LVGL, the card and the book decoder."""
+"""Library covers: kept covers are in the first picture of a page, which waits a moment for those on the card; the
+others arrive together, neighbouring pages are prepared, and Home prepares the first page. Compiles the real cover code
+of monoleaf_library.cc and list_thumbnail_cache.cc with a small stand-in for LVGL, the card and the book decoder."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,15 +16,30 @@ def cut(start, end):
 ui = cut("struct Book {", "struct LibraryUi {")
 control = cut("// Shared by the page on screen and its cover job.", "static std::atomic<bool> s_progress_loading")
 covers = cut("static int PageCount() {", "// As SetTextIfNew: LVGL also")
+ready = cut("namespace {\nstruct Ready {", "// Keys, the progress timer")
+hold = (ROOT / "ui/common/drawing/adapter/monoleaf_frame_hold.h").read_text()
+hold = "\n".join(line for line in hold.splitlines() if not line.startswith("#"))
 cache = (ROOT / "business/reader/list_thumbnail_cache.cc").read_text()
 cache = "\n".join(line for line in cache.splitlines() if not line.startswith("#include"))
 header = (ROOT / "business/reader/list_thumbnail_cache.h").read_text().replace('#include "reader_types.h"', "")
 page = cut("static void ShowPageContent() {", "static void ApplyScan(void* user_data) {")
 one = cut("static void ShowOneBookPage() {", "static void ShowPageContent() {")
-assert "    LeaveCoverPage();\n    std::fill(std::begin(s.covers)" in page
+assert "    LeaveCoverPage();\n    s_page_frames.CancelDetails();\n" in page
+assert "std::fill(std::begin(s.covers),std::end(s.covers),ShownCover{});\n    ShowPageContent();" in page
 assert page.count("if(!ShowKeptCover(i,") == 2 and one.count("if(ShowKeptCover(i,s.books[idx]->path))continue;") == 1
 assert one.index("lv_obj_clean(tile.cover);") < one.index("if(ShowKeptCover(")
 assert library.count("s_cover_epoch.fetch_add(1)") == 1, "a page is only left through LeaveCoverPage()"
+create = library[library.index("lv_obj_t* MonoleafLibrary_Create() {"):]
+assert create.index("LeaveCoverPage();") < create.index("s = LibraryUi{};") < create.index("ReadyListUsable(recent)")
+assert create.index("frame_hold::Begin(kFirstPictureMs)") < create.index("ScheduleScan(") < create.index("ScreenCreateStatusBar")
+assert create.index("LV_EVENT_DELETE") > create.index("frame_hold::End();"), "a page that is gone holds nothing"
+drawing = (ROOT / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
+timer = drawing[drawing.index("static void DisplayRefreshTimer("):]
+assert "frame_hold::Active()" in timer[:400] and drawing.count("frame_hold::") == 1, "only the periodic drawing waits"
+home = (ROOT / "ui/home/home_minimal.cc").read_text()
+assert "MonoleafLibrary_StopGettingReady();" in home[home.index("static void OpenPendingAsync("):][:120]
+assert "MonoleafLibrary_StopGettingReady();" in home[home.index("void HomeMinimal_Stop() {"):][:600]
+assert home.index("PauseApplications") < home.index("s_page.Bind(s.root, hooks);")
 click = cut("static void OnRowClicked(", "static bool TurnPage(")
 assert "StopCoverPrefetch();" in click
 
@@ -57,6 +72,7 @@ test = r'''
 static char last_log[400];
 static int64_t now_us = 1;
 static int64_t esp_timer_get_time() { return now_us; }
+HOLD
 
 // Pictures and widgets: an object remembers its text or picture and what frees it.
 struct RasterImage {
@@ -120,14 +136,21 @@ static int FakeStat(const char* p, Stat* out) {
     *out = {i->second.size, i->second.mtime}; return 0;
 }
 #define stat(p, s) FakeStat(p, reinterpret_cast<Stat*>(s))
-enum class BookFormat { kEpub };
+enum class BookFormat { kEpub, kTxt };
 struct BookInfo { std::string path, title, author; BookFormat format{}; size_t file_size = 0; int64_t mtime = 0; };
 static std::string TitleFromPath(const char* p) { return std::string("file ") + p; }
-static BookFormat DetectFormatByPath(const char*) { return BookFormat::kEpub; }
+static BookFormat DetectFormatByPath(const char* p) { return std::strstr(p, ".txt") ? BookFormat::kTxt : BookFormat::kEpub; }
 static bool BookCoverSidecarPath(const char* p, char* out, size_t n) { std::snprintf(out, n, "%s", p); return true; }
 static int FakeAccess(const char* p, int) { return card[p].saved ? 0 : -1; }
 HEADER
 CACHE
+struct MlCoverMemoEntry { bool missing = false; };
+static std::map<std::string, bool> memo_missing;
+static bool MlCoverMemoFind(const std::string& p, uint64_t, int64_t, MlCoverMemoEntry& e) {
+    e.missing = memo_missing.count(p) != 0; return e.missing;
+}
+static bool MlCoverMemoSkipDecode(const MlCoverMemoEntry& e) { return e.missing; }
+static bool MlCoverMemoKnownMissing(const std::string& p) { return memo_missing.count(p) != 0; }
 struct Meta { std::string title, author; };
 static std::map<std::string, Meta> metadata;
 static int saves = 0;
@@ -138,10 +161,11 @@ static bool MetaLookup(const std::string& p, size_t, std::string& t, std::string
 static void MetaStore(const std::string& p, size_t, const std::string& t, const std::string& a) { metadata[p] = {t, a}; }
 static void MetaSave() { ++saves; }
 static std::function<void(const std::string&)> during;
+static int64_t saved_us = 40000;
 static bool Decode(const std::string& path, int w, int h, RasterImage& out, const std::atomic<bool>* abort) {
     auto& book = card[path];
     ++book.decodes;
-    now_us += book.saved ? 60000 : 1500000;
+    now_us += book.saved ? saved_us : 1500000;
     if (during) during(path);
     if ((abort && abort->load()) || !book.cover) return false;
     book.saved = true;
@@ -162,6 +186,7 @@ static MonoleafEpubJobResult MonoleafLoadEpubMetadataAndCover(BookInfo& i, int w
 static bool BookCoverLoader_LoadBookDetailCover(BookInfo& i, int w, int h, RasterImage& out, ThumbnailFit fit,
                                                 const std::atomic<bool>* abort) {
     if (Decode(i.path, w, h, out, abort)) return true;
+    if (!abort->load()) memo_missing[i.path] = true;
     if (!abort->load()) CacheListThumbnail(i.path.c_str(), w, h, i.file_size, i.mtime, RasterImage{}, fit);
     return false;
 }
@@ -177,25 +202,57 @@ struct TaskExecutor {
     }
     static void RunAll() { while (!jobs.empty()) { auto f = std::move(jobs.front().second); jobs.pop_front(); f(); } }
 };
-static std::vector<int> refreshes;  // covers in each hand-over that drew something
+static std::vector<int> refreshes;  // redraws in each panel refresh after the first picture of a page
 static bool ScreenLvAsync(void (*f)(void*), void* p);
 static constexpr int kListRows = 4;
 static constexpr int kMaxRows = one_book::kPerPage;
+static constexpr uint32_t kFirstPictureMs = 500;
 UI
 namespace ml_library { struct Group { std::string cover_path; }; }
 struct Library {
     lv_obj_t* screen = nullptr; bool one = true, list = false; RowUi rows[kMaxRows]; ShownCover covers[kMaxRows];
     std::vector<Book*> books; std::vector<Book> all; std::vector<ml_library::Group> groups; int page = 0; bool names = false;
+    bool loaded = true; std::vector<Book*> all_books;
 } s;
+static int first_pictures = 0;
+static void EndFirstPictureWait() { frame_hold::End(); ++first_pictures; }
 static bool GroupList() { return s.names; }
 static int PerPage() { return s.one ? one_book::kPerPage : kListRows; }
 static std::atomic<uint32_t> s_cover_epoch{0};
 CONTROL
 COVERS
+// What Home and the rest of the Library give to the preparation.
+static bool one_style = true, list_view = false, powering_off = false;
+static uint32_t revision = 7;
+static bool HomeMinimal_IsOneBook() { return one_style; }
+static bool MonoleafLibraryList() { return list_view; }
+static bool PowerLifecycleIsPoweringOff() { return powering_off; }
+static uint32_t BookLibraryRevision() { return revision; }
+static std::vector<std::string> recents{"/b0"};
+static void BookHomeSnapshotLoadRecentAbsPaths(std::vector<std::string>& out) { out = recents; }
+struct ScanResult { uint32_t generation = 0; std::vector<Book> books; };
+static int scans = 0;
+static bool ScheduleScan(uint32_t generation, std::vector<std::string>, void (*apply)(void*)) {
+    return TaskExecutor::Schedule([generation, apply] {
+        ++scans;
+        auto* result = new ScanResult{generation, {}};
+        for (auto& [path, book] : card) {
+            Book b{path, "file " + path};
+            auto known = metadata.find(path);
+            if (known != metadata.end()) b.title = known->second.title, b.author = known->second.author, b.indexed = true;
+            result->books.push_back(b);
+        }
+        std::sort(result->books.begin(), result->books.end(), [](const Book& a, const Book& b) { return a.title < b.title; });
+        apply(result);
+    }, TaskDomain::Storage);
+}
+void MonoleafLibrary_GetReady();
+READY
 static bool ScreenLvAsync(void (*f)(void*), void* p) {
     const int before = redraws;
+    const bool held = frame_hold::Active();  // still part of the first picture
     f(p);
-    if (redraws != before) refreshes.push_back(redraws - before);
+    if (redraws != before && !held) refreshes.push_back(redraws - before);
     return true;
 }
 // What ShowPage and ShowOneBookPage do around the covers.
@@ -231,9 +288,9 @@ int main() {
     for (int i = 0; i < 40; ++i) { card[Name(i)].saved = i < 36; s.all.push_back({Name(i), "Old " + Name(i)}); metadata[Name(i)] = {"New " + Name(i), "A"}; }
     for (auto& b : s.all) s.books.push_back(&b);
 
-    // First visit: nine saved covers, one refresh, and the next page is prepared (there is none before).
+    // First visit: nine saved covers in the first picture, and the next page is prepared (there is none before).
     assert(Show(0) == 0); TaskExecutor::RunAll();
-    assert(Pictures() == 9 && refreshes.size() == 1 && s.all[0].title == "New /b0");
+    assert(Pictures() == 9 && refreshes.empty() && s.all[0].title == "New /b0");
     for (int i = 0; i < 40; ++i) assert(card[Name(i)].decodes == (i < 18 ? 1 : 0));
     // Turning to it: complete in the first picture, no refresh afterwards. Its other neighbour is prepared.
     assert(Show(1) == 9 && Pictures() == 9);
@@ -251,7 +308,7 @@ int main() {
     ClearListThumbnailCache();
     for (const char* p : {"/b1", "/b2"}) { card[p].saved = false; metadata.erase(p); }
     assert(Show(0) == 0); TaskExecutor::RunAll();
-    assert(Pictures() == 9 && refreshes == (std::vector<int>{7, 2, 2}));
+    assert(Pictures() == 9 && refreshes == (std::vector<int>{2, 2}));
     assert(s.all[1].title == "Title /b1" && saves == 1);
 
     // A book without a cover keeps its title card and is asked once.
@@ -292,6 +349,62 @@ int main() {
     assert(TaskExecutor::jobs.size() == 1 && TaskExecutor::jobs[0].first == TaskDomain::Storage); TaskExecutor::RunAll();
     assert(Pictures() == 9); TaskExecutor::image_full = false;
 
+    // The first picture waits for covers on the card, but not longer than the limit, and not for books to open.
+    ClearListThumbnailCache(); for (auto& [p, b] : card) b.decodes = 0;
+    first_pictures = 0; int64_t asked = now_us; saved_us = 30000;
+    Show(0); assert(frame_hold::Active() && first_pictures == 0); TaskExecutor::RunAll();
+    assert(!frame_hold::Active() && first_pictures == 1 && Pictures() == 9 && std::strstr(last_log, "ahead"));
+    ClearListThumbnailCache(); asked = now_us; saved_us = 100000;
+    int in_time = 0;
+    during = [&](const std::string& p) { if (!frame_hold::Active() && !in_time) in_time = Pictures(); (void)p; };
+    Show(0); TaskExecutor::RunAll();  // too slow: what came in half a second is in the first picture
+    assert(in_time == 4 && now_us - asked > 500000 && Pictures() == 9); during = nullptr; saved_us = 40000;
+    assert(Show(0) == 9 && !frame_hold::Active()); TaskExecutor::RunAll();  // all kept: drawn at once
+    ClearListThumbnailCache(); for (int i = 0; i < 9; ++i) card[Name(i)].saved = false;
+    asked = now_us; int64_t drawn = 0;
+    during = [&](const std::string&) { if (!drawn) drawn = frame_hold::Active() ? -1 : now_us; };
+    Show(0); TaskExecutor::RunAll(); assert(drawn > 0 && Pictures() == 9); during = nullptr;  // only books to open
+    s.loaded = false; std::swap(s.books, s.all_books); frame_hold::Begin(500); LoadVisibleCovers(); assert(frame_hold::Active());
+    s.loaded = true; LoadVisibleCovers(); assert(!frame_hold::Active()); std::swap(s.books, s.all_books);
+
+    // Home prepares: the list and the covers of the first page, then the books that never had a cover or a title.
+    s.screen = nullptr; LeaveCoverPage(); ClearListThumbnailCache();
+    for (auto& [p, b] : card) b.decodes = 0, b.saved = p != "/b38" && p != "/b39", b.cover = true;
+    metadata.erase("/b37"); metadata.erase("/b39"); saves = 0; scans = 0;
+    const auto tick = [] { MonoleafLibrary_GetReady(); TaskExecutor::RunAll(); };
+    tick();
+    assert(scans == 1 && s_ready.page && ReadyListUsable(recents) && !ReadyListUsable({"/b1"}));
+    const auto first_page = [&] { for (int i = 0; i < 9; ++i) { size_t b; int64_t m; RasterImage image;
+        if (!GetListThumbnailNow(s_ready.books[i].path.c_str(), one_book::kTileW, one_book::kTileH, image, ThumbnailFit::Cover, b, m)) return false; }
+        return true; };
+    assert(first_page());
+    int ticks = 0;
+    while (++ticks < 40 && !(s_ready.again && s_ready.listed && s_ready.page && s_ready.next == s_ready.rest.size())) tick();
+    assert(ticks < 12 && scans == 2 && saves == 1 && first_page() && ReadyListUsable(recents));
+    int opened = 0, read_twice = 0;
+    for (auto& [p, b] : card) { assert(b.saved && metadata.count(p)); opened += b.decodes > 0; read_twice += b.decodes > 2; }
+    assert(opened <= 9 + 9 + 3 && read_twice == 0);
+    for (auto& [p, b] : card) b.decodes = 0;
+    card_reads = 0; for (int i = 0; i < 20; ++i) tick();
+    assert(card_reads == 0 && scans == 2);  // all is ready: nothing more is read
+    // Back on Home: listed again, the covers are still there and no book is checked twice.
+    MonoleafLibrary_StopGettingReady(); tick(); for (int i = 0; i < 5; ++i) tick();
+    assert(scans == 3 && card_reads == 9 && std::all_of(card.begin(), card.end(), [](auto& c) { return c.second.decodes == 0; }));
+    // The covers were dropped from memory (sleep): put back from the saved ones.
+    ClearListThumbnailCache(); MonoleafLibrary_StopGettingReady(); revision = 8; tick(); assert(first_page());
+    // Opening a book ends the work under way; the text list and powering off prepare nothing.
+    for (auto& [p, b] : card) b.decodes = 0;
+    ClearListThumbnailCache(); MonoleafLibrary_StopGettingReady();
+    during = [](const std::string&) { during = nullptr; MonoleafLibrary_StopGettingReady(); }; tick();
+    int decoded = 0; for (auto& [p, b] : card) decoded += b.decodes;
+    assert(decoded == 1 && !s_ready.running && !s_ready.page);
+    list_view = true; tick(); list_view = false; powering_off = true; tick(); powering_off = false;
+    s.screen = &screen; tick(); assert(scans == 5 && TaskExecutor::jobs.empty());
+    // Too little memory for a page: only what is missing on the card is made.
+    s.screen = nullptr; psram_budget = 1000; for (auto& [p, b] : card) b.decodes = 0; tick();
+    assert(s_ready.page && std::all_of(card.begin(), card.end(), [](auto& c) { return c.second.decodes == 0; }));
+    psram_budget = 64 << 20; MonoleafLibrary_StopGettingReady(); s.screen = &screen;
+
     // Collections in the list form: the picture of a group, its name untouched; an empty path keeps the placeholder.
     for (auto& row : s.rows) lv_obj_clean(row.cover);
     s.one = false; s.names = true; s.groups = {{"/b0"}, {""}, {"/b2"}};
@@ -299,10 +412,11 @@ int main() {
     // The same as a list of titles: no cover is asked for.
     s.list = true; LoadVisibleCovers(); s.names = false; LoadVisibleCovers(); assert(TaskExecutor::jobs.empty());
     for (auto& row : s.rows) Drop(row.cover);
-    std::puts("PASS Library covers: kept covers at once, one refresh for the rest, neighbours prepared, stops on leaving");
+    std::puts("PASS Library covers: kept covers at once, the first picture waits for saved ones, neighbours and Home's page prepared, stops on leaving");
 }
 '''
-for name, text in (("HEADER", header.replace("#pragma once", "")), ("CACHE", cache), ("CONTROL", control), ("COVERS", covers)):
+for name, text in (("HEADER", header.replace("#pragma once", "")), ("CACHE", cache), ("CONTROL", control), ("COVERS", covers),
+                   ("HOLD", hold), ("READY", ready)):
     test = test.replace(f"\n{name}\n", "\n" + text + "\n")
 test = test.replace("\nUI\n", "\n" + ui + "\n")
 test = test.replace("struct stat st{};", "Stat st{};")

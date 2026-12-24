@@ -22,7 +22,8 @@ display = settings[settings.index("static void BuildAtelierDisplay("):settings.i
 assert display.index('"Classic","One book"') < display.index('"Library view"') < display.index("auto* preview=")
 assert 'DisplayChoice(views,"Covers",!MonoleafLibraryList(),SelectLibraryView,0);' in display
 assert 'DisplayChoice(views,"List",MonoleafLibraryList(),SelectLibraryView,1);' in display
-assert library.count("MonoleafLibraryList()") == 1
+assert library.count("MonoleafLibraryList()") == 2
+assert "MonoleafLibraryList()" in cut("void MonoleafLibrary_GetReady() {", "return;"), "no cover is prepared for the list"
 
 parts = {
     "UI": cut("struct Book {", "}  // namespace\n\nstatic LibraryUi s;"),
@@ -34,10 +35,10 @@ parts = {
     "PAGES": cut("static int PageCount() {", "struct LibraryCoverResult {"),
     "SETTEXT": cut("static void SetTextIfNew(lv_obj_t* label,const std::string& text) {", "static void ApplyLibraryCover("),
     "ROWS": cut("// As SetTextIfNew: LVGL also", "// One book: nine covers (a title card until"),
-    "SHOWPAGE": cut("static void ShowPage() {", "static void ApplyScan(void* user_data) {"),
+    "SHOWPAGE": cut("static void ShowPage() {", "// The time of the first page counts from opening"),
     "INDEX": cut("struct IndexBatch{", "static void OnFilter("),
 }
-assert "    if(s.list||(s.one&&group_covers))return;" in cut("static void LoadVisibleCovers() {", "job.paths=")
+assert "    if(s.list||(s.one&&group_covers)){frame_hold::End();return;}" in cut("static void LoadVisibleCovers() {", "job.paths=")
 page = cut("static void ShowOneBookPage() {", "static void ShowPage() {")
 assert page.count("&&!s.list;++i)") == 2 and page.count("&& !s.list; ++i)") == 1, "no cover row is touched in the list"
 
@@ -131,6 +132,8 @@ struct TaskExecutor {
     static int All() { int n = 0; for (; !jobs.empty(); ++n) { assert(n < 500); Step(); } return n; }
 };
 static bool ScreenLvAsync(void (*f)(void*), void* p) { f(p); return true; }
+static int64_t esp_timer_get_time() { return 1; }
+static struct { void CancelDetails() {} } s_page_frames;
 static constexpr int kListRows = 4;
 static constexpr int kMaxRows = one_book::kPerPage;
 namespace ml_library { struct Group { std::string label; int count = 0; }; }
