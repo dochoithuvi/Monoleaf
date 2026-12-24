@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.6.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.9)**
+> **Updating to [Monoleaf 1.7.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.0)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -27,7 +27,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 | --- | --- |
 | Home | Cover, title, author, progress, reading time and streak, with shortcuts that line up with the device buttons. |
 | Reader | Adjustable fonts, spacing, margins, text weight, hyphenation, italic and bold words and reading information. |
-| Library | Books and audiobooks with cover thumbnails. |
+| Library | Books and audiobooks with cover thumbnails, or books as a plain list of titles, authors and progress (Settings → Display → Library view). |
 | One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it in Settings. |
 | Audiobooks | Local MP3 files, one folder for each book (`Author/Book` works too), with the cover from the MP3 file or a picture in the folder, seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
 | Sleep | Calendar date, reading summary, current book and progress. |
@@ -101,6 +101,7 @@ Only the reading position is synced, not books or settings. It can be approximat
 
 | Version | Highlights |
 | --- | --- |
+| [1.7.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.0) | Library as a list, wakes when the power key goes down, front light first, Connections page, Back from Import returns to the page before. |
 | [1.6.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.9) | Library covers appear sooner and together, neighbouring pages prepared ahead. |
 | [1.6.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.8) | Power off with a book open fixed, light sleep no longer held off by a still contact on the screen. |
 | [1.6.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.7) | Italic and bold words in EPUB books, light sleep after 1, 2 or 5 minutes, larger Settings, Wi-Fi & Bluetooth page with the page turner. |
