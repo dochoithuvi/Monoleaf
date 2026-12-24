@@ -440,6 +440,7 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
     last_mode.store(mode);
     const auto elapsed = esp_timer_get_time() - start;
     mlperf::Record(mlperf::Stat::EpdTotal, esp_timer_get_time() - guard_begin);
+    mlperf::g_refreshes.fetch_add(1, std::memory_order_relaxed);
     last_ms.store(elapsed / 1000);
     ++updates;
     if (result != EPD_DRAW_SUCCESS) {

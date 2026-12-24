@@ -16,6 +16,7 @@
 #include <cstring>
 #include <ctime>
 #include <mutex>
+#include <esp_attr.h>
 #include <esp_core_dump.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
@@ -27,9 +28,12 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-static constexpr size_t kRingCap = 4 * 1024;
+// Monoleaf: in PSRAM and large enough for a whole start-up, which overflowed the 4 KB of internal RAM used before the
+// card was ready. The hook below is itself in flash, so it never runs while the cache is off.
+static constexpr size_t kRingCap = 32 * 1024;
+static constexpr size_t kFlushBatch = 4 * 1024;  // a panel refresh waits for the file lock: never write more in one go
 static constexpr size_t kMaxFile = 256 * 1024;
-static char s_ring[kRingCap];
+EXT_RAM_BSS_ATTR static char s_ring[kRingCap];
 static size_t s_head = 0, s_tail = 0, s_used = 0;
 static portMUX_TYPE s_ring_mux = portMUX_INITIALIZER_UNLOCKED;
 static std::mutex s_file_mu;
@@ -91,12 +95,12 @@ static int CaptureLog(const char* fmt, va_list args) {
 }
 
 // Caller holds s_file_mu across ring drain and the entire fopen/write/close.
-static bool FlushLocked() {
+static bool FlushLocked(size_t limit = kRingCap) {
     if (!s_ready) {
         return false;
     }
     portENTER_CRITICAL(&s_ring_mux);
-    size_t remaining = s_used;  // bounded batch; concurrent producers cannot prolong it
+    size_t remaining = s_used < limit ? s_used : limit;  // concurrent producers cannot prolong it
     portEXIT_CRITICAL(&s_ring_mux);
     if (!remaining) {
         return true;
@@ -302,7 +306,7 @@ static void Writer(void*) {
         {
             std::lock_guard<std::mutex> lock(s_file_mu);
             if (s_enabled.load()) {
-                flushed = FlushLocked();
+                flushed = FlushLocked(kFlushBatch);
             }
         }
         // Monoleaf: the ring overflows before the card is ready; say how much of the start is missing.
@@ -313,7 +317,10 @@ static void Writer(void*) {
         if (erase_crash) {
             EraseExportedCrash();
         }
-        vTaskDelay(pdMS_TO_TICKS(500));
+        portENTER_CRITICAL(&s_ring_mux);
+        const bool behind = flushed && s_used >= kFlushBatch;
+        portEXIT_CRITICAL(&s_ring_mux);
+        vTaskDelay(pdMS_TO_TICKS(behind ? 50 : 500));
     }
 }
 

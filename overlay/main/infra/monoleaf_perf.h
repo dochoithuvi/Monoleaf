@@ -46,6 +46,8 @@ struct Bucket {
 
 inline Bucket g_buckets[static_cast<unsigned>(Stat::kCount)];
 inline std::atomic<int64_t> g_window_start_us{0};
+inline std::atomic<uint32_t> g_refreshes{0};  // panel updates since the last battery line
+inline std::atomic<int64_t> g_wake_us{0};     // when the key that ended standby was handled
 
 inline void Record(Stat stat, int64_t duration_us) {
     if (duration_us < 0) {

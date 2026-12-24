@@ -5,6 +5,7 @@
 #include <new>
 #include <esp_log.h>
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "epub_document.h"
@@ -661,6 +662,7 @@ void EpubDocument::LoadSheets() {
     if (sheets_loaded_) {
         return;
     }
+    const int64_t begin = esp_timer_get_time();
     // Bounded: a book whose sheets are larger is read without the rest of them.
     size_t budget = 512 * 1024;
     int files = 0;
@@ -692,6 +694,8 @@ void EpubDocument::LoadSheets() {
     }
     sheets_.swap(sheets);
     sheets_loaded_ = true;
+    ESP_LOGI(TAG, "style sheets files=%d kept=%u bytes=%u ms=%d", files, static_cast<unsigned>(sheets_.size()),
+             static_cast<unsigned>(512 * 1024 - budget), static_cast<int>((esp_timer_get_time() - begin) / 1000));
 }
 
 bool EpubDocument::StreamChapterBlocks(int spine_index, const ContentBlockSink& sink, const HtmlAnchorSink& anchors,

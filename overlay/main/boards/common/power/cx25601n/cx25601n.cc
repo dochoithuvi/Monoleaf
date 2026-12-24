@@ -15,6 +15,7 @@
 #include "cx25601n.h"
 #include "power_trace.h"
 #include "boards/common/power/power_hw.h"
+#include "infra/monoleaf_perf.h"
 #include "infra/tasks/task_create.h"
 #include "boards/common/display/frontlight.h"
 #include "boards/common/power/battery_gauge/battery_gauge.h"
@@ -182,6 +183,7 @@ static void trace_power(bool on_battery) {
     if (!on_battery || !gauge.ReadCurrentMa(ma) ||
         !gauge.GetBatteryLevel(level, charging, discharging, &sample)) {
         trace.Reset();
+        mlperf::g_refreshes.store(0, std::memory_order_relaxed);
         return;
     }
     // The gauge counts charging as positive.
@@ -189,14 +191,16 @@ static void trace_power(bool on_battery) {
                                -static_cast<int32_t>(ma), sample.remaining_mah, power_hw_cpu_freq_get() > 100);
     if (const auto& awake = out.awake; awake.samples != 0) {
         ESP_LOGI("MlPower", "state=awake window=%us n=%u avg=%ldmA min=%ldmA max=%ldmA vbat=%umV remaining=%umAh wifi=%d "
-                 "light=%u fast_cpu=%u/%u idle=%ds",
+                 "light=%u fast_cpu=%u/%u idle=%ds refreshes=%u gauge=%s",
                  static_cast<unsigned>((awake.until_us - awake.since_us) / 1000000), static_cast<unsigned>(awake.samples),
                  static_cast<long>(awake.sum_ma / awake.samples), static_cast<long>(awake.lowest_ma),
                  static_cast<long>(awake.highest_ma), static_cast<unsigned>(sample.mv),
                  static_cast<unsigned>(awake.remaining_mah), WifiStation::GetInstance().IsConnected() ? 1 : 0,
                  static_cast<unsigned>(Frontlight::GetInstance().target_brightness()),
                  static_cast<unsigned>(awake.fast_cpu), static_cast<unsigned>(awake.samples),
-                 PowerPolicy::GetInstance().GetIdleSec());
+                 PowerPolicy::GetInstance().GetIdleSec(),
+                 static_cast<unsigned>(mlperf::g_refreshes.exchange(0, std::memory_order_relaxed)),
+                 gauge.GetModelName() ? gauge.GetModelName() : "unknown");
     }
     if (const auto& sleep = out.sleep; sleep.slept_us != 0) {
         // Whole mAh only: a short sleep often reads as 0.

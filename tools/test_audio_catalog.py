@@ -185,6 +185,15 @@ with tempfile.TemporaryDirectory() as d:
             MlAudioForgetCovers();fail=ImageDecodeError::kNoMemory;assert(!MlAudioDecodeCover(y,60,80,image)&&kept.size()==entries&&decodes==1);
             fail=ImageDecodeError::kInvalidData;assert(!MlAudioDecodeCover(y,60,80,image)&&decodes==2&&!MlAudioDecodeCover(y,60,80,image)&&decodes==2);
             fail=ImageDecodeError::kNone;MlAudioForgetCovers();assert(MlAudioDecodeCover(y,60,80,image)&&decodes==3);
+            // "No cover" stays out of the picture cache Library shares, however many such books are paged through, and
+            // is asked again after the card was mounted anew.
+            for(const auto& [k,v]:kept)assert(!v.empty());
+            const auto pictures=kept.size();
+            for(int i=0;i<300;++i){const auto p=cards+"plain"+std::to_string(i)+"/01.mp3";file(p);assert(!MlAudioDecodeCover(p,60,80,image));}
+            assert(kept.size()==pictures);
+            const auto last=cards+"plain299";file(last+"/cover.jpg");
+            assert(!MlAudioDecodeCover(last+"/01.mp3",60,80,image));++generation;assert(MlAudioDecodeCover(last+"/01.mp3",60,80,image));--generation;
+            for(int i=0;i<300;++i)fs::remove_all(cards+"plain"+std::to_string(i));
             // Volumes of a series are books of their own and carry its name; discs and plain numbers are parts.
             const std::string v1=cards+"Kim Dung/Thiên Long/Tập 1/01.mp3",v2=cards+"Kim Dung/Thiên Long/Tập 2/CD 1/01.mp3",n1=cards+"Dune/01/a.mp3",n2=cards+"Dune/02/a.mp3";
             for(const auto& p:{v1,v2,n1,n2})file(p);

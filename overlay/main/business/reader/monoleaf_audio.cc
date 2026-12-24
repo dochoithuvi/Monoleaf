@@ -238,6 +238,27 @@ bool DecodeCover(const std::string& path,int w,int h,RasterImage& out,bool& retr
     return false;
 }
 std::atomic<int> cover_round{0};
+// Books known to have no cover, by hash. Apart from the picture cache, which Library shares and which keeps few entries.
+constexpr size_t kNoCover=256;
+std::mutex no_cover_mu;
+std::vector<uint64_t> no_cover;
+size_t no_cover_next=0;
+uint64_t CoverKey(const std::string& path,size_t bytes,int64_t version){
+    uint64_t h=14695981039346656037ull;
+    const auto mix=[&h](const void* data,size_t n){for(auto* p=static_cast<const uint8_t*>(data);n--;++p)h=(h^*p)*1099511628211ull;};
+    const unsigned mount=SdAccessMountGeneration();
+    mix(path.data(),path.size());mix(&bytes,sizeof(bytes));mix(&version,sizeof(version));mix(&mount,sizeof(mount));
+    return h;
+}
+bool KnownNoCover(uint64_t key){
+    std::lock_guard<std::mutex> lock(no_cover_mu);
+    return std::find(no_cover.begin(),no_cover.end(),key)!=no_cover.end();
+}
+void NoteNoCover(uint64_t key){
+    std::lock_guard<std::mutex> lock(no_cover_mu);
+    if(no_cover.size()<kNoCover){if(no_cover.capacity()<kNoCover)no_cover.reserve(kNoCover);no_cover.push_back(key);return;}
+    no_cover[no_cover_next]=key;no_cover_next=(no_cover_next+1)%kNoCover;
+}
 }
 void MlAudioForgetCovers(){cover_round.fetch_add(1);}
 bool MlAudioDecodeCover(const std::string& path,int w,int h,RasterImage& out){
@@ -245,16 +266,17 @@ bool MlAudioDecodeCover(const std::string& path,int w,int h,RasterImage& out){
     struct stat st{};
     if(stat(path.c_str(),&st)!=0)return false;
     // Kept in memory until the card is mounted again or the list is refreshed: a page seen before costs one stat for
-    // each book, also when the book has no cover (an empty image).
+    // each book, also when the book has no cover.
     const auto bytes=static_cast<size_t>(st.st_size);
     const auto version=static_cast<int64_t>(st.st_mtime)+cover_round.load();
     if(GetListThumbnail(path.c_str(),w,h,bytes,version,out)&&!out.empty())return true;
-    if(ListThumbnailUnavailable(path.c_str(),bytes,version))return false;
+    const auto key=CoverKey(path,bytes,version);
+    if(KnownNoCover(key))return false;
     bool retry=false;
     const bool found=DecodeCover(path,w,h,out,retry);
     if(SdAccessIsQuiescing())return found;
     if(found)CacheListThumbnail(path.c_str(),w,h,bytes,version,out);
-    else if(!retry)CacheListThumbnail(path.c_str(),w,h,bytes,version,RasterImage{});
+    else if(!retry)NoteNoCover(key);
     return found;
 }
 std::vector<std::string> MlAudioScan(const std::string& folder,bool* ready){

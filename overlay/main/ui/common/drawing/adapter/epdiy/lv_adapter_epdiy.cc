@@ -355,8 +355,12 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
         // 待机或关机：只收集完整画面，由定格路径统一提交推白
         if (!s_defer_standby_commit.load(std::memory_order_relaxed)) {
             auto* root = lv_display_get_screen_active(disp);
-            const auto sequence = EpdSubmit(force, s_stream_paint.load(),
-                                            s_restore_frontlight_after_commit.exchange(false),
+            const bool after_wake = s_restore_frontlight_after_commit.exchange(false);
+            if (const int64_t woken = mlperf::g_wake_us.exchange(0); after_wake && woken != 0) {
+                ESP_LOGI("MlPerf", "wake key to page ready for the panel=%dms",
+                         static_cast<int>((esp_timer_get_time() - woken) / 1000));
+            }
+            const auto sequence = EpdSubmit(force, s_stream_paint.load(), after_wake,
                                             UiPageLifecycle::HasPendingDetailsFrame(root));
             UiPageLifecycle::FrameSubmitted(root, sequence);
         }

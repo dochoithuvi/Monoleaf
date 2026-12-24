@@ -2,6 +2,7 @@
 #include <lvgl.h>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include "infra/monoleaf_perf.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <wifi_station.h>
@@ -840,7 +841,11 @@ void PowerPolicy::OnStandbyOverlayDismissed() {
     power_policy_standby_ui_requested = false;
     PowerPolicyClearStandbyElapsedLocked();
     power_policy_standby_wake_exit = true;
-    power_policy_last_user_activity_us = esp_timer_get_time();
+    // Monoleaf: the wake request set the activity time; anything older is from before standby.
+    const int64_t dismissed_us = esp_timer_get_time();
+    mlperf::g_wake_us.store(dismissed_us - power_policy_last_user_activity_us < 30LL * 1000000
+                                ? power_policy_last_user_activity_us : dismissed_us, std::memory_order_relaxed);
+    power_policy_last_user_activity_us = dismissed_us;
 
     PowerPolicyReevaluateLocked();
     power_policy_standby_wake_exit = false;
