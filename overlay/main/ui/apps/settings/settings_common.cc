@@ -20,6 +20,10 @@
 
 LV_FONT_DECLARE(font_awesome_30_1);
 
+// Monoleaf: rows, switches and marks are sized for a finger on e-ink, where a miss costs a whole refresh.
+static constexpr lv_coord_t kRowHeight = UiSy(64);
+static constexpr lv_coord_t kMarkSize = UiSx(28);
+
 struct SettingsPagingState {
     int index; // 当前目录批次
     int count; // 已知目录批数
@@ -285,8 +289,8 @@ lv_obj_t* SettingsCreateListRow(lv_obj_t* parent, const char* title, const char*
     auto* row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
     // 内容高度会使 flex 跨轴对齐退化为顶部对齐；显式行高由布局回调随换行调整。
-    lv_obj_set_size(row, lv_pct(100), UiSy(51));
-    lv_obj_set_style_min_height(row, UiSy(51), 0);
+    lv_obj_set_size(row, lv_pct(100), kRowHeight);
+    lv_obj_set_style_min_height(row, kRowHeight, 0);
     lv_obj_set_style_pad_hor(row, UiSx(11), 0);
     lv_obj_set_style_pad_ver(row, UiSy(9), 0);
     lv_obj_set_style_pad_column(row, UiSx(10), 0);
@@ -344,14 +348,14 @@ void SettingsSetListRowCurrent(lv_obj_t* row, bool current) {
         value = lv_obj_create(row);
         lv_obj_move_to_index(value, 1);
         lv_obj_remove_style_all(value);
-        lv_obj_set_size(value, UiSx(22), UiSx(22));
+        lv_obj_set_size(value, kMarkSize, kMarkSize);
         lv_obj_set_style_radius(value, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_border_width(value, kScreenBorderW, 0);
         lv_obj_set_style_border_color(value, UiColorForeground(), 0);
         lv_obj_clear_flag(value, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
         auto* dot = lv_obj_create(value);
         lv_obj_remove_style_all(dot);
-        lv_obj_set_size(dot, UiSx(10), UiSx(10));
+        lv_obj_set_size(dot, UiSx(14), UiSx(14));
         lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(dot, UiColorForeground(), 0);
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
@@ -459,7 +463,7 @@ lv_obj_t* SettingsCreateOptionGrid(lv_obj_t* parent, int count, int columns) {
 lv_obj_t* SettingsCreateToggle(lv_obj_t* parent, const char* title, lv_event_cb_t callback) {
     auto* row = SettingsCreateListRow(parent, title, "");
     auto* toggle = lv_switch_create(row);
-    lv_obj_set_size(toggle, UiSx(49), UiSy(27));
+    lv_obj_set_size(toggle, UiSx(62), UiSy(34));
     lv_obj_set_style_bg_color(toggle, UiColorBackground(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(toggle, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_width(toggle, kScreenBorderW, LV_PART_MAIN);

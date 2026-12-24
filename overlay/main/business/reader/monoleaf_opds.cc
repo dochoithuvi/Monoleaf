@@ -24,6 +24,7 @@
 #include "boards/common/board/board.h"
 #include "boards/common/storage/SdCardManager.hpp"
 #include "business/reader/book_library.h"
+#include "boards/common/storage/sd_access.h"
 #include "infra/storage/sd_paths.h"
 #include "infra/storage/settings.h"
 #include "sysmgmt/power/policy/power_policy.h"
@@ -466,9 +467,9 @@ OpdsDownloadResult DownloadNow(const OpdsCatalog& catalog, const ml_opds::Entry&
         return result;
     }
 
-    // Prefer an internal DMA-capable buffer for SD writes; fall back to normal heap.
+    // PSRAM first: the card driver copies through its own internal buffer, and the connection needs the internal RAM.
     std::unique_ptr<char, decltype(&heap_caps_free)> buffer(
-        static_cast<char*>(heap_caps_malloc(kCopyBuffer, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL)), heap_caps_free);
+        static_cast<char*>(heap_caps_malloc(kCopyBuffer, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), heap_caps_free);
     if (!buffer) {
         buffer.reset(static_cast<char*>(heap_caps_malloc(kCopyBuffer, MALLOC_CAP_DEFAULT)));
     }
@@ -549,7 +550,14 @@ OpdsDownloadResult DownloadNow(const OpdsCatalog& catalog, const ml_opds::Entry&
         return result;
     }
 
-    // Replace a book with the same name without ever losing both copies.
+    // Replace a book with the same name without ever losing both copies. The card is not handed to USB or unmounted
+    // between these steps.
+    SdAccessTransaction commit;
+    if (!commit) {
+        std::remove(part.c_str());
+        result.error = "The memory card is in use. Try again.";
+        return result;
+    }
     const std::string backup = folder + "/.opds-replaced.old";
     std::remove(backup.c_str());
     result.replaced = Exists(result.path);

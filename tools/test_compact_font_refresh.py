@@ -86,7 +86,7 @@ assert "ScreenNavigateTo(MonoleafFontStore_Create);" in (root / "ui/apps/setting
 
 fakes = {
     "esp_app_desc.h": '#pragma once\nstruct esp_app_desc_t{const char* version;};inline const esp_app_desc_t* esp_app_get_description(){static esp_app_desc_t d{"1"};return &d;}\n',
-    "esp_heap_caps.h": '#pragma once\n#include <cstdlib>\n#define MALLOC_CAP_DMA 1\n#define MALLOC_CAP_INTERNAL 2\n#define MALLOC_CAP_DEFAULT 4\ninline void* heap_caps_malloc(size_t n,int){return malloc(n);}inline void heap_caps_free(void* p){free(p);}\n',
+    "esp_heap_caps.h": '#pragma once\n#include <cstdlib>\n#define MALLOC_CAP_DMA 1\n#define MALLOC_CAP_INTERNAL 2\n#define MALLOC_CAP_DEFAULT 4\n#define MALLOC_CAP_SPIRAM 8\n#define MALLOC_CAP_8BIT 16\ninline void* heap_caps_malloc(size_t n,int){return malloc(n);}inline void heap_caps_free(void* p){free(p);}\n',
     "esp_log.h": '#pragma once\n#define ESP_LOGI(t,...) ((void)(t))\n#define ESP_LOGW(t,...) ((void)(t))\n',
     "psa/crypto.h": r"""#pragma once
 #include <cstdint>
@@ -144,6 +144,7 @@ struct Network{std::unique_ptr<Http> CreateHttp(int){return std::make_unique<Htt
 struct Board{Network net;static Board& GetInstance(){static Board b;return b;}bool IsWifiConfigMode(){return false;}bool EnsureNetworkReady(int){return true;}Network* GetNetwork(){return &net;}};
 """,
     "boards/common/storage/SdCardManager.hpp": '#pragma once\nnamespace sim{inline bool card=true;}struct SdCardManager{static SdCardManager& GetInstance(){static SdCardManager m;return m;}bool IsMounted(){return sim::card;}};\n',
+    "boards/common/storage/sd_access.h": '#pragma once\nnamespace sim{inline bool taken=false;}struct SdAccessTransaction{~SdAccessTransaction(){}explicit operator bool()const{return !sim::taken;}};\n',
     "infra/storage/sd_paths.h": '#pragma once\n#define SD_APP_ROOT "card"\n#define SD_PATH_FONT_SRC SD_APP_ROOT "/fonts_ttf"\n',
     "sysmgmt/power/policy/power_policy.h": '#pragma once\nenum class PowerNeed{OtaDownload};struct PowerNeedHold{explicit PowerNeedHold(PowerNeed){}~PowerNeedHold(){}};\n',
     "sysmgmt/tasks/task_executor.h": '#pragma once\n#include <functional>\nenum class TaskDomain{NetworkIo,Transfer};namespace sim{inline bool room=true;}struct TaskExecutor{static bool Schedule(std::function<void()> f,TaskDomain){if(!sim::room)return false;f();return true;}};\n',
@@ -189,6 +190,9 @@ int main(int,char** argv){
     list=List();assert(list.installed[0]&&!list.installed[1]);
     // An older file of the same name is replaced, a correct one is not asked for again.
     {std::FILE* o=std::fopen(PathOf(b.files[0]).c_str(),"wb");std::fputs("old",o);std::fclose(o);}
+    // The card goes to USB just before the new file is put in place: the old one is still there.
+    sim::taken=true;r=Get(b);assert(!r.ok&&r.error.find("in use")!=std::string::npos);sim::taken=false;
+    {char old[4]={};std::FILE* o=std::fopen(PathOf(b.files[0]).c_str(),"rb");assert(o&&std::fread(old,1,3,o)==3&&std::string(old)=="old");std::fclose(o);}
     assert(Get(b).ok&&List().installed[1]&&Card().size()==8);sim::requests=0;assert(Get(b).ok&&sim::requests==0);
     // Same length, other content.
     {std::FILE* o=std::fopen(PathOf(b.files[1]).c_str(),"r+b");std::fputs("old",o);std::fclose(o);}

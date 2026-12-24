@@ -21,6 +21,7 @@
 
 #include "boards/common/board/board.h"
 #include "boards/common/storage/SdCardManager.hpp"
+#include "boards/common/storage/sd_access.h"
 #include "infra/storage/sd_paths.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/tasks/task_executor.h"
@@ -230,6 +231,11 @@ bool SaveFile(const ml_fonts::File& file, char* buffer, const std::function<void
     if (error.empty() && !hash.Matches(file.sha256)) {
         error = "The downloaded font is damaged. Try again.";
     }
+    // The card is not handed to USB or unmounted between these steps.
+    SdAccessTransaction commit;
+    if (error.empty() && !commit) {
+        error = "The memory card is in use. Try again.";
+    }
     // FAT cannot rename over a file. The old one goes only now, when its complete replacement is on the card.
     if (error.empty() && std::remove(path.c_str()) != 0 && errno != ENOENT) {
         error = "This font is in use and could not be replaced.";
@@ -252,9 +258,9 @@ FontStoreResult InstallNow(const ml_fonts::Family& family, const std::function<v
         result.error = "The memory card is not available.";
         return result;
     }
-    // Prefer an internal DMA-capable buffer for card writes; fall back to normal heap.
+    // PSRAM first: the card driver copies through its own internal buffer, and the connection needs the internal RAM.
     std::unique_ptr<char, decltype(&heap_caps_free)> buffer(
-        static_cast<char*>(heap_caps_malloc(kCopyBuffer, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL)), heap_caps_free);
+        static_cast<char*>(heap_caps_malloc(kCopyBuffer, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), heap_caps_free);
     if (!buffer) {
         buffer.reset(static_cast<char*>(heap_caps_malloc(kCopyBuffer, MALLOC_CAP_DEFAULT)));
     }

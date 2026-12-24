@@ -42,6 +42,7 @@
 #include "ui/apps/settings/settings_keys.h"
 #include "assets/lang_charging.h"
 #include "assets/lang_config.h"
+#include "ui/apps/settings/settings_icons.h"
 #include "ui/apps/settings/settings_tabs.h"
 #include "ui/apps/settings/settings_common.h"
 #include "ui/apps/settings/settings_conversation_tab.h"
@@ -63,7 +64,8 @@
 LV_FONT_DECLARE(font_awesome_30_1);
 
 static constexpr const char* kScreenId = "settings";
-static constexpr int kGestureIconHeight = 32; // 手势图标绘制高度，单位：px
+static constexpr int kIconSize = UiSx(34);  // rows of a list
+static constexpr int kHomeIconSize = UiSx(42);  // the first page of Settings
 
 enum class SettingsTab : int {
     kHome = -1,  // 分组首页
@@ -321,67 +323,69 @@ static void ShowTab(int index) {
     VkKey_SetScreenFactory(kScreenId, FactoryForTab(id));
 }
 
-static const char* TabIcon(SettingsTab id) {
+static const settings_icons::Stroke* TabIcon(SettingsTab id) {
+    using namespace settings_icons;
     switch (id) {
-        case SettingsTab::kWifi: return FONT_AWESOME_WIFI;
-        case SettingsTab::kBluetooth: return FONT_AWESOME_BLUETOOTH;
-        case SettingsTab::kCellular: return FONT_AWESOME_SIGNAL;
-        case SettingsTab::kPager: return FONT_AWESOME_GAMEPAD;
-        case SettingsTab::kTheme: return FONT_AWESOME_IMAGE;
-        case SettingsTab::kFont: return "T";
-        case SettingsTab::kFrontlight: return FONT_AWESOME_BRIGHTNESS;
-        case SettingsTab::kScreen: return FONT_AWESOME_ARROWS_ROTATE;
-        case SettingsTab::kHaptic: return FONT_AWESOME_BELL;
-        case SettingsTab::kIncomingCall: return FONT_AWESOME_PHONE;
-        case SettingsTab::kKeys: return "";
-        case SettingsTab::kConversation: return FONT_AWESOME_COMMENT;
-        case SettingsTab::kPower: return FONT_AWESOME_POWER_OFF;
-        case SettingsTab::kLanguage: return FONT_AWESOME_GLOBE;
-        case SettingsTab::kDateTime: return FONT_AWESOME_CLOCK;
-        case SettingsTab::kTest: return FONT_AWESOME_MICROCHIP_AI;
-        case SettingsTab::kLog: return FONT_AWESOME_PEN_TO_SQUARE;
-        case SettingsTab::kSoftwareUpdate:
-        case SettingsTab::kKosync: return FONT_AWESOME_ARROWS_ROTATE;
-        default: return FONT_AWESOME_CIRCLE_INFO;
+        case SettingsTab::kWifi: return kWifi;
+        case SettingsTab::kBluetooth: return kBluetooth;
+        case SettingsTab::kCellular: return kSignal;
+        case SettingsTab::kPager: return kPager;
+        case SettingsTab::kFont: return kFont;
+        case SettingsTab::kFrontlight: return kSun;
+        case SettingsTab::kHaptic: return kVibrate;
+        case SettingsTab::kKeys: return kTap;
+        case SettingsTab::kPower: return kPower;
+        case SettingsTab::kLanguage: return kGlobe;
+        case SettingsTab::kDateTime: return kClock;
+        case SettingsTab::kLog: return kLog;
+        case SettingsTab::kScreen:
+        case SettingsTab::kKosync: return kSync;
+        case SettingsTab::kSoftwareUpdate: return kUpdate;
+        default: return kInfo;
     }
 }
 
-static void DrawGestureIcon(lv_event_t* event) {
+static void DrawIcon(lv_event_t* event) {
+    using settings_icons::Stroke;
     lv_area_t area;
     lv_obj_get_coords(lv_event_get_current_target_obj(event), &area);
     auto* layer = lv_event_get_layer(event);
-    auto scale = [](int value) { return value * kGestureIconHeight / 37; };
-    const int left = area.x1 + (lv_area_get_width(&area) - scale(24)) / 2;
-    const int top = area.y1 + (lv_area_get_height(&area) - kGestureIconHeight) / 2;
-    static constexpr lv_point_t outline[] = {
-        {7, 22}, {7, 12}, {8, 10}, {10, 10}, {11, 12}, {11, 18},
-        {13, 17}, {15, 18}, {15, 20}, {17, 19}, {19, 20}, {19, 22},
-        {21, 21}, {22, 23}, {22, 28}, {19, 35}, {9, 35}, {8, 31},
-        {5, 26}, {3, 23}, {3, 21}, {5, 20}, {7, 22},
-    };
-    lv_draw_line_dsc_t line;
-    lv_draw_line_dsc_init(&line);
-    line.color = UiColorForeground();
-    line.width = 1;
-    line.round_start = true;
-    line.round_end = true;
-    for (size_t i = 1; i < sizeof(outline) / sizeof(outline[0]); ++i) {
-        line.p1 = {left + scale(outline[i - 1].x), top + scale(outline[i - 1].y)};
-        line.p2 = {left + scale(outline[i].x), top + scale(outline[i].y)};
-        lv_draw_line(layer, &line);
-    }
-    lv_draw_arc_dsc_t arc;
-    lv_draw_arc_dsc_init(&arc);
-    arc.color = UiColorForeground();
-    arc.width = line.width;
-    arc.rounded = true;
-    arc.center = {left + scale(9), top + scale(10)};
-    arc.start_angle = 200;
-    arc.end_angle = 340;
-    for (int radius : {4, 8}) {
-        arc.radius = scale(radius);
+    const int size = lv_area_get_width(&area);
+    const int width = std::max(2, size / 15);
+    const auto scale = [size](int value) { return (value * size + settings_icons::kGrid / 2) / settings_icons::kGrid; };
+    for (const auto* s = static_cast<const Stroke*>(lv_event_get_user_data(event)); s->kind != Stroke::kEnd; ++s) {
+        if (s->kind == Stroke::kLine) {
+            lv_draw_line_dsc_t line;
+            lv_draw_line_dsc_init(&line);
+            line.color = UiColorForeground();
+            line.width = width;
+            line.round_start = line.round_end = true;
+            line.p1 = {area.x1 + scale(s->a), area.y1 + scale(s->b)};
+            line.p2 = {area.x1 + scale(s->c), area.y1 + scale(s->d)};
+            lv_draw_line(layer, &line);
+            continue;
+        }
+        const bool dot = s->kind == Stroke::kDot;
+        lv_draw_arc_dsc_t arc;
+        lv_draw_arc_dsc_init(&arc);
+        arc.color = UiColorForeground();
+        arc.center = {area.x1 + scale(s->a), area.y1 + scale(s->b)};
+        arc.radius = scale(s->c) + (dot ? 1 : width / 2);  // LVGL draws a stroke inwards from its radius
+        arc.width = dot ? arc.radius : width;
+        arc.start_angle = dot ? 0 : s->d;
+        arc.end_angle = dot ? 360 : s->e;
+        arc.rounded = !dot;
         lv_draw_arc(layer, &arc);
     }
+}
+
+static void AddIcon(lv_obj_t* row, const settings_icons::Stroke* strokes, int size) {
+    auto* icon = lv_obj_create(row);
+    lv_obj_remove_style_all(icon);
+    lv_obj_set_size(icon, size, size);
+    lv_obj_clear_flag(icon, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+    lv_obj_add_event_cb(icon, DrawIcon, LV_EVENT_DRAW_MAIN, const_cast<settings_icons::Stroke*>(strokes));
+    lv_obj_move_to_index(icon, 0);
 }
 
 static void OnHomeRowClicked(lv_event_t* event) {
@@ -474,21 +478,12 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
             break;
     }
     auto* row = SettingsCreateListRow(parent, name, summary, OnHomeRowClicked, index);
-    auto* icon = lv_label_create(row);
-    lv_label_set_text(icon, TabIcon(id));
-    lv_obj_set_style_text_font(icon, id == SettingsTab::kFont ? UiFont() : &font_awesome_30_1, 0);
-    lv_obj_set_width(icon, UiSx(24));
-    if (id == SettingsTab::kKeys) {
-        lv_obj_set_height(icon, kGestureIconHeight);
-        lv_obj_add_event_cb(icon, DrawGestureIcon, LV_EVENT_DRAW_MAIN, nullptr);
-    }
-    lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_move_to_index(icon, 0);
+    AddIcon(row, TabIcon(id), kIconSize);
 }
 
 static void ShowHome();
 static void ShowAtelierCategory(int cat);
-static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Wi-Fi & USB","Software update"};
+static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Wi-Fi & Bluetooth","Software update"};
 static void OnAtelierCategory(lv_event_t* e) {
     lv_async_call([](void* arg){
         const int cat=static_cast<int>(reinterpret_cast<intptr_t>(arg));
@@ -582,6 +577,13 @@ static void DisplayImageDither(lv_event_t* e){
 static void DisplayImages(lv_event_t* e){
     BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
 }
+static lv_obj_t* DisplayChoice(lv_obj_t* row,const char* text,bool active,lv_event_cb_t cb,int value){
+    auto* button=MlPillButton(row,text,active,46,cb,reinterpret_cast<void*>(static_cast<intptr_t>(value)));
+    lv_obj_set_width(button,0);lv_obj_set_flex_grow(button,1);
+    lv_obj_set_style_pad_hor(button,MlD(4),0);
+    lv_obj_set_style_text_font(lv_obj_get_child(button,0),MlFont(MlText::BodyBold),0);
+    return button;
+}
 static std::atomic<bool> s_home_style_saving{false};
 static void SelectHomeStyle(lv_event_t* e){
     const auto style=static_cast<HomeStyle>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
@@ -605,8 +607,7 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     const auto style=BookHomeSnapshotHomeStyle();
     const char* names[]={"Minimal","Classic","One book"};
     for(int i=0;i<3;++i){
-        auto* button=MlPillButton(choices,names[i],style==static_cast<HomeStyle>(i),40,SelectHomeStyle,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-        lv_obj_set_width(button,0);lv_obj_set_flex_grow(button,1);
+        DisplayChoice(choices,names[i],style==static_cast<HomeStyle>(i),SelectHomeStyle,i);
     }
     SettingsCreateSectionHint(page,"Minimal hides the status bar and shows recent covers. Classic keeps the original Atelier Home. One book shows only the current cover, and the Library as covers. Swipe down from the top for quick settings. Front buttons still work in all three.");
     auto* preview=MlBox(page,false);
@@ -620,8 +621,7 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     const char* look_names[]={"Crisp","Strong","Medium","Light"};
     const int look=BookReaderPrefsAntialias()?std::clamp(BookReaderPrefsTextValue(BookTextOption::AaStrength),0,2):-1;
     for(int i=0;i<4;++i){
-        auto* btn=MlPillButton(looks,look_names[i],look==i-1,36,DisplayTextLook,reinterpret_cast<void*>(static_cast<intptr_t>(i-1)));
-        lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
+        DisplayChoice(looks,look_names[i],look==i-1,DisplayTextLook,i-1);
     }
     SettingsCreateSectionHint(page,"Crisp is pure black and white and turns pages fastest. Strong, Medium and Light smooth the letter edges with grey, which needs a longer refresh.");
     auto* refresh=SettingsCreateSection(page,"Refresh");
@@ -630,16 +630,13 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     const int values[]={2,1,0};
     for(int i=0;i<3;++i){
         const bool active=static_cast<int>(EpdGetRefreshProfile())==values[i];
-        auto* btn=MlPillButton(row,profiles[i],active,36,DisplayRefreshChoice,reinterpret_cast<void*>(static_cast<intptr_t>(values[i])));
-        lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
+        DisplayChoice(row,profiles[i],active,DisplayRefreshChoice,values[i]);
     }
     auto* full=SettingsCreateSection(page,"Full refresh (pages)");
     auto* intervals=MlRow(full,4);lv_obj_set_width(intervals,LV_PCT(100));
     for(int count:kEpdFullRefreshOptions){
         char label[12];std::snprintf(label,sizeof(label),"%d",count);
-        auto* btn=MlPillButton(intervals,label,EpdGetFullRefreshCount()==count,36,
-            DisplayFullRefreshChoice,reinterpret_cast<void*>(static_cast<intptr_t>(count)));
-        lv_obj_set_width(btn,0);lv_obj_set_flex_grow(btn,1);
+        DisplayChoice(intervals,label,EpdGetFullRefreshCount()==count,DisplayFullRefreshChoice,count);
     }
     auto* images=SettingsCreateListGroup(page);
     auto* sharp=SettingsCreateToggle(images,"Sharp UI text",DisplayUiAntialias);
@@ -667,17 +664,18 @@ static void ShowAtelierCategory(int cat){
             for(auto id:{SettingsTab::kScreen,SettingsTab::kFont,SettingsTab::kFrontlight})CreateHomeRow(group,id);
             break;
         case 1:
-            SettingsCreateListRow(group,"Front buttons · Home","",[](lv_event_t*){
+            AddIcon(SettingsCreateListRow(group,"Front buttons · Home","",[](lv_event_t*){
                 lv_async_call([](void*){ScreenNavigateTo(HomeMinimal_CreateKeySettings);},nullptr);
-            },0);
-            for(auto id:{SettingsTab::kKeys,SettingsTab::kHaptic,SettingsTab::kPager})CreateHomeRow(group,id);
+            },0),settings_icons::kButtons,kIconSize);
+            for(auto id:{SettingsTab::kKeys,SettingsTab::kHaptic})CreateHomeRow(group,id);
             break;
         case 4:
             for(auto id:{SettingsTab::kAbout,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLanguage,SettingsTab::kLog})CreateHomeRow(group,id);
             break;
         case 5:
-            for(auto id:{SettingsTab::kWifi,SettingsTab::kBluetooth,SettingsTab::kCellular})CreateHomeRow(group,id);
-            SettingsCreateListRow(group,"USB / monoleaf. Drop","",[](lv_event_t*){MlOpenTab(MlTab::Transfer);},0);
+            for(auto id:{SettingsTab::kWifi,SettingsTab::kBluetooth,SettingsTab::kPager,SettingsTab::kCellular})CreateHomeRow(group,id);
+            AddIcon(SettingsCreateListRow(group,"USB / monoleaf. Drop","",[](lv_event_t*){MlOpenTab(MlTab::Transfer);},0),
+                    settings_icons::kUsb,kIconSize);
             break;
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
@@ -697,18 +695,22 @@ static void ShowHome(){
     auto* version=MlLabel(banner,edition,MlText::Meta);
     lv_obj_set_pos(version,MlD(12),MlD(43));
     auto* group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
-    const char* icons[]={FONT_AWESOME_BRIGHTNESS,FONT_AWESOME_GAMEPAD,FONT_AWESOME_ARROWS_ROTATE,
-                         FONT_AWESOME_IMAGE,FONT_AWESOME_CIRCLE_INFO,FONT_AWESOME_WIFI,FONT_AWESOME_ARROWS_ROTATE};
+    const settings_icons::Stroke* icons[]={settings_icons::kSun,settings_icons::kButtons,settings_icons::kSync,
+        settings_icons::kImport,settings_icons::kInfo,settings_icons::kWifi,settings_icons::kUpdate};
     constexpr int order[]={5,0,1,2,3,4,6};
     // The version stays here until it is installed, also after Home stopped mentioning it.
     auto update=FirmwareUpdate::GetInstance().Notice().version;
-    if(!update.empty())update=MonoleafDisplayVersion(update.c_str())+" available";
+    if(!update.empty())update="New "+MonoleafDisplayVersion(update.c_str());
+    // The rows share the height left by the banner, so that the page needs no scrolling.
+    lv_obj_update_layout(s_ui.content_page);
+    const int left=lv_obj_get_content_height(s_ui.content_page)-MlD(86)-lv_obj_get_style_pad_row(s_ui.content_page,LV_PART_MAIN);
+    const int row_height=std::clamp<int>(left/static_cast<int>(sizeof(order)/sizeof(order[0])),MlD(46),MlD(60));
     for(int i:order){
         auto* row=SettingsCreateListRow(group,kAtelierCategories[i],i==6?update.c_str():"",OnAtelierCategory,i);
-        lv_obj_set_style_min_height(row,MlD(43),0);
-        auto* icon=lv_label_create(row);
-        lv_label_set_text(icon,icons[i]);lv_obj_set_style_text_font(icon,&font_awesome_30_1,0);
-        lv_obj_set_width(icon,MlD(32));lv_obj_move_to_index(icon,0);
+        lv_obj_set_style_min_height(row,row_height,0);
+        lv_obj_set_style_text_font(lv_obj_get_child(row,0),MlFont(MlText::HeroLight),0);
+        if(i==6&&!update.empty())lv_obj_set_style_text_font(lv_obj_get_child(row,1),MlFont(MlText::MetaBold),0);
+        AddIcon(row,icons[i],kHomeIconSize);
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId,SettingsScreen::Create);

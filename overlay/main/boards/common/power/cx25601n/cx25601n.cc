@@ -3,16 +3,21 @@
  * 寄存器与策略对齐 397 / MTK 参考；含欠压 BATFET 保护与再充 kick。
  */
 
+#include <algorithm>
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "cx25601n.h"
 #include "infra/tasks/task_create.h"
+#include "boards/common/display/frontlight.h"
 #include "boards/common/power/battery_gauge/battery_gauge.h"
+#include "boards/common/storage/sd_access.h"
+#include "wifi_station.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/power/power_lifecycle.h"
 
@@ -161,6 +166,52 @@ static void kick_recharge(int32_t vbat, uint32_t vreg_target) {
              ok ? cx25601n_chrg_stat_str(stat) : "read fail");
 }
 
+/**
+ * Monoleaf: what the battery gauge measures while running on battery, one line every 5 minutes and one for each standby.
+ * Log only; it is the baseline that power changes are compared with. Current is a sample every 10 s, so short panel
+ * refreshes are missed; the change of remaining_mah between lines includes them.
+ */
+static void trace_power(bool on_battery) {
+    static int64_t sum = 0;
+    static int32_t lowest = 0, highest = 0;
+    static uint32_t samples = 0;
+    static int64_t since = 0;
+    static bool standby = false;
+    const int64_t now = esp_timer_get_time();
+    const bool standby_now = SdAccessIsQuiescing();
+    // No line during standby itself: writing would be a cost of its own.
+    const bool changed = !on_battery || standby_now != standby;
+    if (samples && (changed || (!standby && now - since >= 300LL * 1000000))) {
+        int level = 0;
+        bool charging = false, discharging = false;
+        BatteryGauge::Sample gauge;
+        BatteryGauge::GetInstance().GetBatteryLevel(level, charging, discharging, &gauge);
+        ESP_LOGI("MlPower", "state=%s window=%us n=%u avg=%ldmA min=%ldmA max=%ldmA vbat=%umV remaining=%umAh wifi=%d light=%u",
+                 standby ? "standby" : "awake", static_cast<unsigned>((now - since) / 1000000),
+                 static_cast<unsigned>(samples), static_cast<long>(sum / samples), static_cast<long>(lowest),
+                 static_cast<long>(highest), static_cast<unsigned>(gauge.mv), static_cast<unsigned>(gauge.remaining_mah),
+                 WifiStation::GetInstance().IsConnected() ? 1 : 0,
+                 static_cast<unsigned>(Frontlight::GetInstance().target_brightness()));
+        samples = 0;
+    }
+    if (changed) {
+        samples = 0;
+        standby = standby_now;
+    }
+    int16_t ma = 0;
+    if (!on_battery || !BatteryGauge::GetInstance().ReadCurrentMa(ma)) return;
+    const int32_t drawn = -static_cast<int32_t>(ma);  // the gauge counts charging as positive
+    if (samples == 0) {
+        since = now;
+        sum = 0;
+        lowest = highest = drawn;
+    }
+    sum += drawn;
+    lowest = std::min(lowest, drawn);
+    highest = std::max(highest, drawn);
+    ++samples;
+}
+
 static void charger_vreg_task(void* arg) {
     (void)arg;
 
@@ -233,6 +284,7 @@ static void charger_vreg_task(void* arg) {
                      static_cast<unsigned>(input), static_cast<long>(vbat));
         }
         last_input = input_now;
+        trace_power(input_now == 0);
         if (input_now == 1 && idle && ima < 5 && vbat_below) {
             kick_recharge(vbat, vreg_target);
         }
@@ -397,7 +449,7 @@ esp_err_t cx25601n_init(const power_i2c_t* bus) {
     }
 
     s_ready = true;
-    if (FirmwareCreateTask(charger_vreg_task, "cx25601n_vreg", 3072, nullptr, 5, &s_vreg_task, tskNO_AFFINITY, 0) != pdPASS) {
+    if (FirmwareCreateTask(charger_vreg_task, "cx25601n_vreg", 4096, nullptr, 5, &s_vreg_task, tskNO_AFFINITY, 0) != pdPASS) {
         s_ready = false;
         return ESP_ERR_NO_MEM;
     }

@@ -8,17 +8,23 @@ root = Path(__file__).resolve().parents[1] / "overlay/main"
 source = r"""
 #include "update_notice.h"
 #include <cassert>
+#include <cstdlib>
 using namespace update_notice;
 int main() {
-    const int64_t now = 1800000000, late = 10 * kSettleUs;
-    assert(!Due(0, now, kSettleUs - 1, 0) && Due(0, now, kSettleUs, 0));          // not while starting
-    assert(!Due(now - kDay + 1, now, late, 0) && Due(now - kDay, now, late, 0));  // once a day
-    assert(Due(now + 5, now, late, 0));                                           // the clock was set back
-    assert(Due(now, 0, late, 0) && !Due(now, 0, late, late + 1));                 // no clock: the uptime alone decides
-    assert(!Due(0, now, late, late + 1));                                         // waiting after a failure
+    setenv("TZ", "<+07>-7", 1); tzset();
+    const int64_t late = 10 * kSettleUs, noon = 1800000000 / kDay * kDay + 5 * 3600;  // 12:00 in UTC+7
+    const int64_t day = DayOf(noon);
+    assert(DayOf(noon + 11 * 3600) == day && DayOf(noon + 12 * 3600) != day);      // the day ends at local midnight
+    assert(DayOf(0) == 0 && DayOf(kClockSet - 1) == 0 && DayOf(kClockSet) != 0);
+    assert(!Due(0, day, kSettleUs - 1, 0) && Due(0, day, kSettleUs, 0));           // not while starting
+    assert(!Due(day, day, late, 0));                                               // once a day
+    assert(Due(day, DayOf(noon + 12 * 3600), late, 0));                            // from the next day on, at once
+    assert(Due(day, DayOf(noon - kDay), late, 0));                                 // the clock was set back
+    assert(Due(day, 0, late, 0) && !Due(day, 0, late, late + 1));                  // no clock: the uptime decides
+    assert(!Due(0, day, late, late + 1));                                          // waiting after a failure
     // A device left on Home for a day without Internet asks once an hour at most.
     int asked = 0; int64_t wait = 0;
-    for (int64_t up = 0; up < kDay * 1000000; up += 5000000) if (Due(0, now, up, wait)) { ++asked; wait = up + kFailedUs; }
+    for (int64_t up = 0; up < kDay * 1000000; up += 5000000) if (Due(0, day, up, wait)) { ++asked; wait = up + kFailedUs; }
     assert(asked <= 24);
 }
 """

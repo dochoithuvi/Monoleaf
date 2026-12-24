@@ -178,7 +178,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
             result.notes="Connect to Wi-Fi before checking for updates."; return result;
         }
         if (SsidManager::GetInstance().GetSsidList().empty()) {
-            result.notes="No saved Wi-Fi. Add a network in Settings > Wi-Fi & USB, then retry."; return result;
+            result.notes="No saved Wi-Fi. Add a network in Settings > Wi-Fi & Bluetooth, then retry."; return result;
         }
         const int64_t close_deadline=esp_timer_get_time()+3000000;
         while (!WifiSetupIsClosed() && !cancelled() && esp_timer_get_time()<close_deadline)
@@ -495,12 +495,14 @@ void FirmwareUpdate::StoreNotice(const FirmwareCheckResult& result) {
                                                ? update_notice::kFailedUs : update_notice::kInterruptedUs));
         return;
     }
-    notice_not_before_.store(uptime + update_notice::kDay * 1000000);
     // Also a release that needs the USB installer: the page says so. No version: the running one is the latest.
     std::lock_guard<std::mutex> lock(notice_mutex_);
     LoadNotice();
     const int64_t clock = std::time(nullptr);
-    if (clock >= update_notice::kClockSet) notice_checked_ = clock;
+    const bool clock_set = clock >= update_notice::kClockSet;
+    if (clock_set) notice_checked_ = clock;
+    // With a clock the calendar day decides, so a device that stays on looks again on the next morning.
+    notice_not_before_.store(clock_set ? 0 : uptime + update_notice::kDay * 1000000);
     const bool changed = notice_.version != result.version;
     if (changed) {
         notice_ = {result.version, false};
@@ -519,7 +521,8 @@ void FirmwareUpdate::PollNotice(std::function<bool()> still_quiet) {
     {
         std::lock_guard<std::mutex> lock(notice_mutex_);
         LoadNotice();
-        if (!update_notice::Due(notice_checked_, std::time(nullptr), uptime, notice_not_before_.load())) return;
+        if (!update_notice::Due(update_notice::DayOf(notice_checked_), update_notice::DayOf(std::time(nullptr)), uptime,
+                                notice_not_before_.load())) return;
     }
     notice_not_before_.store(uptime + update_notice::kInterruptedUs);  // also when the queue has no room
     StartCheck(std::move(still_quiet), [](FirmwareCheckResult) {}, false);
