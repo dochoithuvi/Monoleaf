@@ -28,14 +28,30 @@ with tempfile.TemporaryDirectory() as d:
     write("infra/image/image_decode.h", """
         #pragma once
         #include <filesystem>
-        struct RasterImage{std::string file;};
-        inline bool DecodeImageFileToL8(const char* path,int,int,RasterImage& image){
+        struct RasterImage{std::string file;bool empty()const{return file.empty();}};
+        enum class ImageDecodeError:unsigned char{kNone,kInvalidData,kUnsupported,kNoMemory,kFileIo,kCancelled,kInvalidArgument,kFailed};
+        using Cancelled=bool(*)(void*);
+        inline int decodes=0;inline ImageDecodeError fail=ImageDecodeError::kNone;
+        inline bool Fails(ImageDecodeError* error){++decodes;if(fail==ImageDecodeError::kNone)return false;*error=fail;return true;}
+        inline bool DecodeImageFileToL8(const char* path,int,int,RasterImage& image,Cancelled=nullptr,void* =nullptr,ImageDecodeError* error=nullptr){
+            if(Fails(error))return false;
             if(!std::filesystem::is_regular_file(path))return false;
             image.file=path;return true;
         }
-        inline bool DecodeImageToL8(const unsigned char* data,size_t n,int,int,RasterImage& image){
+        inline bool DecodeImageToL8(const unsigned char* data,size_t n,int,int,RasterImage& image,Cancelled=nullptr,void* =nullptr,ImageDecodeError* error=nullptr){
+            if(Fails(error))return false;
             image.file="inside:"+std::string(reinterpret_cast<const char*>(data),n);return true;
         }
+    """)
+    write("business/reader/list_thumbnail_cache.h", """
+        #pragma once
+        #include <map>
+        #include <tuple>
+        #include "infra/image/image_decode.h"
+        inline std::map<std::tuple<std::string,size_t,int64_t>,RasterImage> kept;
+        inline bool GetListThumbnail(const char* p,int,int,size_t b,int64_t m,RasterImage& out){auto i=kept.find({p,b,m});if(i==kept.end())return false;out=i->second;return true;}
+        inline bool ListThumbnailUnavailable(const char* p,size_t b,int64_t m){auto i=kept.find({p,b,m});return i!=kept.end()&&i->second.empty();}
+        inline void CacheListThumbnail(const char* p,int,int,size_t b,int64_t m,const RasterImage& i){kept[{p,b,m}]=i;}
     """)
     write("infra/storage/sd_paths.h", f'''
         #pragma once
@@ -78,22 +94,25 @@ with tempfile.TemporaryDirectory() as d:
     def tag(version, body, flags=0): return b"ID3" + bytes([version, 0, flags]) + safe(len(body)) + body + b"\xff\xfbmusic"
     def f3(name, body, flags=0): return name + struct.pack(">IH", len(body), flags) + body
     def f4(name, body, flags=0): return name + safe(len(body)) + struct.pack(">H", flags) + body
+    J = b"\xff\xd8\xff"
     def apic(image, kind=3, encoding=0, text=b""): return bytes([encoding]) + b"image/jpeg\0" + bytes([kind]) + text + (b"\0\0" if encoding == 1 else b"\0") + image
     title = b"\0A long enough title"
     pad = bytes(64)
     tags = {
-        "v3": (tag(3, f3(b"TIT2", title) + f3(b"APIC", apic(b"PICTURE-V3")) + pad), "PICTURE-V3"),
-        "v3_front_last": (tag(3, f3(b"APIC", apic(b"ICON-FIRST", 1)) + f3(b"APIC", apic(b"FRONT-LAST")) + pad), "FRONT-LAST"),
-        "v3_utf16": (tag(3, f3(b"APIC", apic(b"PICTURE-16", 3, 1, "Bìa".encode("utf-16")))), "PICTURE-16"),
-        "v3_extended": (tag(3, struct.pack(">I", 6) + bytes(6) + f3(b"APIC", apic(b"PICTURE-EX")), 0x40), "PICTURE-EX"),
-        "v3_unsync": (tag(3, unsync(f3(b"TIT2", title) + f3(b"APIC", apic(b"\xff\x00JPEG\xff\xe0END"))), 0x80), b"\xff\x00JPEG\xff\xe0END"),
-        "v4": (tag(4, f4(b"TIT2", b"\3" + b"x" * 200) + f4(b"APIC", apic(b"PICTURE-V4" + b"." * 300))), "PICTURE-V4" + "." * 300),
-        "v4_length": (tag(4, f4(b"APIC", safe(40) + unsync(apic(b"\xff\xe0PICTURE")), 0x03)), b"\xff\xe0PICTURE"),
-        "v2": (tag(2, b"TT2" + b"\0\0\x14" + title[:20] + b"PIC" + b"\0\0\x12" + b"\0JPG\3\0" + b"PICTURE-V2.."), "PICTURE-V2.."),
+        "v3": (tag(3, f3(b"TIT2", title) + f3(b"APIC", apic(J + b"PICTURE-V3")) + pad), "PICTURE-V3"),
+        "v3_front_last": (tag(3, f3(b"APIC", apic(J + b"ICON-FIRST", 1)) + f3(b"APIC", apic(J + b"FRONT-LAST")) + pad), "FRONT-LAST"),
+        "v3_utf16": (tag(3, f3(b"APIC", apic(J + b"PICTURE-16", 3, 1, "Bìa".encode("utf-16")))), "PICTURE-16"),
+        "v3_extended": (tag(3, struct.pack(">I", 6) + bytes(6) + f3(b"APIC", apic(J + b"PICTURE-EX")), 0x40), "PICTURE-EX"),
+        "v3_unsync": (tag(3, unsync(f3(b"TIT2", title) + f3(b"APIC", apic(J + b"\xff\x00JPEG\xff\xe0END"))), 0x80), b"\xff\x00JPEG\xff\xe0END"),
+        "v4": (tag(4, f4(b"TIT2", b"\3" + b"x" * 200) + f4(b"APIC", apic(J + b"PICTURE-V4" + b"." * 300))), "PICTURE-V4" + "." * 300),
+        "v4_length": (tag(4, f4(b"APIC", safe(40) + unsync(apic(J + b"\xff\xe0PICTURE")), 0x03)), b"\xff\xe0PICTURE"),
+        "v2": (tag(2, b"TT2" + b"\0\0\x14" + title[:20] + b"PIC" + b"\0\0\x15" + b"\0JPG\3\0" + J + b"PICTURE-V2.."), "PICTURE-V2.."),
+        "link": (tag(3, f3(b"APIC", b"\0-->\0\3\0http://example.com/cover.jpg")), None),
+        "gif_then_jpeg": (tag(3, f3(b"APIC", apic(b"GIF89a........")) + f3(b"APIC", apic(J + b"SECOND", 0))), "SECOND"),
         "none": (tag(3, f3(b"TIT2", title) + pad), None),
-        "compressed": (tag(3, f3(b"APIC", apic(b"SQUEEZED.."), 0x80)), None),
-        "too_long": (tag(3, b"APIC" + struct.pack(">IH", 1 << 30, 0) + apic(b"CUT.......")), None),
-        "cut": (tag(3, f3(b"APIC", apic(b"P" * 500)))[:200], None),
+        "compressed": (tag(3, f3(b"APIC", apic(J + b"SQUEEZED.."), 0x80)), None),
+        "too_long": (tag(3, b"APIC" + struct.pack(">IH", 1 << 30, 0) + apic(J + b"CUT.......")), None),
+        "cut": (tag(3, f3(b"APIC", apic(J + b"P" * 500)))[:200], None),
         "empty": (b"", None), "no_tag": (b"\xff\xfb" * 40, None), "bad_size": (b"ID3\3\0\0\xff\xff\xff\xff" + pad, None),
         "unended_text": (tag(3, f3(b"APIC", b"\0" + b"m" * 40)), None),
     }
@@ -101,8 +120,8 @@ with tempfile.TemporaryDirectory() as d:
     (tmp / "tags").mkdir()
     for name, (data, image) in tags.items():
         (tmp / "tags" / (name + ".mp3")).write_bytes(data)
-        literal = None if image is None else "".join("\\%03o" % c for c in (image.encode() if isinstance(image, str) else image))
-        size = 0 if image is None else len(image)
+        literal = None if image is None else "".join("\\%03o" % c for c in J + (image.encode() if isinstance(image, str) else image))
+        size = 0 if image is None else len(J) + len(image)
         checks += f'fs::copy_file("{tmp}/tags/{name}.mp3",cards+"{name}.mp3");assert(MlAudioDecodeCover(cards+"{name}.mp3",60,80,image)=={str(image is not None).lower()});'
         if image is not None: checks += f'assert(image.file=="inside:"+std::string("{literal}",{size}));'
         checks += "\n"
@@ -112,6 +131,7 @@ with tempfile.TemporaryDirectory() as d:
     checks += f'for(int n=0;n<{len(whole)};n+=3){{const auto p=cards+"t"+std::to_string(n)+".mp3";fs::copy_file("{tmp}/tags/t"+std::to_string(n)+".mp3",p);MlAudioDecodeCover(p,60,80,image);}}'
     write("test.cc", """
         #include "monoleaf_audio.h"
+        #include "business/reader/list_thumbnail_cache.h"
         #include "boards/common/storage/sd_access.h"
         #include "infra/image/image_decode.h"
         #include "infra/storage/sd_paths.h"
@@ -155,9 +175,23 @@ with tempfile.TemporaryDirectory() as d:
             assert((MlAudioChapters(loose)==std::vector<std::string>{loose})&&MlAudioTitle(part)=="CD 1");
             assert(MlAudioLibrary(MlAudioScan({},&ready)).size()==6);
             // Any picture beside the chapters is the cover, a known name wins; without one the MP3 itself is read.
-            file(cards+"Nam Cao/Chí Phèo/zz.png");assert(MlAudioDecodeCover(x,60,80,image)&&image.file.ends_with("/zz.png"));
-            file(cards+"Nam Cao/Chí Phèo/Folder.JPG");assert(MlAudioDecodeCover(x,60,80,image)&&image.file.ends_with("/Folder.JPG"));
+            file(cards+"Nam Cao/Chí Phèo/zz.png");MlAudioForgetCovers();assert(MlAudioDecodeCover(x,60,80,image)&&image.file.ends_with("/zz.png"));
+            file(cards+"Nam Cao/Chí Phèo/Folder.JPG");MlAudioForgetCovers();assert(MlAudioDecodeCover(x,60,80,image)&&image.file.ends_with("/Folder.JPG"));
             assert(!MlAudioDecodeCover(y,60,80,image));
+            // A cover, and "no cover", are looked up once; a passing failure is tried again, a damaged picture is not.
+            decodes=0;assert(MlAudioDecodeCover(x,60,80,image)&&!MlAudioDecodeCover(y,60,80,image)&&decodes==0);
+            const auto entries=kept.size();file(cards+"Nam Cao/Lão Hạc/cover.png");
+            assert(!MlAudioDecodeCover(y,60,80,image)&&kept.size()==entries);
+            MlAudioForgetCovers();fail=ImageDecodeError::kNoMemory;assert(!MlAudioDecodeCover(y,60,80,image)&&kept.size()==entries&&decodes==1);
+            fail=ImageDecodeError::kInvalidData;assert(!MlAudioDecodeCover(y,60,80,image)&&decodes==2&&!MlAudioDecodeCover(y,60,80,image)&&decodes==2);
+            fail=ImageDecodeError::kNone;MlAudioForgetCovers();assert(MlAudioDecodeCover(y,60,80,image)&&decodes==3);
+            // Volumes of a series are books of their own and carry its name; discs and plain numbers are parts.
+            const std::string v1=cards+"Kim Dung/Thiên Long/Tập 1/01.mp3",v2=cards+"Kim Dung/Thiên Long/Tập 2/CD 1/01.mp3",n1=cards+"Dune/01/a.mp3",n2=cards+"Dune/02/a.mp3";
+            for(const auto& p:{v1,v2,n1,n2})file(p);
+            assert(MlAudioTitle(v1)=="Thiên Long · Tập 1"&&MlAudioTitle(v2)=="Thiên Long · Tập 2"&&MlAudioShelf(v2)=="Kim Dung");
+            assert((MlAudioChapters(v1)==std::vector<std::string>{v1})&&(MlAudioChapters(n1)==std::vector<std::string>{n1,n2})&&MlAudioTitle(n2)=="Dune");
+            const std::string top=cards+"Vol. 3/01.mp3",word=cards+"Tapestry/Volcano 2/01.mp3";file(top);file(word);
+            assert(MlAudioTitle(top)=="Vol. 3"&&MlAudioShelf(top).empty()&&MlAudioTitle(word)=="Volcano 2");
             TAGS
             available=false;assert(MlAudioScan({},&ready).empty()&&!ready);
             available=true;quiescing=true;assert(MlAudioScan({},&ready).empty()&&!ready);

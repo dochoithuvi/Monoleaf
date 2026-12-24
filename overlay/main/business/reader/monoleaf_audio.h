@@ -14,6 +14,8 @@ std::string MlAudioShelf(const std::string& path);
 std::string MlAudioPlaybackPath(const std::string& path);
 std::vector<std::string> MlAudioLibrary(const std::vector<std::string>& tracks);
 std::vector<std::string> MlAudioChapters(const std::string& path);
+// The user asked for a new look at the card: covers and "no cover" answers in memory are not used again.
+void MlAudioForgetCovers();
 bool MlAudioDecodeCover(const std::string& path,int w,int h,RasterImage& out);
 std::vector<std::string> MlAudioScan(const std::string& folder = {}, bool* ready = nullptr);
 // Separate mixed history: the reader's own book-only snapshot remains unchanged.

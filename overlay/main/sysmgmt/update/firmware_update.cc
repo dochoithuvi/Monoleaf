@@ -136,7 +136,7 @@ bool FirmwareUpdate::VersionChecked() const {
 #if METALIO_MINIMAL_UI
 /* ---------- Monoleaf: cập nhật từ GitHub Releases thay cho máy chủ Cloud Zao ---------- */
 static constexpr const char* kMonoleafReleasesApi =
-    "https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=5";
+    "https://api.github.com/repos/dochoithuvi/Monoleaf/releases?per_page=3";
 // Compatibility is derived from the actual on-device data partitions, not a version guess.
 // A mismatched or unreadable resource/font partition must use the web installer.
 static std::string PartitionHash(const char* label, uint32_t address, uint32_t size) {

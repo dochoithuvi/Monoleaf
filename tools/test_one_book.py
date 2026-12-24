@@ -48,11 +48,12 @@ assert "RefreshClock" not in home[home.index("static void BuildAtelier("):]
 assert "lv_obj_align(s.streak,LV_ALIGN_TOP_RIGHT,-kMargin,kClockY);" in one
 assert one.index("s.streak=MlRow(root,4);") < one.index("if(s.path.empty())return;")
 assert "AddNotice(root,0,kNoticeY,kPanelW,kNoticeH," in one
-# Audio took the corner of Search, which moved to the bottom; the Audio page keeps the words of the Library in place.
-assert grid.index('"Audio"') < grid.index("lv_obj_set_pos(audio, kPanelW - kMargin - kWordW, kTabsY);") < grid.index("lv_obj_set_pos(search, kMargin, kPagerY);")
+# Audio is the fourth word of the line, spaced like the others, and the Audio page draws the same line.
+assert "MonoleafLibrary_OneBookWords(root, s.filter," in grid and "lv_obj_set_pos(search, kMargin, kPagerY);" in grid
+assert 'names[kWords] = {"Books", "Authors", "Collections", "Audio"}' in library
 audio = (root / "ui/home/monoleaf_audiobooks.cc").read_text()
 listing = audio[audio.index("void BuildOneBookList("):audio.index("bool OnListKey(")]
-for action in ("OpenBooks", "Rescan", "TurnList", "MlTab::Transfer"):
+for action in ("MonoleafLibrary_OneBookWords(root,3,", "MonoleafLibrary_OpenList(", "OpenBooks", "Rescan", "TurnList", "MlTab::Transfer"):
     assert action in listing, action
 
 # Library: the real fitting code fills the tile for every shape of cover, so the covers of a row have one height.
@@ -138,6 +139,11 @@ int main() {
         for (int j = 0; j < i; ++j) assert(Apart(Tile(i), Tile(j)) && Apart(GroupRow(i), GroupRow(j)));
     }
     assert(kPagerY + kPagerH <= kPanelH);
+    // The four words: margins kept, equal space between them, room to touch.
+    const int words[] = {90, 121, 172, 86}; int x[4];
+    const int gap = SpreadWords(words, 4, x);
+    assert(x[0] == kMargin && x[3] + words[3] == kPanelW - kMargin && gap >= 24);
+    for (int i = 0; i < 3; ++i) { const int space = x[i + 1] - x[i] - words[i]; assert(space >= gap && space <= gap + 2); }
     // Audiobooks: rows between the words and the pager, cover inside its row, room for two lines of text (42 + 25 px fonts).
     for (int i = 0; i < kAudioRows; ++i) {
         const Box b = AudioRow(i);

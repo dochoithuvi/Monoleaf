@@ -162,7 +162,7 @@ void TurnList(int delta){
     list.page=next;ShowList();
 }
 void OpenBooks(lv_event_t*){lv_async_call([](void*){ScreenNavigateReplace(MonoleafLibrary_Create);},nullptr);}
-void Rescan(lv_event_t*){list.retries=0;list.scanning=false;RefreshList();}
+void Rescan(lv_event_t*){MlAudioForgetCovers();list.retries=0;list.scanning=false;RefreshList();}
 lv_obj_t* PendingPlayer(){
     auto path=std::move(pending);pending.clear();
     if(path.empty())path=last_path;
@@ -475,11 +475,12 @@ void BuildOneBookList(lv_obj_t* scr){
         return box;
     };
     constexpr int right=kPanelW-kMargin-kWordW;
-    word("Books",OpenBooks,kMargin,kTabsY,kWordW,kTabsH,LV_ALIGN_LEFT_MID);
-    auto* title=MlLabel(root,"Audio",MlText::BodyBold,kWordW);
-    lv_obj_set_style_text_align(title,LV_TEXT_ALIGN_RIGHT,0);
-    const auto bold=lv_font_get_line_height(MlFont(MlText::BodyBold));
-    lv_obj_set_height(title,bold);lv_obj_set_pos(title,right,kTabsY+(kTabsH-bold)/2);
+    MonoleafLibrary_OneBookWords(root,3,[](lv_event_t* e){
+        const auto word=reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+        if(word==3)return;
+        MonoleafLibrary_OpenList(static_cast<int>(word));
+        OpenBooks(nullptr);
+    },nullptr);
     list.per=kAudioRows;list.art_w=kAudioArtW;list.art_h=kAudioArtH;
     for(int i=0;i<list.per;++i){
         const Box place=AudioRow(i);

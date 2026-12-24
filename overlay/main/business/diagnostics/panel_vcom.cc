@@ -16,6 +16,8 @@
 #include "config.h"
 #include "sysmgmt/power/policy/power_policy.h"
 
+extern "C" bool usb_serial_jtag_is_connected(void);
+
 static const char* TAG = "PanelVcom";
 
 struct Request {
@@ -183,24 +185,14 @@ static void Worker(void*) {
         ESP_LOGW(TAG, "boot read unavailable code=%s stage=%s; black depth fallback selected", error, s_stage);
     }
     s_busy.store(false);
-    if (error) {
-        // Monoleaf diagnostic (log only): read the stored calibration once more a little later and report what
-        // the Bluetooth chip answers. The value is NOT applied; the fallback selected above stays in force.
-        vTaskDelay(pdMS_TO_TICKS(3000));
-        PowerNeedHold hold(PowerNeed::StandbyInhibit);
-        const auto diag = PanelCalibrationStorageRead();
-        if (diag.error) {
-            ESP_LOGW("PanelVcomDiag", "reread code=%s stage=%s; fallback kept", diag.error, diag.stage);
-        } else {
-            ESP_LOGW("PanelVcomDiag", "reread ok vcom_mv=%d; not applied, fallback kept", diag.vcom_mv);
-        }
-    }
     char input[384]{};
     size_t length = 0;
     bool overflow = false;
     for (;;) {
         Request request{};
-        if (xQueueReceive(s_queue, &request, 0) == pdTRUE) {
+        // Monoleaf: poll the serial port only while a computer is connected; otherwise sleep until a request arrives.
+        const bool host = s_usb && usb_serial_jtag_is_connected();
+        if (xQueueReceive(s_queue, &request, host ? 0 : pdMS_TO_TICKS(1000)) == pdTRUE) {
             error = Execute(request);
             RecordResult(error);
             if (error) {
@@ -215,10 +207,7 @@ static void Worker(void*) {
             }
         }
         uint8_t bytes[64];
-        const int count = s_usb ? usb_serial_jtag_read_bytes(bytes, sizeof(bytes), pdMS_TO_TICKS(50)) : 0;
-        if (!s_usb) {
-            vTaskDelay(pdMS_TO_TICKS(50));
-        }
+        const int count = host ? usb_serial_jtag_read_bytes(bytes, sizeof(bytes), pdMS_TO_TICKS(50)) : 0;
         for (int i = 0; i < count; ++i) {
             if (bytes[i] == '\r' || bytes[i] == '\n') {
                 if (overflow) {

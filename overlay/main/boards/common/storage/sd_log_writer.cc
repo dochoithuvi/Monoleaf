@@ -290,7 +290,9 @@ static void EraseExportedCrash() {
 }
 
 static void Writer(void*) {
+    bool start_reported = false;
     for (;;) {
+        bool flushed = false;
         // NVS takes the Flash gate; acquire it before entering the file lock domain.
         if (s_persist.exchange(false)) {
             Settings settings("display", true);
@@ -300,8 +302,13 @@ static void Writer(void*) {
         {
             std::lock_guard<std::mutex> lock(s_file_mu);
             if (s_enabled.load()) {
-                FlushLocked();
+                flushed = FlushLocked();
             }
+        }
+        // Monoleaf: the ring overflows before the card is ready; say how much of the start is missing.
+        if (flushed && !start_reported) {
+            start_reported = true;
+            if (const unsigned lost = s_dropped.load()) ESP_LOGW("SdLog", "start of log lost bytes=%u", lost);
         }
         if (erase_crash) {
             EraseExportedCrash();

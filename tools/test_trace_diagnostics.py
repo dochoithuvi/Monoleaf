@@ -55,10 +55,9 @@ assert 'ESP_LOGW("PanelVcomDiag", "timeout cmd=%s' in storage
 assert "CopyCommandName(command_name, sizeof(command_name), command);" in storage
 assert "CopyCommandName(s_last_other, sizeof(s_last_other), s_line);" in storage, "long lines: command name only"
 vcom = read("business/diagnostics/panel_vcom.cc")
-diag = vcom[vcom.index("Monoleaf diagnostic (log only)"):vcom.index("char input[384]")]
-assert "PanelCalibrationStorageRead()" in diag
-assert "apply" not in diag.replace("not applied", ""), "the diagnostic reread must not apply the value"
-assert "PanelCalibrationStorageWrite" not in diag
+worker = vcom[vcom.index("static void Worker("):vcom.index("void PanelVcomInit(")]
+assert worker.count("Execute(boot)") == 1 and "PanelCalibrationStorage" not in worker, "one boot read, no second one"
+assert "usb_serial_jtag_is_connected();" in worker and "host ? 0 : pdMS_TO_TICKS(1000)" in worker, "no serial polling without a computer"
 
 # The counters themselves, compiled and run on the host.
 STUBS = {

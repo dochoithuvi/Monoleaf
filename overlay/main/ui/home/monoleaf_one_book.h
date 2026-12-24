@@ -39,8 +39,17 @@ inline constexpr int kGridCols = 3, kGridRows = 3, kPerPage = kGridCols * kGridR
 inline constexpr int kTileW = 188, kTileH = 282, kTileGapX = 24, kTileGapY = 30, kGridY = 136;
 inline constexpr int kTabsY = 30, kTabsH = 84, kGroupRowH = 102;
 inline constexpr int kPagerY = 1108, kPagerH = 88;
-inline constexpr int kWordW = 130, kWordGap = 34;  // Audio, Search, Import; space after a list name
+inline constexpr int kWordW = 130;  // Search, Refresh, Import
 inline constexpr int kPageLabelW = 300, kArrowW = 84, kArrowGap = 56;
+/** @brief Places n words on one line: the first at the left margin, the last at the right one, equal space between. */
+inline int SpreadWords(const int* widths, int n, int* x) {
+    int sum = 0;
+    for (int i = 0; i < n; ++i) sum += widths[i];
+    const int gap = std::max(0, kPanelW - 2 * kMargin - sum) / (n - 1);
+    for (int i = 0, at = kMargin; i < n; at += widths[i] + gap, ++i) x[i] = at;
+    x[n - 1] = kPanelW - kMargin - widths[n - 1];
+    return gap;
+}
 /** @brief Left edge of the previous (0) and next (1) arrow, either side of "1 / 6". */
 inline int ArrowX(int i) {
     return i ? kPanelW / 2 + kArrowGap : kPanelW / 2 - kArrowGap - kArrowW;

@@ -97,7 +97,7 @@ struct LibraryUi {
     bool one = false;                 // One book style: cover grid
     RowUi rows[kMaxRows];
     RowUi names[one_book::kPerPage];  // One book: author and collection rows (title, status)
-    lv_obj_t* tab_labels[3] = {};
+    lv_obj_t* tab_labels[4] = {};  // One book: also Audio, which is a page of its own
     lv_obj_t* tab_row = nullptr;
     lv_obj_t* search_label = nullptr;
     lv_obj_t* arrows[2] = {};
@@ -1019,44 +1019,57 @@ static lv_obj_t* RoundIconButton(lv_obj_t* parent, const char* symbol, lv_event_
     return button;
 }
 
+static int s_open_filter = 0;
+void MonoleafLibrary_OpenList(int filter) { s_open_filter = std::clamp(filter, 0, 2); }
+
+lv_obj_t* MonoleafLibrary_OneBookWords(lv_obj_t* root, int selected, lv_event_cb_t cb, lv_obj_t** labels) {
+    using namespace one_book;
+    constexpr int kWords = 4;
+    static const char* const names[kWords] = {"Books", "Authors", "Collections", "Audio"};
+    int width[kWords], x[kWords];
+    for (int i = 0; i < kWords; ++i) {
+        lv_point_t bold{};  // the places are for the bold form, so choosing another word moves nothing
+        lv_text_get_size(&bold, names[i], MlFont(MlText::BodyBold), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        width[i] = static_cast<int>(bold.x);
+    }
+    const int gap = SpreadWords(width, kWords, x);
+    auto* row = MlBox(root, false);
+    lv_obj_set_pos(row, 0, kTabsY);
+    lv_obj_set_size(row, kPanelW, kTabsH);
+    for (int i = 0; i < kWords; ++i) {
+        auto* word = MlWordButton(row, names[i], cb, i);
+        const int left = i ? x[i] - gap / 2 : kMargin;
+        const int right = i + 1 < kWords ? x[i] + width[i] + gap / 2 : kPanelW - kMargin;
+        lv_obj_set_pos(word, left, 0);
+        lv_obj_set_size(word, right - left, kTabsH);
+        auto* label = lv_obj_get_child(word, 0);
+        if (i == selected) lv_obj_set_style_text_font(label, MlFont(MlText::BodyBold), 0);
+        // By the start of the word: bold and regular begin at the same pixel; the last one ends at the margin.
+        if (i + 1 < kWords) lv_obj_align(label, LV_ALIGN_LEFT_MID, x[i] - left, 0);
+        else lv_obj_align(label, LV_ALIGN_RIGHT_MID, 0, 0);
+        if (labels) labels[i] = label;
+    }
+    return row;
+}
+
 static void BuildOneBookLibrary(lv_obj_t* scr) {
     using namespace one_book;
     auto* root = MlBox(scr, false);
     lv_obj_set_size(root, LV_HOR_RES, LV_VER_RES);
 
-    // Books  Authors  Collections             Audio
-    s.tab_row = MlBox(root, false);
-    lv_obj_set_pos(s.tab_row, kMargin, kTabsY);
-    lv_obj_set_size(s.tab_row, kPanelW - 2 * kMargin - kWordW, kTabsH);
-    const char* names[] = {"Books", "Authors", "Collections"};
-    lv_coord_t x = 0;
-    for (int i = 0; i < 3; ++i) {
-        // Room for the bold form, so that choosing a list moves nothing.
-        lv_point_t bold{};
-        lv_text_get_size(&bold, names[i], MlFont(MlText::BodyBold), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        const lv_coord_t width = static_cast<lv_coord_t>(bold.x) + kWordGap;
-        auto* tab = MlWordButton(s.tab_row, names[i], OnFilter, i);
-        s.tab_labels[i] = lv_obj_get_child(tab, 0);
-        lv_obj_set_pos(tab, x, 0);
-        lv_obj_set_size(tab, width, kTabsH);
-        lv_obj_align(s.tab_labels[i], LV_ALIGN_LEFT_MID, 0, 0);
-        x += width;
-    }
+    s.tab_row = MonoleafLibrary_OneBookWords(root, s.filter, [](lv_event_t* e) {
+        if (reinterpret_cast<intptr_t>(lv_event_get_user_data(e)) != 3) return OnFilter(e);
+        lv_async_call([](void*) { ScreenNavigateReplace(MonoleafAudiobooks_Create); }, nullptr);
+    }, s.tab_labels);
     const lv_coord_t bold_line = lv_font_get_line_height(MlFont(MlText::BodyBold));
     s.group_back = MlWordButton(root, "", [](lv_event_t*) { LeaveGroup(); });
     lv_obj_set_pos(s.group_back, kMargin, kTabsY);
-    lv_obj_set_size(s.group_back, kPanelW - 2 * kMargin - kWordW, kTabsH);
+    lv_obj_set_size(s.group_back, kPanelW - 2 * kMargin, kTabsH);
     auto* group = lv_obj_get_child(s.group_back, 0);
     lv_obj_set_style_text_font(group, MlFont(MlText::BodyBold), 0);
     lv_label_set_long_mode(group, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(group, kPanelW - 2 * kMargin - kWordW, bold_line);
+    lv_obj_set_size(group, kPanelW - 2 * kMargin, bold_line);
     lv_obj_add_flag(s.group_back, LV_OBJ_FLAG_HIDDEN);
-    auto* audio = MlWordButton(root, "Audio", [](lv_event_t*) {
-        lv_async_call([](void*) { ScreenNavigateReplace(MonoleafAudiobooks_Create); }, nullptr);
-    });
-    lv_obj_set_pos(audio, kPanelW - kMargin - kWordW, kTabsY);
-    lv_obj_set_size(audio, kWordW, kTabsH);
-    lv_obj_align(lv_obj_get_child(audio, 0), LV_ALIGN_RIGHT_MID, 0, 0);
 
     for (int i = 0; i < kPerPage; ++i) {
         const Box tile = Tile(i);
@@ -1133,6 +1146,7 @@ lv_obj_t* MonoleafLibrary_Create() {
     }
     s = LibraryUi{};
     s.one = HomeMinimal_IsOneBook();
+    s.filter = std::exchange(s_open_filter, 0);
     std::vector<std::string> recent;
     BookHomeSnapshotLoadRecentAbsPaths(recent);
     s.latest = recent.empty() ? std::string() : recent.front();

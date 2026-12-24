@@ -21,6 +21,7 @@ inline constexpr int kMaxFrames = 256;
 struct Picture {
     std::unique_ptr<uint8_t[]> bytes;
     size_t size = 0;
+    bool no_memory = false;  // there may be a picture, but it could not be read now
     size_t start = 0;  // the image begins here, after the frame's own text
     const uint8_t* data() const { return bytes.get() + start; }
     size_t length() const { return size - start; }
@@ -31,14 +32,21 @@ class TagReader {
 public:
     TagReader(FILE* file, uint32_t left) : file_(file), left_(left) {}
     void Unsynchronise() { unsync_ = true; }
+    void StopWhen(bool (*stop)()) { stop_ = stop; }
     uint32_t Left() const { return left_; }
     bool Read(uint8_t* out, uint32_t n) {
         if (!unsync_) {
-            if (n > left_ || std::fread(out, 1, n, file_) != n) return false;
-            left_ -= n;
+            if (n > left_) return false;
+            while (n) {  // in pieces: a transfer over USB must not wait for a whole picture
+                const uint32_t part = std::min<uint32_t>(n, 32 * 1024);
+                if ((stop_ && stop_()) || std::fread(out, 1, part, file_) != part) return false;
+                left_ -= part;
+                out += part;
+                n -= part;
+            }
             return true;
         }
-        for (uint32_t i = 0; i < n; ++i) if (!Byte(out[i])) return false;
+        for (uint32_t i = 0; i < n; ++i) if ((stop_ && i % 32768 == 0 && stop_()) || !Byte(out[i])) return false;
         return true;
     }
     bool Skip(uint32_t n) {
@@ -69,6 +77,7 @@ private:
     }
     FILE* file_;
     uint32_t left_;
+    bool (*stop_)() = nullptr;
     bool unsync_ = false, after_ff_ = false;
 };
 
@@ -105,14 +114,20 @@ inline size_t ImageStart(const uint8_t* p, size_t n, bool v22, int& type) {
     return at < n ? at : 0;
 }
 
+/** @brief JPEG or PNG: a link, GIF or BMP in the frame is no cover. */
+inline bool IsImage(const uint8_t* p, size_t n) {
+    return (n > 3 && p[0] == 0xFF && p[1] == 0xD8 && p[2] == 0xFF) || (n > 8 && std::memcmp(p, "\x89PNG\r\n\x1a\n", 8) == 0);
+}
+
 /** @brief Reads the front cover, or else the first picture, of the open MP3. False when there is none. */
-inline bool ReadPicture(FILE* file, Picture& out) {
+inline bool ReadPicture(FILE* file, Picture& out, bool (*stop)() = nullptr) {
     uint8_t h[10];
     uint32_t tag = 0;
     if (!file || std::fread(h, 1, 10, file) != 10 || std::memcmp(h, "ID3", 3) != 0 || h[3] < 2 || h[3] > 4 ||
         !SyncSafe(h + 6, tag)) return false;
     const bool v22 = h[3] == 2, v24 = h[3] == 4;
     TagReader reader(file, tag);
+    reader.StopWhen(stop);
     if ((h[5] & 0x80) && !v24) reader.Unsynchronise();
     if (!v22 && (h[5] & 0x40)) {  // extended header
         uint32_t extra = 0;
@@ -140,7 +155,11 @@ inline bool ReadPicture(FILE* file, Picture& out) {
         }
         Picture next;
         next.bytes.reset(new (std::nothrow) uint8_t[size]);
-        if (!next.bytes || !reader.Read(next.bytes.get(), size)) break;
+        if (!next.bytes) {
+            out.no_memory = true;
+            break;
+        }
+        if (!reader.Read(next.bytes.get(), size)) break;
         next.size = size;
         uint8_t* p = next.bytes.get();
         size_t before = 0;  // group byte and data length in front of the frame's content
@@ -158,7 +177,7 @@ inline bool ReadPicture(FILE* file, Picture& out) {
         } else if (flags & 0x20) before = 1;
         int type = 0;
         const size_t start = next.size > before ? ImageStart(p + before, next.size - before, v22, type) : 0;
-        if (!start) continue;
+        if (!start || !IsImage(p + before + start, next.size - before - start)) continue;
         next.start = before + start;
         if (!found || type == 3) out = std::move(next);
         found = true;
@@ -185,12 +204,11 @@ inline int CoverRank(const std::string& name) {
     return low.find("cover") != std::string::npos || low.find("front") != std::string::npos ? rank : rank + 1;
 }
 
-/** @brief "CD 1", "Disc 02", "Part 3", "Phần 2", "Tập 4" or just "05": a part of the book in the folder above it. */
-inline bool IsPartFolder(const std::string& name) {
+/** @brief One of the words, or none when `bare`, followed by a number of up to three digits. */
+template <size_t N>
+bool IsNumbered(const std::string& name, const char* const (&words)[N], bool bare) {
     std::string low = name;
     for (char& c : low) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    const char* words[] = {"cd", "disc", "disk", "part", "side", "volume", "vol", "phần", "phẦn", "phan",
-                           "tập", "tẬp", "tap", "quyển", "quyỂn", "quyen"};
     size_t at = 0;
     for (const char* word : words) {
         const size_t n = std::strlen(word);
@@ -199,10 +217,23 @@ inline bool IsPartFolder(const std::string& name) {
             break;
         }
     }
+    if (!at && !bare) return false;
     while (at < low.size() && std::strchr(" ._-#", low[at])) ++at;
     const size_t digits = at;
     while (at < low.size() && low[at] >= '0' && low[at] <= '9') ++at;
     return at > digits && at - digits <= 3 && at == low.size();
+}
+
+/** @brief "CD 1", "Disc 02", "Part 3", "Phần 2" or just "05": a part of the book in the folder above it. */
+inline bool IsPartFolder(const std::string& name) {
+    static constexpr const char* kWords[] = {"cd", "disc", "disk", "part", "side", "phần", "phẦn", "phan"};
+    return IsNumbered(name, kWords, true);
+}
+
+/** @brief "Tập 1", "Quyển 2", "Vol. 3": a book of its own in a series, which needs the series' name beside it. */
+inline bool IsVolumeFolder(const std::string& name) {
+    static constexpr const char* kWords[] = {"volume", "vol", "tập", "tẬp", "tap", "quyển", "quyỂn", "quyen", "book"};
+    return IsNumbered(name, kWords, false);
 }
 
 }  // namespace ml_audio_art

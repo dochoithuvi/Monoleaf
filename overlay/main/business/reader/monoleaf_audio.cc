@@ -1,6 +1,7 @@
 #include "monoleaf_audio.h"
 #include "monoleaf_audio_art.h"
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <unordered_set>
@@ -11,6 +12,7 @@
 #include <mutex>
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/book_home_snapshot.h"
+#include "business/reader/list_thumbnail_cache.h"
 #include "infra/image/image_decode.h"
 #include "infra/storage/sd_paths.h"
 #include "infra/storage/settings.h"
@@ -179,33 +181,44 @@ std::string MlAudioShelf(const std::string& path){
     const auto root=AudioRoot(path);
     const auto key=MlAudioBookKey(path);
     if(root.empty()||key==path)return {};
-    const auto above=Parent(key);
+    auto above=Parent(key);
+    if(above.size()>root.size()&&ml_audio_art::IsVolumeFolder(Leaf(key)))above=Parent(above);  // the title names the series
     return above.size()<=root.size()?std::string():Leaf(above);
 }
 std::string MlAudioTitle(const std::string& path){
     auto key=MlAudioBookKey(path);
-    return key==path?MlAudioChapter(path):Leaf(key);
+    if(key==path)return MlAudioChapter(path);
+    const auto above=Parent(key);
+    if(ml_audio_art::IsVolumeFolder(Leaf(key))&&above.size()>AudioRoot(path).size())return Leaf(above)+" · "+Leaf(key);
+    return Leaf(key);
 }
 std::string MlAudioSubtitle(const std::string& path){
     const auto chapter=MlAudioChapter(path);
     return Fold(chapter)==Fold(MlAudioTitle(path))?"Audiobook":chapter;
 }
-bool MlAudioDecodeCover(const std::string& path,int w,int h,RasterImage& out){
-    if(!MlAudioIsPath(path))return false;
+namespace {
+bool Passing(ImageDecodeError e){return e==ImageDecodeError::kNoMemory||e==ImageDecodeError::kFileIo||e==ImageDecodeError::kCancelled;}
+// `retry`: nothing was found, but that may be different next time (little memory, card on its way out).
+bool DecodeCover(const std::string& path,int w,int h,RasterImage& out,bool& retry){
+    const auto file_cover=[&](const std::string& file){
+        ImageDecodeError error{};
+        if(DecodeImageFileToL8(file.c_str(),w,h,out,nullptr,nullptr,&error))return true;
+        if(Passing(error))retry=true;
+        return false;
+    };
     const auto key=MlAudioBookKey(path);
-    if(SdAccessIsQuiescing())return false;
     const auto stem=path.substr(0,path.size()-4);
     const auto folder=Parent(path);
     // 1. A picture in the book's folder (cover, folder, front, or any other name), then in the part's folder.
     if(key!=path){
         auto file=FolderCover(key);
-        if(!file.empty()&&DecodeImageFileToL8(file.c_str(),w,h,out))return true;
-        if(folder!=key&&!(file=FolderCover(folder)).empty()&&DecodeImageFileToL8(file.c_str(),w,h,out))return true;
+        if(!file.empty()&&file_cover(file))return true;
+        if(folder!=key&&!(file=FolderCover(folder)).empty()&&file_cover(file))return true;
     }
     // 2. A picture with the name of the track.
     for(const char* ext:{".jpg",".jpeg",".png"}){
         struct stat st{};
-        if(stat((stem+ext).c_str(),&st)==0&&S_ISREG(st.st_mode)&&DecodeImageFileToL8((stem+ext).c_str(),w,h,out))return true;
+        if(stat((stem+ext).c_str(),&st)==0&&S_ISREG(st.st_mode)&&file_cover(stem+ext))return true;
     }
     // 3. The cover most audiobooks already carry inside the MP3, so that nothing has to be copied by hand.
     if(SdAccessIsQuiescing())return false;
@@ -213,9 +226,36 @@ bool MlAudioDecodeCover(const std::string& path,int w,int h,RasterImage& out){
     {
         struct Close{void operator()(FILE* f)const{std::fclose(f);}};
         std::unique_ptr<FILE,Close> file(std::fopen(path.c_str(),"rb"));
-        if(!file||!ml_audio_art::ReadPicture(file.get(),picture))return false;
+        if(!file){retry=true;return false;}
+        if(!ml_audio_art::ReadPicture(file.get(),picture,SdAccessIsQuiescing)){
+            if(picture.no_memory||std::ferror(file.get()))retry=true;
+            return false;
+        }
     }
-    return DecodeImageToL8(picture.data(),picture.length(),w,h,out);
+    ImageDecodeError error{};
+    if(DecodeImageToL8(picture.data(),picture.length(),w,h,out,nullptr,nullptr,&error))return true;
+    if(Passing(error))retry=true;
+    return false;
+}
+std::atomic<int> cover_round{0};
+}
+void MlAudioForgetCovers(){cover_round.fetch_add(1);}
+bool MlAudioDecodeCover(const std::string& path,int w,int h,RasterImage& out){
+    if(!MlAudioIsPath(path)||SdAccessIsQuiescing())return false;
+    struct stat st{};
+    if(stat(path.c_str(),&st)!=0)return false;
+    // Kept in memory until the card is mounted again or the list is refreshed: a page seen before costs one stat for
+    // each book, also when the book has no cover (an empty image).
+    const auto bytes=static_cast<size_t>(st.st_size);
+    const auto version=static_cast<int64_t>(st.st_mtime)+cover_round.load();
+    if(GetListThumbnail(path.c_str(),w,h,bytes,version,out)&&!out.empty())return true;
+    if(ListThumbnailUnavailable(path.c_str(),bytes,version))return false;
+    bool retry=false;
+    const bool found=DecodeCover(path,w,h,out,retry);
+    if(SdAccessIsQuiescing())return found;
+    if(found)CacheListThumbnail(path.c_str(),w,h,bytes,version,out);
+    else if(!retry)CacheListThumbnail(path.c_str(),w,h,bytes,version,RasterImage{});
+    return found;
 }
 std::vector<std::string> MlAudioScan(const std::string& folder,bool* ready){
     std::vector<std::string> out;
