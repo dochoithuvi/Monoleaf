@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.6.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.7)**
+> **Updating to [Monoleaf 1.6.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.8)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -101,6 +101,7 @@ Only the reading position is synced, not books or settings. It can be approximat
 
 | Version | Highlights |
 | --- | --- |
+| [1.6.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.8) | Power off with a book open fixed, light sleep no longer held off by a still contact on the screen. |
 | [1.6.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.7) | Italic and bold words in EPUB books, light sleep after 1, 2 or 5 minutes, larger Settings, Wi-Fi & Bluetooth page with the page turner. |
 | [1.6.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.6) | Evenly spaced Library line with Audio, audiobook covers kept in memory, volumes of a series as separate books. |
 | [1.6.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.5) | Automatic audiobook covers, folders by author and book, new release notice on Home, larger font page buttons. |
