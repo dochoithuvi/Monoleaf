@@ -13,7 +13,8 @@ const BOOKS = ["Pride and Prejudice","Moby-Dick","Alice's Adventures in Wonderla
 const LAYOUT = ["m", "c", "o"];
 const fresh = () => ({view:"start", layout:0, current:0, open:0, libList:false, libPage:0, qc:false,
   prof:1, full:5, look:"Medium", tog:{ui:true,images:true,tones:true,battery:true},
-  wifi:false, remote:false, light:true, locked:false, lockNotice:0, page:{}, turns:0, scroll:0});
+  wifi:false, remote:false, light:true, locked:false, lockNotice:0, page:{}, turns:0, scroll:0,
+  sheet:0, size:36, gap:0, margin:1, info:1, style:0});
 let st = fresh(), bootTimer = 0;
 
 // ---------- e-ink refresh look ----------
@@ -57,20 +58,22 @@ function homeView() {
   return html;
 }
 function libraryView() {
-  const name = st.libList ? `library_l${st.libPage}` : `library_c${st.libPage}`;
+  const grid = st.layout === 2;   // One book has its own library: a grid of covers
+  const name = grid ? `library_g${st.libPage}` : st.libList ? `library_l${st.libPage}` : `library_c${st.libPage}`;
   let html = img(name);
   for (const [t, x, y, w, h] of S.hot[name]) {
     let act;
-    if (t === "") act = x < 300 ? "libprev" : "libnext";
-    else if (t === "Find") act = "say:Find opens the keyboard on the reader.";
-    else if (t === "+") act = "say:On the reader, books come in over USB, monoleaf. Drop or OPDS.";
-    else if (t === "Audiobooks" || t === "Authors" || t === "Collections") act = `say:${t} is not part of this demo.`;
-    else if (t === "Recent") act = "none";
+    if (t === "" || t === "‹" || t === "›") act = (t === "‹" || (t === "" && x < 300)) ? "libprev" : "libnext";
+    else if (t === "Find" || t === "Search") act = "say:Search opens the keyboard on the reader.";
+    else if (t === "+" || t === "Import") act = "say:On the reader, books come in over USB, monoleaf. Drop or OPDS.";
+    else if (["Audiobooks","Audio","Authors","Collections"].includes(t)) act = `say:${t} is not part of this demo.`;
+    else if (t === "Recent" || t === "Books") act = "none";
     else { const i = BOOKS.findIndex(b => b === t || (t.endsWith("...") && b.startsWith(t.slice(0, -3)))); act = i >= 0 ? "open:" + i : "none"; }
     html += spot(act, x, y, w, h, t);
   }
   return html;
 }
+const libPages = () => st.layout === 2 ? 2 : st.libList ? 2 : 3;
 function settingsView() {
   let html = img("settings");
   for (const [t, x, y, w, h] of S.hot.settings) {
@@ -112,23 +115,57 @@ function qcView() {
   return html + "</div>";
 }
 
-// ---------- the reading page ----------
-const PAGE_W = 636, GAP = 48;   // the reader's default margins: 24 px left and right
+// ---------- the reading page and its menu ----------
+// Margin presets of the reader (left, right, top, bottom); line box of Readerly is 1.35 em, plus 10 % when spacing is 0.
+const MARGINS = [[16,16,16,12],[24,24,24,16],[40,40,36,24],[56,56,48,32]];
+const STYLES = [[400,"normal"],[700,"normal"],[400,"italic"],[700,"italic"]];
+function pageBox() {
+  const [l, r, t, b] = MARGINS[st.margin], foot = st.info ? 45 : 0;
+  return {l, r, t, w: W - l - r, h: H - t - b - foot, foot};
+}
 function readerView() {
-  const b = st.open, t = T[b];
+  const b = st.open, t = T[b], box = pageBox();
   const body = t ? `<h2>${esc(t.chapter)}</h2>` + t.paras.map((p, i) => `<p class="${i ? "" : "first"}">${esc(p)}</p>`).join("")
       + `<p class="end">End of the demo text. On the reader, the book goes on.</p>`
     : `<h2>${esc(BOOKS[b])}</h2><p class="first">This demo has text for the first three books only. On the reader, every book on your card opens here with its own pages.</p>`;
-  return `<div class="page"><div class="flow" id="flow">${body}</div></div><div class="foot"><span id="pg"></span><span id="pct"></span></div>`;
+  const line = st.gap ? st.size * 1.35 + st.gap : st.size * 1.35 * 1.1;
+  const [weight, style] = STYLES[st.style];
+  let html = `<div class="page" style="left:${box.l}px;top:${box.t}px;width:${box.w}px;height:${box.h}px">
+    <div class="flow${st.look === "Crisp" ? " crisp" : ""}" id="flow" style="font-size:${st.size}px;line-height:${line.toFixed(1)}px;font-weight:${weight};font-style:${style};column-width:${box.w}px;column-gap:${box.l + box.r}px">${body}</div></div>`;
+  if (st.info) html += `<div class="foot" style="left:${box.l}px;right:${box.r}px;top:${H - box.foot}px"><span id="pg"></span>${st.info === 2 ? `<span class="mid">${esc(t ? t.chapter : BOOKS[b])}</span>` : ""}<span id="pct"></span></div>`;
+  if (st.sheet) html += sheetView();
+  return html;
 }
-const readerPages = () => { const f = $("flow"); return f ? Math.max(1, Math.round((f.scrollWidth + GAP) / (PAGE_W + GAP))) : 1; };
+const strip = (key, index) => { const s = S.strips[key]; return `<div class="strip" style="top:${s.y}px;height:${s.h}px;background-image:url(./shots/strip_${key}.png);background-position:0 ${-index * s.h}px"></div>`; };
+function sheetView() {
+  const fonts = st.sheet === 1, name = fonts ? "sheet_fonts" : "sheet_settings";
+  let html = (fonts ? `<div class="hot" data-act="closesheet" style="left:0;top:65px;width:684px;height:543px"></div>` : "")
+    + img("reader_status") + img(name, 0, fonts ? 608 : 65);
+  if (fonts) html += strip("style", st.style) + strip("size", st.size - 20);
+  else html += strip("gap", st.gap) + strip("margin", st.margin) + strip("look", ["Crisp","Strong","Medium","Light"].indexOf(st.look)) + strip("info", st.info === 0 ? 0 : st.info === 1 ? 1 : 2);
+  for (const [t, x, y, w, h] of S.hot[name]) {
+    let act = "none", label = t;
+    if (t.startsWith("tab:")) { const k = +t.slice(4); act = k === 1 || k === 3 ? "sheet:" + k : `say:${k ? "Bookmarks" : "Contents"} are not part of this demo.`; label = ["Contents","Typeface","Bookmarks","Reading settings"][k]; }
+    else if (t === "" && w < 80 && h < 50) { act = "closesheet"; label = "Close"; }
+    else if (t === "" && h > 60) { const what = fonts ? "size" : y < 300 ? "gap" : "margin"; act = `step:${what}:${x < 300 ? -1 : 1}`; label = x < 300 ? "Less" : "More"; }
+    else if (t === "Get fonts") act = "say:On the reader, Get fonts downloads more typefaces to the card.";
+    else if (t === "More settings") act = "say:More settings is not part of this demo.";
+    else if (["Regular","Bold","Italic","Bold Italic"].includes(t)) act = "style:" + ["Regular","Bold","Italic","Bold Italic"].indexOf(t);
+    else if (["Crisp","Strong","Medium","Light"].includes(t)) act = "look:" + t;
+    else if (["Off","Minimal","Full"].includes(t)) act = "info:" + ["Off","Minimal","Full"].indexOf(t);
+    html += spot(act, x, y, w, h, label);
+  }
+  return html;
+}
+const readerPages = () => { const f = $("flow"); if (!f) return 1; const b = pageBox(), step = b.w + b.l + b.r; return Math.max(1, Math.round((f.scrollWidth + b.l + b.r) / step)); };
 function layoutPage() {
   const f = $("flow"); if (!f) return;
   const n = readerPages(), b = st.open, p = Math.min(st.page[b] || 0, n - 1); st.page[b] = p;
-  f.style.transform = `translateX(${-p * (PAGE_W + GAP)}px)`;
+  const box = pageBox();
+  f.style.transform = `translateX(${-p * (box.w + box.l + box.r)}px)`;
   const pct = Math.min(1000, Math.round((p + 1) / n * 1000));
-  $("pg").textContent = `${p + 1} / ${n}`;
-  $("pct").textContent = `${Math.floor(pct / 10)}.${pct % 10}%`;
+  if ($("pg")) $("pg").textContent = `${p + 1} / ${n}`;
+  if ($("pct")) $("pct").textContent = `${Math.floor(pct / 10)}.${pct % 10}%`;
 }
 
 // ---------- render ----------
@@ -148,17 +185,18 @@ function render() {
   if (st.view === "reader") { layoutPage(); document.fonts.ready.then(layoutPage); }
   applyLight();
 }
-function go(view, kind = "ui") { st.view = view; st.qc = false; render(); refresh(kind); }
+function go(view, kind = "ui") { st.view = view; st.qc = false; st.sheet = 0; render(); refresh(kind); }
 function openBook(i) { if (i < 3) st.current = i; st.open = i; go("reader", "full"); }   // Home has pictures for the first three
 function turn(dir) {
   if (st.qc) return;
   if (st.view === "reader") {
+    if (st.sheet) return;
     const n = readerPages(), p = (st.page[st.open] || 0) + dir;
     if (p < 0 || p >= n) { if (p >= n) toast("End of the demo text"); return; }
     st.page[st.open] = p; layoutPage(); pageTurned();
   } else if (st.view === "library") {
     const p = st.libPage + dir;
-    if (p < 0 || p >= (st.libList ? 2 : 3)) return; st.libPage = p; render(); pageTurned();
+    if (p < 0 || p >= libPages()) return; st.libPage = p; render(); pageTurned();
   } else if (st.view === "display") {
     const s = dir > 0 ? S.display_max : 0; if (s === st.scroll) return; st.scroll = s; render(); refresh("ui");
   }
@@ -191,6 +229,16 @@ function act(a) {
       render(); refresh("ui"); return;
     }
     case "tog": st.tog[v] = !st.tog[v]; render(); refresh("ui"); return;
+    case "sheet": st.sheet = +v; render(); refresh("ui"); return;
+    case "closesheet": st.sheet = 0; render(); refresh("ui"); return;
+    case "step": {
+      const [what, d] = v.split(":"), lim = {size:[20,80], gap:[0,48], margin:[0,3]}[what];
+      const next = Math.max(lim[0], Math.min(lim[1], st[what] + +d)); if (next === st[what]) return;
+      st[what] = next; render(); refresh("page"); return;
+    }
+    case "style": st.style = +v; render(); refresh("page"); return;
+    case "look": st.look = v; render(); refresh("page"); return;
+    case "info": st.info = +v; render(); refresh("ui"); return;
     case "t": {
       if (v === "wifi") st.wifi = !st.wifi;
       if (v === "remote") st.remote = !st.remote;
@@ -223,9 +271,9 @@ wrap.addEventListener("pointerup", e => {
   if (Math.abs(dx) > 16 || Math.abs(dy) > 16) return;
   const hit = document.elementFromPoint(e.clientX, e.clientY), target = hit && hit.closest("[data-act]");
   if (target && screen.contains(target)) { act(target.dataset.act); return; }
-  if (st.view === "reader" && !st.qc) {
+  if (st.view === "reader" && !st.qc && !st.sheet) {
     if (p.x < W / 3) turn(-1); else if (p.x > W * 2 / 3) turn(1);
-    else toast("The reading menu opens here on the reader. It is not part of this demo yet.");
+    else act("sheet:1");
   }
 });
 wrap.addEventListener("pointercancel", () => { down = null; });
@@ -250,7 +298,7 @@ $("keyNext").addEventListener("click", () => { if (st.locked) return; if (st.vie
 document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === "ArrowDown") turn(1);
   else if (e.key === "ArrowLeft" || e.key === "PageUp" || e.key === "ArrowUp") turn(-1);
-  else if (e.key === "Escape") { if (st.qc) act("closeqc"); else if (st.view !== "start" && st.view !== "chooser") go("home"); }
+  else if (e.key === "Escape") { if (st.qc) act("closeqc"); else if (st.sheet) act("closesheet"); else if (st.view !== "start" && st.view !== "chooser") go("home"); }
 });
 
 // ---------- size the screen to the window ----------
