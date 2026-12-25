@@ -14,7 +14,7 @@
 #include "business/reader/page_text_raster.h"
 #include "business/reader/reader_page_render.h"
 #include "business/wallpaper/wallpaper_active.h"
-#include "ui/common/drawing/font/monoleaf_font_reads.h"
+#include "infra/diagnostics/monoleaf_font_reads.h"
 #include "reader_page_job.h"
 
 static constexpr const char* kTag = "ReaderPageJob";

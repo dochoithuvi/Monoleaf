@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include "boards/common/storage/sd_access.h"
 #include "infra/diagnostics/firmware_memory.h"
-#include "ui/common/drawing/font/monoleaf_font_reads.h"
+#include "infra/diagnostics/monoleaf_font_reads.h"
 #include "ttf_face.h"
 
 static constexpr size_t kReadBlock = 4096;  // 单个字体读窗口的字节数

@@ -278,6 +278,11 @@ with tempfile.TemporaryDirectory(prefix="monoleaf-settings-") as directory:
         print("; ".join(job.result() for job in jobs))
 
 # The page that waits for its lower part is given up wherever the page is left.
+# The firmware build refuses these: the reader's core and what lies under it do not use the screens' files.
+for layer in ("business", "infra"):
+    for source in (main / layer).rglob("*"):
+        if source.suffix in {".cc", ".h", ".c"}:
+            assert '#include "ui/' not in source.read_text(encoding="utf-8"), source
 assert "CancelDisplayRest();" in part(screen, "static void TearDownActiveTab() {", "\n}")
 assert part(screen, "static lv_obj_t* CreateInternal() {", "s_ui = {};").rstrip().endswith("still there")
 assert "BuildAtelierDisplay(s_ui.content_page);" in part(screen, "static void ShowAtelierCategory(int cat){", "static void ShowHome(){")
