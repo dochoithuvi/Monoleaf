@@ -66,6 +66,7 @@ static void OnLayoutDone(uint32_t token, bool ok) {
         if (st.reader.session->Error() != BookReadError::kCancelled) {
             ESP_LOGW(TAG, "layout worker failed error=%d", static_cast<int>(st.reader.session->Error()));
         }
+        st.reader.session->NoteChapterLayout(st.reader.session->Error() != BookReadError::kCancelled);
         // 后台索引失败时保留当前可读页，不自动重开并重复扫描整本书。
         st.reader.layout_hint_done_until_us = 0;
         StopLayoutHintTimer();
@@ -75,7 +76,11 @@ static void OnLayoutDone(uint32_t token, bool ok) {
     }
 
     InvalidateReaderPagePrefetch();
-    DropReaderPreviewPage();  // Monoleaf: its lines are not those of the page as it is counted from here on
+    // Monoleaf: its lines are not those of the page as it is counted from here on
+    const bool redraw_waits = DropReaderPreviewPage() || st.reader.text_outdated;
+    // Unless they are: then the page on the screen stays, and only its number is new.
+    const bool shown = !redraw_waits && st.reader.read_chrome == BookUiState::ReadChrome::kReading &&
+                       st.reader.session->PreviewIsCountedPage();
     st.reader.session->CommitLiveRelayout(st.reader.layout_anchor);
     const bool keep_sheet = (st.reader.read_chrome == BookUiState::ReadChrome::kSettings);
     if (ReadingSheetTextAbove() > 0) {
@@ -83,6 +88,8 @@ static void OnLayoutDone(uint32_t token, bool ok) {
         // behind the sheet and shown when the sheet is closed, instead of moving the lines in front of the reader.
         st.reader.text_outdated = true;
         RequestReaderNavigation(BookSession::NavigationKind::kRefresh);
+    } else if (shown) {
+        UpdateReadFooter();
     } else {
         RequestRenderReaderPage();
     }

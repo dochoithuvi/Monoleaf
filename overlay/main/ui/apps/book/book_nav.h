@@ -103,7 +103,7 @@ void PollReaderPageWork();
 bool ReaderPageWorkPending();
 
 /** @brief Monoleaf: the chapter is laid out; a page still being drawn from its preview is not used any more. */
-void DropReaderPreviewPage();
+bool DropReaderPreviewPage();
 
 /** @brief 取走已发布的正文结果，由正文绘制函数消费。 */
 std::unique_ptr<ReaderPageResult> TakeReaderPageResult();

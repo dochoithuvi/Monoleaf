@@ -115,7 +115,7 @@ int main() {
 
 # Where it is shown, and what follows it.
 board = (ROOT / "boards/metalio-e-ink4-plus/metalio_e_ink4_plus_board.cc").read_text()
-order = ["SdmmcStorage_Init();", "LoadPreferences();", "TouchFirmware_UpgradeOnBoot()", "DisplaySetup_ShowStartLeaf();",
+order = ["SdmmcStorage_Init();", "LoadPreferences();", "TouchFirmware_PrepareOnBoot()", "DisplaySetup_ShowStartLeaf();",
          "BatteryGauge::GetInstance().Begin(", "DisplaySetup_StartLeafShown();", "touch_input_init();", "DisplaySetup_Create("]
 places = [board.index(text) for text in order]
 assert places == sorted(places)

@@ -160,7 +160,8 @@ static void PreparePage(void* data) {
             result.deferred = result.prefetch && !prefetch.Valid();
             result.ok = !result.deferred && !cancelled.load();
             if (result.ok && !result.navigation_ready) {
-                result.ok = result.cursor->PrepareNavigation(result.kind, result.value, &cancelled, work->loading_chapter);
+                result.ok = result.cursor->PrepareNavigation(result.kind, result.value, &cancelled, work->loading_chapter,
+                                                             !result.prefetch);
                 result.navigation_ready = result.ok;
             }
             const auto navigated = esp_timer_get_time();

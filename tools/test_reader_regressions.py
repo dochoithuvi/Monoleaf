@@ -314,5 +314,6 @@ with tempfile.TemporaryDirectory() as temp:
 # The settings and the text a change of font waits for belong to the reader's regressions as well.
 import runpy
 for name in ("test_settings_speed.py", "test_chapter_memo.py", "test_reading_network.py", "test_start_screens.py",
-             "test_font_speed.py", "test_font_pool.py"):
+             "test_font_speed.py", "test_font_pool.py", "test_page_first.py",
+             "test_gauge_touch_start.py"):
     runpy.run_path(str(Path(__file__).with_name(name)), run_name="__main__")

@@ -138,7 +138,7 @@ bool s_cache_loaded = false;
 bool s_cache_dirty = false;
 std::mutex s_file_mutex;  // one writer of the cache file at a time, without holding s_mutex
 std::mutex s_refresh_mutex;
-std::string s_refresh_path;  // reading font to check again in the background
+std::string s_refresh_path;  // reading font to check again in the background; empty: only save what is new
 esp_timer_handle_t s_refresh_timer = nullptr;
 std::atomic<bool> s_refresh_queued{false};
 
@@ -430,25 +430,42 @@ void RefreshPick(const std::string& primary_path) {
              text.empty() ? 0 : 1, static_cast<long long>((esp_timer_get_time() - started) / 1000));
 }
 
+// Storage worker: keep what was found out about the fonts, without looking at them again.
+void SaveCache() {
+    std::string text;
+    SdAccessTransaction transaction;
+    if (!transaction || SdAccessIsQuiescing()) {
+        return;  // still marked as new: saved with the next check
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        text = CacheTextLocked();
+    }
+    WriteCacheFile(text);
+}
+
 void QueueRefreshNow() {
     std::string path;
     {
         std::lock_guard<std::mutex> lock(s_refresh_mutex);
         path = s_refresh_path;
     }
-    if (path.empty() || !TaskExecutor::Schedule([path] {
+    if (!TaskExecutor::Schedule([path] {
             s_refresh_queued.store(false);
-            RefreshPick(path);
+            path.empty() ? SaveCache() : RefreshPick(path);
         }, TaskDomain::Storage)) {
         s_refresh_queued.store(false);
     }
 }
 
 // Checks the pick again a few seconds after a book opens, once the open has stopped using the card.
+// Without a font it only saves; a check that is already waiting does that too.
 void ScheduleRefresh(const char* primary_path, int64_t delay_us) {
     {
         std::lock_guard<std::mutex> lock(s_refresh_mutex);
-        s_refresh_path = primary_path;
+        if (primary_path || !s_refresh_queued.load()) {
+            s_refresh_path = primary_path ? primary_path : "";
+        }
         if (!s_refresh_timer) {
             esp_timer_create_args_t args{};
             args.callback = [](void*) { QueueRefreshNow(); };
@@ -478,7 +495,7 @@ void MlForgetFontListing() {
     s_listing_old.store(true);
 }
 
-int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path) {
+int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path, bool spare) {
     if (!font || !primary_path) {
         return 0;
     }
@@ -546,9 +563,13 @@ int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path) {
     bool check = std::strcmp(source, "busy") != 0;
     if (check) {
         std::lock_guard<std::mutex> lock(s_mutex);
-        check = s_cache_dirty || !s_listing.Recent();
+        check = s_cache_dirty || (!spare && !s_listing.Recent());
     }
-    if (check) {
+    if (check && spare) {
+        // Up to six of these are opened each time the Fonts sheet is shown. Listing the card again for the last of them
+        // took over a second of the card, next to a page turn or a jump, and told nothing about the reading font.
+        ScheduleRefresh(nullptr, kRefreshDelayUs);
+    } else if (check) {
         ScheduleRefresh(primary_path, kRefreshDelayUs);  // saves a new pick and notices fonts added since
     }
     return added;

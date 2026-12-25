@@ -181,3 +181,18 @@ Host tests (`tools/test_font_speed.py`, `tools/test_font_pool.py`, `tools/test_f
 - Letters missing in a font, before and after a font was added over Wi-Fi, USB and the font store; bold and italic; vertical text; a TXT book; a comic.
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## 1.7.7 — the page of a jump first, a start without waiting for the gauge
+
+Host tests (`tools/test_page_first.py`, `tools/test_gauge_touch_start.py`, `tools/test_font_fallback.py`) only. To record on a device:
+
+- The KOReader position, a percentage, a contents entry and a bookmark in a long chapter: time from the tap to the page, then until the page number appears; whether the lines move once and the right place stays on the page. A page turn, another jump, the Fonts sheet, sleep and leaving the book before the number appears.
+- Reading on into a long chapter, and back into the one before.
+- After such a jump: the position after sleep and after a restart, and the one KOReader receives.
+- Power on until Home, three times. The first start after the update logs `operation=gauge_config result=verified`, the next ones `result=retained`; `BatteryGauge: online … stack_free=` and `touch chip ready; resets=1` on each.
+- The level in the status bar after a start, compared with 1.7.6; with the charger attached and taken off; after the battery was fully empty. `MlPower` and `input=` lines as before.
+- Sleep, power off and restart within five seconds after power on, on the first start after the update.
+- Touch after a start with a finger on the screen, and after ten starts in a row.
+- `MlFallback: operation=refresh` must not follow the Fonts sheet by itself; a font added to the card is still used for missing letters.
+
+The panel's waveforms, voltages, timing and full-refresh interval, and the battery and charging limits, are unchanged.

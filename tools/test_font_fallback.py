@@ -57,6 +57,7 @@ assert "reader_sources[kReaderSources]" in face and "last_reader_source" not in 
 # Every place that opens the reading TTF attaches the fallbacks before the font is used.
 assert book_font.count("TtfRuntimeOpen(") == 4
 assert book_font.count("MlAttachReaderFallbacks(") == 4
+assert book_font.count("/*spare=*/true") == 1 == book_font.split("struct SpareFontWork {", 1)[1].split("\n};", 1)[0].count("/*spare=*/true")
 assert "MlAttachReaderFallbacks(job.ttf, job.path)" in book_font
 assert "MlAttachReaderFallbacks(prepared, path)" in book_font
 # The first open of a book loads the font in the background and the open worker waits for the result.

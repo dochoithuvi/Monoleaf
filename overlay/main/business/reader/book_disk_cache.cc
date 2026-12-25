@@ -128,7 +128,9 @@ void BookPageStore::clear() {
     count_ = 0;
     good_ = true;
     error_ = BookReadError::kNone;
-    count_only_ = first_page_ = false;
+    count_only_ = first_page_ = located_ = false;
+    locate_ = nullptr;
+    kept_ = 0;
     read_only_ = false;
     finished_ = false;
     for (int i = 0; i < 2; ++i) {
@@ -147,6 +149,9 @@ void BookPageStore::swap(BookPageStore& other) noexcept {
     swap(error_, other.error_);
     swap(count_only_, other.count_only_);
     swap(first_page_, other.first_page_);
+    swap(locate_, other.locate_);
+    swap(located_, other.located_);
+    swap(kept_, other.kept_);
     swap(read_only_, other.read_only_);
     swap(finished_, other.finished_);
     for (int i = 0; i < 2; ++i) {
@@ -176,9 +181,30 @@ bool BookPageStore::OpenFirstPage() {
     return true;
 }
 
+bool BookPageStore::OpenPageAt(Locate locate) {
+    clear();
+    locate_ = std::move(locate);
+    return static_cast<bool>(locate_);
+}
+
 bool BookPageStore::Push(Page&& page) {
     if (!Good() || finished_ || count_ >= INT_MAX) {
         return false;
+    }
+    if (locate_) {
+        if (!located_) {
+            const int place = locate_(page);
+            if (place >= 0 || count_ == 0) {  // otherwise the page before this one was it
+                const size_t slot = count_ % 2;  // where operator[] looks for it
+                cache_[slot] = std::move(page);
+                cached_[slot] = kept_ = count_;
+                cache_[1 - slot] = Page{};
+                cached_[1 - slot] = SIZE_MAX;
+            }
+            located_ = place <= 0;
+        }
+        ++count_;
+        return true;
     }
     if (first_page_ && count_ == 0) {
         cache_[0] = std::move(page);
@@ -227,7 +253,7 @@ bool BookPageStore::Push(Page&& page) {
 }
 
 bool BookPageStore::Finish() {
-    if (count_only_ || first_page_) {
+    if (count_only_ || first_page_ || locate_) {
         return Good();
     }
     // 先关闭两个写句柄，再允许独立导航游标以只读方式借用。

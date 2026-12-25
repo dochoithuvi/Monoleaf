@@ -24,9 +24,11 @@ extern const size_t kMlThaiFallbackFontSize;
  *        reader. Reads only the font tables it needs from the card; results are kept per file until it changes.
  * @param font         reading font from TtfRuntimeOpen
  * @param primary_path full path of that font file
+ * @param spare        1.7.7: a font made ready next to the reading font: a new choice is saved, but the fonts on the card
+ *                     are not looked through again for it a few seconds later
  * @return number of fallback fonts added
  */
-int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path);
+int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path, bool spare = false);
 
 /**
  * @brief Monoleaf 1.5.8: choose the fallbacks for a reading font on the storage worker and keep the choice in

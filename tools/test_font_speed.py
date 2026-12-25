@@ -23,13 +23,13 @@ request = body(nav, "bool RequestReaderNavigation(BookNavKind kind, int value) {
 assert "from_preview = kind == BookNavKind::kRefresh && st.reader.session->HasCurrentPagePreview()" in request
 assert request.index("!waits_for_structure && !from_preview") < request.index("AbortChapterLayout")
 poll = body(nav, "void PollReaderPageWork() {")
-assert "(st.reader.session->HasCurrentPagePreview() && !from_preview)" in poll
+assert "if (waits_for_structure || waits_for_pages) {" in poll  # 1.7.7: test_page_first.py
 assert "st.reader.layout_busy.load() && !from_preview" in poll
 publish = body(nav, "static void PublishReaderPage(")
 assert re.search(r"if \(!result->from_preview\) \{\s+st\.reader\.session->SaveProgress\(\);", publish)
 assert "result->from_preview || st.reader.session->CommitNavigation(*retired)" in publish
 done = body((ROOT / "ui/apps/book/reader/book_layout_worker.cc").read_text(), "static void OnLayoutDone(")
-assert done.index("DropReaderPreviewPage();") < done.index("CommitLiveRelayout(")
+assert done.index("DropReaderPreviewPage()") < done.index("CommitLiveRelayout(")
 # A page that is kept until the sheet is closed neither stops the layout nor the fonts that are made ready.
 assert "(!ready || ready->from_preview)" in poll and "(!ready || st.reader.text_outdated)" in poll
 

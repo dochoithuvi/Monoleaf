@@ -196,9 +196,11 @@ public:
     /**
      * @brief 在工作任务中加载游标索引、执行导航并物化目标页，不修改源会话
      * @param loading_chapter 可选的加载状态，调用方须保持到本次准备结束
+     * @param page_first Monoleaf: a page of another chapter may be shown before the pages of that chapter are counted.
+     *        After CommitNavigation() the session then has LiveRelayoutPending() and HasCurrentPagePreview().
      */
     bool PrepareNavigation(NavigationKind kind, int value, const std::atomic<bool>* cancelled = nullptr,
-                           std::atomic<bool>* loading_chapter = nullptr);
+                           std::atomic<bool>* loading_chapter = nullptr, bool page_first = false);
 
     /**
      * @brief 在 UI 发布游标位置及读取缓存，旧资源交回游标由后台清理。
@@ -408,6 +410,16 @@ public:
         return !structure_pending_ && !txt_mode_ && live_preview_active_ && !chapter_preview_pending_;
     }
 
+    /** @brief Monoleaf: UI task: the pages of this chapter could not be counted. Not tried again by itself. */
+    void NoteChapterLayout(bool failed) {
+        chapter_layout_failed_ = failed && HasCurrentPagePreview();
+    }
+
+    /** @brief Monoleaf: counting the pages of this chapter failed since the last change, jump or wish to turn the page. */
+    bool ChapterLayoutFailed() const {
+        return chapter_layout_failed_;
+    }
+
     /** @brief 清理即时预览页面、源位置及短历史，结束预览状态 */
     void ClearLivePreview();
 
@@ -437,6 +449,12 @@ public:
     /** @brief 在 UI 任务发布已完成的排版结果，避免后台替换正在显示的页。 */
     void CommitLiveRelayout(const LayoutAnchor& anchor);
 
+    /**
+     * @brief Monoleaf: UI task, before CommitLiveRelayout(): the page it will show has the lines the preview shows now,
+     *        so only the page numbers are new.
+     */
+    bool PreviewIsCountedPage() const;
+
     /** @brief 查询当前章节页数是否仍待重排完成。 */
     bool PageCountsEstimated() const {
         return LiveRelayoutPending();
@@ -452,6 +470,8 @@ private:
     bool txt_preview_relayout_pending_ = false;                // 换参后的预览交给前台工作任务计算
     bool navigation_replaced_pages_ = false;                   // 游标已构建新章节
     bool navigation_preview_ = false;                          // Monoleaf: the cursor shows the preview, no page of pages_
+    bool navigation_page_first_ = false;                       // Monoleaf: the cursor may show a page before counting
+    bool navigation_uncounted_ = false;                        // Monoleaf: it did: the chapter is still to be counted
     LayoutAnchor navigation_anchor_;                           // 已发布页面的源位置锚点
     BookSourcePosition navigation_bookmark_;                   // 导航请求对应的单个书签位置
     BookBookmarkStore bookmarks_;
@@ -491,8 +511,17 @@ private:
     bool OpenTxt(const char* path, size_t known_size, const PosFileData& position);
     bool OpenEpub(const char* path);
     bool OpenEbook(const char* path);
+    /**
+     * @brief Monoleaf: the paragraph a layout starts with, when its page does not have to be one of the counted pages.
+     *        By the text before it (content), or by its place in the file (block).
+     */
+    struct ChapterStart {
+        bool by_block = false;
+        uint64_t content = 0;
+        BookSourcePosition block;
+    };
     bool PaginateChapter(int chapter, BookPageStore& built, uint32_t generation, const LayoutAnchor* preview = nullptr,
-                         const std::atomic<bool>* cancelled = nullptr) const;
+                         const std::atomic<bool>* cancelled = nullptr, const ChapterStart* start = nullptr) const;
     struct ReadingChapter {
         BookSourcePosition first, end; // 原始正文位置的半开区间
         uint64_t content_begin = 0, content_end = 0; // 全书正文累计位置
@@ -532,8 +561,10 @@ private:
     bool PaginateSourceChapter(int chapter, BookPageStore& built, uint32_t generation,
                                 const LayoutAnchor* preview, const std::atomic<bool>* cancelled,
                                 const ReadingChapter* range = nullptr, bool* preview_has_more = nullptr,
-                                size_t page_limit = SIZE_MAX) const;
+                                size_t page_limit = SIZE_MAX, const ChapterStart* start = nullptr) const;
     bool LoadChapter(int chapter);
+    bool ShowChapterPage(int chapter, BookPageStore::Locate locate, const ChapterStart* start = nullptr);
+    bool ShowsPageFirst(int chapter) const;
     bool GoToBookmarkPosition(const BookSourcePosition& position);
     void ClearTxtIndex();
     bool EnsureTxtFile() const;
@@ -625,6 +656,7 @@ private:
     int chapter_index_ = 0;
     int chapter_count_ = 1;
     bool chapter_relayout_pending_ = false;       // 当前章待现有排版任务重排
+    bool chapter_layout_failed_ = false;          // Monoleaf: and that failed, see ChapterLayoutFailed()
     std::atomic<uint32_t> chapter_layout_generation_{0};  // 中止或重排递增；后台写回时拒绝过期结果
     // 后台重排与章节装载串行，避免复用文档句柄时发生竞态
     mutable std::mutex chapter_io_mu_;

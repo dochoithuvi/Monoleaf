@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -283,6 +284,24 @@ public:
     /** @brief Monoleaf: keeps the first page in memory and counts the others: a preview needs no files on the card. */
     bool OpenFirstPage();
 
+    /**
+     * @brief Monoleaf: where a wanted place is, seen from one page: below 0 before it, 0 on it, above 0 after it.
+     */
+    using Locate = std::function<int(const Page&)>;
+
+    /** @brief Monoleaf: keeps only the page that holds a place, in memory, and is Complete() once it has that page. */
+    bool OpenPageAt(Locate locate);
+
+    /** @brief Monoleaf: OpenPageAt has its page: the pages after it are not needed. */
+    bool Complete() const {
+        return located_;
+    }
+
+    /** @brief Monoleaf: the number of the page that OpenPageAt kept. Without Complete() it is the last one. */
+    size_t KeptPage() const {
+        return kept_;
+    }
+
     /** @brief 将一页写入 SD，随后可释放该页正文。 */
     bool Push(Page&& page);
 
@@ -337,6 +356,9 @@ private:
     BookDiskArray<uint32_t> offsets_;                     // 页记录偏移，固定窗口访问
     size_t count_ = 0;                                    // 当前章页数
     bool first_page_ = false;                             // Monoleaf: only page 0 is kept, in cache_[0]
+    Locate locate_;                                       // Monoleaf: OpenPageAt: only the page it finds is kept
+    bool located_ = false;                                // Monoleaf: that page was found
+    size_t kept_ = 0;                                     // Monoleaf: its number
     bool count_only_ = false;                             // 后台仅计页时不写正文
     bool read_only_ = false;                              // 借用工作文件，不随游标销毁删除
     bool finished_ = false;                              // 分页完成，后续只读访问

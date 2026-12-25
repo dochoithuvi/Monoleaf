@@ -72,16 +72,15 @@ public:
         }
         SdmmcStorage_Init();
         LoadPreferences();
+        // Monoleaf 1.7.7 (CloudZao 2.0.94): the touch chip is reset once, before the network that may share its reset line.
+        const bool touch_ready = TouchFirmware_PrepareOnBoot();
         InitializeNetwork(epd_board_adapter_ioexp_ok());
-        if (!TouchFirmware_UpgradeOnBoot()) {
-            ESP_LOGE(TAG, "touch upgrade failed; continuing with touch probe");
-        }
         // Monoleaf: the start screen. The card, the settings and a possible update of the touch chip are done; what follows
-        // (the battery gauge alone takes seconds) runs while the panel refreshes on its own task.
+        // runs while the panel refreshes on its own task.
         DisplaySetup_ShowStartLeaf();
         const power_i2c_t power_bus = {I2C_NUM_1, shared_i2c_bus_lock, shared_i2c_bus_unlock,
                                        shared_i2c_bus_device_locked};
-        BatteryGauge::GetInstance().Begin(&power_bus);
+        BatteryGauge::GetInstance().Begin(&power_bus);  // found and set up by a task of its own
         ChargerControl_Init(&power_bus, "charger", "current_ma");
         // 先恢复逻辑设置，首次物理输出等待音频 UART 初始化完成。
         auto& fl = Frontlight::GetInstance();
@@ -91,8 +90,10 @@ public:
 
         RtcService_Init();
         Accelerometer_Init(&power_bus, SubscribeAccelIrq);
-        DisplaySetup_StartLeafShown();  // the touch chip is reset next; the panel has long finished unless the gauge was very quick
-        touch_input_init();  // 先于 Display：INT+feed 就绪后再挂 LVGL 回调
+        DisplaySetup_StartLeafShown();  // as before: touch and the interface are set up once the panel has finished
+        if (touch_ready) {
+            touch_input_init();  // 先于 Display：INT+feed 就绪后再挂 LVGL 回调
+        }
         display_ = DisplaySetup_Create(HasCellularHardware());
 
         if (epd_board_adapter_ioexp_ok()) {
@@ -126,8 +127,9 @@ public:
             ESP_LOGI(TAG, "frontlight startup output released after audio UART initialization");
         });
         PanelVcomInit({EpdSetVcomMv, EpdGetVcomMv, UiNotifyPanelVcom, EnableSavedBlackDepth});
-        ESP_LOGI(TAG, "board ready display=%s sd=%s gauge=%s", display_ ? "ok" : "FAIL",
-                 SdmmcStorage_Ok() ? "ok" : "FAIL", BatteryGauge::GetInstance().IsReady() ? "ok" : "N/A");
+        ESP_LOGI(TAG, "board ready display=%s sd=%s gauge=%s touch=%s", display_ ? "ok" : "FAIL",
+                 SdmmcStorage_Ok() ? "ok" : "FAIL", BatteryGauge::GetInstance().IsReady() ? "ok" : "pending",
+                 touch_ready ? "ok" : "FAIL");
     }
 
     void OnNetworkTimeSynced() override {

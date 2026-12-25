@@ -131,6 +131,7 @@ struct Reader {
         bool previous_title = false, first_line = true, page_limit_reached = false;
         const bool illustration_placeholder = false, preview = false;
         const size_t page_limit = SIZE_MAX;
+        const auto enough = [] { return false; };  // 1.7.7
         std::string line;
         VerticalBreakState breaks;
         TextSpacingState spacing;

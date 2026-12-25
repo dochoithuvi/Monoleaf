@@ -117,6 +117,33 @@ int main(int argc, char** argv) {
         MlAttachReaderFallbacks(font, primary.c_str());
         assert((g_added == std::vector<std::string>{"builtin", "MiSans-Normal.ttf"}));
         assert(sfnt::g_coverage_reads == 0);
+        // A font that is only made ready next to it: neither listed later nor put in the place of the reading font.
+        RunBackground();
+        g_now += 200 * 1000 * 1000;  // the listing is old by now
+        const int read_before = sfnt::g_coverage_reads;
+        const std::string spare = std::string(TEST_ROOT) + "/fonts_ttf/MiSans-Normal.ttf";
+        MlAttachReaderFallbacks(font, spare.c_str(), true);
+        assert(!g_timer_armed && g_jobs.empty());  // known already: nothing to do at all
+        FILE* added = std::fopen(TEST_ROOT "/fonts_ttf/Spare.ttf", "wb");
+        std::fputc(1, added);
+        std::fclose(added);
+        MlAttachReaderFallbacks(font, (std::string(TEST_ROOT) + "/fonts_ttf/Spare.ttf").c_str(), true);
+        assert(g_timer_armed && sfnt::g_coverage_reads > read_before);  // a new one: listed once, then saved
+        const int read_after = sfnt::g_coverage_reads;
+        g_now += 200 * 1000 * 1000;
+        std::remove(TEST_ROOT "/cache/ml_font_fallback.tsv");
+        RunBackground();
+        FILE* saved = std::fopen(TEST_ROOT "/cache/ml_font_fallback.tsv", "r");
+        assert(saved && sfnt::g_coverage_reads == read_after);
+        char saved_text[4096] = {};
+        assert(std::fread(saved_text, 1, sizeof(saved_text) - 1, saved) > 0 && std::strstr(saved_text, "P\tSpare.ttf"));
+        std::fclose(saved);
+        std::remove(TEST_ROOT "/fonts_ttf/Spare.ttf");
+        // The reading font's own check still comes, also when the spare font was there first.
+        MlAttachReaderFallbacks(font, primary.c_str());
+        MlAttachReaderFallbacks(font, spare.c_str(), true);
+        assert(g_timer_armed);
+        sfnt::g_coverage_reads = 0;
         // A Thai font copied in meanwhile is found by the background check and used from the next open.
         FILE* thai = std::fopen(TEST_ROOT "/fonts_ttf/Sarabun-Regular.ttf", "wb");
         std::fputc(2, thai);

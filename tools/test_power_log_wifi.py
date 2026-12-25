@@ -11,7 +11,7 @@ assert loop.count("kick_recharge(") == 1
 # Battery protection is untouched and still runs on every pass, before the kick.
 assert loop.index("Battery protect: reason=") < loop.index("kick_recharge(")
 assert "have_vbus && vbus == 0 && !chip_charging && ima <= 5" in loop
-assert "near_cutoff" in loop and "kUvBatfetShutdownMv + 200" in loop  # 2 s checks near the cut-off voltage
+assert "near_cutoff" in loop and "CX25601N_UV_SHUTDOWN_MV + 200" in loop  # 2 s checks near the cut-off voltage
 kick = charger[charger.index("static void kick_recharge("):charger.index("static void charger_vreg_task(")]
 assert 'ESP_LOGI(TAG, "recharge' not in kick and kick.count('ESP_LOGD(TAG, "recharge') == 2
 

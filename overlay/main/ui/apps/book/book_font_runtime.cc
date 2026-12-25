@@ -165,7 +165,7 @@ struct SpareFontWork {
         }
         auto* font = TtfRuntimeOpen(path, key.size, TtfRuntimeUse::ReaderSpare);
         if (font) {
-            MlAttachReaderFallbacks(font, path);
+            MlAttachReaderFallbacks(font, path, /*spare=*/true);
             ++opened;
         }
         return font;

@@ -43,6 +43,7 @@ std::unique_ptr<BookSession> BookSession::CreateNavigationCursor(NavigationKind 
     cursor->txt_preview_relayout_pending_ = txt_preview_relayout_pending_;
     cursor->chapter_preview_pending_ = chapter_preview_pending_;
     cursor->chapter_preview_anchor_ = chapter_preview_anchor_;
+    cursor->chapter_relayout_pending_ = chapter_relayout_pending_;
     if (live_preview_active_) {
         cursor->live_preview_page_ = live_preview_page_;
         cursor->live_preview_byte_off_ = live_preview_byte_off_;
@@ -74,7 +75,7 @@ std::unique_ptr<BookSession> BookSession::CreateNavigationCursor(NavigationKind 
 }
 
 bool BookSession::PrepareNavigation(NavigationKind kind, int value, const std::atomic<bool>* cancelled,
-                                    std::atomic<bool>* loading_chapter) {
+                                    std::atomic<bool>* loading_chapter, bool page_first) {
     navigation_cancelled_ = cancelled;
     navigation_loading_chapter_ = loading_chapter;
     const auto interrupted = [&]() {
@@ -87,6 +88,16 @@ bool BookSession::PrepareNavigation(NavigationKind kind, int value, const std::a
         }
         const bool progress_preview = kind == NavigationKind::kProgress && structure_pending_ && !txt_mode_ &&
                                       (value == 0 || source_sizes_);
+        // Monoleaf: the pages on the card are not those of this chapter in this layout. A jump does not need them.
+        const bool uncounted = !structure_pending_ && !txt_mode_ && chapter_relayout_pending_ &&
+                               kind != NavigationKind::kRefresh;
+        if (uncounted && kind == NavigationKind::kDelta) {
+            error_ = BookReadError::kCancelled;  // turning a page does; the UI waits for them
+            return false;
+        }
+        if (uncounted) {
+            ClearLivePreview();
+        }
         if (progress_preview) {
             chapter_preview_pending_ = false;  // Monoleaf: the target page is laid out with the new settings anyway
         }
@@ -125,11 +136,13 @@ bool BookSession::PrepareNavigation(NavigationKind kind, int value, const std::a
         }
         // Monoleaf: the page of a new font is not one of the pages on the card. Those belong to the old one.
         navigation_preview_ = kind == NavigationKind::kRefresh && !structure_pending_ && !txt_mode_ && live_preview_active_;
-        if (!structure_pending_ && !txt_mode_ && !navigation_preview_ &&
+        if (!structure_pending_ && !txt_mode_ && !navigation_preview_ && !uncounted &&
             !navigation_source_->pages_.CloneReadOnly(pages_)) {
             error_ = pages_.Error();
             return false;
         }
+        navigation_page_first_ = page_first && !structure_pending_ && !txt_mode_ && !page_images_mode_ &&
+                                 kind != NavigationKind::kDelta;
         bool ok = true;
         switch (kind) {
             case NavigationKind::kRefresh:
@@ -138,6 +151,9 @@ bool BookSession::PrepareNavigation(NavigationKind kind, int value, const std::a
                 // 翻页增量有界，只读取最终目标页。
                 const int direction = value > 0 ? 1 : -1;
                 while (value != 0 && !interrupted()) {
+                    // The page before a chapter is the last one of another: that takes all of its pages.
+                    navigation_page_first_ = page_first && value == 1 && !structure_pending_ && !txt_mode_ &&
+                                             !page_images_mode_;
                     const bool moved = direction > 0 ? NextPage() : PrevPage();
                     if (!moved) {
                         if (Error() != BookReadError::kNone) {
@@ -183,7 +199,7 @@ bool BookSession::PrepareNavigation(NavigationKind kind, int value, const std::a
             return false;
         }
         navigation_anchor_ = CaptureLayoutAnchor();
-        if (navigation_preview_) {
+        if (navigation_preview_ && !navigation_uncounted_) {
             navigation_anchor_.page_count = std::max(1, navigation_source_->PageCount());
         }
         return true;
@@ -218,6 +234,13 @@ bool BookSession::CommitNavigation(BookSession& cursor) {
     source_preview_history_.swap(cursor.source_preview_history_);
     preview_toc_index_ = cursor.preview_toc_index_;
     restored_progress_x10_ = cursor.restored_progress_x10_;
+    if (cursor.navigation_uncounted_) {
+        chapter_relayout_pending_ = true;  // the reader starts the layout of the whole chapter now
+        chapter_layout_failed_ = false;
+    } else if (cursor.navigation_replaced_pages_) {
+        chapter_relayout_pending_ = false;
+        chapter_layout_failed_ = false;
+    }
     chapter_index_ = cursor.chapter_index_;
     page_index_ = cursor.page_index_;
     live_preview_active_ = cursor.live_preview_active_;

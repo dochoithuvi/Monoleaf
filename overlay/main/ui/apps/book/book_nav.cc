@@ -697,6 +697,12 @@ static bool ProgressNeedsChapterSizes(const BookSession& session, BookNavKind ki
            session.LiveRelayoutPending() && session.Info().format != BookFormat::kTxt;
 }
 
+// Monoleaf: the page on the screen came before the pages of its chapter were counted. Turning it needs those pages, so it
+// waits for them; a jump does not and stops the counting.
+static bool TurnWaitsForPages(const BookSession& session, BookNavKind kind) {
+    return kind == BookNavKind::kDelta && session.HasCurrentPagePreview();
+}
+
 bool RequestReaderNavigation(BookNavKind kind, int value) {
     auto& st = Book_State();
     if (!st.reader.session || !st.reader.session->IsOpen() || st.reader.opening.load() || st.reader.deferred_cleanup ||
@@ -705,7 +711,8 @@ bool RequestReaderNavigation(BookNavKind kind, int value) {
     }
     const bool relative = kind == BookNavKind::kDelta || kind == BookNavKind::kChapterDelta;
     if (relative && (pending || ready || (page_work_busy && !prefetching) ||
-                     (st.reader.layout_busy.load() && !st.reader.session->StructurePending()) ||
+                     (st.reader.layout_busy.load() && !st.reader.session->StructurePending() &&
+                      !st.reader.session->HasCurrentPagePreview()) ||
                      BookFontReloadBusy() || st.reader.layout_again ||
                      st.reader.prefs_reopen_pending ||
                      s_reader_paint.seq.load() != s_reader_paint.done.load())) {
@@ -724,6 +731,10 @@ bool RequestReaderNavigation(BookNavKind kind, int value) {
         return true;
     }
     if (kind != BookNavKind::kRefresh) MonoleafKosyncOnReaderNavigation();
+    const bool waits_for_pages = TurnWaitsForPages(*st.reader.session, kind);
+    if (waits_for_pages) {
+        st.reader.session->NoteChapterLayout(false);  // counting failed before: this turn tries once more
+    }
     pending_kind = kind;
     pending_value = relative ? std::clamp(value, -128, 128) : value;
     if (!relative && kind != BookNavKind::kRefresh) {
@@ -745,7 +756,7 @@ bool RequestReaderNavigation(BookNavKind kind, int value) {
     // Monoleaf: the page with the new font is there already. It is drawn next to the layout of its chapter: stopping that
     // layout made the reader wait for a new one from the start (11 s after closing the Fonts sheet).
     const bool from_preview = kind == BookNavKind::kRefresh && st.reader.session->HasCurrentPagePreview();
-    if ((st.reader.layout_busy.load() && !waits_for_structure && !from_preview) ||
+    if ((st.reader.layout_busy.load() && !waits_for_structure && !from_preview && !waits_for_pages) ||
         (page_work_busy && !relative && kind != BookNavKind::kRefresh)) {
         if (relative && st.reader.layout_busy.load()) {
             // 先保留翻页，再作废旧锚点结果；等待任务退出后使用现有预览继续阅读。
@@ -1078,7 +1089,10 @@ void PollReaderPageWork() {
         }
     }
     if (!page_work_busy && (!ready || ready->from_preview) && st.reader.content && st.reader.session &&
-        (!pending || waits_for_structure || st.reader.session->HasCurrentPagePreview()) && st.reader.session->IsOpen() &&
+        (!pending || waits_for_structure ||
+         (st.reader.session->HasCurrentPagePreview() &&
+          (pending_kind == BookNavKind::kRefresh || pending_kind == BookNavKind::kDelta))) &&
+        !st.reader.session->ChapterLayoutFailed() && st.reader.session->IsOpen() &&
         !st.reader.standby_paused && !st.reader.prefs_reopen_pending && !ReaderWorkersBusy() &&
         s_reader_paint.seq.load() == s_reader_paint.done.load() &&
         (esp_timer_get_time() >= idle_after_us || st.reader.session->HasCurrentPagePreview())) {
@@ -1094,8 +1108,17 @@ void PollReaderPageWork() {
     }
     // 全书百分比定位等待结构结果；源锚点翻页不需要完整目录。
     const bool from_preview = pending_kind == BookNavKind::kRefresh && st.reader.session->HasCurrentPagePreview();
-    if (waits_for_structure || (st.reader.session->HasCurrentPagePreview() && !from_preview)) {
-        navigation_wait = "structure";
+    const bool waits_for_pages = TurnWaitsForPages(*st.reader.session, pending_kind);
+    if (waits_for_pages && st.reader.session->ChapterLayoutFailed()) {
+        pending = false;
+        pending_value = 0;
+        if (st.reader.page_label) {
+            lv_label_set_text(st.reader.page_label, LangString_BOOK_PAGE_LOAD_FAILED);
+        }
+        return;
+    }
+    if (waits_for_structure || waits_for_pages) {
+        navigation_wait = waits_for_pages ? "pages" : "structure";
         return;
     }
     if (pending_kind == BookNavKind::kDelta && prefetching && !retired &&
@@ -1194,12 +1217,14 @@ bool ReaderPageWorkPending() {
     return pending || page_work_busy;
 }
 
-void DropReaderPreviewPage() {
+bool DropReaderPreviewPage() {
     if (ready ? ready->from_preview : page_work_busy && !prefetching && page_work_from_preview) {
         ++generation;
         ready.reset();
         CancelReaderPagePreparation();
+        return true;
     }
+    return false;
 }
 
 std::unique_ptr<ReaderPageResult> TakeReaderPageResult() {

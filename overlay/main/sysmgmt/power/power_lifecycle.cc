@@ -79,9 +79,14 @@ static void NotifyNetworkChanged() {
 }
 
 static void PowerOffTask(void*) {
+    BatteryGauge::GetInstance().SetInitializationPaused(true);
     TtfConvertCancel();
-    const int64_t font_deadline = esp_timer_get_time() + 30000000;
-    while ((TtfConvertBusy() || AppCameraPreviewBusy() || AppNetworkBusy() || AppFilesBusy()) && esp_timer_get_time() < font_deadline) {
+    const int64_t prepare_deadline = esp_timer_get_time() + 30000000;
+    const auto pending = [] {
+        return TtfConvertBusy() || AppCameraPreviewBusy() || AppNetworkBusy() || AppFilesBusy() ||
+               BatteryGauge::GetInstance().IsInitializing();
+    };
+    while (pending() && esp_timer_get_time() < prepare_deadline) {
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 #if METALIO_MINIMAL_UI
@@ -92,7 +97,7 @@ static void PowerOffTask(void*) {
         if (guard) UiPinPowerOffCover();
     }
 #endif
-    esp_err_t result = (TtfConvertBusy() || AppCameraPreviewBusy() || AppNetworkBusy() || AppFilesBusy()) ? ESP_ERR_TIMEOUT : power_hw_prepare_power_off();
+    esp_err_t result = pending() ? ESP_ERR_TIMEOUT : power_hw_prepare_power_off();
     if (result == ESP_OK) {
         power_hw_pa_set(false);
         const auto sd = power_hw_sd_restore();
@@ -135,6 +140,7 @@ static void PowerOffTask(void*) {
 #endif
             UiRollbackPowerOff();
             s_power_off_started.store(false);
+            BatteryGauge::GetInstance().SetInitializationPaused(PowerLifecycleIsStandby());
         })) {
             vTaskDelay(pdMS_TO_TICKS(20));
         }
@@ -237,6 +243,7 @@ bool PowerLifecycleIsStandby() {
 void PowerLifecycleSetStandby(bool standby) {
     InputSetStandby(standby);
     s_system_standby.store(standby, std::memory_order_release);
+    BatteryGauge::GetInstance().SetInitializationPaused(standby || PowerLifecycleIsPoweringOff());
 }
 
 esp_err_t PowerLifecycleBeginBatteryShutdown(bool low_voltage) {
@@ -320,6 +327,9 @@ bool PowerLifecycleIsPoweringOff() {
 }
 
 const char* PowerLifecyclePendingStandbyWork() {
+    if (BatteryGauge::GetInstance().IsInitializing()) {
+        return "battery_gauge";
+    }
     if (AppFilesBusy()) {
         return "app_files";
     }
