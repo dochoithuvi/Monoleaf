@@ -90,7 +90,8 @@ function displayView() {
   for (const k in st.tog) if (!st.tog[k]) inner += sprite(`d_tog_${k}_off`);
   for (const [t, x, y, w, h] of S.hot.display) {
     const g = Object.keys(groups).find(k => groups[k].includes(t));
-    inner += spot(g ? `pick:${g}:${t}` : t, x, y, w, h, t);
+    const names = {"tog:ui":"Sharp UI text", "tog:images":"EPUB images", "tog:tones":"Smooth image tones", "tog:battery":"Battery percentage"};
+    inner += spot(g ? `pick:${g}:${t}` : t, x, y, w, h, names[t] || t);
   }
   return `${img("display_head")}${spot("settings", 9, 68, 68, 73, "Back")}
   <div class="tall" style="top:144px;height:${S.display_h}px"><div class="tall-in" style="transform:translateY(${-st.scroll}px)">${inner}</div></div>`;

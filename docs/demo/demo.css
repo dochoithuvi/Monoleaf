@@ -35,7 +35,7 @@ a{color:inherit}
 .tall-in{position:absolute;left:0;top:0;width:684px}
 .qc-shade{position:absolute;inset:0}
 .qc-panel{position:absolute;left:0;top:0;width:684px;height:556px;background:#fff}
-.toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);max-width:600px;background:#000;color:#fff;font:500 25px/1.35 Manrope,system-ui,sans-serif;padding:16px 26px;border-radius:14px;text-align:center;pointer-events:none;z-index:5}
+.toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);width:max-content;max-width:600px;background:#000;color:#fff;font:500 25px/1.35 Manrope,system-ui,sans-serif;padding:16px 26px;border-radius:14px;text-align:center;pointer-events:none;z-index:5}
 /* The reading page: Readerly 36 px, line box plus 10 %, 12 px between paragraphs, margins 24 / 24 / 24 / 16. */
 .page{position:absolute;left:24px;top:24px;width:636px;height:1131px;overflow:hidden}
 .flow{height:100%;column-width:636px;column-gap:48px;column-fill:auto;font:400 36px/53.5px Readerly,Georgia,serif;text-align:justify;hyphens:auto;-webkit-hyphens:auto;color:#000}
