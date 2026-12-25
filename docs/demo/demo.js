@@ -10,7 +10,6 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":
 
 const BOOKS = ["Pride and Prejudice","Moby-Dick","Alice's Adventures in Wonderland","Frankenstein","Dracula","The Time Machine",
   "Treasure Island","Walden","The Great Gatsby","Jane Eyre","The Adventures of Sherlock Holmes","Wuthering Heights"];
-const START_PCT = [630, 120, 50];          // per mille, as the pictures show
 const LAYOUT = ["m", "c", "o"];
 const fresh = () => ({view:"start", layout:0, current:0, open:0, libList:false, libPage:0, qc:false,
   prof:1, full:5, look:"Medium", tog:{ui:true,images:true,tones:true,battery:true},
@@ -53,7 +52,7 @@ function homeView() {
     else if (t === "" && y < 100) act = "qc";
     else if (t === "") { pending = [x, y, w, h]; continue; }   // a key's icon: it does what its word below does
     if (pending) { html += spot(act, ...pending, t); pending = null; }
-    html += spot(act, x, y, w, h, t);
+    html += spot(act, x, y, w, h, act === "qc" ? "Quick controls" : t);
   }
   return html;
 }
@@ -126,9 +125,8 @@ function layoutPage() {
   const f = $("flow"); if (!f) return;
   const n = readerPages(), b = st.open, p = Math.min(st.page[b] || 0, n - 1); st.page[b] = p;
   f.style.transform = `translateX(${-p * (PAGE_W + GAP)}px)`;
-  const total = b < 3 ? 380 : n, pageNo = (b < 3 ? Math.round(START_PCT[b] / 1000 * total) : 0) + p;
-  const pct = Math.min(999, Math.round((pageNo + 1) / total * 1000));
-  $("pg").textContent = `${pageNo + 1} / ${total}`;
+  const pct = Math.min(1000, Math.round((p + 1) / n * 1000));
+  $("pg").textContent = `${p + 1} / ${n}`;
   $("pct").textContent = `${Math.floor(pct / 10)}.${pct % 10}%`;
 }
 
