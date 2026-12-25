@@ -29,6 +29,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "boards/common/bus/flash_access.h"
 #include "business/reader/txt_chapter.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
+#include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/display_orient.h"
@@ -68,6 +69,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "business/reader/hyphenation.h"
 #include "business/reader/book_bookmark_jobs.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_scrollbar.h"
 #include "infra/monoleaf_status_prefs.h"
@@ -90,6 +92,7 @@ struct BookSettingsSheetSheetBinding {
 };
 
 static std::vector<BookSettingsSheetSheetBinding> s_sheet_bindings;
+static std::string s_live_font_file; // Monoleaf: the font marked on the open Fonts sheet
 static int s_toc_count = 0;
 static constexpr int kSheetProgressBase = 10000;  // 进度跳转编码起点，与目录索引区分
 static int s_toc_items = 0;                       // 包含各页首页入口的显示项总数
@@ -841,8 +844,10 @@ static void SettingsReset(lv_event_t* event) {
     lv_event_stop_bubbling(event);
     if (Book_State().settings.reader_tab == 1) {
         if (PrepareBookFont(kBookReaderDefaultFontFile, 0)) {
-            ScheduleLayoutApply(true);
+            HoldLayoutPicture();
+            ScheduleLayoutApply(true, kLayoutNowMs);
         }
+        return;  // the sheet follows once the font is in use
     } else {
         SetReaderAutoTurnEnabled(false);
         BookTapZonesResetDefaults();
@@ -1272,8 +1277,10 @@ static void AtelierFormatValue(char* buf,size_t len,int option,int value){
 // Monoleaf: one commit path for the slider and its - / + buttons.
 static void AtelierApply(int option,int value){
     if(option==kAdjustFont) {
-        if(BookReaderPrefsFontSize()>0&&value!=BookReaderPrefsFontSize()&&PrepareBookFont(BookReaderPrefsFontFile(),value))
-            ScheduleLayoutApply(true);
+        if(BookReaderPrefsFontSize()>0&&value!=BookReaderPrefsFontSize()&&PrepareBookFont(BookReaderPrefsFontFile(),value)){
+            HoldLayoutPicture();
+            ScheduleLayoutApply(true,kLayoutNowMs);
+        }
     }else if(option==kAtelierMarginSlider){
         if(value!=BookReaderPrefsMarginPreset()){BookReaderPrefsSetMarginPreset(value);ScheduleLayoutApply(false);}
     }else if(value!=TextValue(static_cast<BookTextOption>(option))){
@@ -1281,6 +1288,11 @@ static void AtelierApply(int option,int value){
         ScheduleLayoutApply(false);
     }
 }
+static int AtelierValue(int option){
+    return option==kAdjustFont?BookReaderPrefsFontSize():option==kAtelierMarginSlider?BookReaderPrefsMarginPreset()
+                                                        :TextValue(static_cast<BookTextOption>(option));
+}
+static void AtelierSyncRow(lv_obj_t* row,int option,int value);
 static void AtelierSliderEvent(lv_event_t* event) {
     auto* slider=lv_event_get_current_target_obj(event);
     auto* label=lv_obj_get_child(lv_obj_get_parent(slider),1);
@@ -1292,6 +1304,7 @@ static void AtelierSliderEvent(lv_event_t* event) {
     }
     if(lv_event_get_code(event)!=LV_EVENT_RELEASED&&lv_event_get_code(event)!=LV_EVENT_PRESS_LOST)return;
     AtelierApply(option,value);
+    AtelierSyncRow(lv_obj_get_parent(slider),option,value);
 }
 static int AtelierSliderHeight(){
     // Font tab: one line [-] track [+] value, sized for a fingertip.
@@ -1328,6 +1341,30 @@ static void StepButtonEnable(lv_obj_t* button,bool enabled){
     lv_obj_set_style_border_width(button,enabled?2:1,0);
     StepGlyphColor(button,enabled?UiColorForeground():UiColorBackground());
 }
+// The row shows `value`: slider, number and which of its two buttons can still be used.
+static void AtelierSyncRow(lv_obj_t* row,int option,int value){
+    auto* slider=lv_obj_get_child(row,2);
+    if(lv_slider_get_value(slider)!=value)lv_slider_set_value(slider,value,LV_ANIM_OFF);
+    char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);
+    auto* label=lv_obj_get_child(row,1);
+    if(std::strcmp(lv_label_get_text(label),buf)!=0)lv_label_set_text(label,buf);
+    const int minimum=lv_slider_get_min_value(slider),maximum=lv_slider_get_max_value(slider);
+    for(uint32_t i=3;i<lv_obj_get_child_count(row);++i){
+        auto* btn=lv_obj_get_child(row,i);
+        const int d=static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(btn)));
+        if(d)StepButtonEnable(btn,d<0?value>minimum:value<maximum);
+    }
+}
+// The slider row of `option` on the open sheet, or null.
+static lv_obj_t* AtelierLiveRow(int option){
+    for(uint32_t i=0;i<lv_obj_get_child_count(s_live_body);++i){
+        auto* row=lv_obj_get_child(s_live_body,i);
+        auto* slider=lv_obj_get_child_count(row)>2?lv_obj_get_child(row,2):nullptr;
+        if(slider&&lv_obj_check_type(slider,&lv_slider_class)&&
+           static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(row)))==option)return row;
+    }
+    return nullptr;
+}
 static void AtelierStep(lv_event_t* event){
     lv_event_stop_bubbling(event);
     auto* row=lv_obj_get_parent(lv_event_get_current_target_obj(event));
@@ -1340,16 +1377,12 @@ static void AtelierStep(lv_event_t* event){
     if(value==lv_slider_get_value(slider))return;
     if(option==kAdjustFont&&(BookReaderPrefsFontSize()<=0||!PrepareBookFont(BookReaderPrefsFontFile(),value)))return;
     // Same preference/layout path as the slider, without synthetic input events.
-    lv_slider_set_value(slider,value,LV_ANIM_OFF);
-    char buf[20];AtelierFormatValue(buf,sizeof(buf),option,value);
-    lv_label_set_text(lv_obj_get_child(row,1),buf);
-    if(option==kAdjustFont)ScheduleLayoutApply(true);
-    else AtelierApply(option,value);
-    for(uint32_t i=3;i<lv_obj_get_child_count(row);++i){
-        auto* btn=lv_obj_get_child(row,i);
-        const int d=static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(btn)));
-        if(d)StepButtonEnable(btn,d<0?value>minimum:value<maximum);
-    }
+    AtelierSyncRow(row,option,value);
+    if(option==kAdjustFont){
+        // The number, the button and the text in the new size come in one picture.
+        HoldLayoutPicture();
+        ScheduleLayoutApply(true,kLayoutStepMs);
+    }else AtelierApply(option,value);
 }
 static lv_obj_t* AtelierStepButton(lv_obj_t* row,int w,int h,int delta,bool enabled){
     auto* btn=SheetButton(row,"",w,h,AtelierStep,delta,false,UiSx(14));
@@ -1451,6 +1484,7 @@ static void AtelierQuickSettings(lv_obj_t* body){
         for(int i=0;i<4;++i){
             auto* chip=SheetButton(look,looks[i],look_w,row_h,SheetTextLook,i-1,TextLook()==i-1,UiSx(14));
             lv_obj_set_pos(chip,i*(look_w+look_gap),caption_h);
+            s_sheet_bindings.push_back({chip,SheetTextLook,i-1,false});
         }
     }
     {
@@ -2070,6 +2104,8 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
 static void BuildSheetFonts(lv_obj_t* body) {
     auto& st = Book_State();
     s_live_font_revision = st.settings.font_list_revision;
+    s_live_font_file = BookReaderPrefsFontFile();
+    ReadFontListShown();
     lv_obj_update_layout(body);
 #if METALIO_MINIMAL_UI
     if(!st.settings.font_multi){BuildAtelierFontFamilies(body);return;}
@@ -3039,14 +3075,31 @@ bool DeferComicTextSetting() {
     return true;
 }
 
+// Monoleaf: when the sheet that was just built has reached the panel.
+static UiPageLifecycle s_sheet_picture;
+static int64_t s_sheet_from_us = 0;
+static void LogSheetSeen() {
+    ESP_LOGI("BookSheet", "perf seen tab=%d page=%d ms=%d", Book_State().settings.reader_tab,
+             Book_State().settings.reader_settings_page,
+             static_cast<int>((esp_timer_get_time() - s_sheet_from_us) / 1000));
+}
+
 void RebuildSettingsSheet() {
     if (Book_State().reader.standby_paused) {
         return;
     }
     const int64_t started_us = esp_timer_get_time();
     BuildReadingBottomSheet();
+    const int64_t built_us = esp_timer_get_time();
     ESP_LOGI("BookSheet", "perf build tab=%d page=%d ms=%d", Book_State().settings.reader_tab,
-             Book_State().settings.reader_settings_page, static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+             Book_State().settings.reader_settings_page, static_cast<int>((built_us - started_us) / 1000));
+    // Monoleaf: the whole sheet is there: nothing is coming that its first picture should wait for.
+    if (!frame_hold::Active()) {
+        frame_hold::SetWhole(true);
+    }
+    s_sheet_from_us = started_us;
+    s_sheet_picture.Bind(Book_State().settings.settings_sheet, {}, true);
+    s_sheet_picture.DeferDetails(LogSheetSeen);
 }
 
 void ResizeReadingBottomSheet() {
@@ -3124,6 +3177,9 @@ void SelectReadingSheetTab(int tab) {
         Book_State().settings.reader_scroll[tab] = -1;
     }
     RebuildSettingsSheet();
+    if (tab != 1) {
+        PrepareReadFontList();
+    }
 }
 
 bool CancelBookmarkMultiSelection() {
@@ -3310,7 +3366,7 @@ bool RefreshReadingSheetInPlace() {
         return false;
     }
     if (s_live_tab == 3 &&
-        (st.settings.reader_settings_page == kSettingsHome || st.settings.reader_settings_page == kSettingsWriting ||
+        (st.settings.reader_settings_page == kSettingsWriting ||
          st.settings.reader_settings_page == kSettingsTapZones)) {
         return false;
     }
@@ -3322,6 +3378,14 @@ bool RefreshReadingSheetInPlace() {
         s_toc_first = -1;
         BindTocRows();
         return true;
+    }
+    if (s_live_tab == 3 && st.settings.reader_settings_page == kSettingsHome) {
+        for (const int option : {static_cast<int>(BookTextOption::LineGap), kAtelierMarginSlider}) {
+            auto* row = AtelierLiveRow(option);
+            if (row && !lv_slider_is_dragged(lv_obj_get_child(row, 2))) {
+                AtelierSyncRow(row, option, AtelierValue(option));
+            }
+        }
     }
     RefreshSwitchRows();
     for (auto& row : s_numeric_rows) {
@@ -3357,6 +3421,8 @@ bool RefreshReadingSheetInPlace() {
             selected = BookReaderPrefsFooterMask();
         } else if (binding.event == OnReadingPreset) {
             selected=ReadingPreset();
+        } else if (binding.event == SheetTextLook) {
+            selected=TextLook();
         } else if (binding.event == OnSheetFooterLayout) {
             selected = BookReaderPrefsFooterLayout();
         } else if (binding.event == OnSheetUnderlineMode) {
@@ -3402,6 +3468,52 @@ bool RefreshReadingSheetInPlace() {
         }
     }
     return true;
+}
+
+static bool ReadingSheetIsLive() {
+    const auto& st = Book_State();
+    return s_live_body && s_live_body == st.settings.reader_sheet_body && lv_obj_is_valid(s_live_body) &&
+           s_live_tab == st.settings.reader_tab && s_live_width == LV_HOR_RES && s_live_height == LV_VER_RES;
+}
+
+bool ReadingSheetFontRowsShown() {
+    return ReadingSheetIsLive() && s_live_tab == 1 &&
+           s_live_font_revision == Book_State().settings.font_list_revision;
+}
+
+bool ReadingSheetFontPagesShown() {
+    return ReadingSheetIsLive() && s_live_tab == 1 && s_font_pages.pages == FontListPageCount();
+}
+
+bool ReadingSheetShowsLayout() {
+    const auto& st = Book_State();
+    if (!ReadingSheetIsLive() || s_numeric_refresh_pending) {
+        return false;
+    }
+    if (s_live_tab == 3) {
+        return s_live_settings_page == st.settings.reader_settings_page;
+    }
+    if (s_live_tab != 1 || st.ttf.ttf_mode != BookUiState::TtfMode::kNone || st.settings.font_multi ||
+        s_live_font_file != BookReaderPrefsFontFile()) {
+        return false;
+    }
+    auto* row = AtelierLiveRow(kAdjustFont);
+    return row && (BookReaderPrefsFontSize() <= 0 ||
+                   lv_slider_get_value(lv_obj_get_child(row, 2)) == BookReaderPrefsFontSize());
+}
+
+int ReadingSheetTextAbove() {
+    const auto& st = Book_State();
+    const auto* sheet = st.settings.settings_sheet;
+    if (st.reader.read_chrome != BookUiState::ReadChrome::kSettings || st.settings.reader_tab != 1 ||
+        st.settings.font_multi || st.ttf.ttf_multi || !sheet || !lv_obj_is_valid(sheet) ||
+        lv_obj_has_flag(sheet, LV_OBJ_FLAG_HIDDEN)) {
+        return 0;
+    }
+    const auto text = ReadContentArea();
+    // The corners of the sheet are round: the text goes on for a little behind its upper edge.
+    const int height = LV_VER_RES - lv_obj_get_style_height(sheet, LV_PART_MAIN) + UiSx(12) + 2 - text.y1;
+    return height > 0 && height < lv_area_get_height(&text) ? height : 0;
 }
 
 void ResetReadingSheetLiveRefs() {

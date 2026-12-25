@@ -136,6 +136,16 @@ Host tests (`tools/test_cover_tile.py`, `tools/test_library_covers.py`) only. Th
 - Of the first page's time about 78 ms pass before its covers are asked for (28 ms when turning) and 60 ms are the merge wait of a screen change. The rest of the difference to a page turn, about 0.1 s, is not explained by the log.
 - No restart. The crash files are byte for byte those sent with the log of 1.7.2 (1.6.3 and 1.0.33).
 
-## 1.7.4 — Library opens with less waiting
+## 1.7.4 — Library, Settings and font changes with less waiting
 
-Host tests (`tools/test_library_covers.py`, `tools/test_library_list.py`, `tools/test_panel_blit.py`) only. To record on a device, besides the list of 1.7.3: `built=`, `drawn=` and `after=` of `library covers seen` for page 1 after a start, after standby and after a book; one refresh and not two when the Library opens in each layout; a book copied to the card over Wi-Fi shows up; Authors and Collections, their rows and a group; turning the page within a second of opening. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+Host tests (`tools/test_library_covers.py`, `tools/test_library_list.py`, `tools/test_panel_blit.py`, `tools/test_settings_speed.py`, `tools/test_chapter_memo.py`) only. The aim is one second or less from the tap to the finished screen; none of it is measured on a device yet.
+
+To record on a device, besides the list of 1.7.3:
+
+- Library: `built=`, `drawn=` and `after=` of `library covers seen` for page 1 after a start, after standby and after a book; one refresh and not two when the Library opens in each layout; a book copied to the card over Wi-Fi shows up; Authors and Collections, their rows and a group; turning the page within a second of opening.
+- Settings: `perf page … built_ms` and `seen_ms` for Settings, Display and each other page; scrolling Display at once and to its end; the scroll bar; changing the Home layout there; leaving Display before its lower part is made; standby on that page.
+- Fonts sheet: `perf seen tab=1` the first time after a start and again; the number of refreshes; `perf fonts read … changed=`; a font added over USB, from the font store and removed; no card; a second page of fonts; choosing several files.
+- Font and size: `perf change text ready_ms … together=` for a font used before and a new one, one step and five quick steps, at the start of a chapter and deep in a long one; `fonts=` (parts of the font file read) in `page preparation`; closing the sheet: the lower half of the page, the page number and the reading position; bold and italic; vertical text; a wallpaper behind the text; a comic; standby while the sheet is open.
+- Chapter text in memory: `perf chapter text=file|memory`; free PSRAM and the largest free block after an hour of reading with several chapters; opening the Library and a picture book afterwards; USB while a book is open.
+
+The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

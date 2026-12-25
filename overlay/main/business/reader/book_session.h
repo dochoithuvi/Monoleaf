@@ -15,12 +15,16 @@
 #include "book_toc.h"
 #include "ebook_document.h"
 #include "epub_document.h"
+#include "monoleaf_chapter_memo.h"
 #include "reader_types.h"
 #include "txt_chapter.h"
 #include "infra/diagnostics/firmware_memory.h"
 
 struct BookSessionProgressBlob;
 enum class SdBookRecordStatus : uint8_t;
+
+/** @brief Monoleaf: PSRAM for the chapter text that is kept, refused when little is left. */
+chapter_memo::Memory ChapterMemoMemory();
 
 // TXT / EPUB / EBOOK 阅读会话：先按源锚点生成一页预览，后台补齐结构缓存和当前章节分页。
 // TXT 目录按原始字节扫描；无可用目录时保留逐页流式阅读，不估算全书总页数。
@@ -642,6 +646,11 @@ private:
     void ReclaimPageImagesLocked() const;
     mutable std::mutex page_image_cache_mu_;                   // 仅保护图片缓存，不持锁读盘或解码
     mutable std::vector<CachedPageImage> cached_page_images_;  // 从久未使用到最近使用排列
+    // Monoleaf: text of the chapters that were just read; used by the session that owns the book file
+    mutable std::mutex chapter_memo_mu_;
+    mutable std::atomic<bool> chapter_memo_drop_{false};  // asked for while it was in use
+    mutable chapter_memo::Memos chapter_memos_{ChapterMemoMemory()};
+    void DropChapterMemos() const;
     static void ReclaimOptionalMemory(void* context);
     FirmwareCacheReclaimer memory_reclaimer_{ReclaimOptionalMemory, this}; // 先注销回调，再销毁缓存
 

@@ -524,6 +524,7 @@ void ReleaseReaderSessionForLeave() {
     st.reader.layout_token.fetch_add(1);
     st.reader.layout_again = false;
     st.reader.layout_reload_font = false;
+    st.reader.text_outdated = false;
     st.reader.layout_anchor = {};
     CancelPageImageLoad();
     if (st.reader.session) {
@@ -589,6 +590,7 @@ void OpenReadingWallpaper() {
 
 void OpenReadingFontStore() {
     CancelReadFontScan();  // drops the cached folder pages: new fonts are listed on return
+    ForgetReadFontList();
     ScreenNavigateTo(MonoleafFontStore_Create, ResumeReadingSettings);
 }
 
@@ -791,11 +793,14 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
             InvalidateReaderPagePrefetch();
         }
         st.reader.session->SaveProgress();
-        if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings) {
+        if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings && !ReadingSheetShowsLayout()) {
             RequestSettingsSheetPaint();
         }
         if (pending) {
             ready.reset();
+        } else if (st.reader.text_outdated && result->kind == BookNavKind::kRefresh && !result->partial && moved == 0 &&
+                   ReadingSheetTextAbove() > 0) {
+            // Monoleaf: kept until the Fonts sheet is closed (HideReadChrome).
         } else {
             result->direction = pending_direction;
             pending_direction = 0;
@@ -831,6 +836,9 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
             pending_direction = 0;
             RequestRenderReaderPage();
         }
+        if (!pending) {
+            ShowLayoutPicture("failed");
+        }
     }
     const auto now = esp_timer_get_time();
     // Monoleaf 1.5.8: background work from the book open waits for this first publish, whatever its outcome.
@@ -847,10 +855,11 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
         if (last_log == 0 || now - last_log >= 5000000) {
             ESP_LOGW(
                 kTag,
-                "page preparation kind=%d queue=%lldms navigation=%lldms raster=%lldms total=%lldms wait=%s stage=%d suppressed=%u",
+                "page preparation kind=%d queue=%lldms navigation=%lldms raster=%lldms fonts=%u/%ums total=%lldms wait=%s stage=%d suppressed=%u",
                 static_cast<int>(ready->kind), static_cast<long long>(ready->queue_us / 1000),
                 static_cast<long long>(ready->navigation_us / 1000),
-                static_cast<long long>(ready->raster_us / 1000),
+                static_cast<long long>(ready->raster_us / 1000), static_cast<unsigned>(ready->font_reads),
+                static_cast<unsigned>(ready->font_read_us / 1000),
                 static_cast<long long>((now - ready->started_us) / 1000), navigation_wait,
                 static_cast<int>(navigation_wait_stage), suppressed);
             last_log = now;
@@ -881,6 +890,10 @@ void PollReaderPageWork() {
     if (font_result == BookFontReloadResult::kApplied) {
         ApplyReaderLayoutLive(false);
     } else if (font_result == BookFontReloadResult::kFailed) {
+        ShowLayoutPicture("font_failed");
+        if (st.reader.text_outdated && ReadingSheetTextAbove() == 0) {
+            RequestRenderReaderPage();
+        }
         ScreenShowToast(LangString_TTF_APPLY_FAILED);
     }
     auto output = TakeCompletedReaderPageWork();

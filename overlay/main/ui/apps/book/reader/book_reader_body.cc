@@ -450,6 +450,12 @@ void RenderReaderPage() {
         }
     } release_font;
 
+    // Monoleaf: the picture that waited for this text can be shown, whichever way it is drawn below.
+    struct LayoutPictureOnExit {
+        ~LayoutPictureOnExit() { ShowLayoutPicture("text"); }
+    } layout_picture;
+    st.reader.text_outdated = prepared->partial;
+
     CancelPageImageLoad();
     const Page* page = st.reader.session->CurrentPageData();
     const bool reuse_raster =

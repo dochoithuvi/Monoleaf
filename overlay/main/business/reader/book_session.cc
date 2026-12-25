@@ -72,6 +72,35 @@ struct BookSessionTxtIdxLineDisk {
 
 #pragma pack(pop)
 
+chapter_memo::Memory ChapterMemoMemory() {
+    return {[](size_t bytes) -> void* {
+                // Leaves twice the usual reserve: this text can always be read again.
+                std::lock_guard<std::mutex> lock(firmware_psram_budget_mutex);
+                return FirmwarePsramCanAllocate(bytes, kFirmwarePsramReserveBytes)
+                           ? heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+            },
+            [](void* memory) { heap_caps_free(memory); }};
+}
+
+/** @brief Monoleaf: holds the kept chapter text while a chapter is laid out; a wish to drop it is met around that. */
+struct ChapterMemoUse {
+    ChapterMemoUse(std::mutex& mutex, std::atomic<bool>& drop, chapter_memo::Memos& memos)
+        : lock_(mutex), drop_(drop), memos_(memos) {
+        DropIfAsked();
+    }
+    ~ChapterMemoUse() { DropIfAsked(); }
+    ChapterMemoUse(const ChapterMemoUse&) = delete;
+    ChapterMemoUse& operator=(const ChapterMemoUse&) = delete;
+
+private:
+    void DropIfAsked() {
+        if (drop_.exchange(false)) memos_.Clear();
+    }
+    std::lock_guard<std::mutex> lock_;
+    std::atomic<bool>& drop_;
+    chapter_memo::Memos& memos_;
+};
+
 static lv_coord_t FontLineHeight(const lv_font_t* font) {
     return font != nullptr ? font->line_height : 28;
 }
@@ -1637,6 +1666,7 @@ bool BookSession::CloseSdHandles() {
 
 void BookSession::DetachSdHandles() {
     ClearPageImageCache();
+    DropChapterMemos();  // the card may come back with another file
     sd_handles_detached_ = true;
     CloseSdHandles();
     if (epub_) {
@@ -1694,6 +1724,7 @@ void BookSession::Close() {
     last_read_at_ms_ = 0;
     reading_day_id_ = 0;
     page_image_epub_.reset();
+    DropChapterMemos();
     if (epub_) {
         epub_->Close();
         epub_.reset();
@@ -3554,11 +3585,30 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     };
     error_ = BookReadError::kInvalidData;
     bool ok = false;
+    bool from_file = true;
+    const int64_t started_us = esp_timer_get_time();
     try {
         if (ebook) {
             ok = ebook->StreamChapterBlocks(ebook_spine_[chapter], sink);
-        } else if (epub) {
+        } else if (epub && page_images_mode_) {
             ok = epub->StreamChapterBlocks(chapter, sink, anchors, cancelled, true);
+        } else if (epub) {
+            const ChapterMemoUse use{owner->chapter_memo_mu_, owner->chapter_memo_drop_, owner->chapter_memos_};
+            int64_t yielded_us = started_us;
+            const auto paced = [&](ContentBlock&& block) {
+                // Reading the file lets other tasks run now and then; text from memory has to do it here.
+                if (!from_file && esp_timer_get_time() - yielded_us >= 50000) {
+                    vTaskDelay(1);
+                    yielded_us = esp_timer_get_time();
+                }
+                return sink(std::move(block));
+            };
+            ok = owner->chapter_memos_.For(chapter, static_cast<bool>(anchors)).Stream(
+                chapter, paced, anchors,
+                [&](const ContentBlockSink& blocks, const HtmlAnchorSink& names) {
+                    return epub->StreamChapterBlocks(chapter, blocks, names, cancelled, true);
+                },
+                [&] { return !interrupted(); }, from_file);
         }
         if ((page_limit_reached || range_complete) && !interrupted()) {
             ok = true;
@@ -3579,7 +3629,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     }
     if (!built.Good()) {
         error_ = built.Error();
-    } else if (!ok && error_ == BookReadError::kInvalidData) {
+    } else if (!ok && from_file && error_ == BookReadError::kInvalidData) {
         const auto doc_error = ebook ? ebook->Error() : epub->Error();
         if (doc_error != BookReadError::kNone) {
             error_ = doc_error;
@@ -3591,11 +3641,23 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     if (preview_has_more) {
         *preview_has_more = page_limit_reached;
     }
+    if (const int ms = static_cast<int>((esp_timer_get_time() - started_us) / 1000); ms >= 200) {
+        ESP_LOGI(TAG, "perf chapter text=%s %s ms=%d", from_file ? "file" : "memory", preview ? "page" : "pages", ms);
+    }
     return ok;
+}
+
+void BookSession::DropChapterMemos() const {
+    chapter_memo_drop_.store(true);
+    std::unique_lock<std::mutex> lock(chapter_memo_mu_, std::try_to_lock);
+    if (lock.owns_lock() && chapter_memo_drop_.exchange(false)) {
+        chapter_memos_.Clear();
+    }
 }
 
 void BookSession::ReclaimOptionalMemory(void* context) {
     auto& session = *static_cast<BookSession*>(context);
+    session.DropChapterMemos();
     session.page_image_reclaim_pending_.store(true);
     std::unique_lock<std::mutex> lock(session.page_image_cache_mu_, std::try_to_lock);
     if (lock.owns_lock()) {

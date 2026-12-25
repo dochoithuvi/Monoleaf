@@ -10,9 +10,11 @@
 #include <optional>
 #include <string>
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 #include <sys/stat.h>
 #include "boards/common/storage/sd_access.h"
 #include "infra/diagnostics/firmware_memory.h"
+#include "ui/common/drawing/font/monoleaf_font_reads.h"
 #include "ttf_face.h"
 
 static constexpr size_t kReadBlock = 4096;  // 单个字体读窗口的字节数
@@ -180,7 +182,12 @@ static unsigned long Read(FT_Stream stream, unsigned long offset, unsigned char*
                 source.blocks[slot].offset = SIZE_MAX;
                 source.blocks[slot].used = 0;
                 const size_t size = std::min(kReadBlock, source.size - base);
-                if (ReadFile(*owner, base, source.bytes + slot * kReadBlock, size) != size) {
+                const int64_t read_from_us = esp_timer_get_time();
+                const bool whole = ReadFile(*owner, base, source.bytes + slot * kReadBlock, size) == size;
+                font_reads::blocks.fetch_add(1, std::memory_order_relaxed);
+                font_reads::us.fetch_add(static_cast<uint32_t>(esp_timer_get_time() - read_from_us),
+                                         std::memory_order_relaxed);
+                if (!whole) {
                     FILE* file = owner->glyph_read ? owner->glyph_read->file : source.file;
                     if (file) {
                         std::clearerr(file);

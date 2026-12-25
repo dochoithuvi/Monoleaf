@@ -156,6 +156,9 @@ struct BookUiState {
         std::atomic<uint32_t> layout_token{0};
         bool layout_again = false;
         bool layout_reload_font = false;
+        // Monoleaf: the text behind the open Fonts sheet is not the page as it is laid out now (its rows below the sheet's
+        // edge are missing, or the pages were counted again). It is drawn again when the sheet no longer covers it.
+        bool text_outdated = false;
         BookSession::LayoutAnchor layout_anchor{};
         // 字体和排版设置合并刷新；正文等待触摸结束及短暂停顿后重排当前章节。
         lv_timer_t* layout_debounce_timer = nullptr;

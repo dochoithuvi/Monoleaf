@@ -290,6 +290,7 @@ void BookScreen::OnEnterStandby() {
         return;
     }
     CancelReaderPageWork();
+    st.reader.text_outdated = false;  // Monoleaf: the text is drawn again after waking up
     st.reader.standby_paused = true;
     s_reader_standby_hold.emplace();
     st.reader.layout_token.fetch_add(1);

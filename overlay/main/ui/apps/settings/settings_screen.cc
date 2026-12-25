@@ -4,6 +4,7 @@
 #include "ui/home/monoleaf_ui.h"
 #include "infra/monoleaf_status_prefs.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "infra/monoleaf_version.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
@@ -18,6 +19,7 @@
 #include <string>
 #include <utility>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include <esp_app_desc.h>
 #include "wifi_station.h"
 #include "ui/common/drawing/ui_scale.h"
@@ -277,7 +279,10 @@ static void BuildTab(SettingsTab id) {
     s_ui.content_built = true;
 }
 
+static void CancelDisplayRest();
+
 static void TearDownActiveTab() {
+    CancelDisplayRest();
     if (s_ui.content_page == nullptr || !s_ui.content_built || s_ui.active_tab < 0 || s_ui.active_tab >= kTabCount) {
         return;
     }
@@ -292,6 +297,24 @@ static void TearDownActiveTab() {
 
 static void AtelierTitle(const char* title);
 
+// Monoleaf: from the tap (or from opening the screen) to the page on the panel.
+static int64_t s_page_from_us = 0;
+static void LogPageSeen() {
+    s_page_lifecycle.CancelDetails();
+    s_page_lifecycle.DeferDetails([] {
+        ESP_LOGI(TAG, "perf page seen_ms=%d", static_cast<int>((esp_timer_get_time() - s_page_from_us) / 1000));
+    });
+}
+static void PageBuilt(const char* name, int64_t started_us) {
+    s_page_from_us = started_us;
+    ESP_LOGI(TAG, "perf page %s built_ms=%d", name, static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+    if (lv_obj_get_screen(s_ui.content_page) == lv_screen_active()) {
+        // Within the open screen the page is complete here; the panel need not wait for more of it.
+        frame_hold::SetWhole(true);
+        LogPageSeen();
+    }
+}
+
 static void ShowTab(int index) {
     if (index < 0 || index >= kTabCount) {
         return;
@@ -300,6 +323,7 @@ static void ShowTab(int index) {
         return;
     }
 
+    const int64_t started_us = esp_timer_get_time();
     // The landing/category pages are not active tabs: always clear their children too.
     TearDownActiveTab();
     lv_obj_clean(s_ui.content_page);
@@ -326,6 +350,7 @@ static void ShowTab(int index) {
         BluetoothScreen::OnActivated();
     }
     VkKey_SetScreenFactory(kScreenId, FactoryForTab(id));
+    PageBuilt("tab", started_us);
 }
 
 static const settings_icons::Stroke* TabIcon(SettingsTab id) {
@@ -635,7 +660,7 @@ static void SelectHomeStyle(lv_event_t* e){
         s_home_style_saving.store(false);ScreenShowToast("Could not save Home layout");
     }
 }
-static void BuildAtelierDisplay(lv_obj_t* page){
+static void DisplayHomeLayout(lv_obj_t* page){
     auto* appearance=SettingsCreateSection(page,"Home layout");
     auto* choices=MlRow(appearance,6);lv_obj_set_width(choices,LV_PCT(100));
     const auto style=BookHomeSnapshotHomeStyle();
@@ -644,17 +669,23 @@ static void BuildAtelierDisplay(lv_obj_t* page){
         DisplayChoice(choices,names[i],style==static_cast<HomeStyle>(i),SelectHomeStyle,i);
     }
     SettingsCreateSectionHint(page,"Minimal hides the status bar and shows recent covers. Classic keeps the original Atelier Home. One book shows only the current cover. Swipe down from the top for quick settings. Front buttons still work in all three.");
+}
+static void DisplayLibraryView(lv_obj_t* page){
     auto* library=SettingsCreateSection(page,"Library view");
     auto* views=MlRow(library,6);lv_obj_set_width(views,LV_PCT(100));
     DisplayChoice(views,"Covers",!MonoleafLibraryList(),SelectLibraryView,0);
     DisplayChoice(views,"List",MonoleafLibraryList(),SelectLibraryView,1);
     SettingsCreateSectionHint(page,"List shows titles and authors only. Covers shows the book covers.");
+}
+static void DisplayPreview(lv_obj_t* page){
     auto* preview=MlBox(page,false);
     lv_obj_set_size(preview,LV_PCT(100),MlD(112));lv_obj_set_style_radius(preview,MlD(7),0);
     lv_obj_set_style_border_width(preview,1,0);lv_obj_set_style_border_color(preview,UiColorForeground(),0);
     MlAtelierArt(preview,true,0);
     auto* sample=MlLabel(preview,"A moment of stillness",MlText::Title,MlD(255));lv_obj_set_pos(sample,MlD(12),MlD(12));
     auto* line=MlLabel(preview,"Read clearly.\nRead at your own pace.",MlText::Body,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(line,MlD(12),MlD(41));
+}
+static void DisplayReadingText(lv_obj_t* page){
     auto* reading=SettingsCreateSection(page,"Reading text");
     auto* looks=MlRow(reading,4);lv_obj_set_width(looks,LV_PCT(100));
     const char* look_names[]={"Crisp","Strong","Medium","Light"};
@@ -663,6 +694,8 @@ static void BuildAtelierDisplay(lv_obj_t* page){
         DisplayChoice(looks,look_names[i],look==i-1,DisplayTextLook,i-1);
     }
     SettingsCreateSectionHint(page,"Crisp is pure black and white and turns pages fastest. Strong, Medium and Light smooth the letter edges with grey, which needs a longer refresh.");
+}
+static void DisplayRefresh(lv_obj_t* page){
     auto* refresh=SettingsCreateSection(page,"Refresh");
     auto* row=MlRow(refresh,4);lv_obj_set_width(row,LV_PCT(100));
     const char* profiles[]={"Fast","Balanced","Clear"};
@@ -677,6 +710,8 @@ static void BuildAtelierDisplay(lv_obj_t* page){
         char label[12];std::snprintf(label,sizeof(label),"%d",count);
         DisplayChoice(intervals,label,EpdGetFullRefreshCount()==count,DisplayFullRefreshChoice,count);
     }
+}
+static void DisplayPictures(lv_obj_t* page){
     auto* images=SettingsCreateListGroup(page);
     auto* sharp=SettingsCreateToggle(images,"Sharp UI text",DisplayUiAntialias);
     lv_obj_set_state(sharp,LV_STATE_CHECKED,MonoleafUiAntialias());
@@ -688,8 +723,60 @@ static void BuildAtelierDisplay(lv_obj_t* page){
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
     SettingsCreateSectionHint(page,"Clear keeps the sharpest detail. Binary changes still use DU; grey text edges and images use a grey waveform when needed. Sharp UI text preserves smooth menu, status and icon edges. Smooth image tones dithers covers, illustrations and wallpapers to the screen's 16 greys, so gradients do not band and dark areas keep their detail; text is never dithered.");
 }
+static void DisplayMore(lv_obj_t* page){
+    auto* group=SettingsCreateListGroup(page);AtelierGroup(group);
+    for(auto id:{SettingsTab::kScreen,SettingsTab::kFont,SettingsTab::kFrontlight})CreateHomeRow(group,id);
+}
+// The page is several screens long. What the first screen shows is made first; the rest follows while the panel draws it.
+static constexpr void (*kDisplaySections[])(lv_obj_t*)={DisplayHomeLayout,DisplayLibraryView,DisplayPreview,
+    DisplayReadingText,DisplayRefresh,DisplayPictures,DisplayMore};
+static constexpr int kDisplaySectionCount=sizeof(kDisplaySections)/sizeof(kDisplaySections[0]);
+static constexpr uint32_t kDisplayRestPollMs=30,kDisplayRestLatestMs=1500;
+static lv_timer_t* s_display_rest=nullptr;  // sections are still to come
+static lv_obj_t* s_display_space=nullptr;   // keeps their place, so that the scroll bar is right from the start
+static int s_display_next=0,s_display_space_h=0;
+static uint32_t s_display_frames=0,s_display_opened=0;
+static void CancelDisplayRest(){
+    if(s_display_rest)lv_timer_delete(s_display_rest);
+    s_display_rest=nullptr;s_display_space=nullptr;
+}
+static void BuildDisplayRest(lv_timer_t* timer){
+    // The first picture goes to the panel first; without one the page is completed anyway.
+    if(timer&&frame_hold::frames.load()==s_display_frames&&lv_tick_elaps(s_display_opened)<kDisplayRestLatestMs)return;
+    auto* page=s_ui.content_page;
+    const int64_t started_us=esp_timer_get_time();
+    if(s_display_space)lv_obj_delete(s_display_space);
+    CancelDisplayRest();
+    const uint32_t first=lv_obj_get_child_count(page);
+    while(s_display_next<kDisplaySectionCount)kDisplaySections[s_display_next++](page);
+    lv_obj_update_layout(page);
+    auto* top=lv_obj_get_child(page,first);
+    auto* last=lv_obj_get_child(page,-1);
+    s_display_space_h=lv_obj_get_y(last)+lv_obj_get_height(last)-lv_obj_get_y(top);
+    ESP_LOGI(TAG,"perf display rest ms=%d",static_cast<int>((esp_timer_get_time()-started_us)/1000));
+}
+static void BuildAtelierDisplay(lv_obj_t* page){
+    CancelDisplayRest();
+    s_display_next=0;
+    int bottom=0;
+    const int height=lv_obj_get_height(page);
+    do{
+        kDisplaySections[s_display_next++](page);
+        lv_obj_update_layout(page);
+        auto* last=lv_obj_get_child(page,-1);
+        bottom=lv_obj_get_y(last)+lv_obj_get_height(last);
+    }while(s_display_next<kDisplaySectionCount&&bottom<height);
+    if(s_display_next==kDisplaySectionCount)return;
+    s_display_space=MlBox(page,false);
+    lv_obj_set_size(s_display_space,1,s_display_space_h>0?s_display_space_h:height);
+    s_display_frames=frame_hold::frames.load();
+    s_display_opened=lv_tick_get();
+    s_display_rest=lv_timer_create(BuildDisplayRest,kDisplayRestPollMs,nullptr);
+    if(!s_display_rest)BuildDisplayRest(nullptr);
+}
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=6)return;
+    const int64_t started_us=esp_timer_get_time();
     TearDownActiveTab();lv_obj_clean(s_ui.content_page);
     SettingsSetPagedRange(s_ui.content_page,0,1);
     s_ui.active_tab=-1;s_ui.atelier_category=cat;
@@ -699,8 +786,6 @@ static void ShowAtelierCategory(int cat){
         case 0:
             lv_obj_delete(group);
             BuildAtelierDisplay(s_ui.content_page);
-            group=SettingsCreateListGroup(s_ui.content_page);AtelierGroup(group);
-            for(auto id:{SettingsTab::kScreen,SettingsTab::kFont,SettingsTab::kFrontlight})CreateHomeRow(group,id);
             break;
         case 1:
             AddIcon(SettingsCreateListRow(group,"Front buttons · Home","",[](lv_event_t*){
@@ -719,9 +804,11 @@ static void ShowAtelierCategory(int cat){
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId,kCategoryFactories[cat]);
+    PageBuilt(kAtelierCategories[cat],started_us);
 }
 static void ShowHome(){
 #if METALIO_MINIMAL_UI
+    const int64_t started_us=esp_timer_get_time();
     TearDownActiveTab();lv_obj_clean(s_ui.content_page);
     s_ui.active_tab=-1;s_ui.atelier_category=-1;
     AtelierTitle("Settings");
@@ -753,6 +840,7 @@ static void ShowHome(){
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId,SettingsScreen::Create);
+    PageBuilt("Settings",started_us);
 #else
 
     TearDownActiveTab();
@@ -915,6 +1003,7 @@ static lv_obj_t* CreateInternal() {
     s_keys_tab_name = LangString_SETTINGS_KEYS_GESTURES;
     s_font_tab_name = LangString_SETTINGS_FONT_SYSTEM_FONT;
     s_screen_tab_name = LangString_SETTINGS_SCREEN;
+    CancelDisplayRest();  // of a Settings screen that is still there
     s_ui = {};
 
     lv_obj_t* scr = lv_obj_create(nullptr);
@@ -985,6 +1074,7 @@ static lv_obj_t* CreateInternal() {
             SettingsScreen_OnResumeFromStandby();
         }
     }, nullptr, 200});
+    LogPageSeen();
     return scr;
 }
 

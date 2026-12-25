@@ -632,6 +632,39 @@ int EstimatePageTextHeight(const Page& page, const lv_font_t* font, int spacing_
     return any ? y : 0;
 }
 
+size_t PageItemsAbove(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int page_h,
+                      int visible_h, int line_gap) {
+    if (!font || page_h <= 0 || visible_h <= 0 || visible_h >= page_h || !PageIsTextOnly(page)) {
+        return page.items.size();
+    }
+    const auto layout = MakeTextLineLayout(font, page_h, spacing_percent, false, line_gap);
+    const int reach = visible_h + font->line_height / 4;  // marks above a letter may stand out of their row
+    int row = 0, y = 0;
+    bool any = false, previous_title = false;
+    for (size_t index = 0; index < page.items.size(); ++index) {
+        const auto& item = page.items[index];
+        if (item.text.empty()) {
+            continue;
+        }
+        if (item.para_gap_before && any) {
+            y += ReaderParagraphGap(para_gap, previous_title);
+        }
+        if (y >= reach || row >= layout.count) {
+            return index;
+        }
+        int lines = 1;
+        if (item.chapter_title) {
+            lines += static_cast<int>(std::count(item.text.begin(), item.text.end(), '\n'));
+        }
+        while (lines-- > 0 && row < layout.count) {
+            y += layout.CellHeight(row++);
+        }
+        previous_title = item.chapter_title;
+        any = true;
+    }
+    return page.items.size();
+}
+
 bool PageIsTextOnly(const Page& page) {
     for (const auto& item : page.items) {
         if (item.kind == ContentKind::kImage) {

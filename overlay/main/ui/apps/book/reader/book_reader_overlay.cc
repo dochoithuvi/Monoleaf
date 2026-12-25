@@ -121,6 +121,9 @@ void HideReadChrome() {
         // 打开漫画设置时已取消图片解码，关闭后恢复当前页及预取。
         if (ReaderPageImagesHint()) {
             RenderReaderPage();
+        } else {
+            // Monoleaf: the page behind the Fonts sheet comes back together with the sheet going away.
+            DrawUncoveredText();
         }
     }
 }
@@ -185,7 +188,7 @@ void EnsureSettingsSheetAfterLayout() {
     SetReadSettingsSheetVisible(true);
     if (!SettingsSheetWidgetsReady()) {
         RebuildSettingsSheet();
-    } else {
+    } else if (!ReadingSheetShowsLayout()) {  // Monoleaf: the option that was tapped is marked already
         RequestSettingsSheetPaint();
     }
 }
@@ -211,6 +214,7 @@ void ShowReadSettingsSheet(bool default_duration) {
         StartReadFontScan(true);
     } else {
         CancelReadFontScan();
+        PrepareReadFontList();
     }
     if (st.settings.reader_tab == 0 || st.settings.reader_tab == 1) {
         st.settings.reader_scroll[st.settings.reader_tab] = -1;

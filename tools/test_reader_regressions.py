@@ -310,3 +310,8 @@ with tempfile.TemporaryDirectory() as temp:
     subprocess.run(["g++", "-std=c++17", "-O1", "-g", "-pthread", "-fsanitize=address,undefined",
                     "-fno-sanitize-recover=all", str(cpp), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
+
+# The settings and the text a change of font waits for belong to the reader's regressions as well.
+import runpy
+for name in ("test_settings_speed.py", "test_chapter_memo.py"):
+    runpy.run_path(str(Path(__file__).with_name(name)), run_name="__main__")
