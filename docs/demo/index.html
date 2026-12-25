@@ -6,14 +6,14 @@
 <title>monoleaf. · Try the interface</title>
 <meta name="description" content="A demo of the Monoleaf reader interface in your browser. Nothing is installed.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./demo.css?v=2">
+<link rel="stylesheet" href="./demo.css?v=5">
 </head>
 <body>
 <header class="top">
   <div><strong class="brand">monoleaf.</strong> <span class="muted">Try the interface</span></div>
   <a href="../">Installer ↗</a>
 </header>
-<p class="banner">This is a demo in your browser, not the real firmware. Nothing is installed and nothing is sent. Screens are simplified; the reader may look slightly different.</p>
+<p class="banner">This is a demo in your browser, not the real firmware. Nothing is installed and nothing is sent. The screens are drawn by Monoleaf 1.7.7's own interface code on a computer, so the reader may still differ in small details.</p>
 <main class="stage">
   <div class="device" id="device">
     <div class="screen-wrap" id="wrap">
@@ -32,15 +32,17 @@
     <h2>How to try it</h2>
     <ul>
       <li><b>Read:</b> tap the cover. Tap the right side of a page to go forward, the left side to go back.</li>
-      <li><b>Reading menu:</b> tap the middle of a page.</li>
-      <li><b>Quick controls:</b> swipe down from the top edge. Swipe up or tap below to close.</li>
+            <li><b>Quick controls:</b> swipe down from the top edge. Swipe up or tap below to close.</li>
       <li><b>Front keys:</b> the orange key is Home, the two grey keys turn pages.</li>
-      <li><b>Home layout:</b> Settings, then Display.</li>
+      <li><b>Home layout and refresh:</b> Settings, then Display. Swipe up for the rest of the page.</li>
+      <li><b>Touch lock:</b> the Touch tile in quick controls. Hold the orange key to unlock.</li>
     </ul>
     <p><button id="restart" class="textbtn" type="button">Start again</button></p>
-    <p class="muted small">Books shown are public-domain classics. On the reader, your own EPUB books appear here.</p>
+    <p class="muted small">Books shown are public-domain classics, with demo covers; the first three open with their first chapter. On the reader, your own EPUB books appear here. Fonts: Readerly and Manrope, SIL Open Font License (<a href="./fonts/Readerly-OFL.txt">Readerly</a>, <a href="./fonts/Manrope-OFL.txt">Manrope</a>).</p>
   </aside>
 </main>
-<script src="./demo.js?v=4"></script>
+<script src="./shots/data.js?v=5"></script>
+<script src="./texts.js?v=5"></script>
+<script src="./demo.js?v=5"></script>
 </body>
 </html>
