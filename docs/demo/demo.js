@@ -77,7 +77,7 @@ function refresh(kind) {
 function pageTurned() { st.turns++; if (st.turns % st.fullEvery === 0) refresh("full"); else refresh("page"); }
 function applyLight() {
   glow.style.opacity = st.light ? 1 : 0;
-  glow.style.background = `rgba(255,${Math.round(214-st.warm*.5)},${Math.round(170-st.warm*1.1)},${(.08+st.warm/100*.22).toFixed(2)})`;
+  glow.style.background = `rgba(255,${Math.round(226-st.warm*.4)},${Math.round(196-st.warm*.9)},${(.02+st.warm/100*.1).toFixed(3)})`;
   screen.style.filter = st.light ? `brightness(${(0.94+st.bright/100*.1).toFixed(3)})` : "brightness(.9)";
 }
 function toast(text) {
@@ -370,7 +370,7 @@ document.addEventListener("keydown", e => {
 function fit() {
   const narrow = window.innerWidth < 700;
   const availW = Math.min(window.innerWidth - (narrow ? 40 : 380), 520);
-  const availH = window.innerHeight - (narrow ? 150 : 170);
+  const availH = window.innerHeight - (narrow ? 200 : 240);
   scale = Math.max(.28, Math.min(availW / W, availH / H));
   wrap.style.width = Math.round(W * scale) + "px"; wrap.style.height = Math.round(H * scale) + "px";
   screen.style.transform = `scale(${scale})`;
