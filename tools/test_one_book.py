@@ -30,9 +30,10 @@ assert "SetTextIfNew(row.title," in apply and "SetTextIfNew(row.author," in appl
 page = library[library.index("static void ShowOneBookPage("):library.index("static void ShowPage() {")]
 assert page.index("tile.title=nullptr;") < page.index("lv_obj_clean(tile.cover);")
 # Everything the list form offers is still reachable.
-grid = library[library.index("static void BuildOneBookLibrary("):library.index("static void FinishCreate(")]
+grid = library[library.index("static void MakeRowClickable("):library.index("static void FinishCreate(")]
 for action in ("OnFilter", "LeaveGroup();", "OnSearch", "OnRowClicked", "MonoleafAudiobooks_Create", "OnTransfer", "OnNext", "OnPrev"):
     assert action in grid, action
+assert "MakeRowClickable(row.row, i);" in grid and "MakeRowClickable(name, i);" in grid and "s.names_parent = root;" in grid
 
 # Home: a clock that touches the panel once a minute, and three words that do what the front keys under them do.
 clock = home[home.index("static void RefreshClock() {"):home.index("static void OnTimer(")]

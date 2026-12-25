@@ -15,6 +15,9 @@
 namespace frame_hold {
 
 inline std::atomic<int64_t> until_us{0};
+inline std::atomic<bool> whole{false};       // the next frame has everything its page shows
+inline std::atomic<uint32_t> frames{0};      // frames given to the panel
+inline std::atomic<int64_t> drawn_us{0};     // when the last of them was
 
 /** @brief UI task: wait at most `ms` from now. A hold that is already active is not made longer. */
 inline void Begin(uint32_t ms) {
@@ -24,6 +27,19 @@ inline void Begin(uint32_t ms) {
 
 /** @brief UI task: draw at the next round. */
 inline void End() { until_us.store(0); }
+
+/**
+ * @brief UI task: the next frame is complete. The panel then does not wait the 60 ms in which the status updates of a page
+ *        that was just opened are merged with its first picture.
+ */
+inline void SetWhole(bool complete) { whole.store(complete); }
+inline bool TakeWhole() { return whole.exchange(false); }
+
+/** @brief UI task: a frame was given to the panel. */
+inline void Drawn() {
+    drawn_us.store(esp_timer_get_time());
+    frames.fetch_add(1);
+}
 
 inline bool Active() {
     const int64_t until = until_us.load();

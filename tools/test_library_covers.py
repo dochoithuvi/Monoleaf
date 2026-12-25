@@ -32,11 +32,22 @@ assert one.index("lv_obj_clean(tile.cover);") < one.index("if(ShowKeptCover(")
 assert library.count("s_cover_epoch.fetch_add(1)") == 1, "a page is only left through LeaveCoverPage()"
 create = library[library.index("lv_obj_t* MonoleafLibrary_Create() {"):]
 assert create.index("LeaveCoverPage();") < create.index("s = LibraryUi{};") < create.index("ReadyListUsable(recent)")
-assert create.index("frame_hold::Begin(kFirstPictureMs)") < create.index("ScheduleScan(") < create.index("ScreenCreateStatusBar")
+assert create.index("frame_hold::Begin(kFirstPictureMs)") < create.index("if (!s.recheck) ScheduleScan(") < create.index("ScreenCreateStatusBar")
 assert create.index("LV_EVENT_DELETE") > create.index("frame_hold::End();"), "a page that is gone holds nothing"
 drawing = (ROOT / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
 timer = drawing[drawing.index("static void DisplayRefreshTimer("):]
-assert "frame_hold::Active()" in timer[:400] and drawing.count("frame_hold::") == 1, "only the periodic drawing waits"
+assert "frame_hold::Active()" in timer[:400] and drawing.count("frame_hold::Active") == 1, "only the periodic drawing waits"
+assert drawing.index("UiPageLifecycle::FrameSubmitted(root, sequence);\n            frame_hold::Drawn();") > drawing.index("EpdSubmit(force")
+panel = (ROOT / "ui/common/drawing/adapter/epdiy/epd_refresh.cc").read_text()
+assert "pending_at = frame_hold::TakeWhole() ? 0 : esp_timer_get_time();" in panel and panel.count("TakeWhole") == 1
+assert "const int64_t remaining_us = 60000 - (esp_timer_get_time() - pending_at);" in panel
+# The first picture of the prepared list has the card and the Storage task to itself; the list is compared afterwards.
+end = cut("static void EndFirstPictureWait() {", "static int PageCount() {")
+assert "frame_hold::SetWhole(s.one);" in end and "DeferDetails(LogCoversSeen, RecheckList);" in end
+assert "s.recheck = s.one && s.filter == 0;" in create and "if (!s.recheck) ScheduleScan(" in create
+assert "s.screen != lv_screen_active() || !std::exchange(s.recheck, false)" in library
+assert "    RecheckList();\n    if (!s.screen || !s.asked_us) return;" in library
+assert "frame_hold::SetWhole(false);" in create, "a page that is gone leaves no mark for the next"
 home = (ROOT / "ui/home/home_minimal.cc").read_text()
 assert "MonoleafLibrary_StopGettingReady();" in home[home.index("static void OpenPendingAsync("):][:120]
 assert "MonoleafLibrary_StopGettingReady();" in home[home.index("void HomeMinimal_Stop() {"):][:600]
@@ -73,6 +84,10 @@ test = r'''
 static char last_log[400];
 static int64_t now_us = 1;
 static int64_t esp_timer_get_time() { return now_us; }
+#define pdMS_TO_TICKS(ms) (ms)
+static std::function<void()> on_delay;
+static int delays = 0;
+static void vTaskDelay(int ms) { now_us += ms * 1000; ++delays; if (on_delay) on_delay(); }
 HOLD
 
 // Pictures and widgets: an object remembers its text or picture and what frees it.
@@ -233,7 +248,7 @@ namespace ml_library { struct Group { std::string cover_path; }; }
 struct Library {
     lv_obj_t* screen = nullptr; bool one = true, list = false; RowUi rows[kMaxRows]; ShownCover covers[kMaxRows];
     std::vector<Book*> books; std::vector<Book> all; std::vector<ml_library::Group> groups; int page = 0; bool names = false;
-    bool loaded = true; std::vector<Book*> all_books;
+    bool loaded = true; std::vector<Book*> all_books; int64_t built_us = 0;
 } s;
 static int first_pictures = 0;
 static void EndFirstPictureWait() { frame_hold::End(); ++first_pictures; }
@@ -310,6 +325,7 @@ int main() {
     for (int i = 0; i < 40; ++i) { card[Name(i)].saved = i < 36; s.all.push_back({Name(i), "Old " + Name(i)}); metadata[Name(i)] = {"New " + Name(i), "A"}; }
     for (auto& b : s.all) s.books.push_back(&b);
 
+    on_delay = [] { frame_hold::Drawn(); };
     // First visit: nine saved covers in the first picture, and the next page is prepared (there is none before).
     assert(Show(0) == 0); TaskExecutor::RunAll();
     assert(Pictures() == 9 && refreshes.empty() && s.all[0].title == "New /b0");
@@ -319,6 +335,15 @@ int main() {
     TaskExecutor::RunAll(); assert(refreshes.empty() && card["/b20"].decodes == 1 && card["/b0"].decodes == 1);
     assert(s.all[10].title == "New /b10");  // the title found while preparing still reaches the list
     assert(Show(0) == 9); TaskExecutor::RunAll(); assert(refreshes.empty() && card["/b0"].decodes == 1);
+
+    // Every cover is on the page: the card is not touched until the page was given to the panel. That wait ends after
+    // 0.3 s, or when the page is left.
+    int reads_before = -1;
+    on_delay = [&] { reads_before = card_reads; if (delays == 9) frame_hold::Drawn(); };
+    delays = 0; card_reads = 0; assert(Show(0) == 9); TaskExecutor::RunAll(); assert(delays == 9 && reads_before == 0 && card_reads > 0);
+    on_delay = nullptr; delays = 0; Show(0); TaskExecutor::RunAll(); assert(delays == 30 && card["/b0"].decodes == 1);
+    on_delay = [] { LeaveCoverPage(); }; delays = 0; card_reads = 0; Show(0); TaskExecutor::RunAll(); assert(delays == 1 && card_reads == 0);
+    on_delay = [] { frame_hold::Drawn(); };
 
     // A book file replaced on the card: the kept cover first, then the new one. Nothing else is read again.
     card["/b3"].mtime = 9;
@@ -374,7 +399,8 @@ int main() {
     // The first picture waits for covers on the card, but not longer than the limit, and not for books to open.
     ClearListThumbnailCache(); for (auto& [p, b] : card) b.decodes = 0;
     first_pictures = 0; int64_t asked = now_us; saved_us = 30000;
-    Show(0); assert(frame_hold::Active() && first_pictures == 0); TaskExecutor::RunAll();
+    delays = 0; Show(0); assert(frame_hold::Active() && first_pictures == 0); TaskExecutor::RunAll();
+    assert(delays == 0);  // covers on the card are wanted at once
     assert(!frame_hold::Active() && first_pictures == 1 && Pictures() == 9 && std::strstr(last_log, "ahead"));
     ClearListThumbnailCache(); asked = now_us; saved_us = 100000;
     int in_time = 0;

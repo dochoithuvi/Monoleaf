@@ -16,6 +16,7 @@
 #include "boards/common/display/epdiy/epdiy.h"
 #include "boards/common/display/epdiy/waveforms/my_waveform.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
+#include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "boards/common/bus/flash_access.h"
 #include "boards/common/display/epdiy/panel/epd_board_adapter.h"
 #include "boards/common/display/frontlight.h"
@@ -979,7 +980,8 @@ uint32_t EpdSubmit(bool full, bool stream, bool restore_light, bool details) {
     if (replace_content || (screen_change & kScreenChange)) {
         navigation_pending.store(false, std::memory_order_release);
     }
-    pending_at = esp_timer_get_time();
+    // Monoleaf: a page that has everything it shows has no updates to be merged with.
+    pending_at = frame_hold::TakeWhole() ? 0 : esp_timer_get_time();
     const int turn = next_turn.exchange(0);
     if (turn) {
         pending_turn = turn;

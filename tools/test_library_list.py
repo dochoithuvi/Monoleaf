@@ -158,6 +158,8 @@ PAGES
 SETTEXT
 ROWS
 static void LeaveCoverPage() {}
+// One book makes its rows of text when they are first shown.
+static void CreateGridTextRow(int i) { CreateTextRow(s.screen, i, 612, 102)->hidden = true; }
 static void ShowPageContent() { ShowTextRows(); RefreshProgress(); }
 SHOWPAGE
 INDEX
@@ -168,7 +170,7 @@ static void Start(bool one, int books, bool known) {
     s_generation.fetch_add(1);
     s = LibraryUi{};
     s.one = one; s.list = true; s.screen = New(); s.timer = &timer; s.loaded = true;
-    for (int i = 0; i < PerPage(); ++i) CreateTextRow(s.screen, i, 612, 102);
+    for (int i = 0; i < PerPage() && !one; ++i) CreateTextRow(s.screen, i, 612, 102);
     for (int i = 0; i < books; ++i) {
         const auto p = "/b" + std::to_string(i) + ".epub";
         card[p] = {"Title " + std::to_string(i), i % 3 ? "Author" : "", 10, 0, i == 0 ? 453 : i == 1 ? 998 : i == 2 ? 4 : -1};
@@ -177,7 +179,7 @@ static void Start(bool one, int books, bool known) {
     }
     for (auto& b : s.all) s.books.push_back(&b);
 }
-static std::string Row(int i) { auto& r = s.names[i]; return r.row->hidden ? "-" : r.title->text + "|" + r.author->text + "|" + r.status->text; }
+static std::string Row(int i) { auto& r = s.names[i]; return !r.row || r.row->hidden ? "-" : r.title->text + "|" + r.author->text + "|" + r.status->text; }
 
 int main() {
     // A known library: one look at the card for the progress, then nothing more.

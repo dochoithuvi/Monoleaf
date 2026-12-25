@@ -369,6 +369,7 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
             const auto sequence = EpdSubmit(force, s_stream_paint.load(), after_wake,
                                             UiPageLifecycle::HasPendingDetailsFrame(root));
             UiPageLifecycle::FrameSubmitted(root, sequence);
+            frame_hold::Drawn();
         }
         StandbyPresentation::NotifyFlushCompleted();
     }

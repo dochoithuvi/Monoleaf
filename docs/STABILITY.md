@@ -127,3 +127,15 @@ Host tests (`tools/test_library_covers.py`, `tools/test_image_rows.py`, `tools/t
 ## 1.7.3 — Library covers at the size of the tile
 
 Host tests (`tools/test_cover_tile.py`, `tools/test_library_covers.py`) only. The budget for 1 s: the panel refresh of this device takes about 0.7 s with its power-up (`draw=` in the log), which leaves about 0.3 s for the covers, so they have to be in memory before the tap. Look for `library ready page=` before each tap. To record on a device, besides the list of 1.7.2: `tile=` in the log lines and `covers seen … after=` for the same two cases, once Home has made the tiles (`library ready checked=`); the first start after the update with many books; free space and a full card; power switched off while tiles are written; a book replaced under the same name; a book deleted; both Library layouts in turn.
+
+### Log of 1.7.3 from the same device (28 books, One book layout)
+
+- First page, all 9 covers in memory: seen after 1102 ms (start-up, 1.9 s after Home showed its cover), 1089 ms (after standby) and 1069 ms (after a book). 1.7.2 took 2266 ms after a start. The aim of 1 s is missed by 0.07 to 0.10 s.
+- Pages 2, 3 and 4: 860, 840 (one of its books has no cover) and 769 ms (one book).
+- Preparing the first page from the tiles: 1114 ms at start-up while Wi-Fi starts, 746 ms after standby. Before that is done, opening the Library still waits for the covers.
+- Of the first page's time about 78 ms pass before its covers are asked for (28 ms when turning) and 60 ms are the merge wait of a screen change. The rest of the difference to a page turn, about 0.1 s, is not explained by the log.
+- No restart. The crash files are byte for byte those sent with the log of 1.7.2 (1.6.3 and 1.0.33).
+
+## 1.7.4 — Library opens with less waiting
+
+Host tests (`tools/test_library_covers.py`, `tools/test_library_list.py`, `tools/test_panel_blit.py`) only. To record on a device, besides the list of 1.7.3: `built=`, `drawn=` and `after=` of `library covers seen` for page 1 after a start, after standby and after a book; one refresh and not two when the Library opens in each layout; a book copied to the card over Wi-Fi shows up; Authors and Collections, their rows and a group; turning the page within a second of opening. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

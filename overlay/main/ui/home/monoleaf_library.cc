@@ -41,6 +41,8 @@
 #include <vector>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
@@ -120,6 +122,7 @@ struct LibraryUi {
     RowUi rows[kMaxRows];
     ShownCover covers[kMaxRows];
     RowUi names[one_book::kPerPage];  // rows of text (title, author, status): the list, and One book's groups
+    lv_obj_t* names_parent = nullptr;  // One book: where they are made
     lv_obj_t* tab_labels[4] = {};  // One book: also Audio, which is a page of its own
     lv_obj_t* tab_row = nullptr;
     lv_obj_t* search_label = nullptr;
@@ -143,6 +146,8 @@ struct LibraryUi {
     bool loaded = false;
     int reading_count = 0;
     int shown_books = -1, shown_reading = -1;
+    bool recheck = false;             // shown from the prepared list: the card is looked at when the page is on the panel
+    int64_t built_us = 0;             // when its objects were made and its covers asked for
     bool timed = false;               // the time until its covers are seen is being taken
     int64_t asked_us = 0;             // when the Library or this page was asked for; 0 once its covers were seen
     lv_timer_t* timer = nullptr;
@@ -529,7 +534,15 @@ static void RefreshProgress() {
 
 static UiPageLifecycle s_page_frames;  // tells when a picture of the page has reached the panel
 
+// The prepared list was shown: read the card once more, now that the panel does not wait for this task or the card.
+static void RecheckList() {
+    if (!s.screen || s.screen != lv_screen_active() || !std::exchange(s.recheck, false)) return;
+    std::vector<std::string> recent;
+    BookHomeSnapshotLoadRecentAbsPaths(recent);
+    ScheduleScan(s_generation.load(), std::move(recent), ApplyScan);
+}
 static void LogCoversSeen() {
+    RecheckList();
     if (!s.screen || !s.asked_us) return;
     int books = 0, covers = 0;
     for (const auto& row : s.rows) {
@@ -538,14 +551,16 @@ static void LogCoversSeen() {
         ++books;
         covers += shown && lv_obj_check_type(shown, &lv_image_class);
     }
-    ESP_LOGI("MlPerf", "library covers seen page=%d covers=%d/%d after=%dms", s.page + 1, covers, books,
+    ESP_LOGI("MlPerf", "library covers seen page=%d covers=%d/%d built=%dms drawn=%dms after=%dms", s.page + 1, covers, books,
+             static_cast<int>((s.built_us - s.asked_us) / 1000), static_cast<int>((frame_hold::drawn_us.load() - s.asked_us) / 1000),
              static_cast<int>((esp_timer_get_time() - s.asked_us) / 1000));
     s.asked_us = 0;
 }
 // Everything that loads quickly is on the page, or there was nothing to wait for.
 static void EndFirstPictureWait() {
     frame_hold::End();
-    if (s.asked_us && !std::exchange(s.timed, true)) s_page_frames.DeferDetails(LogCoversSeen);
+    frame_hold::SetWhole(s.one);  // the other layouts also show the progress, which may still come
+    if (s.asked_us && !std::exchange(s.timed, true)) s_page_frames.DeferDetails(LogCoversSeen, RecheckList);
 }
 
 static int PageCount() {
@@ -646,6 +661,8 @@ struct CoverJob {
     bool only_missing = false;  // getting ready: make what the card does not have yet, and keep nothing in memory
     std::vector<std::string> paths, next, previous;  // the page on screen and its neighbours
     std::vector<ShownCover> shown;
+    bool drawn_first = false;  // every cover is on the page: the card is left alone until it is given to the panel
+    uint32_t frame = 0;        // the frames given to the panel before it
     bool Cancelled() const { return epoch!=s_cover_epoch.load() || control->abort.load(); }
 };
 static bool HasSavedCover(const std::string& path) {
@@ -767,6 +784,7 @@ static void PostFirstPictureReady(uint32_t epoch) {
     },reinterpret_cast<void*>(static_cast<uintptr_t>(epoch)));
 }
 static void RunCoverJob(const CoverJob& job) {
+    for(int i=0;i<30&&job.drawn_first&&frame_hold::frames.load()==job.frame&&!job.Cancelled();++i)vTaskDelay(pdMS_TO_TICKS(10));
     const int64_t started_us=esp_timer_get_time();
     const auto elapsed_ms=[started_us]{return static_cast<int>((esp_timer_get_time()-started_us)/1000);};
     CoverStats stats;
@@ -867,6 +885,9 @@ static void LoadVisibleCovers() {
     job.control=s_cover_control;
     const bool waits=WaitsForCovers(job);
     if(waits)frame_hold::Begin(kFirstPictureMs);
+    job.drawn_first=!waits;
+    job.frame=frame_hold::frames.load();
+    s.built_us=esp_timer_get_time();
     // Not behind the card writes of the Storage task; there only when the image task has no room.
     const auto run=[job=std::move(job)]{RunCoverJob(job);};
     const bool scheduled=TaskExecutor::Schedule(run,TaskDomain::Image)||TaskExecutor::Schedule(run,TaskDomain::Storage);
@@ -887,6 +908,7 @@ static void SetTextRow(RowUi& row,const std::string& title,const std::string& au
             lv_font_get_line_height(MlFont(MlText::Title)),lv_font_get_line_height(MlFont(MlText::Meta))));
     }
 }
+static void CreateGridTextRow(int i);
 static void ShowTextRows() {
     const bool groups=GroupList();
     const bool shown=s.list||groups;
@@ -895,7 +917,8 @@ static void ShowTextRows() {
         auto& row=s.names[i];
         const size_t idx=static_cast<size_t>(s.page*PerPage()+i);
         const bool used=shown&&idx<count;
-        HideIfNew(row.row,!used);
+        if(!row.row&&used&&s.one)CreateGridTextRow(i);
+        if(row.row)HideIfNew(row.row,!used);
         if(!used)continue;
         if(groups)SetTextRow(row,s.groups[idx].label,"",std::to_string(s.groups[idx].count));
         else SetTextRow(row,s.books[idx]->title,s.books[idx]->author,
@@ -1101,9 +1124,14 @@ static void ApplyScan(void* user_data) {
                                })) {
         return;
     }
+    const int page = s.loaded ? s.page : 0;
     s.all = std::move(result->books);
     s.loaded = true;
     ShowFirstPage();
+    if (page > 0 && PageCount() > 1) {  // the card is read again after the first picture: the page may have been turned
+        s.page = page;
+        ShowPage();
+    }
     if(s.filter!=0||!s.query.empty())EnsureIndex();
     ESP_LOGI(kTag, "books=%u", static_cast<unsigned>(s.books.size()));
 }
@@ -1464,6 +1492,19 @@ lv_obj_t* MonoleafLibrary_OneBookWords(lv_obj_t* root, int selected, lv_event_cb
     return row;
 }
 
+static void MakeRowClickable(lv_obj_t* target, int i) {
+    lv_obj_add_flag(target, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(target, LV_OBJ_FLAG_HIDDEN);
+    HapticAttachClick(target);
+    lv_obj_add_event_cb(target, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+}
+// Made when a page of names is first shown; a page of covers opens without them.
+static void CreateGridTextRow(int i) {
+    const one_book::Box line = one_book::GroupRow(i);
+    auto* name = CreateTextRow(s.names_parent, i, line.w, line.h);
+    lv_obj_set_pos(name, line.x, line.y);
+    MakeRowClickable(name, i);
+}
 static void BuildOneBookLibrary(lv_obj_t* scr) {
     using namespace one_book;
     auto* root = MlBox(scr, false);
@@ -1495,17 +1536,9 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
             lv_obj_set_size(row.cover, tile.w, tile.h);
             lv_obj_add_flag(row.cover, LV_OBJ_FLAG_OVERFLOW_VISIBLE);  // the hairline around a cover
         }
-        const Box line = GroupRow(i);
-        auto* name = CreateTextRow(root, i, line.w, line.h);
-        lv_obj_set_pos(name, line.x, line.y);
-        for (auto* target : {row.row, name}) {
-            if (target == nullptr) continue;
-            lv_obj_add_flag(target, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_flag(target, LV_OBJ_FLAG_HIDDEN);
-            HapticAttachClick(target);
-            lv_obj_add_event_cb(target, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-        }
+        if (row.row != nullptr) MakeRowClickable(row.row, i);
     }
+    s.names_parent = root;
     s.empty = MlLabel(root, kNoBooks, MlText::Body, kPanelW - 2 * kMargin, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(s.empty, kMargin, kGridY + 20);
     lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
@@ -1729,12 +1762,13 @@ lv_obj_t* MonoleafLibrary_Create() {
         if (ReadyListUsable(recent)) {
             s.all = s_ready.books;
             s.loaded = true;
+            s.recheck = s.one && s.filter == 0;  // after the first picture
         } else if (s.filter == 0) {
             frame_hold::Begin(kFirstPictureMs);  // no picture of an empty page while the books are read
         }
     }
     // While the page is being built. A prepared list is compared with it.
-    ScheduleScan(s_generation.load(), std::move(recent), ApplyScan);
+    if (!s.recheck) ScheduleScan(s_generation.load(), std::move(recent), ApplyScan);
 
     lv_obj_t* scr = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
@@ -1749,6 +1783,7 @@ lv_obj_t* MonoleafLibrary_Create() {
                 s_generation.fetch_add(1);
                 LeaveCoverPage();
                 frame_hold::End();
+                frame_hold::SetWhole(false);
                 if (s.timer != nullptr) {
                     lv_timer_delete(s.timer);
                 }
