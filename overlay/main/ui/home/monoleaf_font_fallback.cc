@@ -11,6 +11,7 @@
 #include <cstring>
 #include <ctime>
 #include <strings.h>
+#include <utility>
 #include <dirent.h>
 #include <mutex>
 #include <string>
@@ -27,8 +28,9 @@
 static constexpr const char* kTag = "MlFallback";
 static constexpr const char* kLatinFont = "Readerly_R-Regular.ttf";  // installed by MlInstallBundledFonts
 static constexpr size_t kMaxScannedFonts = 64;
-static constexpr size_t kMaxPicks = 8;                     // reading fonts remembered (1.5.8)
+static constexpr size_t kMaxPicks = 32;                    // reading fonts remembered (1.5.8)
 static constexpr int64_t kRefreshDelayUs = 8 * 1000 * 1000;  // background check after a book opens
+static constexpr int64_t kListingValidUs = 120 * 1000 * 1000;  // a listing of fonts_ttf is used again this long
 static constexpr const char* kCacheFile = SD_PATH_BOOK_CACHE "/ml_font_fallback.tsv";
 static constexpr const char* kCacheTemp = SD_PATH_BOOK_CACHE "/ml_font_fallback.tmp";
 
@@ -283,10 +285,59 @@ bool StorePickLocked(const Pick& pick) {
     return true;
 }
 
-// Lists fonts_ttf and chooses the fallbacks for one reading font. Caller holds an admitted SdAccessTransaction
-// and owns `table`. Returns false when the card started to go away during the listing.
-bool ScanFonts(std::vector<ScannedFont>& table, const char* primary_path, const struct stat* primary_info,
-               Pick& out) {
+std::atomic<bool> s_listing_old{false};  // fonts were added or deleted since the last listing began
+
+// Monoleaf 1.7.6: what one listing of fonts_ttf found. Listing the folder takes about half a second, and the answer is
+// the same for every reading font, so the fonts of the Fonts sheet share one.
+struct Listing {
+    std::vector<std::pair<std::string, unsigned>> fonts;  // file name, coverage
+    unsigned mount = 0;
+    int64_t at_us = -kListingValidUs;
+
+    bool Recent() const {
+        return !s_listing_old.load() && mount == SdAccessMountGeneration() && esp_timer_get_time() - at_us < kListingValidUs;
+    }
+};
+Listing s_listing;  // under s_mutex
+
+// Lists fonts_ttf. Caller holds an admitted SdAccessTransaction and owns `table`. Returns false when the card started to
+// go away meanwhile.
+bool ListFonts(std::vector<ScannedFont>& table, Listing& out) {
+    out = Listing{};
+    out.mount = SdAccessMountGeneration();
+    s_listing_old.store(false);
+    DIR* dir = opendir(SD_PATH_FONT_SRC);
+    if (!dir) {
+        return true;
+    }
+    bool complete = true;
+    struct stat info{};
+    while (dirent* entry = readdir(dir)) {
+        const char* name = entry->d_name;
+        if (SdAccessIsQuiescing()) {
+            complete = false;
+            break;
+        }
+        if (entry->d_type == DT_DIR || name[0] == '.' || !HasFontExtension(name) ||
+            out.fonts.size() >= kMaxScannedFonts) {
+            continue;
+        }
+        const std::string path = std::string(SD_PATH_FONT_SRC) + "/" + name;
+        if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) {
+            continue;
+        }
+        out.fonts.emplace_back(name, CachedCoverage(table, name, info));
+    }
+    closedir(dir);
+    if (complete) {
+        out.at_us = esp_timer_get_time();
+    }
+    return complete;
+}
+
+// Chooses the fallbacks for one reading font among the listed ones.
+void ChooseFonts(std::vector<ScannedFont>& table, const Listing& listing, const char* primary_path,
+                 const struct stat* primary_info, Pick& out) {
     const std::string primary_name = BaseName(primary_path);
     const int primary_style = Style(primary_name);
     int best_score[3] = {};
@@ -300,35 +351,17 @@ bool ScanFonts(std::vector<ScannedFont>& table, const char* primary_path, const 
         out.primary_coverage = CachedCoverage(table, primary_name, *primary_info);
     }
     const unsigned primary = out.primary_coverage;
-    DIR* dir = opendir(SD_PATH_FONT_SRC);
-    if (!dir) {
-        return true;
-    }
-    bool complete = true;
-    size_t seen = 0;
-    struct stat info{};
-    while (dirent* entry = readdir(dir)) {
-        const char* name = entry->d_name;
-        if (SdAccessIsQuiescing()) {
-            complete = false;
-            break;
-        }
-        if (entry->d_type == DT_DIR || name[0] == '.' || !HasFontExtension(name) || primary_name == name ||
-            ++seen > kMaxScannedFonts) {
+    for (const auto& [name, coverage] : listing.fonts) {
+        if (name == primary_name) {
             continue;
         }
-        const std::string path = std::string(SD_PATH_FONT_SRC) + "/" + name;
-        if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) {
-            continue;
-        }
-        const unsigned coverage = CachedCoverage(table, name, info);
         static constexpr unsigned kGroups[] = {sfnt::kLatin, sfnt::kThai, sfnt::kJapanese};
         for (int g = 0; g < 3; ++g) {
             if (!(coverage & kGroups[g]) || (primary & kGroups[g])) {
                 continue;
             }
             int score = Score(name, kGroups[g], primary_style);
-            if (g == 0 && std::strcmp(name, kLatinFont) == 0) {
+            if (g == 0 && name == kLatinFont) {
                 score += 10;  // the bundled reading font matches the rest of the reader
             }
             if (out.best[g].empty() || score > best_score[g] || (score == best_score[g] && out.best[g] > name)) {
@@ -337,8 +370,6 @@ bool ScanFonts(std::vector<ScannedFont>& table, const char* primary_path, const 
             }
         }
     }
-    closedir(dir);
-    return complete;
 }
 
 // Storage worker: list fonts_ttf again for this reading font, without holding s_mutex during card reads, so a
@@ -362,11 +393,18 @@ void RefreshPick(const std::string& primary_path) {
         return;  // no reading font file: nothing to remember
     }
     Pick pick;
-    if (!ScanFonts(table, primary_path.c_str(), &info, pick)) {
-        return;
-    }
+    Listing listing;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
+        listing = s_listing;
+    }
+    if (!listing.Recent() && !ListFonts(table, listing)) {
+        return;
+    }
+    ChooseFonts(table, listing, primary_path.c_str(), &info, pick);
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_listing = listing;
         for (const auto& font : table) {
             bool merged = false;
             for (auto& old : s_scanned) {
@@ -436,6 +474,10 @@ void MlPrewarmReaderFallbacks(const char* primary_path) {
     }
 }
 
+void MlForgetFontListing() {
+    s_listing_old.store(true);
+}
+
 int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path) {
     if (!font || !primary_path) {
         return 0;
@@ -457,8 +499,12 @@ int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path) {
                 source = "cache";
             } else {
                 // First open of this reading font (or it changed): list the card now, as before 1.5.8.
-                const bool complete = ScanFonts(s_scanned, primary_path, have_primary ? &info : nullptr, pick);
-                source = "scan";
+                bool complete = s_listing.Recent();
+                source = complete ? "listed" : "scan";
+                if (!complete) {
+                    complete = ListFonts(s_scanned, s_listing);
+                }
+                ChooseFonts(s_scanned, s_listing, primary_path, have_primary ? &info : nullptr, pick);
                 s_cache_dirty = true;  // coverage read for new files is worth keeping too
                 if (have_primary && complete) {
                     StorePickLocked(pick);
@@ -497,7 +543,12 @@ int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path) {
     add_file(best[2], "japanese");
     ESP_LOGI(kTag, "operation=pick source=%s added=%d ms=%lld", source, added,
              static_cast<long long>((esp_timer_get_time() - started) / 1000));
-    if (std::strcmp(source, "busy") != 0) {
+    bool check = std::strcmp(source, "busy") != 0;
+    if (check) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        check = s_cache_dirty || !s_listing.Recent();
+    }
+    if (check) {
         ScheduleRefresh(primary_path, kRefreshDelayUs);  // saves a new pick and notices fonts added since
     }
     return added;

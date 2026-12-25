@@ -1956,7 +1956,13 @@ static void FontFamilyPage(lv_event_t* e){
 static const char* FontStyleLabel(const std::string& name){
     return name=="Regular"?"Regular":name=="Bold"?"Bold":name=="Italic"?"Italic":name=="Bold Italic"?"Bold Italic":name.c_str();
 }
+struct AtelierFontCards {
+    std::vector<std::string> files, styles;  // one per card in the order of the cards; the styles of the font in use
+    int columns = 1, pitch = 1;              // cards in a row, pixels from one row to the next
+};
+static AtelierFontCards s_font_cards;
 static void BuildAtelierFontFamilies(lv_obj_t* body){
+    s_font_cards={};
     auto& settings = Book_State().settings;
     const bool landscape = LV_HOR_RES > LV_VER_RES;
     const int width = lv_obj_get_content_width(body);
@@ -2021,6 +2027,7 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
     }
     std::sort(families.begin(),families.end(),[](const Family& a,const Family& b){return strcasecmp(a.name.c_str(),b.name.c_str())<0;});
     const int columns=landscape ? 4 : 2;
+    s_font_cards.columns=columns;s_font_cards.pitch=card_h+gap;
     const int cell_w=std::max<int>(1,(width-UiSx(6)-(columns-1)*gap)/columns);
     const Family* active_family=nullptr;
     if(settings.font_scan_loading||settings.font_scan_failed||families.empty()){
@@ -2032,6 +2039,7 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
             int i=family.members.front();
             if(active){active_family=&family;i=current;}
             else for(int j:family.members)if(MlFontName(settings.font_entries[j].file).second=="Regular"){i=j;break;}
+            s_font_cards.files.push_back(settings.font_entries[i].file);
             auto* card=SheetButton(list,MlFamilyLabel(family.name).c_str(),cell_w,card_h,OnSheetFontSelect,0,active,UiSx(8));
             lv_obj_set_style_border_width(card,active?0:1,0);
             lv_obj_set_style_border_color(card,AtelierEdge(),0);
@@ -2078,6 +2086,7 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
         for(int slot=0;slot<static_cast<int>(members.size());++slot){
             const int i=members[slot];const auto name=MlFontName(settings.font_entries[i].file).second;
             const bool on=i==current;
+            if(!on)s_font_cards.styles.push_back(settings.font_entries[i].file);
             auto* style=SheetButton(styles,FontStyleLabel(name),style_w,row_h-2*inset,OnSheetFontSelect,0,on,(row_h-2*inset)/2);
             lv_obj_set_style_border_width(style,0,0);
             lv_obj_set_style_bg_opa(style,on?LV_OPA_COVER:LV_OPA_TRANSP,0);
@@ -3479,6 +3488,22 @@ static bool ReadingSheetIsLive() {
 bool ReadingSheetFontRowsShown() {
     return ReadingSheetIsLive() && s_live_tab == 1 &&
            s_live_font_revision == Book_State().settings.font_list_revision;
+}
+
+std::vector<std::string> ReadingSheetNextFonts() {
+    std::vector<std::string> files;
+#if METALIO_MINIMAL_UI
+    const auto& cards = s_font_cards;
+    const int count = static_cast<int>(cards.files.size());
+    const int row = std::max<int>(0, Book_State().settings.reader_scroll[1]) / std::max(1, cards.pitch);
+    const int first = std::min(count, row * cards.columns);
+    files.assign(cards.files.begin() + first, cards.files.end());
+    // Below the cards in view: the styles come before what has to be scrolled to.
+    const int in_view = std::min<int>(files.size(), 3 * 2);
+    files.insert(files.begin() + in_view, cards.styles.begin(), cards.styles.end());
+    files.insert(files.end(), cards.files.begin(), cards.files.begin() + first);
+#endif
+    return files;
 }
 
 bool ReadingSheetFontPagesShown() {

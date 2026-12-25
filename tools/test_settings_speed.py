@@ -91,7 +91,7 @@ struct BookUiState{enum class ReadChrome{kNone,kSettings};enum class TtfMode{kNo
 static BookUiState state;static BookUiState& Book_State(){return state;}
 static std::string font_file="c.ttf";static const char* BookReaderPrefsFontFile(){return font_file.c_str();}
 static int paints=0;static void RequestSettingsSheetPaint(){++paints;}
-static bool ReadingSheetFontPagesShown();
+static bool ReadingSheetFontPagesShown();static void MlForgetFontListing(){}
 static void CancelReadFontScan();static void StartReadFontScan(bool=false);static void PrepareReadFontList();static void ForgetReadFontList();static void ReadFontListShown();
 """ + part(fonts, "static SdDirectoryPage s_font_directory;", "static bool FontDirectoryFilter(") \
     + part(fonts, "static void ReadFontScanTick(lv_timer_t*);", "bool DeleteReadFontFile(") \
@@ -161,10 +161,10 @@ int main(){
     // Without a change waiting, drawing text does not touch the screen's timing.
     ShowLayoutPicture("text");assert(sheets==1&&!frame_hold::TakeWhole());
     // It takes longer: the sheet does not wait for it, and the text follows.
-    HoldLayoutPicture();now_us+=799000;assert(frame_hold::Active());now_us+=2000;assert(!frame_hold::Active());
+    HoldLayoutPicture();now_us+=1299000;assert(frame_hold::Active());now_us+=2000;assert(!frame_hold::Active());
     ShowLayoutPicture("text");assert(!frame_hold::TakeWhole());
     // Quick steps do not push the first picture away.
-    HoldLayoutPicture();now_us+=400000;HoldLayoutPicture();now_us+=401000;assert(!frame_hold::Active());ShowLayoutPicture("text");
+    HoldLayoutPicture();now_us+=400000;HoldLayoutPicture();now_us+=901000;assert(!frame_hold::Active());ShowLayoutPicture("text");
     // A finger on the sheet keeps its controls as they are.
     HoldLayoutPicture();s_settings_sheet_paint.seq=2;finger=true;ShowLayoutPicture("failed");assert(sheets==1&&!frame_hold::Active());
     std::cout<<"font change ok\n";

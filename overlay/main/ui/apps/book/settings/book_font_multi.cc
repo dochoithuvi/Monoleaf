@@ -32,6 +32,7 @@
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "ui/common/drawing/font/epdfont.h"
 #include "ui/apps/book/book_font_runtime.h"
+#include "ui/home/monoleaf_font_fallback.h"
 #include "ui/apps/book/book_geom.h"
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/book_screen_priv.h"
@@ -88,6 +89,7 @@ static void KeepFontList(const std::vector<ReadFontEntry>& entries, int page) tr
 
 void ForgetReadFontList() {
     s_font_memo = {};
+    MlForgetFontListing();
 }
 
 // The folder and name of the font in use, for finding its page; empty when the list starts at its first page.
@@ -570,6 +572,7 @@ static void DeleteSelectedFonts() {
         }
     }
 
+    ReleaseSpareBookFonts();  // Monoleaf: none of the files is open when it is deleted
     for (const auto& file : selected) {
         std::string err;
         if (!DeleteReadFontFile(file, err)) {
@@ -660,9 +663,7 @@ void OnSheetFontSelect(lv_event_t* e) {
     }
     const auto& selected = st.settings.font_entries[static_cast<size_t>(idx)];
     const char* file = selected.file.c_str();
-    if (!PrepareBookFont(file, IsTtfFileName(file)
-                                   ? std::max(20, BookReaderPrefsFontSize() > 0 ? BookReaderPrefsFontSize() : 40)
-                                   : 0)) {
+    if (!PrepareBookFont(file, IsTtfFileName(file) ? BookFontSizeForChoice() : 0)) {
         return;
     }
     // Monoleaf: the sheet marks the font once it is in use, together with the text in it.

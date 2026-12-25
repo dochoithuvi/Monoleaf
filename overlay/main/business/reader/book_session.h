@@ -451,6 +451,7 @@ private:
     std::atomic<bool>* navigation_loading_chapter_ = nullptr; // 工作任务持有的章节加载状态
     bool txt_preview_relayout_pending_ = false;                // 换参后的预览交给前台工作任务计算
     bool navigation_replaced_pages_ = false;                   // 游标已构建新章节
+    bool navigation_preview_ = false;                          // Monoleaf: the cursor shows the preview, no page of pages_
     LayoutAnchor navigation_anchor_;                           // 已发布页面的源位置锚点
     BookSourcePosition navigation_bookmark_;                   // 导航请求对应的单个书签位置
     BookBookmarkStore bookmarks_;

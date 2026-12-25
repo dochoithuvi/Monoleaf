@@ -25,6 +25,7 @@ static int64_t g_now = 0;
 const uint8_t* const kMlThaiFallbackFont = reinterpret_cast<const uint8_t*>("x");
 const size_t kMlThaiFallbackFontSize = 1;
 bool SdAccessIsQuiescing() { return false; }
+unsigned SdAccessMountGeneration() { return 1; }
 int64_t esp_timer_get_time() { return g_now += 1000; }
 esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* out) {
     g_timer_cb = args->callback;
@@ -84,6 +85,32 @@ int main(int argc, char** argv) {
         MlAttachReaderFallbacks(font, primary.c_str());
         assert((g_added == std::vector<std::string>{"builtin", "MiSans-Normal.ttf"}));
         assert(sfnt::g_coverage_reads == reads);
+        // The other fonts of the sheet use the same listing: nothing is listed, a new choice is only saved.
+        std::remove(TEST_ROOT "/fonts_ttf/._MiSans-Normal.ttf");
+        FILE* thai = std::fopen(TEST_ROOT "/fonts_ttf/Unlisted.ttf", "wb");
+        std::fputc(2, thai);
+        std::fclose(thai);
+        const std::string other = std::string(TEST_ROOT) + "/fonts_ttf/MiSans-Normal.ttf";
+        g_added.clear();
+        MlAttachReaderFallbacks(font, other.c_str());
+        assert((g_added == std::vector<std::string>{"builtin"}) && g_timer_armed);
+        RunBackground();
+        assert(sfnt::g_coverage_reads == reads);
+        MlAttachReaderFallbacks(font, other.c_str());
+        assert(!g_timer_armed);  // known, saved and listed a moment ago
+        // The fonts on the card changed: listed again.
+        MlForgetFontListing();
+        g_added.clear();
+        MlAttachReaderFallbacks(font, primary.c_str());
+        RunBackground();
+        assert(sfnt::g_coverage_reads == reads + 1);
+        g_added.clear();
+        MlAttachReaderFallbacks(font, primary.c_str());
+        assert((g_added == std::vector<std::string>{"Unlisted.ttf", "MiSans-Normal.ttf"}));
+        std::remove(TEST_ROOT "/fonts_ttf/Unlisted.ttf");
+        MlForgetFontListing();
+        MlAttachReaderFallbacks(font, primary.c_str());
+        RunBackground();
     } else if (phase == "restart") {
         // Next start: the choice comes from the saved file; no font tables are read before the book opens.
         g_added.clear();

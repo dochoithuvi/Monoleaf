@@ -455,6 +455,10 @@ void RenderReaderPage() {
         ~LayoutPictureOnExit() { ShowLayoutPicture("text"); }
     } layout_picture;
     st.reader.text_outdated = prepared->partial;
+    if (prepared->partial && st.reader.session->HasCurrentPagePreview()) {
+        // The rest of the page is drawn now, behind the sheet, so that it is there when the sheet is closed.
+        RequestReaderNavigation(BookSession::NavigationKind::kRefresh);
+    }
 
     CancelPageImageLoad();
     const Page* page = st.reader.session->CurrentPageData();

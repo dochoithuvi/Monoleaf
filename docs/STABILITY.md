@@ -163,3 +163,21 @@ Host tests (`tools/test_reading_network.py`, `tools/test_kosync_reconnect.py`, `
 - Wi-Fi: open a book with KOSync on and turn a page every 10 s for ten minutes. The `MlPower` lines should show the lower processor speed and current between pages from a few seconds after the sync, against 1.7.4 with the same book, light and network. The same without KOSync, with "Never", with a font download from the reading menu, with Drop and with an audiobook. The place on the server after closing the book, after standby and after power off.
 - Start: the leaf upright and centred, about 2.5 s after switching on; `start screen sent to the panel after …ms` in the log; the time until Home, filmed on 1.7.4 and 1.7.5; traces of the leaf left on Home and on a page of a book; a start into a book, into a book that is gone from the card, without a card, with the touch chip missing; the start after an update; `PMIC power-on retry` during the leaf, while the battery gauge is set up on the same bus. No leaf when waking from sleep.
 - Home: after a clean installation, after an update with and without a chosen layout; each row; Home, Back and a long press; standby and power off on this page, which then asks again; a start into a book first, which asks at the next start to Home.
+
+### Log of 1.7.5 from the same device
+
+- Change of font or size, `perf change text ready_ms`: 680 and 259 ms with the text in the same refresh as the sheet, 1659 to 2349 ms for the others. Opening the font took 21 to 116 ms, and about 600 ms when the fonts of the card were listed; finding and laying out the page 429 to 970 ms; drawing its letters 116 to 1103 ms.
+- Closing the sheet during the layout of a long chapter: 11305 ms, `wait=structure`. The layout was stopped and started again from the first word.
+- Laying out a whole chapter: 0.4 to 12.1 s.
+
+## 1.7.6 — fonts and text size without the wait
+
+Host tests (`tools/test_font_speed.py`, `tools/test_font_pool.py`, `tools/test_font_fallback.py`, `tools/test_settings_speed.py`) only. The panel takes about 0.7 s, so the text has to be ready about 0.3 s after the tap. To record on a device:
+
+- `perf change text ready_ms` for: one size up and down; a font in view after the sheet was open for a few seconds; the same right after it opened; a font after scrolling; five quick steps; each at the start and deep in a long chapter. With each, `operation=font_load … spare= letters_ms=`, `page preparation` and `perf chapter … skip_ms= letters=`, which tell where the time went.
+- Closing the sheet at once after a change in a long chapter: the whole page in the new font, the right place, the page number once the chapter is counted; a page turn before that; a contents entry or a percentage right after a change.
+- `operation=spare_fonts opened= ready= duration_ms= psram=`: how long the next choices take, free internal memory and PSRAM with the sheet open and after it is closed, with 30 and more fonts and with very large font files; taps and scrolling while they are made; current with the sheet left open.
+- Sleep, power off, USB, the card taken out, deleting fonts, the font store and leaving the book while spare fonts are being opened.
+- Letters missing in a font, before and after a font was added over Wi-Fi, USB and the font store; bold and italic; vertical text; a TXT book; a comic.
+
+The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

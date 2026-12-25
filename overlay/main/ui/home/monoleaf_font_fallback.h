@@ -35,3 +35,6 @@ int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path);
  * @param primary_path full path of the reading font file
  */
 void MlPrewarmReaderFallbacks(const char* primary_path);
+
+/** @brief Monoleaf 1.7.6: fonts were added to or deleted from the card: list them again when they are needed next. */
+void MlForgetFontListing();

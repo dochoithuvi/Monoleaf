@@ -24,7 +24,7 @@ static uint32_t s_layout_delay_ms = kLayoutDebounceMs;
 static constexpr uint32_t kLayoutTouchRetryMs = 20;    // the finger is still down
 // Then the sheet is shown without the new text. One drawing takes about 0.7 s, so waiting for text that comes within this
 // time ends sooner than drawing the sheet first and the text after it.
-static constexpr uint32_t kLayoutPictureHoldMs = 800;
+static constexpr uint32_t kLayoutPictureHoldMs = 1300;
 static int64_t s_picture_from_us = 0;                  // a change waits for its picture since then
 
 void HoldLayoutPicture() {

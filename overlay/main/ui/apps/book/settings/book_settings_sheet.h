@@ -1,6 +1,8 @@
 #pragma once
 
 #include <lvgl.h>
+#include <string>
+#include <vector>
 
 struct BookUiState;
 
@@ -78,6 +80,9 @@ void ResetReadingSheetLiveRefs();
 
 /** @brief Monoleaf: the font cards on the screen belong to the list as it is now. */
 bool ReadingSheetFontRowsShown();
+
+/** @brief Monoleaf: the font files behind the cards, those in view first, then the other styles of the font in use. */
+std::vector<std::string> ReadingSheetNextFonts();
 
 /** @brief Monoleaf: the number of font pages on the screen is right. */
 bool ReadingSheetFontPagesShown();

@@ -75,6 +75,7 @@ static void OnLayoutDone(uint32_t token, bool ok) {
     }
 
     InvalidateReaderPagePrefetch();
+    DropReaderPreviewPage();  // Monoleaf: its lines are not those of the page as it is counted from here on
     st.reader.session->CommitLiveRelayout(st.reader.layout_anchor);
     const bool keep_sheet = (st.reader.read_chrome == BookUiState::ReadChrome::kSettings);
     if (ReadingSheetTextAbove() > 0) {

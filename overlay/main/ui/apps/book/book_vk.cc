@@ -290,6 +290,7 @@ void BookScreen::OnEnterStandby() {
         return;
     }
     CancelReaderPageWork();
+    ReleaseSpareBookFonts();
     st.reader.text_outdated = false;  // Monoleaf: the text is drawn again after waking up
     st.reader.standby_paused = true;
     s_reader_standby_hold.emplace();
@@ -314,7 +315,8 @@ void BookScreen::OnEnterStandby() {
 void BookScreen::PollStandbyWork() {
     BookApplyDeferredOpenResult();
     auto& st = Book_State();
-    if (st.reader.powering_off || !st.reader.standby_paused || ReaderWorkersBusy() || TtfConvertBusy()) {
+    if (st.reader.powering_off || !st.reader.standby_paused || ReaderWorkersBusy() || TtfConvertBusy() ||
+        SpareBookFontsBusy()) {
         return;
     }
     if (st.reader.deferred_cleanup) {

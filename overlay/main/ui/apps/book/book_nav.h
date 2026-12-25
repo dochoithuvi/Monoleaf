@@ -102,6 +102,9 @@ void PollReaderPageWork();
 /** @brief 是否存在待执行或正在准备的正文请求。 */
 bool ReaderPageWorkPending();
 
+/** @brief Monoleaf: the chapter is laid out; a page still being drawn from its preview is not used any more. */
+void DropReaderPreviewPage();
+
 /** @brief 取走已发布的正文结果，由正文绘制函数消费。 */
 std::unique_ptr<ReaderPageResult> TakeReaderPageResult();
 

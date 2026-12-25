@@ -35,6 +35,7 @@
 #include "text_encoding.h"
 #include "text_spacing.h"
 #include "txt_chapter.h"
+#include "monoleaf_glyph_memo.h"
 #include "vertical_text.h"
 #include "hyphenation.h"
 
@@ -2328,7 +2329,7 @@ bool BookSession::PrepareSourcePreview(const LayoutAnchor& requested) {
     for (; source < source_chapter_count_; ++source) {
         BookPageStore preview;
         bool more = false;
-        if (!preview.Open(info_.path) ||
+        if (!preview.OpenFirstPage() ||
             !PaginateSourceChapter(source, preview, owner->chapter_layout_generation_.load(), &anchor,
                                    navigation_cancelled_, nullptr, &more) || !preview.Finish()) {
             if (!preview.Good()) {
@@ -3106,9 +3107,24 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     bool first_line = true;
     bool illustration_placeholder = false;
     size_t glyphs = 0;
+    int64_t laid_out_from_us = 0;  // Monoleaf: for the log, when the text before the wanted place was passed
     bool page_limit_reached = false;
     std::vector<TextStyleRun> styles;  // Monoleaf: italic and bold of the current block, by source offset
     ZipReader image_source;
+    // Monoleaf: every character needs its letter several times. A vertical line only needs steps, which are computed.
+    const std::unique_ptr<GlyphMemo> letters(vertical_writing_ ? nullptr : new (std::nothrow) GlyphMemo);
+    const auto step_of = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
+    const auto letter_width = [&](uint32_t letter) -> lv_coord_t {
+        const auto* known = letters ? letters->Get(glyph_font_, letter, step_of) : nullptr;
+        return known ? known->width : step_of(letter);
+    };
+    const auto observe = [&](TextSpacingState& state, uint32_t letter) {
+        if (const auto* known = letters ? letters->Get(glyph_font_, letter, step_of) : nullptr) {
+            ObserveTextGlyph(state, glyph_font_, letter, known->glyph, true, text_style_.letter_gap);
+        } else {
+            ObserveTextGlyph(state, glyph_font_, letter, text_style_.letter_gap);
+        }
+    };
     auto flush_line = [&](bool title, bool justify = false, bool hyphenated = false) {
         if (line.empty()) {
             return true;
@@ -3172,9 +3188,9 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
             if (!count)
                 return false;
             if (!vertical_writing_)
-                ObserveTextGlyph(spacing, glyph_font_, tail_cp, text_style_.letter_gap);
+                observe(spacing, tail_cp);
             breaks.Observe(tail_cp, line_begin + j, j, !vertical_writing_);
-            line_w += LayoutGlyphWidth(tail_cp);
+            line_w += letter_width(tail_cp);
             j += count;
         }
         return true;
@@ -3293,6 +3309,9 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                 return true;
             }
         }
+        if (laid_out_from_us == 0) {
+            laid_out_from_us = esp_timer_get_time();
+        }
         illustration_placeholder = block.kind == ContentKind::kImage && !text_style_.inline_images;
         if (illustration_placeholder) {
             block.kind = ContentKind::kText;
@@ -3367,12 +3386,11 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     }
                     const int used = line.empty() && first_line && !block.chapter_title ? LayoutIndentWidth() : line_w;
                     const std::string_view word = std::string_view(block.text).substr(i, english_end - i);
-                    const auto glyph_width = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
                     VerticalBreakState at_word = breaks;
                     at_word.Observe(cp, offset, line.size(), true);
                     const bool opens_line = ReaderWordOpensLine(line, at_word);
                     auto plan = ReaderPlanEnglishBreak(word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                                       opens_line, glyph_width, text_style_.hyphenation);
+                                                       opens_line, letter_width, text_style_.hyphenation);
                     if (hyph.valid() && (plan.move_word || plan.prefix < word.size())) {
                         // The word does not fit: look up its Liang points once, then plan again with them.
                         if (!hyph_ready) {
@@ -3383,7 +3401,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                         if (hyph_points.count != 0) {
                             const ReaderBreakPoints points{hyph_points.at, hyph_points.count, i - hyph_begin};
                             plan = ReaderPlanEnglishBreak(word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                                          opens_line, glyph_width, text_style_.hyphenation, &points);
+                                                          opens_line, letter_width, text_style_.hyphenation, &points);
                         }
                     }
                     if (plan.move_word) {
@@ -3397,12 +3415,12 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     }
                     english_split = plan.hyphen ? i + plan.prefix : SIZE_MAX;
                 }
-                lv_coord_t width = LayoutGlyphWidth(cp);
+                lv_coord_t width = letter_width(cp);
                 if ((cp == 0x20 || cp == 0xA0) && width <= 0)
                     width = std::max<lv_coord_t>(1, line_h / 3);
                 TextSpacingState candidate_spacing = spacing;
                 if (!vertical_writing_ && line_w + width > viewport_w_)
-                    ObserveTextGlyph(candidate_spacing, glyph_font_, cp, text_style_.letter_gap);
+                    observe(candidate_spacing, cp);
                 VerticalBreakState candidate = breaks;
                 candidate.Observe(cp, offset, line.size(), !vertical_writing_);
                 if (!line.empty() && ((line_w + width > viewport_w_ &&
@@ -3427,7 +3445,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     line_w = first_line && !block.chapter_title ? LayoutIndentWidth() : 0;
                 }
                 if (!vertical_writing_)
-                    ObserveTextGlyph(spacing, glyph_font_, cp, text_style_.letter_gap);
+                    observe(spacing, cp);
                 breaks.Observe(cp, offset, line.size(), !vertical_writing_);
                 line.append(block.text.data() + i, n);
                 line_w += width;
@@ -3641,8 +3659,11 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     if (preview_has_more) {
         *preview_has_more = page_limit_reached;
     }
-    if (const int ms = static_cast<int>((esp_timer_get_time() - started_us) / 1000); ms >= 200) {
-        ESP_LOGI(TAG, "perf chapter text=%s %s ms=%d", from_file ? "file" : "memory", preview ? "page" : "pages", ms);
+    if (const int ms = static_cast<int>((esp_timer_get_time() - started_us) / 1000); ms >= (preview ? 80 : 200)) {
+        ESP_LOGI(TAG, "perf chapter text=%s %s ms=%d skip_ms=%d letters=%u", from_file ? "file" : "memory",
+                 preview ? "page" : "pages", ms,
+                 laid_out_from_us ? static_cast<int>((laid_out_from_us - started_us) / 1000) : ms,
+                 static_cast<unsigned>(glyphs));
     }
     return ok;
 }

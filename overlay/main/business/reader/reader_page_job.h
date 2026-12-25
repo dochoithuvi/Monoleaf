@@ -27,6 +27,7 @@ struct ReaderPageResult {
     int64_t navigation_us = 0, raster_us = 0, queue_us = 0;                    // 后台各阶段耗时
     int64_t started_us = 0;                                                    // 请求被接受时刻
     bool navigation_ready = false; // 已物化目标页并关闭导航文件句柄，可直接补绘
+    bool from_preview = false; // Monoleaf: a copy of the page already shown as preview; nothing to commit or save
     bool chapter_only = false; // 本次只准备章节分页，暂不生成栅格
     bool ok = false;                                                           // 导航和物化结果
     bool deferred = false; // 预取因公共需求或执行权忙而延后，允许稍后重试

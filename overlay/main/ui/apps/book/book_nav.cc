@@ -72,6 +72,7 @@ static ReaderPageStage navigation_wait_stage = ReaderPageStage::kIdle;
 static int64_t idle_after_us = 0;
 static bool page_work_busy = false;                                  // 仅由 UI 调度任务读写
 static uint32_t page_work_generation = 0;                            // 在途页面任务接受时的代次
+static bool page_work_from_preview = false;                          // Monoleaf: the page being drawn is the preview
 static int pending_direction = 0;                                    // 成功导航后保留到实际正文发布的移动方向
 static std::vector<std::unique_ptr<ReaderPageResult>> prefetched; // 按位置接管的可选页面
 // Remember every failed nearby slot, not only the most recent failure.
@@ -591,6 +592,7 @@ void OpenReadingWallpaper() {
 void OpenReadingFontStore() {
     CancelReadFontScan();  // drops the cached folder pages: new fonts are listed on return
     ForgetReadFontList();
+    ReleaseSpareBookFonts();
     ScreenNavigateTo(MonoleafFontStore_Create, ResumeReadingSettings);
 }
 
@@ -740,7 +742,10 @@ bool RequestReaderNavigation(BookNavKind kind, int value) {
     if (waits_for_structure) {
         idle_after_us = requested_us;  // nothing to wait for: read the sizes now
     }
-    if ((st.reader.layout_busy.load() && !waits_for_structure) ||
+    // Monoleaf: the page with the new font is there already. It is drawn next to the layout of its chapter: stopping that
+    // layout made the reader wait for a new one from the start (11 s after closing the Fonts sheet).
+    const bool from_preview = kind == BookNavKind::kRefresh && st.reader.session->HasCurrentPagePreview();
+    if ((st.reader.layout_busy.load() && !waits_for_structure && !from_preview) ||
         (page_work_busy && !relative && kind != BookNavKind::kRefresh)) {
         if (relative && st.reader.layout_busy.load()) {
             // 先保留翻页，再作废旧锚点结果；等待任务退出后使用现有预览继续阅读。
@@ -769,7 +774,7 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
     const auto old_position = applicable ? st.reader.session->CaptureLayoutAnchor() : BookSession::LayoutAnchor{};
     if (!applicable) {
         ready.reset();
-    } else if (result->ok && st.reader.session->CommitNavigation(*retired)) {
+    } else if (result->ok && (result->from_preview || st.reader.session->CommitNavigation(*retired))) {
         const auto position = st.reader.session->CaptureLayoutAnchor();
         const int moved = ReaderNavigationDirection(old_position, position);
         if (moved) {
@@ -792,7 +797,9 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
         } else if (result->kind != BookNavKind::kRefresh) {
             InvalidateReaderPagePrefetch();
         }
-        st.reader.session->SaveProgress();
+        if (!result->from_preview) {
+            st.reader.session->SaveProgress();
+        }
         if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings && !ReadingSheetShowsLayout()) {
             RequestSettingsSheetPaint();
         }
@@ -955,6 +962,19 @@ void PollReaderPageWork() {
         st.reader.layout_again = st.reader.layout_reload_font = false;
         ApplyReaderLayoutLive(reload);
     }
+    const bool fonts_shown = st.reader.read_chrome == BookUiState::ReadChrome::kSettings && st.settings.reader_tab == 1 &&
+                             !st.settings.font_multi && st.ttf.ttf_mode == BookUiState::TtfMode::kNone &&
+                             st.reader.content && st.reader.session && st.reader.session->IsOpen() &&
+                             !st.reader.session->IsPageImagesMode() && !st.reader.standby_paused &&
+                             !st.reader.deferred_cleanup;
+    PollSpareBookFonts(fonts_shown, fonts_shown && !ReaderPageWorkPending() && !BookFontReloadBusy() &&
+                                        (!ready || st.reader.text_outdated) &&  // or kept until the sheet is closed
+                                        !st.reader.layout_again && !st.reader.layout_debounce_timer &&
+                                        !st.reader.prefs_reopen_pending && !st.reader.opening.load() &&
+                                        !st.settings.font_scan_loading && ReadingSheetFontRowsShown() &&
+                                        (!st.reader.layout_busy.load() || st.reader.session->HasCurrentPagePreview()) &&
+                                        s_reader_paint.seq.load() == s_reader_paint.done.load() &&
+                                        s_settings_sheet_paint.seq.load() == s_settings_sheet_paint.done.load());
     static uint32_t resumed_generation = 0;
     const uint32_t resumed = FirmwarePrefetchResumeGeneration();
     if (resumed != resumed_generation && FirmwarePrefetchAllowed() && !ReaderWorkersBusy()) {
@@ -1057,7 +1077,7 @@ void PollReaderPageWork() {
             break;
         }
     }
-    if (!page_work_busy && !ready && st.reader.content && st.reader.session &&
+    if (!page_work_busy && (!ready || ready->from_preview) && st.reader.content && st.reader.session &&
         (!pending || waits_for_structure || st.reader.session->HasCurrentPagePreview()) && st.reader.session->IsOpen() &&
         !st.reader.standby_paused && !st.reader.prefs_reopen_pending && !ReaderWorkersBusy() &&
         s_reader_paint.seq.load() == s_reader_paint.done.load() &&
@@ -1073,7 +1093,8 @@ void PollReaderPageWork() {
         return;
     }
     // 全书百分比定位等待结构结果；源锚点翻页不需要完整目录。
-    if (waits_for_structure || st.reader.session->HasCurrentPagePreview()) {
+    const bool from_preview = pending_kind == BookNavKind::kRefresh && st.reader.session->HasCurrentPagePreview();
+    if (waits_for_structure || (st.reader.session->HasCurrentPagePreview() && !from_preview)) {
         navigation_wait = "structure";
         return;
     }
@@ -1107,7 +1128,7 @@ void PollReaderPageWork() {
                           : st.reader.page_image_busy.load() ? "image" : "open_or_layout";
         return;
     }
-    if (st.reader.layout_busy.load()) {
+    if (st.reader.layout_busy.load() && !from_preview) {
         navigation_wait = "layout";
         return;
     }
@@ -1138,6 +1159,12 @@ void PollReaderPageWork() {
         ESP_LOGE(kTag, "navigation snapshot failed");
         return;
     }
+    if (from_preview) {
+        // The cursor holds a copy of the page. Its position is the one the session has, so nothing is committed or saved,
+        // and the layout that runs meanwhile is not touched.
+        result->from_preview = result->navigation_ready = true;
+    }
+    page_work_from_preview = from_preview;
     result->kind = pending_kind;
     result->value = value;
     result->prefetch = false;
@@ -1165,6 +1192,14 @@ void PollReaderPageWork() {
 
 bool ReaderPageWorkPending() {
     return pending || page_work_busy;
+}
+
+void DropReaderPreviewPage() {
+    if (ready ? ready->from_preview : page_work_busy && !prefetching && page_work_from_preview) {
+        ++generation;
+        ready.reset();
+        CancelReaderPagePreparation();
+    }
 }
 
 std::unique_ptr<ReaderPageResult> TakeReaderPageResult() {

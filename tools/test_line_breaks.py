@@ -22,7 +22,7 @@ txt_at = session.index("bool BookSession::FillTxtLivePreview(")
 parts = {
     "@STREAM@": cut("struct BookSessionTxtByteStream {", "// 在现有回填缓冲内有界探测逻辑行"),
     "@STRIP@": cut("static void StripLeadingParaWs(", "static bool FlushLineToPage("),
-    "@EPUB_LINES@": cut("    auto flush_line = [&](bool title", "    bool first = true, inserted = false", epub_at),
+    "@EPUB_LINES@": cut("    // Monoleaf: every character needs its letter several times.", "    bool first = true, inserted = false", epub_at),
     "@EPUB_LOOP@": cut("            const auto* data = reinterpret_cast<const uint8_t*>(block.text.data());",
                         "            if (illustration_placeholder && page_images_mode_", epub_at),
     "@TXT_LOOP@": cut("    int row = 0;\n    lv_coord_t y = 0;\n    std::string line;",
@@ -37,10 +37,13 @@ program = r"""
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <memory>
+#include <new>
 #include <random>
 #include <string>
 #include <vector>
 #include "text_spacing.h"
+#include "monoleaf_glyph_memo.h"
 #include "hyphenation.h"
 #define ESP_LOGE(...) ((void)0)
 #define MALLOC_CAP_SPIRAM 1
@@ -390,7 +393,7 @@ with tempfile.TemporaryDirectory() as folder:
     tmp = Path(folder)
     for name, content in stubs.items():
         (tmp / name).write_text(content)
-    for name in ("vertical_text.h", "text_spacing.h", "hyphenation.h"):
+    for name in ("vertical_text.h", "text_spacing.h", "monoleaf_glyph_memo.h", "hyphenation.h"):
         (tmp / name).write_text((reader / name).read_text())
     (tmp / "test.cc").write_text(program)
     subprocess.run(["g++", "-std=c++17", "-O1", "-g", "-w", "-fsanitize=address,undefined",

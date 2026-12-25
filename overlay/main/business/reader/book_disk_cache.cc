@@ -128,7 +128,7 @@ void BookPageStore::clear() {
     count_ = 0;
     good_ = true;
     error_ = BookReadError::kNone;
-    count_only_ = false;
+    count_only_ = first_page_ = false;
     read_only_ = false;
     finished_ = false;
     for (int i = 0; i < 2; ++i) {
@@ -146,6 +146,7 @@ void BookPageStore::swap(BookPageStore& other) noexcept {
     swap(good_, other.good_);
     swap(error_, other.error_);
     swap(count_only_, other.count_only_);
+    swap(first_page_, other.first_page_);
     swap(read_only_, other.read_only_);
     swap(finished_, other.finished_);
     for (int i = 0; i < 2; ++i) {
@@ -169,11 +170,21 @@ bool BookPageStore::Open(const std::string& book_path, bool count_only) {
     return good_;
 }
 
+bool BookPageStore::OpenFirstPage() {
+    clear();
+    first_page_ = true;
+    return true;
+}
+
 bool BookPageStore::Push(Page&& page) {
     if (!Good() || finished_ || count_ >= INT_MAX) {
         return false;
     }
-    if (count_only_) {
+    if (first_page_ && count_ == 0) {
+        cache_[0] = std::move(page);
+        cached_[0] = 0;
+    }
+    if (count_only_ || first_page_) {
         ++count_;
         return true;
     }
@@ -216,7 +227,7 @@ bool BookPageStore::Push(Page&& page) {
 }
 
 bool BookPageStore::Finish() {
-    if (count_only_) {
+    if (count_only_ || first_page_) {
         return Good();
     }
     // 先关闭两个写句柄，再允许独立导航游标以只读方式借用。

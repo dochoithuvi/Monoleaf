@@ -952,7 +952,7 @@ TtfRuntime* TtfRuntimeOpen(const char* path, int size_px, TtfRuntimeUse use, int
     {
         std::lock_guard<std::mutex> budget_lock(firmware_psram_budget_mutex);
         font->bitmap_budget = system_ui ? kUiBitmapBudget : kBitmapMinimum;
-        if (!system_ui && FirmwarePsramCanAllocate(kBitmapBudget)) {
+        if (use == TtfRuntimeUse::Reader && FirmwarePsramCanAllocate(kBitmapBudget)) {
             font->bitmap_budget = kBitmapBudget;
         }
         if (FirmwarePsramCanAllocate(font->bitmap_budget)) {
@@ -1028,6 +1028,53 @@ const lv_font_t* TtfRuntimeFont(const TtfRuntime* font) {
 
 const lv_font_t* TtfRuntimeLayoutFont(const TtfRuntime* font) {
     return font ? (font->advances ? &font->layout_font : &font->font) : nullptr;
+}
+
+void TtfRuntimeAdopt(TtfRuntime* font) {
+    if (!font || font->system_ui) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(font->mutex);
+    if (!font->pixels || font->bitmap_budget >= kBitmapBudget) {
+        return;  // full already, or given back: then the next letter that is drawn takes a cache again
+    }
+    uint8_t* pixels = nullptr;
+    {
+        std::lock_guard<std::mutex> budget_lock(firmware_psram_budget_mutex);
+        if (FirmwarePsramCanAllocate(kBitmapBudget)) {
+            pixels = static_cast<uint8_t*>(heap_caps_malloc(kBitmapBudget, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        }
+    }
+    if (!pixels) {
+        return;
+    }
+    uint64_t next = 0;
+    for (size_t i = 0; i < kBitmapCount; ++i) {
+        auto& bitmap = font->bitmaps[i];
+        if (bitmap.glyph == 0 || font->bitmap_next - bitmap.position > font->bitmap_budget) {
+            bitmap = {};
+            continue;
+        }
+        const size_t bytes = static_cast<size_t>(bitmap.width) * bitmap.height;
+        std::memcpy(pixels + next, font->pixels + bitmap.position % font->bitmap_budget, bytes);
+        bitmap.position = next;
+        next += bytes;
+    }
+    heap_caps_free(font->pixels);
+    font->pixels = pixels;
+    font->bitmap_budget = kBitmapBudget;
+    font->bitmap_next = next;
+}
+
+void TtfRuntimePark(TtfRuntime* font) {
+    if (!font) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(font->mutex);
+    TtfParkFace(font->face);
+    for (size_t i = 0; i < font->fallback_count; ++i) {
+        TtfParkFace(font->fallbacks[i]);
+    }
 }
 
 static bool AddFallback(TtfRuntime* font, const char* path, const uint8_t* data, size_t size) {

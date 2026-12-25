@@ -55,8 +55,8 @@ assert "std::fill_n(font.metrics, kMetricCount, TtfRuntimeMetric{})" in add and 
 assert "reader_sources[kReaderSources]" in face and "last_reader_source" not in face
 
 # Every place that opens the reading TTF attaches the fallbacks before the font is used.
-assert book_font.count("TtfRuntimeOpen(") == 3
-assert book_font.count("MlAttachReaderFallbacks(") == 3
+assert book_font.count("TtfRuntimeOpen(") == 4
+assert book_font.count("MlAttachReaderFallbacks(") == 4
 assert "MlAttachReaderFallbacks(job.ttf, job.path)" in book_font
 assert "MlAttachReaderFallbacks(prepared, path)" in book_font
 # The first open of a book loads the font in the background and the open worker waits for the result.
@@ -115,8 +115,8 @@ assert 'SD_PATH_BOOK_CACHE "/ml_font_fallback.tsv"' in fallback
 assert "FindPickLocked(BaseName(primary_path), info)" in fallback
 assert "TaskDomain::Storage" in fallback and "ScheduleRefresh(primary_path, kRefreshDelayUs)" in fallback
 refresh = fallback.split("void RefreshPick(", 1)[1].split("\nvoid QueueRefreshNow", 1)[0]
-scan_at = refresh.index("ScanFonts(table")
-assert refresh.rindex("std::lock_guard<std::mutex> lock(s_mutex);", 0, scan_at) < refresh.rindex("table = s_scanned;", 0, scan_at)
+scan_at = refresh.index("ListFonts(table")
+assert refresh.rindex("std::lock_guard<std::mutex> lock(s_mutex);", 0, scan_at) < refresh.rindex("listing = s_listing;", 0, scan_at)
 assert "MlPrewarmReaderFallbacks(reading_path.c_str())" in (ROOT / "ui/home/home_minimal.cc").read_text()
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp) / "card"

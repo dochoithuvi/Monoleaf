@@ -102,7 +102,7 @@ bool BookSession::PrepareNavigation(NavigationKind kind, int value, const std::a
             } else {
                 BookPageStore preview;
                 std::lock_guard<std::mutex> lock(navigation_source_->chapter_io_mu_);
-                if (!preview.Open(info_.path) ||
+                if (!preview.OpenFirstPage() ||
                     !navigation_source_->PaginateChapter(chapter_index_, preview,
                                                          navigation_source_->chapter_layout_generation_.load(),
                                                          &chapter_preview_anchor_, cancelled) ||
@@ -123,7 +123,10 @@ bool BookSession::PrepareNavigation(NavigationKind kind, int value, const std::a
             }
             txt_preview_relayout_pending_ = false;
         }
-        if (!structure_pending_ && !txt_mode_ && !navigation_source_->pages_.CloneReadOnly(pages_)) {
+        // Monoleaf: the page of a new font is not one of the pages on the card. Those belong to the old one.
+        navigation_preview_ = kind == NavigationKind::kRefresh && !structure_pending_ && !txt_mode_ && live_preview_active_;
+        if (!structure_pending_ && !txt_mode_ && !navigation_preview_ &&
+            !navigation_source_->pages_.CloneReadOnly(pages_)) {
             error_ = pages_.Error();
             return false;
         }
@@ -180,6 +183,9 @@ bool BookSession::PrepareNavigation(NavigationKind kind, int value, const std::a
             return false;
         }
         navigation_anchor_ = CaptureLayoutAnchor();
+        if (navigation_preview_) {
+            navigation_anchor_.page_count = std::max(1, navigation_source_->PageCount());
+        }
         return true;
     };
     bool prepared = false;
@@ -204,7 +210,7 @@ bool BookSession::CommitNavigation(BookSession& cursor) {
     }
     if (cursor.navigation_replaced_pages_) {
         pages_.swap(cursor.pages_);
-    } else if (!structure_pending_ && !txt_mode_ && !pages_.TakeReadCache(cursor.pages_)) {
+    } else if (!structure_pending_ && !txt_mode_ && !cursor.navigation_preview_ && !pages_.TakeReadCache(cursor.pages_)) {
         return false;
     }
     source_preview_anchor_ = cursor.source_preview_anchor_;
