@@ -61,6 +61,9 @@ const ICON = {
   lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
   display: svg('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/>'), buttons: svg('<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="8" cy="12" r="1.5"/>'),
   sync: svg('<path d="M20 11a8 8 0 0 0-14-5l-2 2M4 13a8 8 0 0 0 14 5l2-2"/>'), import: svg('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'),
+  book: svg('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v18H5.5A1.5 1.5 0 0 1 4 19.5z"/><path d="M8 3v18"/>'),
+  shelf: svg('<path d="M5 4v16M9.5 4v16M14 5.5l4 14.5M3 20h18"/>'),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'),
   system: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>'), connections: wifiSvg(34), update: svg('<path d="M12 21V9M7 14l5-5 5 5M4 3h16"/>'),
 };
 
@@ -129,7 +132,7 @@ function homeClassic() {
   <div class="s title" style="left:36px;top:716px;width:612px;max-height:86px;overflow:hidden">${esc(b.t)}</div>
   <div class="s meta" style="left:36px;top:820px">Tap the cover to continue.</div>
   <div class="s meta" style="left:36px;top:856px"><b>6-day</b> reading streak</div>
-  ${[["open:"+st.current,"Continue",ICON.import],["library","Library",ICON.display],["settings","Settings",ICON.system]].map(([a,n,ic],i)=>`<div class="s tap center meta" data-act="${a}" style="left:${36+i*216}px;top:1040px;width:180px">${ic}<div>${n}</div></div>`).join("")}`;
+  ${[["open:"+st.current,"Continue",ICON.book],["library","Library",ICON.shelf],["settings","Settings",ICON.gear]].map(([a,n,ic],i)=>`<div class="s tap center meta" data-act="${a}" style="left:${36+i*216}px;top:1040px;width:180px">${ic}<div>${n}</div></div>`).join("")}`;
 }
 function homeOneBook() {
   const b = BOOKS[st.current], w = 552, h = 828, x = 36, y = 80, n = Math.round((100-b.pct)/100*12);
