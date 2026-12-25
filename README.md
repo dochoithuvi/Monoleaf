@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.7.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.8)**
+> **Updating to [Monoleaf 1.7.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.9)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -23,7 +23,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 
 ### Choose your Home
 
-The first start asks which Home you want. One tap opens it, and **Settings → Display → Home layout** changes it at any time.
+The first start asks which Home you want. One tap opens it, and **Settings → Home & library → Home layout** changes it at any time.
 
 <p align="center">
   <a href="docs/images/home-choice.webp"><img src="docs/images/home-choice.webp" alt="Two Monoleaf screens: the leaf shown while the reader starts, and the Choose your Home page with Minimal, Classic and One book" width="720"></a>
@@ -45,8 +45,8 @@ If you had already chosen a Home before 1.7.5, the page does not appear. Leaving
 | --- | --- |
 | Home | Cover, title, author, progress, reading time and streak, with shortcuts that line up with the device buttons. |
 | Reader | Adjustable fonts, spacing, margins, text weight, hyphenation, italic and bold words and reading information. |
-| Library | Books and audiobooks with cover thumbnails, or books as a plain list of titles, authors and progress (Settings → Display → Library view). |
-| One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it at the first start or in Settings → Display. |
+| Library | Books and audiobooks with cover thumbnails, or books as a plain list of titles, authors and progress (Settings → Home & library → Library view). |
+| One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it at the first start or in Settings → Home & library. |
 | Audiobooks | Local MP3 files, one folder for each book (`Author/Book` works too), with the cover from the MP3 file or a picture in the folder, seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
 | Sleep | Calendar date, reading summary, current book and progress. |
 | Import | USB or Wi-Fi transfer, microSD scan, and OPDS catalogs (Project Gutenberg and Unglue.it by default). |
@@ -119,11 +119,11 @@ Only the reading position is synced, not books or settings. It can be approximat
 
 | Version | Highlights |
 | --- | --- |
+| [1.7.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.9) | A Weight slider makes the letters of any font thicker, alignment and hyphenation are on the first page of the reading settings, and Settings has one place and one name for each setting. |
 | [1.7.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.8) | The book you read last stays ready with its font, words keep their spaces in fonts such as Literata, and an unsent KOReader position is kept when the reader is switched off. |
 | [1.7.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.7) | A jump in a long chapter shows its page first and counts the pages afterwards, and the start no longer waits for the battery gauge. |
 | [1.7.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.6) | The next fonts and sizes are made ready while the Fonts sheet is open, and closing it in a long chapter no longer waits until the whole chapter is counted. |
 | [1.7.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.5) | Wi-Fi goes off soon after its last use while you read, a leaf shows while the reader starts, and the first start asks which Home you want. |
-| [1.7.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.4) | Library, Settings and the Fonts sheet appear in one drawing, a new font or size comes together with the text, long chapters are not read again from their start. |
 
 The five latest versions. Older versions, full notes and downloads are on [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases).
 
