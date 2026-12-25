@@ -43,3 +43,11 @@ a{color:inherit}
 .flow p{margin:0 0 12px;text-indent:1.3em}.flow p.first{text-indent:0}
 .flow p.end{text-indent:0;text-align:center;font-style:italic;margin-top:40px}
 .foot{position:absolute;left:24px;right:24px;top:1171px;height:45px;display:flex;justify-content:space-between;align-items:center;font:500 30px/41px Manrope,system-ui,sans-serif}
+/* Shown inside the installer page */
+.embed-label{display:none}
+html.embed,html.embed body{background:transparent;overflow:hidden}
+.embed .top,.embed .banner,.embed .help{display:none}
+.embed .stage{padding:0;margin:0;max-width:none;flex-direction:column;align-items:center;gap:6px}
+.embed .embed-label{display:block;margin:2px 0 0;font-size:12px;color:var(--muted);text-align:center}
+.embed .device{box-shadow:none;touch-action:pan-y}
+.embed .screen-wrap{touch-action:pan-y}

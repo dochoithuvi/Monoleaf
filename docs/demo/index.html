@@ -6,7 +6,8 @@
 <title>monoleaf. · Try the interface</title>
 <meta name="description" content="A demo of the Monoleaf reader interface in your browser. Nothing is installed.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./demo.css?v=7">
+<script>if (/[?&]embed=1/.test(location.search)) document.documentElement.classList.add("embed");</script>
+<link rel="stylesheet" href="./demo.css?v=8">
 </head>
 <body>
 <header class="top">
@@ -15,6 +16,7 @@
 </header>
 <p class="banner">This is a demo in your browser, not the real firmware. Nothing is installed and nothing is sent. The screens are drawn by Monoleaf 1.7.7's own interface code on a computer, so the reader may still differ in small details.</p>
 <main class="stage">
+  <p class="embed-label">Demo in your browser, not the real firmware · <a href="./" target="_blank" rel="noopener">Full screen ↗</a></p>
   <div class="device" id="device">
     <div class="screen-wrap" id="wrap">
       <div class="screen" id="screen" aria-live="polite"></div>
@@ -41,8 +43,8 @@
     <p class="muted small">Books shown are public-domain classics, with demo covers; the first three open with their first chapter. On the reader, your own EPUB books appear here. Fonts: Readerly and Manrope, SIL Open Font License (<a href="./fonts/Readerly-OFL.txt">Readerly</a>, <a href="./fonts/Manrope-OFL.txt">Manrope</a>).</p>
   </aside>
 </main>
-<script src="./shots/data.js?v=7"></script>
-<script src="./texts.js?v=7"></script>
-<script src="./demo.js?v=7"></script>
+<script src="./shots/data.js?v=8"></script>
+<script src="./texts.js?v=8"></script>
+<script src="./demo.js?v=8"></script>
 </body>
 </html>

@@ -254,7 +254,13 @@ document.addEventListener("keydown", e => {
 });
 
 // ---------- size the screen to the window ----------
+const EMBED = document.documentElement.classList.contains("embed");
 function fit() {
+  if (EMBED) {   // the iframe in the installer page: the device fills it, under the demo label
+    scale = Math.max(.2, Math.min((window.innerWidth - 32) / W, (window.innerHeight - 112) / H));
+    wrap.style.width = Math.round(W * scale) + "px"; wrap.style.height = Math.round(H * scale) + "px";
+    screen.style.transform = `scale(${scale})`; return;
+  }
   const narrow = window.innerWidth < 700;
   const availW = Math.min(window.innerWidth - (narrow ? 40 : 380), 520);
   const availH = window.innerHeight - (narrow ? 200 : 240);
@@ -269,6 +275,8 @@ function start() {
 }
 $("restart").addEventListener("click", start);
 // fetch the main pictures early, so that a tap shows its page at once
-for (const n of ["first_home","home_m_0","home_c_0","home_o_0","library_c0","qc","settings","display_head","display_page"]) { const i = new Image(); i.src = `./shots/${n}.png`; }
+function preload() { for (const n of ["first_home","home_m_0","home_c_0","home_o_0","library_c0","qc","settings","display_head","display_page"]) { const i = new Image(); i.src = `./shots/${n}.png`; } }
+// In the installer page the rest waits for the first touch, so that the page's own downloads come first.
+if (EMBED) { const st0 = new Image(); st0.src = "./shots/first_home.png"; wrap.addEventListener("pointerdown", preload, {once:true}); } else preload();
 fit(); start();
 })();
