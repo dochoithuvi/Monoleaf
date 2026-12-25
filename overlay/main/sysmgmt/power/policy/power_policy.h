@@ -117,6 +117,12 @@ public:
     void NotifyDeviceState(DeviceState state);
 
     /**
+     * @brief Monoleaf: a book was opened or closed. With one open, Wi-Fi stops soon after its last use although pages
+     *        are being turned; "never" in Settings still keeps it on. Any task.
+     */
+    void NotifyBookOpen(bool open);
+
+    /**
      * @brief 触摸/按键：重置无操作计时；待机 settle 期内点屏则取消浅睡
      */
     void NotifyUserActivity();

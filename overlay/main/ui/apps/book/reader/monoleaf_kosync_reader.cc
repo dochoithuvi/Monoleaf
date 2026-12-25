@@ -24,6 +24,7 @@
 #include <esp_log.h>
 #include <lvgl.h>
 #include "business/reader/monoleaf_kosync.h"
+#include "sysmgmt/power/policy/power_policy.h"
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
@@ -198,6 +199,7 @@ void MonoleafKosyncOnBookOpened() {
     const uint32_t token = st.reader.open_token.load(), revision = s_revision;
     const int position = st.reader.session->ReadingProgressX10();
     s_open = {path, token, revision, position, position};
+    PowerPolicy::GetInstance().NotifyBookOpen(true);  // before the pull: its end decides when Wi-Fi may stop
     s_last_pushed_path.clear();
     s_last_pushed_permille = -1;
     s_periodic_paused = false;
@@ -230,6 +232,7 @@ void MonoleafKosyncOnNetworkReady() {
 
 void MonoleafKosyncOnBookClosing() {
     StopPeriodicPush();
+    PowerPolicy::GetInstance().NotifyBookOpen(false);
     if (s_open.pulling) {
         s_open.pulling=false;
         KosyncCancelPull();  // its answer is useless now and would hold up the upload

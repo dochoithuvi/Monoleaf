@@ -13,6 +13,7 @@
 #include "config.h"
 #include "infra/storage/settings.h"
 #include "power_policy_priv.h"
+#include "reading_network.h"
 #include "business/diagnostics/log_upload.h"
 #include "sysmgmt/power/power_lifecycle.h"
 #include "sysmgmt/power/standby_presentation.h"
@@ -109,6 +110,13 @@ static bool NeedsHardNetActiveLocked() {
     return DeviceWantsPerf(power_policy_device_state);
 }
 
+static ReadingNetwork s_reading_network;  // guarded by power_policy_mu
+
+static bool AnyRequestNeedLocked() {
+    return NeedHeld(PowerNeed::OtaDownload) || NeedHeld(PowerNeed::ForegroundNetwork) ||
+           NeedHeld(PowerNeed::UiKeepNet) || NeedHeld(PowerNeed::AudioSession);
+}
+
 static bool NeedsSoftKeepNetLocked() {
     return NeedHeld(PowerNeed::AudioSession) || NeedHeld(PowerNeed::UiKeepNet) ||
            NeedHeld(PowerNeed::ForegroundNetwork);
@@ -158,7 +166,14 @@ static int64_t InactiveUsLocked() {
 
 // 普通空闲：暂留与进待机从 last_user_activity 并行计时
 static bool ParallelNetGraceHoldsLocked() {
-    return WouldPauseWifiFromAppIdleLocked() && InactiveUsLocked() < PowerPolicyNetGraceUs();
+    if (!WouldPauseWifiFromAppIdleLocked()) {
+        return false;
+    }
+    // Monoleaf: turning pages is not a reason to keep Wi-Fi on.
+    if (s_reading_network.BookOpen()) {
+        return s_reading_network.MayStayOn(esp_timer_get_time());
+    }
+    return InactiveUsLocked() < PowerPolicyNetGraceUs();
 }
 
 // 配网/激活：满进待机阈值后再跑暂留
@@ -737,6 +752,7 @@ void PowerPolicy::Release(PowerNeed need) {
     const bool full_before = AnyFullNeed();
     const bool usb_before = NeedHeld(PowerNeed::UsbVirtualDisk);
     const bool inhibit_before = NeedHeld(PowerNeed::StandbyInhibit);
+    const bool request_before = AnyRequestNeedLocked();
     uint8_t& ref = power_policy_need_ref[static_cast<int>(need)];
     if (ref > 0) {
         --ref;
@@ -747,6 +763,9 @@ void PowerPolicy::Release(PowerNeed need) {
         (usb_before && !NeedHeld(PowerNeed::UsbVirtualDisk)) ||
         (inhibit_before && !NeedHeld(PowerNeed::StandbyInhibit))) {
         power_policy_last_user_activity_us = esp_timer_get_time();
+    }
+    if (request_before && !AnyRequestNeedLocked()) {
+        s_reading_network.NetworkReleased(esp_timer_get_time());
     }
     // 等网任务可能在待机请求后才完成恢复；归还需求时重新校正暂停状态。
     if (need == PowerNeed::ForegroundNetwork && StandbyPresentation::IsActive() &&
@@ -770,6 +789,19 @@ bool PowerPolicy::HasForegroundNetworkWork() const {
     const bool held = NeedHeld(PowerNeed::ForegroundNetwork);
     xSemaphoreGive(power_policy_mu);
     return held;
+}
+
+void PowerPolicy::NotifyBookOpen(bool open) {
+    if (power_policy_mu == nullptr) {
+        return;
+    }
+    xSemaphoreTake(power_policy_mu, portMAX_DELAY);
+    if (open) {
+        s_reading_network.BookOpened(esp_timer_get_time(), PowerPolicyNetGraceUs());
+    } else {
+        s_reading_network.BookClosed();
+    }
+    xSemaphoreGive(power_policy_mu);  // the next second's look at the policy takes it into account
 }
 
 void PowerPolicy::NotifyDeviceState(DeviceState state) {

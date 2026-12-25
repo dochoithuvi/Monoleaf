@@ -15,6 +15,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "ui/common/runtime/lvgl/ui_dispatch.h": '#pragma once\n#include "fakes.h"\n',
         "ui/common/widgets/screen_common.h": '#pragma once\n#include "fakes.h"\n',
         "lvgl.h": '#pragma once\n#include "fakes.h"\n',
+        "sysmgmt/power/policy/power_policy.h": '#pragma once\n#include "fakes.h"\n',
         "fakes.h": r'''#pragma once
 #include <atomic>
 #include <string>
@@ -65,6 +66,8 @@ inline bool KosyncRequestPush(const std::string&,int,int,std::function<void(bool
     ++pushes; if(done) done(push_ok); return true;
 }
 inline int cancels=0,retries=0,note_permille=0,note_highest=0;
+inline bool book_open=false;
+struct PowerPolicy { static PowerPolicy& GetInstance() { static PowerPolicy p; return p; } void NotifyBookOpen(bool open) { book_open=open; } };
 inline void KosyncCancelPull() { ++cancels; if(pending) { auto f=std::move(pending); pending=nullptr; f(false,{}); } }
 inline void KosyncRetryPushes() { ++retries; }
 inline bool config_loaded=true;
@@ -108,8 +111,8 @@ void NetworkReady() {
     monoleaf_network::NotifyOnline(monoleaf_network::Resolve(inputs));
 }
 int main(){
-    NetworkReady();assert(pulls==0);
-    Open(); assert(pulls==1);Offline();
+    NetworkReady();assert(pulls==0 && !book_open);
+    Open(); assert(pulls==1 && book_open);Offline();
     monoleaf_network::Inputs offline{};
     offline.enabled=true;
     monoleaf_network::NotifyOnline(monoleaf_network::Resolve(offline));
@@ -133,7 +136,7 @@ int main(){
     MonoleafKosyncOnReaderNavigation();Remote(222);assert(jumps==1);
     assert(toasts==1);
     // Background push while reading. Wi-Fi off: nothing before a page turn, and Wi-Fi is woken at most every 15 min.
-    MonoleafKosyncOnBookClosing();assert(live_timer==nullptr);
+    MonoleafKosyncOnBookClosing();assert(live_timer==nullptr && !book_open);
     int before=pushes;
     connected=false;
     Open();assert(live_timer!=nullptr);Remote(100);Tick(1);assert(pushes==before);
