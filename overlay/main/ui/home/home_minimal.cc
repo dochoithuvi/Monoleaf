@@ -361,6 +361,7 @@ static bool ShowCachedHero() {
     s.cover_ready=true;
     ShowOneBookCover();
     ESP_LOGI(kTag,"hero shown");
+    if(s.timer)lv_timer_ready(s.timer);  // the Library's covers are next
     return true;
 }
 static void ApplyCover(void* user_data) {
@@ -1340,6 +1341,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     // tìm .epub và phông chữ ở mọi thư mục trên thẻ và đưa vào đúng chỗ.
     MonoleafScheduleEpubImport(15000, OnImported);
     s.timer = lv_timer_create(OnTimer, kRefreshMs, nullptr);
+    if(s.cover_ready)lv_timer_ready(s.timer);  // nothing to wait for before the Library's covers
     ESP_LOGI(kTag, "built has_recent=%d", !s.path.empty());
 }
 

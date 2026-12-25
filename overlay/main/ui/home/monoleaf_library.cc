@@ -24,6 +24,7 @@
 #include "business/reader/epub_document.h"
 #include "business/reader/book_cover_sidecar.h"
 #include "business/reader/monoleaf_cover_memo.h"
+#include "business/reader/monoleaf_cover_tile.h"
 #include "business/reader/monoleaf_epub_jobs.h"
 #include "business/reader/list_thumbnail_cache.h"
 #include "infra/image/raster_image.h"
@@ -142,6 +143,7 @@ struct LibraryUi {
     bool loaded = false;
     int reading_count = 0;
     int shown_books = -1, shown_reading = -1;
+    bool timed = false;               // the time until its covers are seen is being taken
     int64_t asked_us = 0;             // when the Library or this page was asked for; 0 once its covers were seen
     lv_timer_t* timer = nullptr;
 };
@@ -539,7 +541,7 @@ static void LogCoversSeen() {
 // Everything that loads quickly is on the page, or there was nothing to wait for.
 static void EndFirstPictureWait() {
     frame_hold::End();
-    if (s.asked_us) s_page_frames.DeferDetails(LogCoversSeen);
+    if (s.asked_us && !std::exchange(s.timed, true)) s_page_frames.DeferDetails(LogCoversSeen);
 }
 
 static int PageCount() {
@@ -627,7 +629,11 @@ static bool ShowKeptCover(int i,const std::string& path) {
     return true;
 }
 
-struct CoverStats { int shown=0, memory=0, saved=0, book=0; };
+struct CoverStats {
+    int shown=0, memory=0, tile=0, saved=0, book=0;
+    struct Untiled { std::string path; size_t bytes; int64_t mtime; };
+    std::vector<Untiled> untiled;  // shown, but not on the card at this size yet
+};
 struct CoverJob {
     uint32_t epoch = 0;
     std::shared_ptr<CoverControl> control;
@@ -673,12 +679,18 @@ static cover_page::Step LoadCover(const CoverJob& job,const std::string& path,co
     const bool current=shown.shown && shown.bytes==info.file_size && shown.mtime==static_cast<int64_t>(info.mtime);
     const bool in_memory=!current && GetListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit) &&
                          !result.image.empty();
-    const bool have_cover=current || in_memory || ListThumbnailUnavailable(info.path.c_str(),info.file_size,info.mtime);
+    const MlCoverTileKey tile_key{info.path,info.file_size,info.mtime,w,h,fit};
+    bool have_cover=current || in_memory || ListThumbnailUnavailable(info.path.c_str(),info.file_size,info.mtime);
+    // Ready to show, or else the larger saved cover, which has to be scaled first.
+    const bool tile=!have_cover && (job.only_missing?MlCoverTileExists(tile_key):MlCoverTileLoad(tile_key,result.image));
+    if(job.only_missing && in_memory && !MlCoverTileExists(tile_key))MlCoverTileSave(tile_key,result.image);
+    if(tile && !job.only_missing)CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit);
+    have_cover=have_cover || tile;
     const bool saved=!have_cover && HasSavedCover(info.path);
     if(!may_open_book && (need_metadata || (!have_cover && !saved)))return Step::Later;
     if(job.only_missing && !need_metadata){
         MlCoverMemoEntry memo;
-        if(have_cover || saved || (MlCoverMemoFind(info.path,info.file_size,info.mtime,memo) && MlCoverMemoSkipDecode(memo)))
+        if(have_cover || (!saved && MlCoverMemoFind(info.path,info.file_size,info.mtime,memo) && MlCoverMemoSkipDecode(memo)))
             return Step::Nothing;
     }
     if(job.Cancelled())return Step::Stop;
@@ -700,7 +712,11 @@ static cover_page::Step LoadCover(const CoverJob& job,const std::string& path,co
         if(!opened)loaded=BookCoverLoader_LoadBookDetailCover(info,w,h,result.image,fit,&job.control->abort) &&
                           !result.image.empty();
         if(job.Cancelled())return Step::Stop;
-        if(loaded && !job.only_missing)CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit);
+        if(loaded && job.only_missing)MlCoverTileSave(tile_key,result.image);
+        else if(loaded){
+            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit);
+            stats.untiled.push_back({info.path,info.file_size,info.mtime});  // written when the page is done
+        }
     }
     if(job.Cancelled())return Step::Stop;
     if(!job.group){
@@ -713,8 +729,19 @@ static cover_page::Step LoadCover(const CoverJob& job,const std::string& path,co
     }
     if(current)++stats.shown;
     else if(in_memory)++stats.memory;
+    else if(tile)++stats.tile;
     else if(!result.image.empty())++(saved&&!need_metadata?stats.saved:stats.book);
     return job.group&&result.image.empty()?Step::Nothing:Step::Ready;
+}
+// The covers just shown, at their size, for the next start. Stops with the page.
+static void SaveTiles(const CoverJob& job,const CoverStats& stats) {
+    for(const auto& cover:stats.untiled){
+        SdAccessTransaction transaction;
+        if(!transaction || SdAccessIsQuiescing() || job.Cancelled())return;
+        RasterImage image;
+        if(GetListThumbnail(cover.path.c_str(),job.size.w,job.size.h,cover.bytes,cover.mtime,image,job.size.fit) && !image.empty())
+            MlCoverTileSave({cover.path,cover.bytes,cover.mtime,job.size.w,job.size.h,job.size.fit},image);
+    }
 }
 static void SaveNewMetadata() {
     TaskExecutor::Schedule([]{
@@ -758,9 +785,9 @@ static void RunCoverJob(const CoverJob& job) {
         []{return esp_timer_get_time();},frame_hold::Active,
         [&]{quick_ms=elapsed_ms();PostFirstPictureReady(job.epoch);});
     if(!finished)return;
-    ESP_LOGI("MlPerf","library covers page=%u kept=%d memory=%d saved=%d book=%d first=%dms quick=%dms all=%dms updates=%d",
-             static_cast<unsigned>(job.paths.size()),stats.shown,stats.memory,stats.saved,stats.book,first_ms,quick_ms,
-             elapsed_ms(),updates);
+    ESP_LOGI("MlPerf","library covers page=%u kept=%d memory=%d tile=%d saved=%d book=%d first=%dms quick=%dms all=%dms updates=%d",
+             static_cast<unsigned>(job.paths.size()),stats.shown,stats.memory,stats.tile,stats.saved,stats.book,first_ms,
+             quick_ms,elapsed_ms(),updates);
     // The next page, then the previous one, so that turning to it shows its covers at once. Only while all of them fit in
     // memory together, or they would push out the page on screen.
     job.control->prefetching.store(true);
@@ -778,8 +805,10 @@ static void RunCoverJob(const CoverJob& job) {
             if(LoadCover(job,path,{},page==&job.next,unused,ahead,new_metadata)==cover_page::Step::Stop){stopped=true;break;}
         }
     }
-    if(ahead.saved||ahead.book)ESP_LOGI("MlPerf","library covers ahead saved=%d book=%d until=%dms",ahead.saved,ahead.book,
-                                        elapsed_ms());
+    if(ahead.tile||ahead.saved||ahead.book)ESP_LOGI("MlPerf","library covers ahead tile=%d saved=%d book=%d until=%dms",
+                                                    ahead.tile,ahead.saved,ahead.book,elapsed_ms());
+    SaveTiles(job,stats);
+    SaveTiles(job,ahead);
     if(new_metadata)SaveNewMetadata();
 }
 static std::vector<std::string> CoverPathsOfPage(int page) {
@@ -1030,6 +1059,7 @@ static void ShowPage() {
     s.page = std::clamp(s.page, 0, PageCount() - 1);
     LeaveCoverPage();
     s_page_frames.CancelDetails();
+    s.timed = false;
     s.asked_us = esp_timer_get_time();
     std::fill(std::begin(s.covers),std::end(s.covers),ShownCover{});
     ShowPageContent();
@@ -1493,8 +1523,8 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
 }
 
 /* ---------- Ready before it is opened ----------
- * While Home is shown: the books are listed, the covers of the first page are put in memory, and books without a saved
- * cover or title get them, one at a time. All of it stops when Home is left. */
+ * While Home is shown: the books are listed, the covers of the first page are put in memory, and books without a cover at
+ * the size of the tile or without a title get them, one at a time. All of it stops when Home is left. */
 namespace {
 struct Ready {
     bool running = false;  // a job is under way
@@ -1506,7 +1536,7 @@ struct Ready {
     uint32_t revision = 0;
     std::vector<std::string> recent;
     std::vector<Book> books;
-    std::vector<std::string> rest;  // the books after the first page that were not checked yet
+    std::vector<std::string> rest;  // the books that were not checked yet
     size_t next = 0;
     std::vector<uint32_t> checked;  // hashes of the paths checked since power-on; one block and not many small ones
 };
@@ -1554,10 +1584,10 @@ static void RunReadyJob(const CoverJob& job) {
     }
     done.titles = new_metadata;
     done.worked = new_metadata || stats.book > 0;
-    if (!job.only_missing || done.worked) {
-        ESP_LOGI("MlPerf", "library ready %s=%u memory=%d saved=%d book=%d ms=%d", job.only_missing ? "checked" : "page",
-                 static_cast<unsigned>(done.checked), stats.memory, stats.saved, stats.book,
-                 static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+    if (!job.only_missing || done.worked || stats.saved) {
+        ESP_LOGI("MlPerf", "library ready %s=%u memory=%d tile=%d saved=%d book=%d ms=%d",
+                 job.only_missing ? "checked" : "page", static_cast<unsigned>(done.checked), stats.memory, stats.tile,
+                 stats.saved, stats.book, static_cast<int>((esp_timer_get_time() - started_us) / 1000));
     }
     auto* raw = new (std::nothrow) ReadyResult(done);
     if (raw && !ScreenLvAsync(
@@ -1589,8 +1619,8 @@ static void ApplyReadyList(void* data) {
     s_ready.rest.clear();
     s_ready.next = 0;
     std::sort(s_ready.checked.begin(), s_ready.checked.end());
-    for (size_t i = ReadyPageSize(); i < s_ready.books.size(); ++i) {
-        const auto& path = s_ready.books[i].path;
+    for (const auto& book : s_ready.books) {
+        const auto& path = book.path;
         if (DetectFormatByPath(path.c_str()) != BookFormat::kTxt &&
             !std::binary_search(s_ready.checked.begin(), s_ready.checked.end(), PathHash(path))) {
             s_ready.rest.push_back(path);

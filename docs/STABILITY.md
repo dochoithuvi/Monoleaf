@@ -116,3 +116,14 @@ Host tests (`tools/test_library_covers.py`, `tools/test_image_rows.py`, `tools/t
 - Pictures from the same reader for wallpapers and covers in A2L8, EBGR and A2I1, against 1.7.1.
 - Panel power: how often `PMIC power-on retry` is followed by `panel power-on result=ok`. The front light is driven by its own pins and not over the bus of the panel's power chip (read in the source, not measured), so it is not a likely cause.
 - Log: the first lines after switching on are from before the board starts; with the log switched off, nothing is written.
+
+### Log of 1.7.2 from one device (28 books, One book layout)
+
+- Tapped about one second after Home appeared at start-up: 4 of 9 covers read from the card, `quick=1441ms`, `covers seen … after=2266ms`. A page turned to before it was prepared: `quick=686ms`, seen after 2059 ms, because the first picture stopped waiting at 500 ms and the covers needed a second refresh. The aim of 1 s is not met in these two cases.
+- All 9 covers in memory: ready after 36 to 41 ms. The time seen was not logged then (the timing was started again by the cover job after the picture had been handed over); fixed in 1.7.3.
+- About 0.3 s for each saved cover: two searches for its file, 137 KB through a transfer buffer of 4 KB, and scaling. What each of these takes was not measured.
+- No restart in the log. The two crash files on the card are of 1.6.3 (power off with a book open, flash written from a task with its stack in PSRAM; fixed in 1.6.8) and of 1.0.33.
+
+## 1.7.3 — Library covers at the size of the tile
+
+Host tests (`tools/test_cover_tile.py`, `tools/test_library_covers.py`) only. To record on a device, besides the list of 1.7.2: `tile=` in the log lines and `covers seen … after=` for the same two cases, once Home has made the tiles (`library ready checked=`); the first start after the update with many books; free space and a full card; power switched off while tiles are written; a book replaced under the same name; a book deleted; both Library layouts in turn.

@@ -151,6 +151,21 @@ static bool MlCoverMemoFind(const std::string& p, uint64_t, int64_t, MlCoverMemo
 }
 static bool MlCoverMemoSkipDecode(const MlCoverMemoEntry& e) { return e.missing; }
 static bool MlCoverMemoKnownMissing(const std::string& p) { return memo_missing.count(p) != 0; }
+struct MlCoverTileKey { std::string path; uint64_t bytes; int64_t mtime; int width, height; ThumbnailFit fit; };
+static std::map<std::string, std::pair<int64_t, RasterImage>> tiles;
+static bool use_tiles = false;  // off: as before there were any
+static int tile_saves = 0;
+static bool MlCoverTileExists(const MlCoverTileKey& k) {
+    auto i = tiles.find(k.path); return i != tiles.end() && i->second.first == k.mtime && i->second.second.width == k.width;
+}
+static bool MlCoverTileLoad(const MlCoverTileKey& k, RasterImage& out) {
+    if (!MlCoverTileExists(k)) return false;
+    now_us += 25000; out = tiles[k.path].second; return true;
+}
+static bool MlCoverTileSave(const MlCoverTileKey& k, const RasterImage& image) {
+    if (!use_tiles) return false;
+    ++tile_saves; now_us += 60000; tiles[k.path] = {k.mtime, image}; return true;
+}
 struct Meta { std::string title, author; };
 static std::map<std::string, Meta> metadata;
 static int saves = 0;
@@ -367,8 +382,8 @@ int main() {
     s.loaded = false; std::swap(s.books, s.all_books); frame_hold::Begin(500); LoadVisibleCovers(); assert(frame_hold::Active());
     s.loaded = true; LoadVisibleCovers(); assert(!frame_hold::Active()); std::swap(s.books, s.all_books);
 
-    // Home prepares: the list and the covers of the first page, then the books that never had a cover or a title.
-    s.screen = nullptr; LeaveCoverPage(); ClearListThumbnailCache();
+    // Home prepares: the list and the covers of the first page, then the books without a cover of this size or a title.
+    use_tiles = true; s.screen = nullptr; LeaveCoverPage(); ClearListThumbnailCache();
     for (auto& [p, b] : card) b.decodes = 0, b.saved = p != "/b38" && p != "/b39", b.cover = true;
     metadata.erase("/b37"); metadata.erase("/b39"); saves = 0; scans = 0;
     const auto tick = [] { MonoleafLibrary_GetReady(); TaskExecutor::RunAll(); };
@@ -379,11 +394,11 @@ int main() {
         return true; };
     assert(first_page());
     int ticks = 0;
-    while (++ticks < 40 && !(s_ready.again && s_ready.listed && s_ready.page && s_ready.next == s_ready.rest.size())) tick();
-    assert(ticks < 12 && scans == 2 && saves == 1 && first_page() && ReadyListUsable(recents));
+    while (++ticks < 60 && !(s_ready.again && s_ready.listed && s_ready.page && s_ready.next == s_ready.rest.size())) tick();
+    assert(ticks < 40 && scans == 2 && saves == 1 && first_page() && ReadyListUsable(recents));
     int opened = 0, read_twice = 0;
     for (auto& [p, b] : card) { assert(b.saved && metadata.count(p)); opened += b.decodes > 0; read_twice += b.decodes > 2; }
-    assert(opened <= 9 + 9 + 3 && read_twice == 0);
+    assert(opened == 40 && read_twice == 0 && tiles.size() == 40);
     for (auto& [p, b] : card) b.decodes = 0;
     card_reads = 0; for (int i = 0; i < 20; ++i) tick();
     assert(card_reads == 0 && scans == 2);  // all is ready: nothing more is read
@@ -393,6 +408,7 @@ int main() {
     // The covers were dropped from memory (sleep): put back from the saved ones.
     ClearListThumbnailCache(); MonoleafLibrary_StopGettingReady(); revision = 8; tick(); assert(first_page());
     // Opening a book ends the work under way; the text list and powering off prepare nothing.
+    const auto kept_tiles = tiles; tiles.clear();
     for (auto& [p, b] : card) b.decodes = 0;
     ClearListThumbnailCache(); MonoleafLibrary_StopGettingReady();
     during = [](const std::string&) { during = nullptr; MonoleafLibrary_StopGettingReady(); }; tick();
@@ -401,9 +417,33 @@ int main() {
     list_view = true; tick(); list_view = false; powering_off = true; tick(); powering_off = false;
     s.screen = &screen; tick(); assert(scans == 5 && TaskExecutor::jobs.empty());
     // Too little memory for a page: only what is missing on the card is made.
-    s.screen = nullptr; psram_budget = 1000; for (auto& [p, b] : card) b.decodes = 0; tick();
+    tiles = kept_tiles; s.screen = nullptr; psram_budget = 1000; for (auto& [p, b] : card) b.decodes = 0; tick();
     assert(s_ready.page && std::all_of(card.begin(), card.end(), [](auto& c) { return c.second.decodes == 0; }));
     psram_budget = 64 << 20; MonoleafLibrary_StopGettingReady(); s.screen = &screen;
+
+    // Covers at the size of the tile: written after the page is shown, then read instead of the larger saved ones, also
+    // after a start. A replaced book gets a new one.
+    tiles.clear(); tile_saves = 0; saved_us = 300000;
+    ClearListThumbnailCache(); for (auto& [p, b] : card) b.decodes = 0, b.saved = true;
+    int before_done = -1; during = [&](const std::string&) { if (first_pictures == 0) before_done = tile_saves; };
+    first_pictures = 0; Show(0); TaskExecutor::RunAll(); during = nullptr;
+    assert(before_done == 0 && tile_saves == 18 && Pictures() == 9);
+    ClearListThumbnailCache(); for (auto& [p, b] : card) b.decodes = 0;
+    first_pictures = 0; const int kept_now = Show(0);
+    while (!first_pictures) { auto f = std::move(TaskExecutor::jobs.front().second); TaskExecutor::jobs.pop_front(); f(); }
+    assert(kept_now == 0 && Pictures() == 9 && refreshes.empty());  // all in the first picture
+    TaskExecutor::RunAll(); assert(card["/b0"].decodes == 0 && card["/b17"].decodes == 0 && tile_saves == 18);
+    ClearListThumbnailCache(); card["/b3"].mtime = 77; Show(0); TaskExecutor::RunAll();
+    assert(card["/b3"].decodes == 1 && card["/b4"].decodes == 0 && tile_saves == 19 && tiles["/b3"].first == 77);
+    // Home makes the missing ones, once; a cover that is in memory only is written from there.
+    s.screen = nullptr; tiles.erase("/b0"); s_ready = {}; tile_saves = 0; for (auto& [p, b] : card) b.decodes = 0;
+    for (int i = 0; i < 60; ++i) tick();
+    assert(tile_saves == 40 - 17 && tiles.size() == 40 && card["/b0"].decodes == 0 && first_page());
+    ClearListThumbnailCache(); MonoleafLibrary_StopGettingReady(); for (auto& [p, b] : card) b.decodes = 0;
+    for (int i = 0; i < 60; ++i) tick();
+    assert(first_page() && tile_saves == 40 - 17);
+    for (auto& [p, b] : card) assert(b.decodes == 0);
+    use_tiles = false; tiles.clear(); saved_us = 40000; MonoleafLibrary_StopGettingReady(); s.screen = &screen;
 
     // Collections in the list form: the picture of a group, its name untouched; an empty path keeps the placeholder.
     for (auto& row : s.rows) lv_obj_clean(row.cover);

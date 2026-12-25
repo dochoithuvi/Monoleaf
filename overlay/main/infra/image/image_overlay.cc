@@ -182,7 +182,9 @@ bool DecodeImageFileOverlay(const char* path, int max_w, int max_h, RasterImage&
                 }
                 return false;
             }
-            for (int x = 0; x < out.width; ++x) {
+            if (!i1 && out.width == width) {
+                std::memcpy(out.pixels.data() + size_t(y) * out.width, row, size_t(width));
+            } else for (int x = 0; x < out.width; ++x) {
                 const size_t index = size_t(y) * out.width + x;
                 const int sx = int64_t(x) * width / out.width;
                 if (!i1) {

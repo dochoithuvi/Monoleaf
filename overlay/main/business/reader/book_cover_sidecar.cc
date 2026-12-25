@@ -16,6 +16,7 @@
 #include "infra/storage/sd_paths.h"
 #include "book_cover_sidecar.h"
 #include "business/reader/monoleaf_cover_memo.h"
+#include "business/reader/monoleaf_cover_tile.h"
 #include "book_library.h"
 #include "ebook_document.h"
 #include "epub_document.h"
@@ -201,6 +202,7 @@ bool SaveBookCoverSidecarFromL8(const char* book_path, const RasterImage& l8) {
         ESP_LOGW(TAG, "sidecar write failed bytes=%u", static_cast<unsigned>(file_bytes.size()));
         return false;
     }
+    MlCoverTileRemove(book_path);  // made from the cover before
     ESP_LOGD(TAG, "sidecar saved bytes=%u width=%u height=%u", static_cast<unsigned>(file_bytes.size()), l8.width,
              l8.height);
     return true;
@@ -220,6 +222,7 @@ void DeleteBookCoverSidecar(const char* book_path) {
         }
     };
     remove_cover(sidecar);
+    MlCoverTileRemove(book_path);
     // 灰阶屏升级过的书籍可能同时有两份缓存，云端替换整本书时一并作废。
     if (kGrayCover && !std::strstr(sidecar, ".a2i1")) {
         const auto legacy = SdDataBookPath(book_path, ".a2i1");
