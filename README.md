@@ -124,34 +124,8 @@ Only the reading position is synced, not books or settings. It can be approximat
 | [1.7.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.3) | Library covers saved on the card at the size they are shown, prepared sooner after a start, sleep or a book. |
 | [1.7.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.2) | The Library opens with its covers, prepared while Home is shown; Settings has one text and icon size throughout. |
 | [1.7.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.1) | Opening quotes and brackets stay with their word at the end of a line. |
-| [1.7.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.0) | Library as a list, wakes when the power key goes down, front light first, Connections page, Back from Import returns to the page before. |
-| [1.6.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.9) | Library covers appear sooner and together, neighbouring pages prepared ahead. |
-| [1.6.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.8) | Power off with a book open fixed, light sleep no longer held off by a still contact on the screen. |
-| [1.6.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.7) | Italic and bold words in EPUB books, light sleep after 1, 2 or 5 minutes, larger Settings, Wi-Fi & Bluetooth page with the page turner. |
-| [1.6.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.6) | Evenly spaced Library line with Audio, audiobook covers kept in memory, volumes of a series as separate books. |
-| [1.6.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.5) | Automatic audiobook covers, folders by author and book, new release notice on Home, larger font page buttons. |
-| [1.6.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.4) | One book Home and Library style, Get fonts, faster book opening and typing. |
-| [1.6.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.3) | KOReader Sync keeps your place when you go back and copes with poor Wi-Fi; Settings entry in quick settings on every screen. |
-| [1.6.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.2) | microSD cards detected without a restart, one text setting (Crisp, Strong, Medium, Light), cover, OPDS and Sync fixes. |
-| [1.6.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.0) | Smoother page turns, about 30 ms faster. |
-| [1.5.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.9) | Sync saves the position while you read. |
-| [1.5.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.8) | Faster book opening; Wi-Fi scanning and Drop fixes. |
-| [1.5.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.7) | Book cover on Home and standby right after power-on. |
-| [1.5.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.6) | On-screen keyboard: no flash while typing, quicker and more accurate keys. |
-| [1.5.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5) | Less ghosting on Balanced and Fast page turns; book titles use the chosen system font. |
-| [1.5.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.4) | Better image scaling and 16-level grey dithering; roomier Aa panel. |
-| [1.5.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.3) | Audiobook resume, Thai and Japanese titles, automatic sync on opening a book. Changed the font partition. |
-| [1.5.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.2) | Fallback fonts for Thai and Japanese book text. |
-| [1.5.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.1) | Display defaults stay in place after an update. |
-| [1.5.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.0) | Hyphenation by language, better Thai and Japanese layout, sharper interface text. |
-| [1.4.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.5) | Faster black/white reader panels; Library remembers titles and authors. |
-| [1.4.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.4) | Quieter contents page and readable font names. |
-| [1.4.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.3) | Battery percentage off by default. |
-| [1.4.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.2) | Larger reader controls and full-screen contents. |
-| [1.4.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.1) | More microSD cards mount, with clearer errors. |
-| [1.4.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.4.0) | **First stable release.** Faster seeking in long audiobooks and better recovery after interrupted reads. |
 
-Full notes, downloads and earlier test builds are on [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases).
+The five latest versions. Older versions, full notes and downloads are on [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases).
 
 ## Development
 
