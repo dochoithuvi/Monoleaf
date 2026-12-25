@@ -14,7 +14,7 @@ const LAYOUT = ["m", "c", "o"];
 const fresh = () => ({view:"start", layout:0, current:0, open:0, libList:false, libPage:0, qc:false,
   prof:1, full:5, look:"Medium", tog:{ui:true,images:true,tones:true,battery:true},
   wifi:false, remote:false, light:true, locked:false, lockNotice:0, page:{}, turns:0, scroll:0,
-  sheet:0, size:36, gap:0, margin:1, info:1, style:0});
+  sheet:0, size:36, gap:0, margin:1, info:1, style:0, power:"on", chosen:false});
 let st = fresh(), bootTimer = 0;
 
 // ---------- e-ink refresh look ----------
@@ -171,6 +171,9 @@ function layoutPage() {
 // ---------- render ----------
 function render() {
   let html = "";
+  if (st.power !== "on") {   // the reader's own standby and powered-off screens, with the book last read
+    screen.innerHTML = img((st.power === "sleep" ? "standby_" : "poweroff_") + st.current); glow.style.opacity = 0; return;
+  }
   switch (st.view) {
     case "start": html = img("start"); break;
     case "chooser": html = img("first_home") + S.hot.first_home.map(([t, x, y, w, h], i) => spot("choose:" + i, x, y, w, h, t)).join(""); break;
@@ -208,7 +211,7 @@ function act(a) {
   switch (k) {
     case "none": return;
     case "say": toast(v); return;
-    case "choose": st.layout = +v; go("home", "full"); return;
+    case "choose": st.layout = +v; st.chosen = true; go("home", "full"); return;
     case "open": openBook(+v); return;
     case "home": go("home"); return;
     case "library": st.libPage = 0; go("library"); return;
@@ -257,7 +260,7 @@ wrap.addEventListener("pointerdown", e => { down = toScreen(e); try { wrap.setPo
 wrap.addEventListener("dragstart", e => e.preventDefault());
 wrap.addEventListener("pointerup", e => {
   if (!down) return; const start = down; down = null;
-  if (st.view === "start") return;
+  if (st.view === "start" || st.power !== "on") return;   // asleep or off, the screen takes no touch
   if (st.locked) {
     if (Date.now() - st.lockNotice > 4000) { st.lockNotice = Date.now(); toast("Touch locked. Hold Home to unlock."); }
     return;
@@ -288,18 +291,41 @@ $("keyHome").addEventListener("pointerdown", () => {
   homeHold = setTimeout(() => { if (st.locked) { st.locked = false; holdDone = true; toast("Touch unlocked"); } }, 1000);
 });
 $("keyHome").addEventListener("pointerup", () => {
-  clearTimeout(homeHold); if (holdDone || st.view === "start") return;
+  clearTimeout(homeHold); if (holdDone || st.view === "start" || st.power !== "on") return;
   if (st.view === "chooser") st.layout = 0;   // Home on this page keeps Minimal
   go("home", st.view === "chooser" ? "full" : "ui");
 });
 $("keyHome").addEventListener("pointerleave", () => clearTimeout(homeHold));
-$("keyPrev").addEventListener("click", () => { if (st.locked) return; if (st.view === "home" && !st.qc) { act("library"); return; } turn(-1); });
-$("keyNext").addEventListener("click", () => { if (st.locked) return; if (st.view === "home" && !st.qc) { openBook(st.current); return; } turn(1); });
+$("keyPrev").addEventListener("click", () => { if (st.locked || st.power !== "on") return; if (st.view === "home" && !st.qc) { act("library"); return; } turn(-1); });
+$("keyNext").addEventListener("click", () => { if (st.locked || st.power !== "on") return; if (st.view === "home" && !st.qc) { openBook(st.current); return; } turn(1); });
 document.addEventListener("keydown", e => {
+  if (st.power !== "on") return;
   if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === "ArrowDown") turn(1);
   else if (e.key === "ArrowLeft" || e.key === "PageUp" || e.key === "ArrowUp") turn(-1);
   else if (e.key === "Escape") { if (st.qc) act("closeqc"); else if (st.sheet) act("closesheet"); else if (st.view !== "start" && st.view !== "chooser") go("home"); }
 });
+
+// Power key, as the reader's defaults have it: a press sleeps or wakes (waking as soon as it goes down), and held for
+// 3 seconds it switches the reader off. Asleep or off, only the power key does anything. A press switches it on again.
+let powerHold = 0, powerUsed = false;
+$("keyPower").addEventListener("pointerdown", () => {
+  powerUsed = false; clearTimeout(powerHold);
+  if (st.view === "start" && st.power === "on") { powerUsed = true; return; }
+  if (st.power === "sleep") { st.power = "on"; powerUsed = true; render(); refresh("full"); }
+  if (st.power === "on") powerHold = setTimeout(() => {
+    powerUsed = true; clearTimeout(bootTimer); st.power = "off"; st.qc = false; st.sheet = 0; render(); refresh("full");
+  }, 3000);
+});
+function powerRelease() {
+  clearTimeout(powerHold); if (powerUsed) return; powerUsed = true;
+  if (st.power === "on") { st.power = "sleep"; render(); refresh("full"); return; }
+  if (st.power === "off") {   // switched on: the leaf, then Home (or the first-start page if no Home was chosen)
+    st.power = "on"; st.view = "start"; st.qc = false; st.sheet = 0; render(); refresh("full");
+    bootTimer = setTimeout(() => { go(st.chosen ? "home" : "chooser", "full"); }, 1800);
+  }
+}
+$("keyPower").addEventListener("pointerup", powerRelease);
+$("keyPower").addEventListener("pointerleave", () => clearTimeout(powerHold));
 
 // ---------- size the screen to the window ----------
 const EMBED = document.documentElement.classList.contains("embed");

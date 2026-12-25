@@ -18,6 +18,10 @@ a{color:inherit}
 .key.home{width:34px;height:34px;border-radius:50%;background:var(--orange);box-shadow:inset 0 -2px 0 rgba(0,0,0,.15)}
 .key.pill{width:62px;height:26px;border-radius:14px;background:#dedcd5;box-shadow:inset 0 -2px 0 rgba(0,0,0,.08)}
 .key:active{filter:brightness(.9)}
+.device{position:relative}
+.key.power{position:absolute;top:-16px;right:58px;width:64px;height:24px;background:transparent;padding:0}
+.key.power::after{content:"";position:absolute;left:8px;right:8px;bottom:6px;height:8px;border-radius:5px 5px 0 0;background:#d6d3ca}
+.key.power:active::after{background:#c4c1b8}
 .spacer{flex:1}
 .help{max-width:300px;padding-top:6px}.help h2{font-size:17px;margin:0 0 8px}.help ul{padding-left:18px;margin:0}.help li{margin:6px 0}
 .textbtn{background:none;border:1px solid #bbb;border-radius:999px;padding:6px 14px;font:inherit;cursor:pointer}

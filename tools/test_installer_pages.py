@@ -39,7 +39,7 @@ for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<strong id="latestInfo">' in page
     assert '<select id="releases" class="latest-release"' in page
-    assert 'mobile.mjs?v=2.6.8' in page
+    assert 'mobile.mjs?v=2.6.9' in page
 print('PASS latest version and five-release picker on desktop and mobile')
 
 # Automatic download: CORS-capable mirrors only, with progress and a clear
