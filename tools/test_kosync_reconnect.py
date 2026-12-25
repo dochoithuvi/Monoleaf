@@ -61,7 +61,9 @@ inline std::function<void(bool,const KosyncRemote&)> pending;
 inline bool KosyncRequestPull(const std::string&,std::function<void(bool,const KosyncRemote&)> f) {
     ++pulls; pending=std::move(f); return true;
 }
-inline bool KosyncRequestPush(const std::string&,int,int,std::function<void(bool)> done,bool only_if_connected) {
+inline int power_off_pushes=0;
+inline bool KosyncRequestPush(const std::string&,int,int,std::function<void(bool)> done,bool only_if_connected,bool power_off) {
+    power_off_pushes+=power_off;
     if(only_if_connected && !connected){ ++offline_skips; if(done) done(false); return true; }
     ++pushes; if(done) done(push_ok); return true;
 }
@@ -164,6 +166,7 @@ int main(){
     Open();Remote(100);state.reader.session->progress=180;MonoleafKosyncOnReaderNavigation();
     connected=true;config_loaded=false;MonoleafKosyncOnPowerOff();assert(pushes==before+6);  // would read flash
     config_loaded=true;MonoleafKosyncOnPowerOff();assert(pushes==before+7);
+    assert(power_off_pushes==2);  // kept in flash, whatever becomes of the upload
     // Going back from 40% to 10%: the server answers its old 40% again and the book stays at 10%.
     Open();Remote(400);assert(state.reader.session->progress==400);
     state.reader.session->progress=100;MonoleafKosyncOnReaderNavigation();
@@ -344,8 +347,9 @@ int main(){
     assert(KosyncRequestPush("b3",333,0,{}));Settle();assert(s_pushes.size()==8);
     sim::online=true;KosyncRetryPushes();Settle();assert(sim::requests==0);
     sim::now_us+=kMaxRetryGapUs;KosyncRetryPushes();Settle();
-    assert(s_pushes.empty()&&sim::requests==8&&Place("b3")>0.3329&&Place("b7")>0.1069);
-    KosyncRetryPushes();Settle();assert(sim::requests==8);
+    // Each kept upload asks first whether another device has read on since.
+    assert(s_pushes.empty()&&sim::requests==16&&Place("b3")>0.3329&&Place("b7")>0.1069);
+    KosyncRetryPushes();Settle();assert(sim::requests==16&&sim::nvs["unsent"].empty());
     // A pull ended while its request runs: no answer used, the upload of that book follows at once.
     Other("b1",0.5,1);sim::order.clear();bool ended=false;
     assert(KosyncRequestPull("b1",[&](bool ok,const KosyncRemote&){assert(!ok);ended=true;}));Storage();
@@ -373,6 +377,49 @@ int main(){
         sim::online=false;assert(KosyncRequestPush("three",600,0,{}));Settle();sim::online=true;
         r=Pull("three");assert(r.outdated==newer_here);assert(s_pushes.empty());
         assert(newer_here?Place("three")>0.59:Place("three")<0.31);
+    }
+    // Closed without Wi-Fi, then switched off: the position is known after the start, and the older one of another device
+    // does not move the book back (from 6.4% to 1.8% in the report). It goes out with the next connection.
+    const auto restart=[]{s_pushes.clear();s_unsent.clear();s_unsent_loaded=false;s_left.clear();s_left_loaded=false;s_retry_at_us=0;};
+    Other("five",0.018,1600000000);
+    sim::online=false;assert(KosyncRequestPush("five",64,3,{}));Settle();restart();sim::online=true;
+    r=Pull("five");assert(r.outdated&&r.permille==18);assert(Place("five")>0.0639&&sim::nvs["unsent"].empty());
+    restart();Other("five",0.2,4000000000);r=Pull("five");assert(!r.outdated&&r.permille==200);          // sent: news is news
+    // The same with the power gone before the upload could even be tried, and without Wi-Fi after the start.
+    Other("six",0.018,1600000000);
+    sim::online=true;assert(KosyncRequestPush("six",64,3,{},true,true));Storage();restart();
+    TaskExecutor::Jobs(TaskDomain::Network).clear();s_lane_scheduled=false;
+    sim::online=false;ended=false;assert(KosyncRequestPull("six",[&](bool ok,const KosyncRemote&){ended=!ok;}));Settle();
+    assert(ended&&s_pushes.size()==1&&!sim::nvs["unsent"].empty());
+    sim::online=true;sim::now_us+=kMaxRetryGapUs;KosyncRetryPushes();Settle();
+    assert(s_pushes.empty()&&Place("six")>0.0639&&sim::nvs["unsent"].empty());
+    // Switched off for days while another device read on: that one is not overwritten, whether its book is opened or not.
+    for(const bool opened:{true,false}){
+        Other("seven",0.018,1600000000);
+        sim::online=false;assert(KosyncRequestPush("seven",64,3,{}));Settle();restart();
+        Other("seven",0.3,4000000000);sim::online=true;
+        r=Pull(opened?"seven":"else");assert(!opened||(!r.outdated&&r.permille==300));
+        assert(s_pushes.empty()&&Place("seven")>0.29&&Place("seven")<0.31&&sim::nvs["unsent"].empty());
+    }
+    // Online the flash is not written; offline once per position, however often the upload is tried.
+    {
+        sim::online=true;int before=sim::writes;assert(KosyncRequestPush("eight",500,0,{}));Settle();assert(sim::writes==before);
+        sim::online=false;assert(KosyncRequestPush("eight",510,0,{}));Settle();assert(sim::writes==before+1);
+        for(int i=0;i<3;++i){sim::now_us+=kMaxRetryGapUs;KosyncRetryPushes();Settle();}
+        assert(sim::writes==before+1&&s_pushes.size()==1);
+        sim::online=true;sim::now_us+=kMaxRetryGapUs;KosyncRetryPushes();Settle();assert(sim::writes==before+2&&s_pushes.empty());
+    }
+    // Damaged entries are skipped, whole ones used, never more than fit.
+    {
+        const std::string id=Id("nine"),good=id+":700:-1:1700000000:1;";
+        for(const std::string& bad:{std::string("x"),std::string(";;:"),id,id+":",id+":1:2:3",id+":1001:0:1700000000:1;",id+":5:0:0:1;",
+                                    id+":5:0:1700000000:2;",id+":5:0:1700000000:1:9;","Z"+id.substr(1)+":5:0:1700000000:1;"}){
+            restart();sim::nvs["unsent"]=bad+(bad.back()==';'?"":";")+good;assert(LoadUnsent());
+            assert(s_pushes.size()==1&&s_pushes[0].permille==700&&s_pushes[0].chapter==-1&&s_pushes[0].waiting);
+        }
+        restart();std::string many;for(int i=0;i<40;++i)many+=Id(std::to_string(i))+":5:0:1700000000:1;";
+        sim::nvs["unsent"]=many;assert(LoadUnsent()&&s_pushes.size()==kMaxWaitingPushes&&s_unsent.size()==kMaxWaitingPushes);
+        sim::nvs["unsent"].clear();restart();
     }
     // A refusal is final, a server fault is kept; switching sync off drops what is kept.
     sim::status=401;assert(KosyncRequestPush("four",1,0,{}));Settle();assert(s_pushes.empty());

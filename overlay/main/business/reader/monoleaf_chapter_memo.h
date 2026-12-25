@@ -45,6 +45,18 @@ public:
         complete_ = full_ = false;
     }
 
+    /** @brief Exchanges what is held. Both get their memory from the same place. */
+    void Swap(Memo& other) {
+        std::swap(pieces_, other.pieces_);
+        std::swap(piece_count_, other.piece_count_);
+        std::swap(size_, other.size_);
+        std::swap(events_, other.events_);
+        std::swap(chapter_, other.chapter_);
+        std::swap(anchors_, other.anchors_);
+        std::swap(complete_, other.complete_);
+        std::swap(full_, other.full_);
+    }
+
     bool Holds(int chapter, bool anchors) const { return chapter >= 0 && chapter_ == chapter && anchors_ == anchors; }
     size_t Bytes() const { return size_; }
     bool Complete() const { return complete_; }
@@ -229,6 +241,10 @@ public:
     }
     void Clear() {
         for (auto& memo : memos_) memo.Clear();
+    }
+    void Swap(Memos& other) {
+        for (int i = 0; i < 2; ++i) memos_[i].Swap(other.memos_[i]);
+        std::swap(last_, other.last_);
     }
     size_t Bytes() const { return memos_[0].Bytes() + memos_[1].Bytes(); }
 

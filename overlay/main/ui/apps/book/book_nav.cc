@@ -405,7 +405,7 @@ void FinishDeferredCleanup() {
         return;
     }
     st.reader.deferred_cleanup = false;
-    ReleaseBookFont();
+    ReleaseBookFontForLeave();
 }
 
 bool RetireReaderSession() {
@@ -866,6 +866,9 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
         mlperf::Record(mlperf::Stat::PageQueue, ready->queue_us);
         mlperf::Record(mlperf::Stat::PageWork, ready->navigation_us + ready->raster_us);
         mlperf::Record(mlperf::Stat::PageTotal, now - ready->started_us);
+        mlperf::RecordPage({now, now - ready->started_us, ready->queue_us, ready->navigation_us, ready->raster_us,
+                            ready->font_read_us, static_cast<int>(ready->kind), static_cast<int>(navigation_wait_stage),
+                            static_cast<unsigned>(ready->font_reads), navigation_wait});
     }
     if (ready && now - ready->started_us > 500000) {
         static int64_t last_log = 0;
@@ -979,6 +982,7 @@ void PollReaderPageWork() {
                              !st.reader.session->IsPageImagesMode() && !st.reader.standby_paused &&
                              !st.reader.deferred_cleanup;
     PollSpareBookFonts(fonts_shown, fonts_shown && !ReaderPageWorkPending() && !BookFontReloadBusy() &&
+                                        !TextPictureUnderWay() &&
                                         (!ready || st.reader.text_outdated) &&  // or kept until the sheet is closed
                                         !st.reader.layout_again && !st.reader.layout_debounce_timer &&
                                         !st.reader.prefs_reopen_pending && !st.reader.opening.load() &&
@@ -1094,7 +1098,7 @@ void PollReaderPageWork() {
           (pending_kind == BookNavKind::kRefresh || pending_kind == BookNavKind::kDelta))) &&
         !st.reader.session->ChapterLayoutFailed() && st.reader.session->IsOpen() &&
         !st.reader.standby_paused && !st.reader.prefs_reopen_pending && !ReaderWorkersBusy() &&
-        s_reader_paint.seq.load() == s_reader_paint.done.load() &&
+        s_reader_paint.seq.load() == s_reader_paint.done.load() && !TextPictureUnderWay() &&
         (esp_timer_get_time() >= idle_after_us || st.reader.session->HasCurrentPagePreview())) {
         if (st.reader.session->LiveRelayoutPending()) {
             st.reader.layout_anchor = st.reader.session->CaptureLayoutAnchor();

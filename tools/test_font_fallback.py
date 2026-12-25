@@ -57,7 +57,7 @@ assert "reader_sources[kReaderSources]" in face and "last_reader_source" not in 
 # Every place that opens the reading TTF attaches the fallbacks before the font is used.
 assert book_font.count("TtfRuntimeOpen(") == 4
 assert book_font.count("MlAttachReaderFallbacks(") == 4
-assert book_font.count("/*spare=*/true") == 1 == book_font.split("struct SpareFontWork {", 1)[1].split("\n};", 1)[0].count("/*spare=*/true")
+assert book_font.count("/*spare=*/") == 1 == book_font.split("struct SpareFontWork {", 1)[1].split("\n};", 1)[0].count("/*spare=*/!for_book")
 assert "MlAttachReaderFallbacks(job.ttf, job.path)" in book_font
 assert "MlAttachReaderFallbacks(prepared, path)" in book_font
 # The first open of a book loads the font in the background and the open worker waits for the result.
@@ -136,5 +136,19 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([binary, phase], check=True)
     (root / "cache/ml_font_fallback.tsv").unlink()
     subprocess.run([binary, "prewarm"], check=True)
+    # A cache written before 1.7.8 (with names) is used as it is.
+    saved = root / "cache/ml_font_fallback.tsv"
+    rows = [line for line in saved.read_text().splitlines() if line.startswith("H\t")]
+    assert len(rows) == 3 and saved.read_text().count("Bookerly-Regular.ttf") == 1
+    names = sorted(p.name for p in (root / "fonts_ttf").iterdir() if not p.name.startswith("."))
+    old = ["# old"]
+    for name in names:
+        info = (root / "fonts_ttf" / name).stat()
+        old.append(f"C\t{name}\t{info.st_size}\t{int(info.st_mtime)}\t{(root / 'fonts_ttf' / name).read_bytes()[0]}")
+    old += [line for line in saved.read_text().splitlines() if line.startswith("P\t")]
+    saved.write_text("\n".join(old) + "\n")
+    subprocess.run([binary, "old_cache"], check=True)
+    for phase in ("many", "many_restart"):
+        subprocess.run([binary, phase], check=True)
 
 print("PASS 1.5.2 automatic Thai and Japanese fallback fonts")

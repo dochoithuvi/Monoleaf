@@ -145,11 +145,14 @@ static void AllocateReadCache(TtfFaceFontSource& source, size_t cache_budget) {
 
 // Monoleaf: a font that is only kept ready has no open file (TtfParkFace). The first read it needs opens it again, if it is
 // still the same file on the same card. Caller holds source.mutex.
-static bool ReopenSource(TtfFaceFontSource& source) {
+static bool SameFile(const TtfFaceFontSource& source) {
     struct stat info{};
-    if (source.generation != SdAccessMountGeneration() || stat(source.path.c_str(), &info) != 0 ||
-        info.st_size != static_cast<off_t>(source.size) ||
-        info.st_mtime != source.modified) {
+    return source.generation == SdAccessMountGeneration() && stat(source.path.c_str(), &info) == 0 &&
+           info.st_size == static_cast<off_t>(source.size) && info.st_mtime == source.modified;
+}
+
+static bool ReopenSource(TtfFaceFontSource& source) {
+    if (!SameFile(source)) {
         return false;
     }
     source.file = std::fopen(source.path.c_str(), "rb");
@@ -272,13 +275,16 @@ static void Close(FT_Stream stream) {
     delete static_cast<TtfFaceFontStream*>(stream->descriptor.pointer);
 }
 
-void TtfParkFace(FT_Face face) {
+bool TtfParkFace(FT_Face face) {
     if (!face || !face->stream || face->stream->read != Read) {
-        return;
+        return true;
     }
     const auto& shared = static_cast<TtfFaceFontStream*>(face->stream->descriptor.pointer)->source;
-    if (shared.use_count() > 1 || shared->transient || shared->modified == 0) {
-        return;
+    if (shared->transient) {
+        return true;
+    }
+    if (shared.use_count() > 1 || shared->modified == 0) {
+        return false;
     }
     auto& source = *shared;
     std::lock_guard<std::mutex> lock(source.mutex);
@@ -288,6 +294,15 @@ void TtfParkFace(FT_Face face) {
         source.position = SIZE_MAX;
         ReleaseReadCache(source);
     }
+    return true;
+}
+
+bool TtfFaceIsCurrent(FT_Face face) {
+    if (!face || !face->stream || face->stream->read != Read) {
+        return true;
+    }
+    const auto& source = *static_cast<TtfFaceFontStream*>(face->stream->descriptor.pointer)->source;
+    return source.transient || SameFile(source);
 }
 
 TtfFaceGlyphReadScope::TtfFaceGlyphReadScope(FT_Face face) {

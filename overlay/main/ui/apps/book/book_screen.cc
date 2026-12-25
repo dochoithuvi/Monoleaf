@@ -120,6 +120,10 @@ lv_obj_t* BookScreen::CreateForPath(const std::string& path) {
     return CreateRecent(path);
 }
 
+bool BookScreen::BootResumeWaiting() {
+    return !Settings("reader_boot").GetString("book").empty();
+}
+
 bool BookScreen::LoadBootResume() {
     Settings settings("reader_boot", true);
     s_boot_resume_path = settings.GetString("book");

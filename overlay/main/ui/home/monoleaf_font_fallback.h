@@ -40,3 +40,15 @@ void MlPrewarmReaderFallbacks(const char* primary_path);
 
 /** @brief Monoleaf 1.7.6: fonts were added to or deleted from the card: list them again when they are needed next. */
 void MlForgetFontListing();
+
+/** @brief Monoleaf 1.7.8: changes when a font that is opened now may get other fallbacks than one that is kept. */
+unsigned MlReaderFallbackChoice();
+
+/**
+ * @brief Monoleaf 1.7.8: a reading font is used again without being opened: looks after its fallbacks in the way
+ *        MlAttachReaderFallbacks does after a book was opened.
+ */
+void MlCheckReaderFallbacks(const char* primary_path);
+
+/** @brief Monoleaf 1.7.8: the card is mounted again after sleep: MlPrewarmReaderFallbacks need not look through it again. */
+void MlCardBackAfterSleep();

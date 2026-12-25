@@ -36,6 +36,7 @@
 #include "text_spacing.h"
 #include "txt_chapter.h"
 #include "monoleaf_glyph_memo.h"
+#include "monoleaf_kept_book.h"
 #include "vertical_text.h"
 #include "hyphenation.h"
 
@@ -44,7 +45,7 @@ static constexpr const char* TAG = "BookSession";
 static constexpr size_t kMaxTxtBytes = static_cast<size_t>(INT32_MAX) - 1;  // 源偏移和 fseek 的表示边界
 static constexpr size_t kTxtReadChunk = 1024;
 static constexpr uint32_t kMaxLineSourceBytes = 512;
-static constexpr uint32_t kTxtIdxVersion = 26;  // Monoleaf: overflow space no longer opens a line;  // 中英文标题与副标题样式写入行索引
+static constexpr uint32_t kTxtIdxVersion = 27;  // Monoleaf: overflow space no longer opens a line, word spaces keep two thirds;  // 中英文标题与副标题样式写入行索引
 static constexpr uint16_t kTxtLineParaStart = 0x8000u;
 // 单章解压合计上限：与 tools/ebook/epdbook/format.py DEVICE_CHAPTER_MAX_UNCOMP 一致。
 // 超限拒绝加载；分页 OOM 软失败。转换默认拆到 DEFAULT_CHAPTER_MAX_BYTES(256KB)。
@@ -1515,7 +1516,7 @@ uint32_t BookSession::FontFingerprint() const {
             h = h * 131u + static_cast<unsigned char>(*p);
         }
     }
-    h = h * 131u + 0x42524B35u;  // Monoleaf BRK5: zero-width combining marks, Thai cluster breaks, kinsoku
+    h = h * 131u + 0x42524B36u;  // Monoleaf BRK6: zero-width combining marks, Thai cluster breaks, kinsoku, word spaces kept
     // Legacy horizontal caches are valid only with the old (enabled) behavior.
     // Keep vertical layout and enabled-mode fingerprints unchanged.
     h = ReaderHyphenationFingerprint(h, vertical_writing_, text_style_.hyphenation);
@@ -1701,6 +1702,23 @@ bool BookSession::ReattachSdHandles() {
     return ok;
 }
 
+// Monoleaf: this book is the one that is opened next more often than any other.
+void BookSession::KeepForReopening() {
+    auto book = std::unique_ptr<KeptBook>(new (std::nothrow) KeptBook);
+    if (!book) {
+        return;
+    }
+    book->path.swap(info_.path);  // of no more use here, and does not ask for memory
+    book->size = info_.file_size;
+    book->mtime = info_.mtime;
+    if (!sd_handles_detached_) {
+        const ChapterMemoUse use{chapter_memo_mu_, chapter_memo_drop_, chapter_memos_};
+        book->text.Swap(chapter_memos_);
+    }
+    book->epub = std::move(epub_);
+    KeepBook(std::move(book));
+}
+
 bool BookSession::PrepareClose() {
     if (close_progress_queued_) {
         return true;
@@ -1725,6 +1743,9 @@ void BookSession::Close() {
     last_read_at_ms_ = 0;
     reading_day_id_ = 0;
     page_image_epub_.reset();
+    if (open_ && epub_) {
+        KeepForReopening();
+    }
     DropChapterMemos();
     if (epub_) {
         epub_->Close();
@@ -2255,11 +2276,17 @@ bool BookSession::OpenTxt(const char* path, size_t known_size, const PosFileData
 
 bool BookSession::OpenEpub(const char* path) {
     ReportOpenProgress(10);
-    epub_ = std::make_unique<EpubDocument>();
-    if (!epub_->Open(path)) {
-        error_ = epub_->Error();
-        epub_.reset();
-        return false;
+    if (auto kept = TakeKeptBook(path, info_.file_size, info_.mtime)) {  // Monoleaf
+        epub_ = std::move(kept->epub);
+        const ChapterMemoUse use{chapter_memo_mu_, chapter_memo_drop_, chapter_memos_};
+        chapter_memos_.Swap(kept->text);
+    } else {
+        epub_ = std::make_unique<EpubDocument>();
+        if (!epub_->Open(path)) {
+            error_ = epub_->Error();
+            epub_.reset();
+            return false;
+        }
     }
     ReportOpenProgress(40);
     if (!epub_->Title().empty()) {

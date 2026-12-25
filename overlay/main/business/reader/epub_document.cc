@@ -3,6 +3,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <utility>
 #include <esp_log.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
@@ -19,6 +20,15 @@ static constexpr const char* TAG = "EpubDoc";
 static size_t EpubAvailableMemory() {
     const size_t free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     return free > kFirmwarePsramReserveBytes ? free - kFirmwarePsramReserveBytes : 0;
+}
+
+// Monoleaf: a pause lasts until the next tick of the system clock, up to 10 ms. One after every kilobyte made the reader
+// wait for the pauses and not for the work.
+static void LetOthersRun(int64_t& since_us) {
+    if (esp_timer_get_time() - since_us >= 40000) {
+        vTaskDelay(1);
+        since_us = esp_timer_get_time();
+    }
 }
 
 static std::string BytesToString(const std::vector<uint8_t>& bytes) {
@@ -174,6 +184,13 @@ void EpubDocument::Close() {
     manifest_props_.clear();
     sheets_.clear();
     sheets_loaded_ = false;
+    page_images_ = -1;
+}
+
+void EpubDocument::PrepareToRead() {
+    if (!DetectPageImages()) {
+        LoadSheets();
+    }
 }
 
 bool EpubDocument::Open(const char* path, bool load_toc) {
@@ -409,6 +426,7 @@ bool EpubDocument::ParseNavigation(const std::string& href, bool ncx) try {
     };
     uint8_t bytes[1024];
     size_t count = 0;
+    int64_t yielded_us = esp_timer_get_time();
     while (!invalid && (count = zip_.EntryStreamRead(bytes, sizeof(bytes))) != 0) {
         total += count;
 
@@ -547,7 +565,7 @@ bool EpubDocument::ParseNavigation(const std::string& href, bool ncx) try {
                 }
             }
         }
-        vTaskDelay(1);
+        LetOthersRun(yielded_us);
     }
     const bool failed = invalid || in_tag || quote || zip_.EntryStreamError() || !stack.empty() || nav_depth != 0;
 
@@ -724,6 +742,7 @@ bool EpubDocument::StreamChapterBlocks(int spine_index, const ContentBlockSink& 
     HtmlBlockParser parser(DirOf(item->href), sink, anchors, styles ? &sheets_ : nullptr);
     uint8_t bytes[2048];
     uint64_t total = 0;
+    int64_t yielded_us = esp_timer_get_time();
     while (!zip_.EntryStreamEof() && !zip_.EntryStreamError()) {
         if (cancelled && cancelled->load()) {
             error_ = BookReadError::kCancelled;
@@ -731,9 +750,7 @@ bool EpubDocument::StreamChapterBlocks(int spine_index, const ContentBlockSink& 
         }
         const size_t got = zip_.EntryStreamRead(bytes, sizeof(bytes));
         total += got;
-        if ((total & 16383) == 0) {
-            vTaskDelay(1);
-        }
+        LetOthersRun(yielded_us);
         if (total > zip_.EntryStreamUncompSize() || !parser.Feed(bytes, got)) {
             return false;
         }
@@ -753,6 +770,16 @@ bool EpubDocument::StreamChapterBlocks(int spine_index, const ContentBlockSink& 
 }
 
 bool EpubDocument::DetectPageImages() {
+    if (page_images_ < 0) {
+        page_images_ = LooksLikePageImages() ? 1 : 0;
+        if (const auto error = zip_.Error(); error == BookReadError::kFileIo || error == BookReadError::kNoMemory) {
+            return std::exchange(page_images_, -1) == 1;  // not seen in full: look again when the book is opened again
+        }
+    }
+    return page_images_ == 1;
+}
+
+bool EpubDocument::LooksLikePageImages() {
     if (spine_.empty()) {
         return false;
     }

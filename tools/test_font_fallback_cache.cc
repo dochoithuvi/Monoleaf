@@ -25,7 +25,8 @@ static int64_t g_now = 0;
 const uint8_t* const kMlThaiFallbackFont = reinterpret_cast<const uint8_t*>("x");
 const size_t kMlThaiFallbackFontSize = 1;
 bool SdAccessIsQuiescing() { return false; }
-unsigned SdAccessMountGeneration() { return 1; }
+static unsigned g_mount = 1;
+unsigned SdAccessMountGeneration() { return g_mount; }
 int64_t esp_timer_get_time() { return g_now += 1000; }
 esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* out) {
     g_timer_cb = args->callback;
@@ -163,6 +164,81 @@ int main(int argc, char** argv) {
         MlAttachReaderFallbacks(font, primary.c_str());
         assert(sfnt::g_coverage_reads == reads);
         assert((g_added == std::vector<std::string>{"Sarabun-Regular.ttf", "MiSans-Normal.ttf"}));
+    } else if (phase == "old_cache") {
+        MlPrewarmReaderFallbacks(primary.c_str());
+        RunBackground();
+        assert(sfnt::g_coverage_reads == 0);
+    } else if (phase == "many" || phase == "many_restart") {
+        // 1.7.8: more fonts than were remembered before (64): each is read once, also over restarts.
+        const auto put = [](const std::string& name, int coverage) {
+            FILE* file = std::fopen((std::string(TEST_ROOT) + "/fonts_ttf/" + name).c_str(), "wb");
+            std::fputc(coverage, file);
+            std::fclose(file);
+        };
+        const auto font_name = [](int i) { return "Family" + std::to_string(i) + "-Bold.ttf"; };
+        const auto refresh = [&] {
+            g_now += 200 * 1000 * 1000;  // the last listing is old
+            MlAttachReaderFallbacks(font, primary.c_str());
+            RunBackground();
+        };
+        if (phase == "many") {
+            for (int i = 0; i < 150; ++i) put(font_name(i), 1);
+            refresh();
+            assert(sfnt::g_coverage_reads >= 150);
+        }
+        sfnt::g_coverage_reads = 0;
+        refresh();
+        assert(sfnt::g_coverage_reads == 0);
+        if (phase == "many") {
+            std::printf("phase many ok\n");
+            return 0;
+        }
+        // Waking up mounts the card again: the folder is not looked through once more. Another remount does it.
+        g_mount = 5;
+        MlCardBackAfterSleep();
+        MlPrewarmReaderFallbacks(primary.c_str());
+        assert(g_jobs.empty());
+        g_mount = 7;
+        MlPrewarmReaderFallbacks(primary.c_str());
+        assert(g_jobs.size() == 1);
+        RunBackground();
+        MlCardBackAfterSleep();
+        MlForgetFontListing();
+        MlPrewarmReaderFallbacks(primary.c_str());
+        assert(g_jobs.size() == 1);  // fonts were added since
+        RunBackground();
+        // Fonts that are gone make room: over many changes none is read twice while it stays.
+        for (int round = 1; round <= 3; ++round) {
+            for (int i = 0; i < 150; ++i) {
+                std::remove((std::string(TEST_ROOT) + "/fonts_ttf/" + font_name(i + (round - 1) * 150)).c_str());
+                put(font_name(i + round * 150), 1);
+            }
+            refresh();
+            refresh();  // so many at once do not all fit before the old ones are known to be gone
+            sfnt::g_coverage_reads = 0;
+            refresh();
+            assert(sfnt::g_coverage_reads == 0);
+        }
+        // The best font of each kind, in the style of the reading font, and never the reading font itself.
+        const auto picked = [&](const char* name, int coverage) {
+            put(name, coverage);
+            MlForgetFontListing();
+            g_added.clear();
+            MlAttachReaderFallbacks(font, (std::string(TEST_ROOT) + "/fonts_ttf/" + name).c_str());
+            RunBackground();
+            return g_added;
+        };
+        using Names = std::vector<std::string>;
+        put("NotoSansJP-Regular.ttf", 5);
+        put("NotoSerifJP-Regular.ttf", 5);
+        put("NotoSansThai-Regular.ttf", 2);
+        put("NotoSerifThai-Regular.ttf", 2);
+        assert((picked("Some_Serif-Regular.ttf", 1) == Names{"NotoSerifThai-Regular.ttf", "NotoSerifJP-Regular.ttf"}));
+        assert((picked("Some_Sans-Regular.ttf", 1) == Names{"NotoSansThai-Regular.ttf", "NotoSansJP-Regular.ttf"}));
+        assert((picked("NotoSerifJP-Regular.ttf", 5) == Names{"NotoSerifThai-Regular.ttf"}));
+        assert((picked("Thai_Only-Regular.ttf", 2) == Names{"Bookerly-Regular.ttf", "NotoSansJP-Regular.ttf"}));
+        put("Readerly_R-Regular.ttf", 1);
+        assert((picked("Thai_Two-Regular.ttf", 2) == Names{"Readerly_R-Regular.ttf", "NotoSansJP-Regular.ttf"}));
     } else {
         return 2;
     }

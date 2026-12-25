@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 #include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <unistd.h>
 #include <mutex>
 #include "ui/common/widgets/screen_frontlight.h"
@@ -22,6 +24,7 @@
 #include <esp_log.h>
 #include <esp_timer.h>
 #include "assets/lang_config.h"
+#include "config.h"
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/book_cover_sidecar.h"
 #include "business/reader/monoleaf_cover_memo.h"
@@ -42,7 +45,10 @@
 #include "sysmgmt/update/firmware_update.h"
 #include "ui/application_ui.h"
 #include "ui/apps/book/book_screen.h"
+#include "ui/apps/book/reader/monoleaf_book_ready.h"
 #include "ui/apps/settings/settings_screen.h"
+#include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -141,6 +147,20 @@ bool HomeMinimal_AppAllowed(int ui_app_id) {
     const auto id = static_cast<UiAppId>(ui_app_id);
     return id == UiAppId::Book || id == UiAppId::Cloud || id == UiAppId::Settings;
 }
+
+/** false at power-on, until the screen takes results of workers. Any task. */
+static bool ScreenIsUp(){
+    auto* display=LVAdapterDisplay::Instance();
+    return display&&display->IsReady();
+}
+/** The book Home opens with. */
+static std::string LatestPath(){
+    std::vector<std::string> activity;BookHomeSnapshotLoadRecentAbsPaths(activity);
+    MlActivityRecent(activity);
+    return activity.empty()?BookHomeSnapshotLoadLatestAbsPath():activity.front();
+}
+/** The frame of the cover on the Minimal Home, for the size of that page. */
+static void ReadingCoverFrame(int width,int height,int& w,int& h){w=368*width/684;h=522*height/1216;}
 
 /* ---------- Điều hướng (luôn chạy sau sự kiện chạm) ---------- */
 
@@ -390,6 +410,28 @@ static void ApplyCover(void* user_data) {
     }catch(const std::bad_alloc&){return;}
     if(current)ShowCachedHero();
 }
+// At power-on the cover is often decoded before the screen takes results of workers. It is kept here and shown with
+// the first picture of Home; it used to be thrown away and decoded again five seconds later.
+static std::atomic<CoverResult*> s_early_cover{nullptr};
+static void KeepEarlyCover(CoverResult* result){delete s_early_cover.exchange(result);}
+/** UI task. */
+static bool ApplyEarlyCover(){
+    auto* result=s_early_cover.exchange(nullptr);
+    if(result)ApplyCover(result);
+    return result!=nullptr;
+}
+bool HomeMinimal_TakeFirstCover(int max_ms){
+    const int64_t until=esp_timer_get_time()+max_ms*1000LL;
+    while(s.root&&!s.path.empty()&&!s.cover_ready&&!ApplyEarlyCover()){
+        // Nothing to wait for: no cover was asked for, or its task ended without one.
+        if(s_pending_hero.empty()||s_hero_finished.load()>=s_pending_gen||esp_timer_get_time()>=until){
+            ApplyEarlyCover();  // it may have come between the two looks
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return s.cover_ready;
+}
 // The book's own title and author, read after its cover is already on the screen. Kept with the cached cover even
 // when a newer request was made meanwhile; labels change only when the text does.
 struct HeroDetails {
@@ -422,6 +464,8 @@ static void LoadHeroDetails(const std::string& path,unsigned mount){
         epub.Close();
     }
     ESP_LOGI(kTag,"hero details ok ms=%lld",static_cast<long long>((esp_timer_get_time()-started)/1000));
+    // At power-on the screen may not take results yet.
+    for(int i=0;i<100&&!ScreenIsUp();++i)vTaskDelay(pdMS_TO_TICKS(20));
     auto* raw=details.release();
     if(!ScreenLvAsync(ApplyHeroDetails,raw))delete raw;
 }
@@ -547,7 +591,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
         auto& cover=result->image;
         AtelierBindCover(cover.pixels.data(),cover.pixels.size(),cover.width,cover.height);
         auto* raw=result.release();
-        if(!ScreenLvAsync(ApplyCover,raw)){delete raw;ESP_LOGW(kTag,"hero result gen=%u not queued to the screen",static_cast<unsigned>(gen));}
+        if(!ScreenIsUp()||!ScreenLvAsync(ApplyCover,raw))KeepEarlyCover(raw);
         if(details_later)LoadHeroDetails(path,mount);
     },TaskDomain::Image);
     if(!scheduled){s_pending_hero.clear();s_pending_until=0;ESP_LOGW(kTag,"hero request not scheduled");}
@@ -556,7 +600,20 @@ void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,c
     if(HomeMinimal_IsOneBook())RequestHero(path,one_book::kCoverW,one_book::kCoverH,title,author);
     else RequestHero(path,416,592,title,author);
 }
+void HomeMinimal_PrepareFirstCover(){
+    if(BookHomeSnapshotHomeNeverChosen())return;
+    int w=416,h=592;  // Classic: as after reading
+    const auto style=BookHomeSnapshotHomeStyle();
+    if(style==HomeStyle::OneBook){
+        w=one_book::kCoverW;h=one_book::kCoverH;
+    }else if(style!=HomeStyle::Classic){
+        ReadingCoverFrame(DISPLAY_CONTENT_W,DISPLAY_CONTENT_H,w,h);
+        w-=4;h-=4;
+    }
+    RequestHero(LatestPath(),w,h);
+}
 static void LoadCovers(int max_w,int max_h){
+    ApplyEarlyCover();
     if(s.path.empty()||ShowCachedHero()||esp_timer_get_time()<s.cover_retry_us)return;
     if(MlCoverMemoKnownMissing(s.path)){
         s.cover_retry_us=INT64_MAX;  // Monoleaf 1.5.8: shows the title card
@@ -749,10 +806,12 @@ static void OnTimer(lv_timer_t*) {
     RefreshStreak();
     RefreshClock();
     RefreshNotice();
+    ApplyEarlyCover();
     if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
     if(s_recent_retry_us.load()&&esp_timer_get_time()>=s_recent_retry_us.load())LoadRecentCovers(s.recent_cover_w,s.recent_cover_h);
     // The covers of Home itself come first.
-    if((s.cover_ready||s_hero_finished.load()>=s_pending_gen)&&!s_recent_pending_mask.load())MonoleafLibrary_GetReady();
+    if((s.cover_ready||s_hero_finished.load()>=s_pending_gen)&&!s_recent_pending_mask.load()&&
+       !MonoleafBookGetReady(s.path))MonoleafLibrary_GetReady();
 }
 
 /* ---------- Dựng giao diện ---------- */
@@ -991,7 +1050,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     lv_obj_set_style_line_rounded(chevron,true,0);lv_obj_center(chevron);lv_obj_clear_flag(chevron,LV_OBJ_FLAG_CLICKABLE);
     auto* top_rule=MlBox(root,true);lv_obj_set_size(top_rule,X(612),1);pos(top_rule,36,88);
     auto* heading=MlLabel(root,s.path.empty()?"YOUR LIBRARY":MlAudioIsPath(s.path)?"CONTINUE LISTENING":"CURRENTLY READING",MlText::Caps,X(612));pos(heading,36,110);center(heading);
-    cover_w=X(368);cover_h=Y(522);
+    ReadingCoverFrame(width,height,cover_w,cover_h);
     s.cover=MlBox(root,false);lv_obj_set_size(s.cover,cover_w,cover_h);pos(s.cover,158,145);
     lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);lv_obj_set_style_border_width(s.cover,1,0);
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
@@ -1316,10 +1375,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     };
     s_page.Bind(s.root, hooks);
 
-    s.path = BookHomeSnapshotLoadLatestAbsPath();
-    std::vector<std::string> activity;BookHomeSnapshotLoadRecentAbsPaths(activity);
-    MlActivityRecent(activity);
-    if(!activity.empty())s.path=activity.front();
+    s.path = LatestPath();
 
     int cover_w=0,cover_h=0;
     if(HomeMinimal_IsOneBook())BuildOneBook(s.root,cover_w,cover_h);
@@ -1344,6 +1400,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     MonoleafScheduleEpubImport(15000, OnImported);
     s.timer = lv_timer_create(OnTimer, kRefreshMs, nullptr);
     if(s.cover_ready)lv_timer_ready(s.timer);  // nothing to wait for before the Library's covers
+    frame_hold::SetWhole(s.path.empty()||s.cover_ready);
     ESP_LOGI(kTag, "built has_recent=%d", !s.path.empty());
 }
 

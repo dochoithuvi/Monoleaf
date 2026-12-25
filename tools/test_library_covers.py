@@ -43,8 +43,9 @@ assert "pending_at = frame_hold::TakeWhole() ? 0 : esp_timer_get_time();" in pan
 assert "const int64_t remaining_us = 60000 - (esp_timer_get_time() - pending_at);" in panel
 # The first picture of the prepared list has the card and the Storage task to itself; the list is compared afterwards.
 end = cut("static void EndFirstPictureWait() {", "static int PageCount() {")
-assert "frame_hold::SetWhole(s.one);" in end and "DeferDetails(LogCoversSeen, RecheckList);" in end
-assert "s.recheck = s.one && s.filter == 0;" in create and "if (!s.recheck) ScheduleScan(" in create
+assert "frame_hold::SetWhole(s.whole);" in end and "DeferDetails(LogCoversSeen, RecheckList);" in end
+assert "s.whole = missing.empty();" in library and "bool whole = true;" in library
+assert "s.recheck = s.filter == 0;" in create and "if (!s.recheck) ScheduleScan(" in create
 assert "s.screen != lv_screen_active() || !std::exchange(s.recheck, false)" in library
 assert "    RecheckList();\n    if (!s.screen || !s.asked_us) return;" in library
 assert "frame_hold::SetWhole(false);" in create, "a page that is gone leaves no mark for the next"

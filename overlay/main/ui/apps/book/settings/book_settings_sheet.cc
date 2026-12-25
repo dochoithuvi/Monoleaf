@@ -3088,9 +3088,10 @@ bool DeferComicTextSetting() {
 static UiPageLifecycle s_sheet_picture;
 static int64_t s_sheet_from_us = 0;
 static void LogSheetSeen() {
-    ESP_LOGI("BookSheet", "perf seen tab=%d page=%d ms=%d", Book_State().settings.reader_tab,
+    ESP_LOGI("BookSheet", "perf seen tab=%d page=%d ms=%d render=%d/%d drawn=%d", Book_State().settings.reader_tab,
              Book_State().settings.reader_settings_page,
-             static_cast<int>((esp_timer_get_time() - s_sheet_from_us) / 1000));
+             static_cast<int>((esp_timer_get_time() - s_sheet_from_us) / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(),
+             static_cast<int>((frame_hold::drawn_us.load() - s_sheet_from_us) / 1000));
 }
 
 void RebuildSettingsSheet() {

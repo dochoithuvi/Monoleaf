@@ -49,6 +49,12 @@ void ReleaseRetiredBookFont();
 /** @brief 释放正文动态字体资源；待机时可保留尚未执行的字体选择。 */
 void ReleaseBookFont(bool cancel_prepared = true);
 
+/**
+ * @brief Monoleaf: the same when a book is left, without making the next screen wait for the files to be closed. The
+ *        reading font itself stays in memory for the next book.
+ */
+void ReleaseBookFontForLeave();
+
 /** @brief Monoleaf: the pixel size that a TTF chosen on the Fonts sheet is opened with. */
 int BookFontSizeForChoice();
 
@@ -59,11 +65,19 @@ int BookFontSizeForChoice();
  */
 void PollSpareBookFonts(bool shown, bool idle);
 
-/** @brief Monoleaf: closes the spare fonts; one that is being opened is closed by its task, see SpareBookFontsBusy(). */
+/** @brief Monoleaf: closes the spare fonts and the one kept for the next book; one that is being opened is closed by its task, see SpareBookFontsBusy(). */
 void ReleaseSpareBookFonts();
 
 /** @brief Monoleaf: the task that opens and closes spare fonts is running and may have files of the card open. */
 bool SpareBookFontsBusy();
+
+/**
+ * @brief Monoleaf 1.7.8: the reading font is wanted for the book that is opened next. UI task, while no book is open.
+ * @return true when a task has to call OpenReadyBookFont() for it, or AbandonReadyBookFont() if that cannot be started
+ */
+bool WantReadyBookFont();
+void AbandonReadyBookFont();
+void OpenReadyBookFont();
 
 /** @brief 预热当前页用到的字形 */
 bool PrewarmPageFont(const Page* page, const std::atomic<bool>* cancelled = nullptr);

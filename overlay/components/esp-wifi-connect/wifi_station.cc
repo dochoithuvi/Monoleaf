@@ -281,6 +281,9 @@ esp_err_t WifiStation::Start() {
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     // Keep the IDF default TX/RX aggregation settings.
     cfg.nvs_enable = false;
+    // Monoleaf: every connection wrote some sixty lines about modulation and block acknowledgement, a third of the log on the
+    // card. What a report needs is said here: the address, each lost connection and its reason.
+    esp_log_level_set("wifi", ESP_LOG_ERROR);
     const esp_err_t error = esp_wifi_init(&cfg);
     if (error != ESP_OK) {
         ESP_LOGE(TAG, "operation=start stage=driver_init code=%d", static_cast<int>(error));
@@ -495,7 +498,7 @@ bool WifiStation::IsScanning() {
 }
 
 // Static event handler functions
-void WifiStation::WifiEventHandler(void* arg, esp_event_base_t /*event_base*/, int32_t event_id, void* /*event_data*/) {
+void WifiStation::WifiEventHandler(void* arg, esp_event_base_t /*event_base*/, int32_t event_id, void* event_data) {
     auto* this_ = static_cast<WifiStation*>(arg);
     wifi_mode_t mode = WIFI_MODE_NULL;
     if (!this_->IsUserEnabled() || this_->lp_paused_ || esp_wifi_get_mode(&mode) != ESP_OK || (mode & WIFI_MODE_STA) == 0) {
@@ -543,6 +546,9 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t /*event_base*/, i
         this_->HandleScanResult();
     } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(this_->event_group_, WIFI_EVENT_CONNECTED);
+        if (const auto* lost = static_cast<const wifi_event_sta_disconnected_t*>(event_data)) {
+            ESP_LOGW(TAG, "disconnected reason=%d rssi=%d", static_cast<int>(lost->reason), static_cast<int>(lost->rssi));
+        }
         if (this_->reconnect_count_ < MAX_RECONNECT_COUNT) {
             this_->scanning_ = false;
             if (this_->on_connect_ && !this_->ssid_.empty()) {

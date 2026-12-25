@@ -29,7 +29,7 @@ assert "ScreenFrontlightSetHomeSettingsAction" not in quick
 assert '#include "ui/home/' not in quick
 # Native portrait coordinates: cover, title (two lines), author, progress and MRU cards do not overlap.
 # Match the actual coordinates, rather than just asserting disconnected numbers.
-for token in ("cover_w=X(368);cover_h=Y(522)", "pos(s.cover,158,145)",
+for token in ("w=368*width/684;h=522*height/1216;", "ReadingCoverFrame(width,height,cover_w,cover_h);", "pos(s.cover,158,145)",
               "pos(s.title,36,685)", "pos(s.author,36,775)", "pos(track,90,825)",
               "pos(s.percent,540,810)", "pos(divider,36,854)", "pos(card,x,922)"):
     assert token in home, token

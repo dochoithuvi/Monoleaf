@@ -149,6 +149,23 @@ public:
         return true;
     }
 
+    /**
+     * @brief Does something with a font of the pool while it stays there, for example closes its file.
+     * @param use `bool use(Font*)`; when it returns false the font leaves the pool
+     * @return the font that left the pool, for the caller to close
+     */
+    template <typename Use>
+    Font* Visit(const Key& key, Use&& use) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto open = Find(key);
+        if (open == entries_.end() || use(open->font)) {
+            return nullptr;
+        }
+        Font* font = open->font;
+        entries_.erase(open);
+        return font;
+    }
+
     /** @brief Closes the pool. What the task holds is closed by the task, the rest here. */
     template <typename Close>
     void Drop(Close&& close) {

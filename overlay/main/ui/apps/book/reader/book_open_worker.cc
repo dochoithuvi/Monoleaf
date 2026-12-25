@@ -26,6 +26,7 @@
 #include "infra/storage/sd_paths.h"
 #include "business/reader/book_cover_sidecar.h"
 #include "business/reader/monoleaf_epub_jobs.h"
+#include "business/reader/monoleaf_kept_book.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "business/reader/reader.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
@@ -38,6 +39,7 @@
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/book_text_util.h"
 #include "ui/apps/book/reader/book_auto_turn.h"
+#include "ui/apps/book/reader/book_layout_debounce.h"
 #include "ui/apps/book/reader/book_layout_worker.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
@@ -115,6 +117,7 @@ static void AsyncOpenDone(void* user_data) {
     if (!msg->ok || !st.reader.session || !st.reader.session->IsOpen()) {
         EndReadingTimeTracking();
         ReleaseBookFont();
+        ShowLayoutPicture("failed");
         const auto error = st.reader.session ? st.reader.session->Error() : BookReadError::kInvalidData;
         const char* message = LangString_BOOK_OPEN_FAILED_DATA;
         switch (error) {
@@ -435,6 +438,9 @@ void StartOpenWorker(int book_index) try {
 static bool s_open_queued = false;  // UI task: a new reader page still waits for its book
 
 void QueueReaderOpen() {
+    const auto& shelf = Book_State().shelf;
+    HoldOpeningPicture(shelf.selected >= 0 && shelf.selected < static_cast<int>(shelf.books.size()) &&
+                       IsKeptBook(shelf.books[static_cast<size_t>(shelf.selected)].path));
     s_open_queued = true;
     StartOpenWorkerWhenFontReady();
 }

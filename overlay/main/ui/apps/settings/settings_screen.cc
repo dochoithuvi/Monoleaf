@@ -302,7 +302,9 @@ static int64_t s_page_from_us = 0;
 static void LogPageSeen() {
     s_page_lifecycle.CancelDetails();
     s_page_lifecycle.DeferDetails([] {
-        ESP_LOGI(TAG, "perf page seen_ms=%d", static_cast<int>((esp_timer_get_time() - s_page_from_us) / 1000));
+        ESP_LOGI(TAG, "perf page seen_ms=%d render_ms=%d/%d drawn_ms=%d",
+                 static_cast<int>((esp_timer_get_time() - s_page_from_us) / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(),
+                 static_cast<int>((frame_hold::drawn_us.load() - s_page_from_us) / 1000));
     });
 }
 static void PageBuilt(const char* name, int64_t started_us) {
@@ -1074,6 +1076,7 @@ static lv_obj_t* CreateInternal() {
             SettingsScreen_OnResumeFromStandby();
         }
     }, nullptr, 200});
+    frame_hold::SetWhole(true);  // the page is complete, as in PageBuilt(): nothing is coming that it should wait for
     LogPageSeen();
     return scr;
 }

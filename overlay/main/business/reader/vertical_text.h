@@ -401,15 +401,21 @@ struct TextSpacingState {
     int advance = 0;     // 上一有墨迹字形至当前字符的累计步进
     int right = 0;       // 上一有墨迹字形的右边界，不含边界像素
     int gaps = 0;        // 上一有墨迹字形之后的间隔数
+    int space = 0;       // Monoleaf: width of the word spaces since the last inked glyph
     int slots = 0;       // 可用于两端对齐的间隔数
     bool ink = false;    // 已遇到非空字形
     bool seen = false;   // 已遇到字符
     bool known = true;   // 当前行的字形边界均已知
     uint32_t last_cp = 0;  // Monoleaf: previous code point, to justify Latin text at spaces only
 
-    /** @brief 累计字形间可安全收紧的真实空白，未知边界时停止收紧并记录对齐间隔 */
+    /**
+     * @brief 累计字形间可安全收紧的真实空白，未知边界时停止收紧并记录对齐间隔
+     * @param word_space Monoleaf: the width of this glyph when it is a word space, otherwise 0. A gap with a word space
+     * gives up at most a third of that space: `gap_limit` comes from the line height, which a tall font with a narrow
+     * space (Literata) has more of than its whole space, so the words of a tightened line ran together.
+     */
     void Observe(int glyph_advance, int offset, int box_width, bool glyph_known, int gap_limit, bool expand,
-                 int trailing_blank = 0) {
+                 int trailing_blank = 0, int word_space = 0) {
         tail_blank = glyph_known ? trailing_blank : 0;
         if (seen && expand) {
             ++slots;
@@ -421,14 +427,17 @@ struct TextSpacingState {
         }
         if (box_width > 0) {
             if (ink && known) {
-                capacity += std::min(std::max(0, advance + offset - right - 2), gap_limit * gaps);
+                const int limit = space > 0 ? std::min(gap_limit * gaps, space / 3) : gap_limit * gaps;
+                capacity += std::min(std::max(0, advance + offset - right - 2), limit);
             }
             ink = true;
             right = offset + box_width;
             advance = glyph_advance;
             gaps = 1;
+            space = 0;
         } else if (ink) {
             advance += glyph_advance;
+            space += word_space;
             ++gaps;
         }
     }

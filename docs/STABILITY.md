@@ -196,3 +196,18 @@ Host tests (`tools/test_page_first.py`, `tools/test_gauge_touch_start.py`, `tool
 - `MlFallback: operation=refresh` must not follow the Fonts sheet by itself; a font added to the card is still used for missing letters.
 
 The panel's waveforms, voltages, timing and full-refresh interval, and the battery and charging limits, are unchanged.
+
+## 1.7.8 — the last book stays ready, word spaces, unsent positions
+
+Host tests (`tools/test_kept_book.py`, `tools/test_line_breaks.py`, `tools/test_kosync_reconnect.py`, `tools/test_page_first.py`, `tools/test_font_speed.py`, `tools/test_font_fallback.py`, `tools/test_home_cover_boot.py`) only. To record on a device:
+
+- A justified EPUB in Literata at several sizes: a space between all words, also in tight lines. The same page in two other fonts. Position and bookmarks of a book read with 1.7.7.
+- Leave a book and open it again, five times: time from the tap to the text, `perf open text ready_ms=… together=…`. The same after a start with Home shown for ten seconds (`KeptBook: operation=prepare`, `operation=ready_font`), directly after Home appears, with another book, and with the same file replaced over USB.
+- The card taken out, USB storage, sleep, wake and power off while Home prepares the book, and with a book and its font kept. No open file may keep the card from being released.
+- PSRAM free and largest block on Home after a large book, then Library covers, Wi-Fi and an update check.
+- KOReader sync: read with Wi-Fi off, close the book, switch off, start, open the book with Wi-Fi on. It stays at its page and the server receives it (`operation=load_unsent`). Again with a newer position from another device.
+- Home at power on, five times: `first home cover=1 waited=…ms`, one refresh. A book without a cover, and a start that goes back into the book.
+- Leaving a book, a font change, a size change, Library, Settings and the reading sheet: tap to picture (`perf` lines, now with `render`, `copy` and `drawn`).
+- The `slowest page` line after five minutes of reading; the size of the log compared with 1.7.7; `disconnected reason=` when the router is switched off.
+
+The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

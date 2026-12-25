@@ -684,6 +684,7 @@ private:
     mutable std::atomic<bool> chapter_memo_drop_{false};  // asked for while it was in use
     mutable chapter_memo::Memos chapter_memos_{ChapterMemoMemory()};
     void DropChapterMemos() const;
+    void KeepForReopening();
     static void ReclaimOptionalMemory(void* context);
     FirmwareCacheReclaimer memory_reclaimer_{ReclaimOptionalMemory, this}; // 先注销回调，再销毁缓存
 

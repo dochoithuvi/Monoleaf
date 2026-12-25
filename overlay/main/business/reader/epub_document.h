@@ -98,6 +98,14 @@ public:
     /** @brief 有界检查所有阅读顺序条目是否均为单图页面，正文文字或复杂页面返回 false */
     bool DetectPageImages();
 
+    /** @brief Monoleaf: reads what its first page will ask for, for a book that is kept ready (monoleaf_kept_book.h). */
+    void PrepareToRead();
+
+    /** @brief Monoleaf: how many things of the book are held, as a measure of the memory it takes. */
+    size_t Items() const {
+        return manifest_.size() + spine_.size() + toc_.size();
+    }
+
     /** @brief 获取最近一次读取失败的原因。 */
     BookReadError Error() const {
         return error_;
@@ -125,6 +133,7 @@ private:
     bool ParseNavigation(const std::string& href, bool ncx);
     static std::string DirOf(const std::string& path);
     void LoadSheets();
+    bool LooksLikePageImages();
 
     BookReadError error_ = BookReadError::kInvalidData;  // 最近一次章节读取错误
     ZipReader zip_;
@@ -142,4 +151,5 @@ private:
     std::mutex sheets_mutex_;      // Monoleaf: a page and a background job may both ask first
     text_styles::Sheets sheets_;   // not changed once loaded, until Close()
     bool sheets_loaded_ = false;
+    int page_images_ = -1;         // Monoleaf: DetectPageImages(), once it was found out
 };

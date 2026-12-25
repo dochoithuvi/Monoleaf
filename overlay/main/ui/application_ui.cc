@@ -1,5 +1,6 @@
 #include <lvgl.h>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include "sdkconfig.h"
 #include "config.h"
 #include "assets/lang_config.h"
@@ -22,6 +23,7 @@
 #include "business/wallpaper/wallpaper_active.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/drawing/ui_theme.h"
+#include "ui/home/monoleaf_font_fallback.h"
 #include "ui/home/monoleaf_ui.h"
 #include "business/conversation/conversation_presentation.h"
 #include "ui/apps/settings/settings_test/settings_test_screens.h"
@@ -58,6 +60,7 @@
 #include "business/telephony/phone_call.h"
 
 static constexpr const char* TAG = "ApplicationUi";
+static constexpr int kFirstCoverMs = 500;  // usually none: the cover is being decoded since the settings were read
 
 struct UiApplicationEntry {
     UiAppId id; // 内置应用标识
@@ -203,7 +206,12 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
     if (MonoleafFirstHomeDue()) {
         return MonoleafCreateFirstHome();
     }
-    return HomeScreen::Create();
+    lv_obj_t* home = HomeScreen::Create();
+    // Monoleaf: the first picture is the whole page. Without its cover a second refresh would bring it.
+    const int64_t from = esp_timer_get_time();
+    const bool cover = HomeMinimal_TakeFirstCover(kFirstCoverMs);
+    ESP_LOGI(TAG, "first home cover=%d waited=%dms", cover, static_cast<int>((esp_timer_get_time() - from) / 1000));
+    return home;
 }
 
 static bool IsPageWaveVisible() {
@@ -287,6 +295,9 @@ void UiLoadApplicationPreferences() {
     HapticIsEnabled();
     Wallpaper_HydrateFromNvsNow();
     BookHomeSnapshotHydrateFromNvs();
+    if (!BookScreen::BootResumeWaiting()) {  // else the book comes first; Home gets its cover after that
+        HomeMinimal_PrepareFirstCover();
+    }
     BlePageTurnerInit(PagerKey_Receive);
 }
 
@@ -338,6 +349,7 @@ void UiPauseWallpaperDecode(bool paused) {
 }
 
 void UiFinishStandbyResume() {
+    MlCardBackAfterSleep();
     UiPageLifecycle::NotifyPower(UiPagePowerEvent::FinishResume);
 }
 

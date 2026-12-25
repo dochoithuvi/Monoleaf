@@ -45,6 +45,17 @@ void HomeMinimal_PinPowerOffCover(bool from_standby);
 bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
 void HomeMinimal_ClearPowerOffCover();
 
+/**
+ * @brief At power-on, when the settings are read and before the display exists: a worker gets the cover of Home ready
+ *        while the panel, the touch controller and the charger are set up.
+ */
+void HomeMinimal_PrepareFirstCover();
+/**
+ * @brief UI task, at power-on only, before the first picture is drawn: wait at most `max_ms` for the cover of Home.
+ * @return true when Home has its cover, so that the first picture is the whole page.
+ */
+bool HomeMinimal_TakeFirstCover(int max_ms);
+
 // Call on UI task after reader first page is presented; no synchronous SD I/O.
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author);
 

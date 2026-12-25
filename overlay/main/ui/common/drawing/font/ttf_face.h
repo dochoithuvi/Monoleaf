@@ -9,10 +9,13 @@ bool TtfOpenFace(FT_Library library, const char* path, FT_Face* face, std::atomi
                  FT_Error* error = nullptr, bool transient = false);
 
 /**
- * @brief Monoleaf: close the file of a reading font and give its read cache back until it is read again. A file that
- *        another open font uses stays open.
+ * @brief Monoleaf: close the file of a reading font and give its read cache back until it is read again.
+ * @return false when the file stays open, because another open font uses it or it cannot be told from a changed one
  */
-void TtfParkFace(FT_Face face);
+bool TtfParkFace(FT_Face face);
+
+/** @brief Monoleaf: the font still is what is on the card. True for a font that is not read from there. */
+bool TtfFaceIsCurrent(FT_Face face);
 
 struct TtfFaceFontStream;
 

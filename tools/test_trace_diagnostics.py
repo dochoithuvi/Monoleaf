@@ -90,11 +90,16 @@ int main() {
     // The first call opens the window; nothing is printed before 5 minutes have passed.
     mlperf::ReportIfDue(false);
     mlperf::Record(Stat::PageTotal, 300000);
+    // 1.7.8: the slowest page of the window, whichever came first.
+    mlperf::RecordPage({g_now_us, 200000, 1000, 2000, 3000, 0, 0, 0, 0, "none"});
+    mlperf::RecordPage({g_now_us, 3559000, 3100000, 250000, 209000, 12000, 2, 3, 4, "layout"});
+    mlperf::RecordPage({g_now_us, 300000, 1000, 2000, 3000, 0, 0, 0, 0, "none"});
     g_now_us += 100'000'000;
     mlperf::ReportIfDue(false);
     g_now_us += 205'000'000;
     mlperf::ReportIfDue(true);   // due, but the panel is scanning: nothing is printed
     mlperf::ReportIfDue(false);
+    assert(mlperf::g_slowest_page.total_us == 0);  // and the next window begins anew
     return 0;
 }
 '''
@@ -109,9 +114,11 @@ with tempfile.TemporaryDirectory() as work:
                     "-o", str(work / "perf")], check=True)
     output = subprocess.run([str(work / "perf")], check=True, capture_output=True, text=True).stdout
     lines = output.splitlines()
-    assert len(lines) == 3, output  # window line, page line, mem line; printed once, after 5 minutes
+    assert len(lines) == 4, output  # window line, page lines, mem line; printed once, after 5 minutes
     assert "window=305s" in lines[0], output
     assert lines[1].endswith("page total=1/300/300/0"), output
+    assert lines[2].endswith("slowest page total=3559ms kind=2 queue=3100 navigation=250 raster=209 fonts=4/12 wait=layout "
+                             "stage=3 ago=305s"), output
 print("trace diagnostics ok")
 
 # Patch 2: at book open, the first page job starts in AsyncOpenDone and the cover prewarm waits for that page.

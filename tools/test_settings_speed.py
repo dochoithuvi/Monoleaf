@@ -167,6 +167,10 @@ int main(){
     HoldLayoutPicture();now_us+=400000;HoldLayoutPicture();now_us+=901000;assert(!frame_hold::Active());ShowLayoutPicture("text");
     // A finger on the sheet keeps its controls as they are.
     HoldLayoutPicture();s_settings_sheet_paint.seq=2;finger=true;ShowLayoutPicture("failed");assert(sheets==1&&!frame_hold::Active());
+    // The other work waits until the text is on its way to the panel, and not longer than a moment when it never is.
+    now_us+=1000000;assert(!TextPictureUnderWay());ShowLayoutPicture("text");assert(TextPictureUnderWay());
+    now_us+=200000;assert(TextPictureUnderWay());frame_hold::Drawn();assert(!TextPictureUnderWay());
+    ShowLayoutPicture("text");now_us+=399000;assert(TextPictureUnderWay());now_us+=2000;assert(!TextPictureUnderWay());
     std::cout<<"font change ok\n";
 }
 """

@@ -126,7 +126,7 @@ assert setup.index("DisplaySetup_StartLeafShown()") < setup.index("RefreshDispla
 application = (ROOT / "ui/application_ui.cc").read_text()
 startup = application[application.index("static lv_obj_t* CreateStartupPage("):]
 startup = startup[:startup.index("\n}\n")]
-places = [startup.index(t) for t in ("TouchMissingScreen", "AgingTestLoadBootState", "LoadBootResume", "MonoleafFirstHomeDue", "return HomeScreen::Create()")]
+places = [startup.index(t) for t in ("TouchMissingScreen", "AgingTestLoadBootState", "LoadBootResume", "MonoleafFirstHomeDue", "= HomeScreen::Create()")]
 assert places == sorted(places)
 users = [p for p in ROOT.rglob("*.cc") if "DisplaySetup_ShowStartLeaf()" in p.read_text()]
 assert sorted(p.name for p in users) == ["epd_refresh.cc", "metalio_e_ink4_plus_board.cc"]  # never on waking

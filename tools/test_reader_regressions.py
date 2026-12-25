@@ -315,5 +315,5 @@ with tempfile.TemporaryDirectory() as temp:
 import runpy
 for name in ("test_settings_speed.py", "test_chapter_memo.py", "test_reading_network.py", "test_start_screens.py",
              "test_font_speed.py", "test_font_pool.py", "test_page_first.py",
-             "test_gauge_touch_start.py"):
+             "test_gauge_touch_start.py", "test_kept_book.py", "test_line_breaks.py"):
     runpy.run_path(str(Path(__file__).with_name(name)), run_name="__main__")

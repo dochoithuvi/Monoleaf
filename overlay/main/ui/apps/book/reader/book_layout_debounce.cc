@@ -25,19 +25,40 @@ static constexpr uint32_t kLayoutTouchRetryMs = 20;    // the finger is still do
 // Then the sheet is shown without the new text. One drawing takes about 0.7 s, so waiting for text that comes within this
 // time ends sooner than drawing the sheet first and the text after it.
 static constexpr uint32_t kLayoutPictureHoldMs = 1300;
+// The same for a book that is opened from memory. Its first page is there well before this, or it does not come soon.
+static constexpr uint32_t kOpenPictureHoldMs = 700;
 static int64_t s_picture_from_us = 0;                  // a change waits for its picture since then
+static const char* s_picture_of = "change";
+static constexpr int64_t kTextPictureUs = 400 * 1000;  // whatever happens to the picture, the other work then goes on
+static int64_t s_text_until_us = 0;
+static uint32_t s_text_frames = 0;                     // frames the panel had been given when the text was ready
 
 void HoldLayoutPicture() {
     s_picture_from_us = esp_timer_get_time();
+    s_picture_of = "change";
     frame_hold::Begin(kLayoutPictureHoldMs);
 }
 
+void HoldOpeningPicture(bool kept) {
+    s_picture_from_us = esp_timer_get_time();
+    s_picture_of = "open";
+    if (kept) {
+        frame_hold::Begin(kOpenPictureHoldMs);
+    }
+}
+
+bool TextPictureUnderWay() {
+    return s_text_until_us != 0 && frame_hold::frames.load() == s_text_frames && esp_timer_get_time() < s_text_until_us;
+}
+
 void ShowLayoutPicture(const char* why) {
+    s_text_frames = frame_hold::frames.load();
+    s_text_until_us = esp_timer_get_time() + kTextPictureUs;
     if (s_picture_from_us == 0) {
         return;
     }
     const bool together = frame_hold::Active();
-    ESP_LOGI("BookLayout", "perf change %s ready_ms=%d together=%d", why,
+    ESP_LOGI("BookLayout", "perf %s %s ready_ms=%d together=%d", s_picture_of, why,
              static_cast<int>((esp_timer_get_time() - s_picture_from_us) / 1000), together ? 1 : 0);
     s_picture_from_us = 0;
     // What the sheet has to change goes out in the same picture.

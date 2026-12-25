@@ -1066,15 +1066,28 @@ void TtfRuntimeAdopt(TtfRuntime* font) {
     font->bitmap_next = next;
 }
 
-void TtfRuntimePark(TtfRuntime* font) {
+bool TtfRuntimePark(TtfRuntime* font) {
     if (!font) {
-        return;
+        return true;
     }
     std::lock_guard<std::mutex> lock(font->mutex);
-    TtfParkFace(font->face);
+    bool closed = TtfParkFace(font->face);
     for (size_t i = 0; i < font->fallback_count; ++i) {
-        TtfParkFace(font->fallbacks[i]);
+        closed = TtfParkFace(font->fallbacks[i]) && closed;
     }
+    return closed;
+}
+
+bool TtfRuntimeIsCurrent(TtfRuntime* font) {
+    if (!font) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(font->mutex);
+    bool current = TtfFaceIsCurrent(font->face);
+    for (size_t i = 0; current && i < font->fallback_count; ++i) {
+        current = TtfFaceIsCurrent(font->fallbacks[i]);
+    }
+    return current;
 }
 
 static bool AddFallback(TtfRuntime* font, const char* path, const uint8_t* data, size_t size) {

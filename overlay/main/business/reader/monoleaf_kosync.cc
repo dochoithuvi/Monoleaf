@@ -450,7 +450,8 @@ void KosyncNotePosition(const std::string& book_path, int permille, int highest)
 
 // The network worker has room for only a few jobs and is shared, while a request on a bad connection takes many
 // seconds. So sync never has more than one job there: it carries the latest pull and, per book, the latest position
-// to upload. An upload that failed for want of a connection stays here (RAM only) and goes out with the next one.
+// to upload. An upload that failed for want of a connection stays here and goes out with the next one; s_unsent
+// has it for the time after a restart.
 namespace {
 struct PullJob {
     uint32_t generation = 0;
@@ -464,8 +465,14 @@ struct PushJob {
     bool match_filename = false;  // how the document id was made
     bool only_if_connected = false;
     bool waiting = false;         // failed: not again before RetryWaiting()
+    bool ask_first = false;       // kept for a while: another device may have read on since
     std::function<void(bool)> done;  // called once, at the first outcome
 };
+
+/** The hash is the same for two copies of a book and is all that is known of an upload kept from before a restart. */
+bool SameBook(const std::string& path, const std::string& hash, const PushJob& push) {
+    return push.path == path || (!hash.empty() && push.hash == hash);
+}
 // All guarded by s_lane_mutex.
 std::unique_ptr<PullJob> s_pull;
 std::vector<PushJob> s_pushes;
@@ -474,6 +481,111 @@ int64_t s_retry_at_us = 0;
 int64_t s_retry_gap_us = kRetryGapUs;
 std::string s_push_path;
 int64_t s_push_time = 0;
+
+// The same uploads in flash (NVS), so that switching the device off does not lose them: the server would still answer
+// an older position of another device then, and the next open went back to it.
+std::mutex s_unsent_mutex;
+std::vector<PushJob> s_unsent;  // oldest first
+bool s_unsent_loaded = false;
+
+/** Storage worker only (NVS). Call with s_unsent_mutex held. */
+bool WriteUnsent() {
+    std::string text;
+    for (const auto& item : s_unsent) {
+        text += item.hash + ":" + std::to_string(item.permille) + ":" + std::to_string(item.chapter) + ":" +
+                std::to_string(item.time) + ":" + (item.match_filename ? "1" : "0") + ";";
+    }
+    Settings settings(kNamespace, true);
+    const bool ok = settings.SetString("unsent", text) && settings.Commit();
+    if (!ok) ESP_LOGW(kTag, "operation=save_unsent result=failed");
+    return ok;
+}
+
+/** Storage worker only (NVS). Uploads kept from before a restart wait for the next connection, like all others. */
+bool LoadUnsent() {
+    std::lock_guard<std::mutex> lock(s_unsent_mutex);
+    if (s_unsent_loaded) return true;
+    Settings settings(kNamespace, false);
+    const std::string saved = settings.GetString("unsent", "");
+    if (settings.ReadFailed()) return false;  // never overwrite what could not be read
+    s_unsent_loaded = true;
+    for (size_t at = 0; at < saved.size() && s_unsent.size() < kMaxWaitingPushes;) {
+        const size_t end = std::min(saved.find(';', at), saved.size());
+        const std::string entry = saved.substr(at, end - at);
+        at = end + 1;
+        // hash:permille:chapter:time:filename
+        constexpr size_t kHash = 32;
+        if (entry.size() <= kHash || entry.find_first_not_of("0123456789abcdef") != kHash) continue;
+        long long fields[4] = {-1, -1, -1, -1};
+        const char* from = entry.c_str() + kHash;
+        for (auto& field : fields) {
+            if (*from != ':') break;
+            char* rest = nullptr;
+            field = std::strtoll(from + 1, &rest, 10);
+            from = rest;
+        }
+        if (*from != '\0' || fields[0] < 0 || fields[0] > 1000 || fields[1] < -1 || fields[1] > INT32_MAX ||
+            fields[2] <= 0 || fields[3] < 0 || fields[3] > 1) {
+            continue;
+        }
+        PushJob push;
+        push.hash = entry.substr(0, kHash);
+        push.permille = static_cast<int>(fields[0]);
+        push.chapter = static_cast<int>(fields[1]);
+        push.time = fields[2];
+        push.match_filename = fields[3] == 1;
+        push.waiting = push.ask_first = true;
+        s_unsent.push_back(push);
+        std::lock_guard<std::mutex> lane(s_lane_mutex);
+        if (s_pushes.size() < kMaxWaitingPushes &&
+            std::none_of(s_pushes.begin(), s_pushes.end(), [&push](const auto& item) { return item.hash == push.hash; })) {
+            s_pushes.push_back(std::move(push));
+        }
+    }
+    if (!s_unsent.empty()) ESP_LOGI(kTag, "operation=load_unsent count=%u", static_cast<unsigned>(s_unsent.size()));
+    return true;
+}
+
+/** Storage worker only (NVS). */
+void KeepUnsent(const PushJob& push) {
+    if (push.hash.empty() || !LoadUnsent()) return;
+    std::lock_guard<std::mutex> lock(s_unsent_mutex);
+    const auto it = std::find_if(s_unsent.begin(), s_unsent.end(),
+                                 [&push](const auto& item) { return item.hash == push.hash; });
+    if (it != s_unsent.end()) {
+        if (it->time > push.time || (it->time == push.time && it->permille == push.permille)) return;
+        s_unsent.erase(it);
+    } else if (s_unsent.size() >= kMaxWaitingPushes) {
+        s_unsent.erase(s_unsent.begin());
+    }
+    PushJob kept;
+    kept.hash = push.hash;
+    kept.permille = push.permille;
+    kept.chapter = push.chapter;
+    kept.time = push.time;
+    kept.match_filename = push.match_filename;
+    s_unsent.push_back(std::move(kept));
+    WriteUnsent();
+}
+
+/** The server has this position, or a newer one, or will never take it. Any worker; writes only when it was kept. */
+void DropUnsent(const std::string& hash, int64_t time) {
+    {
+        std::lock_guard<std::mutex> lock(s_unsent_mutex);
+        if (std::none_of(s_unsent.begin(), s_unsent.end(),
+                         [&](const auto& item) { return item.hash == hash && item.time <= time; })) {
+            return;
+        }
+    }
+    TaskExecutor::Schedule([hash, time] {
+        std::lock_guard<std::mutex> lock(s_unsent_mutex);
+        const auto it = std::find_if(s_unsent.begin(), s_unsent.end(),
+                                     [&](const auto& item) { return item.hash == hash && item.time <= time; });
+        if (it == s_unsent.end()) return;
+        s_unsent.erase(it);
+        WriteUnsent();
+    }, TaskDomain::Storage);
+}
 
 void Finish(std::function<void(bool)>& done, bool ok) {
     if (!done) return;
@@ -495,14 +607,14 @@ void RetryWaiting() {
     }
 }
 
-void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
-    KosyncRemote remote;
+/** What the server has for a document. @return the HTTP status, 0 or less when it could not be asked. */
+int AskServer(const KosyncConfig& config, const std::string& hash, KosyncRemote& remote, int64_t& remote_time,
+              bool only_if_connected, uint32_t pull_generation) {
     std::string body;
-    const int status = Request(config, "GET", "/syncs/progress/" + pull->hash, "", &body, &remote.network_unavailable,
-                               false, pull->generation);
-    bool ok = status == 200;
-    int64_t remote_time = 0;
-    if (ok) {
+    remote_time = 0;
+    const int status = Request(config, "GET", "/syncs/progress/" + hash, "", &body, &remote.network_unavailable,
+                               only_if_connected, pull_generation);
+    if (status == 200) {
         cJSON* root = cJSON_Parse(body.c_str());
         const cJSON* pct = root ? cJSON_GetObjectItemCaseSensitive(root, "percentage") : nullptr;
         if (cJSON_IsNumber(pct) && std::isfinite(pct->valuedouble) &&
@@ -523,6 +635,16 @@ void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
         }
         cJSON_Delete(root);
     }
+    return status;
+}
+
+void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
+    KosyncRemote remote;
+    int64_t remote_time = 0;
+    const int status = AskServer(config, pull->hash, remote, remote_time, false, pull->generation);
+    bool ok = status == 200;
+    std::string dropped;
+    int64_t dropped_time = 0;
     if (remote.found) {
         const int left = LeftPermille(pull->hash);
         remote.outdated = left == remote.permille;
@@ -533,16 +655,26 @@ void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
         }
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         const auto it = std::find_if(s_pushes.begin(), s_pushes.end(),
-                                     [&pull](const auto& push) { return push.path == pull->path; });
+                                     [&pull](const auto& push) { return SameBook(pull->path, pull->hash, push); });
         // Only a kept upload: one not tried yet goes before the pull, or belongs to a book closed meanwhile.
         if (it != s_pushes.end() && it->waiting && !remote.same_device && !remote.outdated) {
             if (it->time > kValidTime && remote_time > 0 && it->time > remote_time) {
                 remote.outdated = true;  // read here later than there: the upload that follows is the newer one
             } else {
-                s_pushes.erase(it);      // must not replace the newer position of another device
+                dropped = it->hash;      // must not replace the newer position of another device
+                dropped_time = it->time;
+                s_pushes.erase(it);
             }
         }
     }
+    if (ok) {
+        // Asked just now: what still waits for this book goes out as it is.
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        for (auto& push : s_pushes) {
+            if (SameBook(pull->path, pull->hash, push)) push.ask_first = false;
+        }
+    }
+    if (!dropped.empty()) DropUnsent(dropped, dropped_time);
     {
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         if (pull->generation != s_pull_generation) ok = false;
@@ -554,7 +686,21 @@ void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
 /** @return false when there is no usable connection: leave the rest for later. */
 bool RunPush(const KosyncConfig& config, PushJob push) {
     int status = -1;
-    cJSON* root = cJSON_CreateObject();
+    if (push.ask_first) {
+        // Read here some time ago: what another device saved since is newer and stays.
+        KosyncRemote remote;
+        int64_t remote_time = 0;
+        status = AskServer(config, push.hash, remote, remote_time, push.only_if_connected, 0);
+        if (remote.found && !remote.same_device && push.time > kValidTime && remote_time > push.time) {
+            ESP_LOGI(kTag, "operation=push result=dropped reason=newer_elsewhere");
+            DropUnsent(push.hash, push.time);
+            Finish(push.done, false);
+            return true;
+        }
+    }
+    const bool reachable = !push.ask_first || status > 0;
+    status = -1;
+    cJSON* root = reachable ? cJSON_CreateObject() : nullptr;
     char* json = nullptr;
     if (root != nullptr) {
         char progress[64];
@@ -580,6 +726,11 @@ bool RunPush(const KosyncConfig& config, PushJob push) {
     const bool later = status <= 0 || status == 429 || status >= 500;  // another answer will not change by itself
     auto done = std::move(push.done);
     push.done = nullptr;
+    if (!later) {
+        DropUnsent(push.hash, push.time);
+    } else {
+        TaskExecutor::Schedule([push] { KeepUnsent(push); }, TaskDomain::Storage);
+    }
     {
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         if (ok) {
@@ -591,9 +742,9 @@ bool RunPush(const KosyncConfig& config, PushJob push) {
             s_retry_at_us = esp_timer_get_time() + s_retry_gap_us;
             s_retry_gap_us = std::min(s_retry_gap_us * 2, kMaxRetryGapUs);
             const bool newer = std::any_of(s_pushes.begin(), s_pushes.end(),
-                                           [&push](const auto& item) { return item.path == push.path; });
+                                           [&push](const auto& item) { return SameBook(push.path, push.hash, item); });
             if (!newer && s_pushes.size() < kMaxWaitingPushes) {
-                push.waiting = true;
+                push.waiting = push.ask_first = true;
                 s_pushes.push_back(std::move(push));
             }
         }
@@ -608,7 +759,7 @@ void PostponePushes() {
     {
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         for (auto& push : s_pushes) {
-            push.waiting = true;
+            push.waiting = push.ask_first = true;
             if (push.done) failed.push_back(std::move(push.done));
             push.done = nullptr;
         }
@@ -633,7 +784,7 @@ void RunLane() {
             std::lock_guard<std::mutex> lock(s_lane_mutex);
             // First an untried upload of the book to pull: the answer must already know it.
             auto it = !s_pull ? s_pushes.end() : std::find_if(s_pushes.begin(), s_pushes.end(), [](const auto& item) {
-                return !item.waiting && item.path == s_pull->path;
+                return !item.waiting && SameBook(s_pull->path, s_pull->hash, item);
             });
             if (it == s_pushes.end()) pull = std::move(s_pull);
             if (!pull) {
@@ -666,6 +817,7 @@ void RunLane() {
             }
             if (!ran) Finish(pull, false, KosyncRemote{});
         } else if (!ready || push.match_filename != config.match_filename) {
+            DropUnsent(push.hash, push.time);
             Finish(push.done, false);  // sync was turned off or set up differently since
         } else if (!RunPush(config, std::move(push))) {
             PostponePushes();
@@ -732,6 +884,7 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
             std::lock_guard<std::mutex> lock(s_left_mutex);
             LoadLeft();
         }
+        LoadUnsent();  // before the answer: it may be older than what was read here
         {
             std::lock_guard<std::mutex> lock(s_lane_mutex);
             if (!pull->hash.empty() && current()) s_pull = std::move(pull);
@@ -759,7 +912,7 @@ int64_t KosyncLastPushTime(const std::string& path) {
 }
 
 bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
-                       std::function<void(bool)> done, bool only_if_connected) {
+                       std::function<void(bool)> done, bool only_if_connected, bool power_off) {
     const KosyncConfig config = KosyncLoadConfig();
     if (!KosyncReady(config) || book_path.empty()) return false;
     PushJob push;
@@ -770,17 +923,19 @@ bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_i
     push.match_filename = config.match_filename;
     push.only_if_connected = only_if_connected;
     push.done = std::move(done);
-    return TaskExecutor::Schedule([config, push]() mutable {
+    return TaskExecutor::Schedule([config, push, power_off]() mutable {
         push.hash = KosyncDocumentId(config, push.path);
         if (push.hash.empty()) {
             Finish(push.done, false);
             return;
         }
+        // The upload has to wait for Wi-Fi, or may not end before the power does.
+        if (power_off || !KosyncNetworkConnected()) KeepUnsent(push);
         std::function<void(bool)> replaced;
         {
             std::lock_guard<std::mutex> lock(s_lane_mutex);
             auto it = std::find_if(s_pushes.begin(), s_pushes.end(),
-                                   [&push](const auto& item) { return item.path == push.path; });
+                                   [&push](const auto& item) { return SameBook(push.path, push.hash, item); });
             if (it == s_pushes.end() && s_pushes.size() >= kMaxWaitingPushes) it = s_pushes.begin();
             if (it != s_pushes.end()) {
                 replaced = std::move(it->done);

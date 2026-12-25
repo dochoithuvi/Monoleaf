@@ -18,6 +18,12 @@ inline std::atomic<int64_t> until_us{0};
 inline std::atomic<bool> whole{false};       // the next frame has everything its page shows
 inline std::atomic<uint32_t> frames{0};      // frames given to the panel
 inline std::atomic<int64_t> drawn_us{0};     // when the last of them was
+inline std::atomic<int32_t> render_us{0};    // how long LVGL needed for it, layout included, and
+inline std::atomic<int32_t> copy_us{0};      // how much of that was turning its pixels into the panel's
+
+/** @brief For the time lines of the pages. */
+inline int RenderMs() { return static_cast<int>(render_us.load() / 1000); }
+inline int CopyMs() { return static_cast<int>(copy_us.load() / 1000); }
 
 /** @brief UI task: wait at most `ms` from now. A hold that is already active is not made longer. */
 inline void Begin(uint32_t ms) {

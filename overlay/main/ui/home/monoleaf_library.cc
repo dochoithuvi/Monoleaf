@@ -146,6 +146,7 @@ struct LibraryUi {
     bool loaded = false;
     int reading_count = 0;
     int shown_books = -1, shown_reading = -1;
+    bool whole = true;                // nothing that the page shows, except covers, is still being read
     bool recheck = false;             // shown from the prepared list: the card is looked at when the page is on the panel
     int64_t built_us = 0;             // when its objects were made and its covers asked for
     bool timed = false;               // the time until its covers are seen is being taken
@@ -520,6 +521,7 @@ static void RefreshProgress() {
         if (s.list) SetTextIfNew(s.names[i].status, ListStatus(book.progress_x10, known));
         else SetRowProgress(s.rows[i], known ? book.progress_x10 : -1, known);
     }
+    s.whole = missing.empty();
     RefreshSubtitle();
     // Poll only while visible rows are waiting for Storage. When all are
     // resolved, the library has no progress polling timer wakeups.
@@ -551,15 +553,16 @@ static void LogCoversSeen() {
         ++books;
         covers += shown && lv_obj_check_type(shown, &lv_image_class);
     }
-    ESP_LOGI("MlPerf", "library covers seen page=%d covers=%d/%d built=%dms drawn=%dms after=%dms", s.page + 1, covers, books,
-             static_cast<int>((s.built_us - s.asked_us) / 1000), static_cast<int>((frame_hold::drawn_us.load() - s.asked_us) / 1000),
+    ESP_LOGI("MlPerf", "library covers seen page=%d covers=%d/%d built=%dms render=%d/%dms drawn=%dms after=%dms", s.page + 1,
+             covers, books, static_cast<int>((s.built_us - s.asked_us) / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(),
+             static_cast<int>((frame_hold::drawn_us.load() - s.asked_us) / 1000),
              static_cast<int>((esp_timer_get_time() - s.asked_us) / 1000));
     s.asked_us = 0;
 }
 // Everything that loads quickly is on the page, or there was nothing to wait for.
 static void EndFirstPictureWait() {
     frame_hold::End();
-    frame_hold::SetWhole(s.one);  // the other layouts also show the progress, which may still come
+    frame_hold::SetWhole(s.whole);  // else the progress of the books comes any moment
     if (s.asked_us && !std::exchange(s.timed, true)) s_page_frames.DeferDetails(LogCoversSeen, RecheckList);
 }
 
@@ -1762,7 +1765,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         if (ReadyListUsable(recent)) {
             s.all = s_ready.books;
             s.loaded = true;
-            s.recheck = s.one && s.filter == 0;  // after the first picture
+            s.recheck = s.filter == 0;  // after the first picture
         } else if (s.filter == 0) {
             frame_hold::Begin(kFirstPictureMs);  // no picture of an empty page while the books are read
         }
@@ -1783,7 +1786,7 @@ lv_obj_t* MonoleafLibrary_Create() {
                 s_generation.fetch_add(1);
                 LeaveCoverPage();
                 frame_hold::End();
-                frame_hold::SetWhole(false);
+                if (s.screen == lv_screen_active()) frame_hold::SetWhole(false);  // else the mark is the next page's
                 if (s.timer != nullptr) {
                     lv_timer_delete(s.timer);
                 }

@@ -234,6 +234,13 @@ std::string SdDataBookWorkPath(const char* name, unsigned id) { return std::stri
 ReaderHyphPatterns ReaderBuiltinHyphPatterns(const char*) { return {}; }
 bool BookSession::LoadStructureCache(uint32_t) { return false; }
 bool BookSession::SaveStructureCache(uint32_t) const { return true; }
+// 1.7.8: the book is not read again when it is opened again (test_kept_book.py).
+static std::unique_ptr<KeptBook> kept_book;
+KeptBook::KeptBook() : text(ChapterMemoMemory()) {}
+void KeepBook(std::unique_ptr<KeptBook> book) { kept_book = std::move(book); }
+std::unique_ptr<KeptBook> TakeKeptBook(const std::string& path, uint64_t size, int64_t) {
+    return kept_book && kept_book->path == path && kept_book->size == size ? std::move(kept_book) : nullptr;
+}
 
 static lv_font_t font, other_font{30, 6, 16};
 using Kind = BookSession::NavigationKind;
@@ -459,6 +466,29 @@ int main(int, char** arguments) {
         const auto top = quick.s.CaptureLayoutAnchor();
         assert(top.source_block == kept.source_block && top.source_offset == kept.source_offset);
         quick.Count();
+        // Closed and opened again: the same document with the text of the chapter, and the same page of it.
+        assert(quick.Go(Kind::kToc, 1, false));
+        const auto left = Now(quick.s);
+        auto* document = quick.s.epub_.get();
+        const int reads = document->reads;
+        quick.s.Close();
+        assert(!quick.s.epub_ && kept_book && kept_book->epub.get() == document && kept_book->text.Bytes() > 0);
+        assert(quick.s.chapter_memos_.Bytes() == 0);
+        assert(quick.s.OpenEpub(plain.s.info_.path.c_str()) && quick.s.epub_.get() == document && !kept_book);
+        assert(quick.s.chapter_memos_.Bytes() > 0);
+        Reader again(BookFormat::kEpub);
+        again.s.epub_ = std::move(quick.s.epub_);
+        again.s.chapter_memos_.Swap(quick.s.chapter_memos_);
+        again.s.SetFont(&other_font, &other_font);
+        again.s.chapter_count_ = 6;
+        for (const auto& entry : toc) {
+            again.s.toc_.push_back({entry.title, entry.depth, 0});
+            again.s.epub_toc_positions_.push_back({uint32_t(entry.spine_index), UINT32_MAX, 0});
+        }
+        again.Build();
+        assert(document->broken == false && reads > 0);
+        assert(again.Go(Kind::kToc, 1, false) && Same(Now(again.s), left));
+        again.s.epub_.reset();
         plain.s.epub_.reset();
         quick.s.epub_.reset();
     }
@@ -493,7 +523,7 @@ int main(int, char** arguments) {
 }
 '''
 
-SOURCES = ("book_session.h", "book_session.cc", "book_session_nav.cc", "book_disk_cache.h", "book_disk_cache.cc",
+SOURCES = ("monoleaf_kept_book.h", "book_session.h", "book_session.cc", "book_session_nav.cc", "book_disk_cache.h", "book_disk_cache.cc",
            "html_content.h", "html_content.cc", "reader_types.h", "monoleaf_text_styles.h", "monoleaf_chapter_memo.h",
            "monoleaf_glyph_memo.h", "vertical_text.h", "text_spacing.h", "hyphenation.h", "hyphenation_store.cc")
 

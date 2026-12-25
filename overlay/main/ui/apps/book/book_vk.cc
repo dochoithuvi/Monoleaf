@@ -26,6 +26,7 @@
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
+#include "ui/apps/book/reader/monoleaf_book_ready.h"
 #include "ui/apps/book/settings/book_audiobook_ctrl.h"
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
@@ -316,7 +317,7 @@ void BookScreen::PollStandbyWork() {
     BookApplyDeferredOpenResult();
     auto& st = Book_State();
     if (st.reader.powering_off || !st.reader.standby_paused || ReaderWorkersBusy() || TtfConvertBusy() ||
-        SpareBookFontsBusy()) {
+        SpareBookFontsBusy() || MonoleafBookGettingReady()) {
         return;
     }
     if (st.reader.deferred_cleanup) {

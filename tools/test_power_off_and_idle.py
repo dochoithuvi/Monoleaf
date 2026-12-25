@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory() as tmp:
 # The power-off task has its stack in PSRAM: the upload there starts only with the settings already in RAM.
 reader = (ROOT / "ui/apps/book/reader/monoleaf_kosync_reader.cc").read_text()
 off = reader[reader.index("void MonoleafKosyncOnPowerOff() {"):]
-assert off.index("if (!KosyncConfigLoaded()) return;") < off.index('PushCurrent("power_off", true);')
+assert off.index("if (!KosyncConfigLoaded()) return;") < off.index('PushCurrent("power_off", true, true);')
 touch = (ROOT / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy_touch.cc").read_text()
 assert touch.count("NotifyUserActivity()") == 1 and "NotifyTouchPressed(in_use);" in touch
 assert touch.index("if (in_use) {") < touch.index("NotifyUserActivity()")

@@ -104,6 +104,8 @@ static lv_display_t* s_disp = nullptr;
 static uint8_t* s_draw_buffer = nullptr;
 static size_t s_draw_buffer_bytes = 0;
 static LvAdapterEpdiy* s_instance = nullptr;
+static int64_t s_render_from_us = 0;  // Monoleaf: this frame, and the part of it that turned its pixels into the panel's
+static int64_t s_copied_us = 0;
 
 // StartNetwork/激活占着 app_main：须另起 Tick 才能把顶栏刷到墨水屏（对齐 397 LVGL 任务）
 static void DisplayTickTask(void* /*arg*/) {
@@ -195,6 +197,8 @@ static bool RenderDisplay(lv_display_t* display, bool wait) {
     if (!guard) {
         return false;
     }
+    s_render_from_us = esp_timer_get_time();
+    s_copied_us = 0;
     lv_display_refr_timer(timer);
     return true;
 }
@@ -349,6 +353,7 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
 
     const int disp_w = (int)lv_display_get_horizontal_resolution(disp);
     const int disp_h = (int)lv_display_get_vertical_resolution(disp);
+    const int64_t copy_from_us = esp_timer_get_time();
     // Full refresh drives every pixel, but preserves the complete rendered target.
     // A partial invalidation must never erase the rest of the framebuffer.
     if (lv_display_get_color_format(disp) == LV_COLOR_FORMAT_I1) {
@@ -356,8 +361,11 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
     } else {
         blit_l8_area_to_epdiy(px_map, area, fb, disp_w, disp_h);
     }
+    s_copied_us += esp_timer_get_time() - copy_from_us;
 
     if (lv_display_flush_is_last(disp)) {
+        frame_hold::render_us.store(static_cast<int32_t>(esp_timer_get_time() - s_render_from_us));
+        frame_hold::copy_us.store(static_cast<int32_t>(s_copied_us));
         const bool force = s_force_full.exchange(false);
         // 待机或关机：只收集完整画面，由定格路径统一提交推白
         if (!s_defer_standby_commit.load(std::memory_order_relaxed)) {

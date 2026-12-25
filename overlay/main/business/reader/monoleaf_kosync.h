@@ -10,7 +10,8 @@
  * optionally, like KOReader's "Filename" method (MD5 of the file name), for copies whose bytes differ.
  *
  * Sync takes at most one place on the shared network worker: it carries the latest pull and the latest position of each
- * book. A position that could not be uploaded for want of a connection is kept in RAM and sent with the next one.
+ * book. A position that could not be uploaded for want of a connection is kept, also while the device is switched off,
+ * and sent with the next one, unless another device has saved a newer one by then.
  *
  * All network work runs on TaskDomain::Network, file hashing on TaskDomain::Storage. Callbacks run on those worker
  * threads; UI code must hop back to the LVGL thread itself.
@@ -68,9 +69,10 @@ void KosyncCancelPull();
  * @param done first outcome; after a connection failure the position is still kept and sent later.
  * @param chapter_index 0-based spine index of the current chapter (for the KOReader XPointer); -1 if unknown.
  * @param only_if_connected do not wake the network: skip with done(false) unless it is connected right now.
+ * @param power_off the device is about to be switched off: keep the position in flash whatever the upload does.
  */
 bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
-                       std::function<void(bool)> done = {}, bool only_if_connected = false);
+                       std::function<void(bool)> done = {}, bool only_if_connected = false, bool power_off = false);
 
 /** @brief Send positions that could not be uploaded before. Cheap when there are none; call it while online. */
 void KosyncRetryPushes();

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <utility>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -48,6 +49,22 @@ inline Bucket g_buckets[static_cast<unsigned>(Stat::kCount)];
 inline std::atomic<int64_t> g_window_start_us{0};
 inline std::atomic<uint32_t> g_refreshes{0};  // panel updates since the last battery line
 inline std::atomic<int64_t> g_wake_us{0};     // when the key that ended standby was handled
+
+// Monoleaf 1.7.8: what the slowest reader page of the window was made of. A slow page also has a line of its own, but the
+// lines of several slow ones in a row are left out. UI thread only, like the summary.
+struct SlowestPage {
+    int64_t at_us = 0, total_us = 0, queue_us = 0, navigation_us = 0, raster_us = 0, fonts_us = 0;
+    int kind = 0, stage = 0;
+    unsigned font_reads = 0;
+    const char* wait = "none";  // a literal
+};
+inline SlowestPage g_slowest_page;
+
+inline void RecordPage(const SlowestPage& page) {
+    if (page.total_us > g_slowest_page.total_us) {
+        g_slowest_page = page;
+    }
+}
 
 inline void Record(Stat stat, int64_t duration_us) {
     if (duration_us < 0) {
@@ -137,6 +154,15 @@ inline void ReportIfDue(bool panel_busy) {
     }
     if (has_page) {
         ESP_LOGI("MlPerf", "page %s", page);
+        const auto slowest = std::exchange(g_slowest_page, {});
+        if (slowest.total_us > 0) {
+            const auto ms = [](int64_t us) { return static_cast<int>(us / 1000); };
+            ESP_LOGI("MlPerf",
+                     "slowest page total=%dms kind=%d queue=%d navigation=%d raster=%d fonts=%u/%d wait=%s stage=%d ago=%ds",
+                     ms(slowest.total_us), slowest.kind, ms(slowest.queue_us), ms(slowest.navigation_us),
+                     ms(slowest.raster_us), slowest.font_reads, ms(slowest.fonts_us), slowest.wait, slowest.stage,
+                     static_cast<int>((now - slowest.at_us) / 1000000));
+        }
     }
     if (has_epd) {
         ESP_LOGI("MlPerf", "epd %s", epd);

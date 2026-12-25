@@ -23,11 +23,23 @@ void ScheduleLayoutApply(bool reload_font, uint32_t delay_ms = 0);
  */
 void HoldLayoutPicture();
 
+/**
+ * @brief Monoleaf 1.7.8: a book is being opened, and ShowLayoutPicture() tells how long that took. When the book was kept in
+ *        memory the "Opening" page is not drawn first: the panel would still be busy with it when the text is ready.
+ */
+void HoldOpeningPicture(bool kept);
+
 /** @brief Monoleaf: the open sheet no longer covers rows that were not drawn: draw the page if some are missing. */
 void DrawUncoveredText();
 
 /** @brief Monoleaf: the text is ready, or will not come. */
 void ShowLayoutPicture(const char* why);
+
+/**
+ * @brief Monoleaf: the page was just drawn anew and is not on its way to the panel yet. The layout of the rest of the
+ *        chapter and the fonts that are made ready wait for it: they ask the same font and memory for their letters.
+ */
+bool TextPictureUnderWay();
 
 /** @brief 排版提示是否忙碌 */
 bool IsLayoutHintBusy();

@@ -7,7 +7,8 @@
  *  - whenever Wi-Fi is already connected (for something else), at most once a minute: costs no extra radio time;
  *  - otherwise Wi-Fi is woken for it at most once every 15 minutes of reading, and only if pages were turned.
  * This also covers the automatic power-off after standby. A failed background push stops background pushes
- * until the next open; closing the book still pushes. A position that could not be sent goes out when Wi-Fi is next on.
+ * until the next open; closing the book still pushes. A position that could not be sent goes out when Wi-Fi is next on,
+ * also after the device was switched off, and an older one of another device does not move the book back meanwhile.
  *
  * Going back in a book sticks: the furthest position of this reading is noted, and a server that still answers it
  * does not move the book forward again.
@@ -143,7 +144,7 @@ bool PositionChanged() {
     return !(path == s_open.path && (s_open.revision == s_revision || permille == s_open.baseline));
 }
 
-void PushCurrent(const char* reason, bool only_if_connected) {
+void PushCurrent(const char* reason, bool only_if_connected, bool power_off = false) {
     (void)reason;  // log label only
     TakePushFailure();
     if (!PositionChanged()) return;
@@ -158,7 +159,7 @@ void PushCurrent(const char* reason, bool only_if_connected) {
         KosyncNotePosition(path, permille, s_open.highest);
     }
     if (KosyncRequestPush(path, permille, chapter, [token](bool ok) { if (!ok) s_push_failed.store(token); },
-                          only_if_connected)) {
+                          only_if_connected, power_off)) {
         s_last_pushed_path = path;
         s_last_pushed_permille = permille;
         ESP_LOGI(kTag, "operation=push reason=%s permille=%d", reason, permille);
@@ -247,5 +248,5 @@ void MonoleafKosyncOnPowerOff() {
     // Runs on the power-off task, whose stack is in PSRAM: reading the settings from flash here restarts the device.
     // Opening the book has loaded them; without them there is nothing to upload with.
     if (!KosyncConfigLoaded()) return;
-    PushCurrent("power_off", true);
+    PushCurrent("power_off", true, true);
 }

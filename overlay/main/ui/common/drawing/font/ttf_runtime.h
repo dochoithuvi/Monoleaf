@@ -40,8 +40,14 @@ size_t TtfRuntimeMaxFallbacks();
 /** @brief Monoleaf: a spare font is in use now: give it the bitmap cache of a reading font, keeping what it has. */
 void TtfRuntimeAdopt(TtfRuntime* font);
 
-/** @brief Monoleaf: close the files of a font that is only kept ready. They are opened again when they are read. */
-void TtfRuntimePark(TtfRuntime* font);
+/**
+ * @brief Monoleaf: close the files of a font that is only kept ready. They are opened again when they are read.
+ * @return false when a file stays open, because another font reads the same one
+ */
+bool TtfRuntimePark(TtfRuntime* font);
+
+/** @brief Monoleaf: the files of the font are still those on the card, and it is the same card. Reads the card. */
+bool TtfRuntimeIsCurrent(TtfRuntime* font);
 
 /** @brief 批量预热当前页的码点，复用有容量上限的字形缓存；缺字不视为错误。 */
 bool TtfRuntimePrewarm(TtfRuntime* font, const uint32_t* codepoints, size_t count,

@@ -4,6 +4,8 @@ Compiles the real EPUB and TXT line loops, cut out of book_session.cc, and runs 
 lost or repeated, and every line must still know where it starts in the book (progress, bookmarks, styles).
 """
 from pathlib import Path
+import math
+import struct
 import subprocess
 import sys
 import tempfile
@@ -99,6 +101,31 @@ static bool Glyph(const lv_font_t*, lv_font_glyph_dsc_t* d, uint32_t cp) {
     return true;
 }
 static const lv_font_t kFont{24, 0, Glyph};
+static lv_font_glyph_dsc_t Shape(const lv_font_t* font, uint32_t cp) {
+    lv_font_glyph_dsc_t glyph;
+    font->dsc(font, &glyph, cp);
+    return glyph;
+}
+
+// The letters of real fonts, measured from their files.
+struct Letter { uint32_t cp; int adv, ofs, box; };
+struct RealFont { const char* name; int size; lv_font_t font; std::vector<Letter> letters; };
+static bool RealGlyph(const lv_font_t* font, lv_font_glyph_dsc_t* d, uint32_t cp);
+static const std::vector<RealFont> kRealFonts = {
+@REAL_FONTS@
+};
+static bool RealGlyph(const lv_font_t* font, lv_font_glyph_dsc_t* d, uint32_t cp) {
+    for (const auto& real : kRealFonts) {
+        if (&real.font != font) continue;
+        for (const auto& letter : real.letters) {
+            if (letter.cp != cp) continue;
+            d->adv_w = letter.adv, d->ofs_x = letter.ofs, d->box_w = letter.box;
+            return true;
+        }
+    }
+    *d = {};
+    return false;
+}
 
 struct Reader {
     int viewport_w_ = 0, viewport_h_ = 1 << 30, para_gap_ = 0, indent = 0;
@@ -115,7 +142,9 @@ struct Reader {
     uint32_t live_preview_next_off_ = 0, txt_range_end_ = 0;
     bool live_preview_next_at_para_start_ = false, live_preview_has_next_ = false;
 
-    lv_coord_t LayoutGlyphWidth(uint32_t) const { return 10; }
+    lv_coord_t LayoutGlyphWidth(uint32_t cp) const {
+        return glyph_font_ == &kFont ? 10 : TextGlyphAdvance(Shape(glyph_font_, cp)) + text_style_.letter_gap;
+    }
     lv_coord_t LayoutIndentWidth() const { return indent; }
     lv_coord_t LayoutLineHeight() const { return 24; }
     int TocEntries() const { return 0; }
@@ -258,6 +287,32 @@ static void Check(const std::vector<PageItem>& lines, const std::string& source,
         std::abort();
     }
 }
+static size_t tightened = 0;
+// The word spaces of a line, as page_text_raster.cc draws them. None may lose more than a third of its width.
+static void CheckSpaces(const RealFont& real, const std::string& text, int width) {
+    const auto spacing = MakeTextLineSpacing(&real.font, text, width, false);
+    if (spacing.width > width) {
+        std::cerr << real.name << " " << real.size << " too wide for " << width << ": " << text << "\n";
+        std::abort();
+    }
+    if (spacing.shrink == 0) return;
+    ++tightened;
+    TextSpacingState state;
+    int pen = 0, space_at = 0, space = 0;
+    for (uint32_t cp : Decode(text)) {
+        const auto glyph = Shape(&real.font, cp);
+        ObserveTextGlyph(state, &real.font, cp, glyph);
+        const int x = pen + spacing.Offset(state.slots, state.capacity);
+        if (space != 0 && x - space_at < space - space / 3) {
+            std::cerr << real.name << " " << real.size << " at " << width << ": space " << x - space_at << " of " << space
+                      << " in " << text << "\n";
+            std::abort();
+        }
+        space = cp == ' ' ? glyph.adv_w : 0;
+        space_at = x;
+        pen += TextGlyphAdvance(glyph);
+    }
+}
 static std::string Replace(std::string s, const std::string& a, const std::string& b) {
     for (size_t at = 0; (at = s.find(a, at)) != std::string::npos; at += b.size()) s.replace(at, a.size(), b);
     return s;
@@ -365,12 +420,100 @@ int main() {
         Check(r.Txt(text, false, 4), text, r.viewport_w_ / 10, false);
         left_alone = kept;  // random marks need not belong to a word
     }
+#ifndef BASELINE
+    // 1.7.8: the words of a line that is tightened to keep its last mark never run together. Literata has a tall line and
+    // a narrow space, so the whole space could be given up.
+    r.indent = 0;
+    r.text_style_ = {};
+    r.hyph_patterns = {};
+    const std::vector<std::string> book = {
+        "I walk into the copse, and there you two always sense each other?” She asked her, “Would you give me a moment?”",
+        "“You two always sense each other?” I walk into the copse, slowly; then: “No!” (He said nothing.) “Really?!”",
+        "Anh ấy hỏi: “Hai người lúc nào cũng cảm nhận được nhau sao?” Tôi bước vào lùm cây, im lặng. “Vâng!”"};
+    for (const auto& real : kRealFonts) {
+        r.glyph_font_ = &real.font;
+        for (const auto& text : book) {
+            for (int width = 8 * real.size; width <= 640; width += 1) {
+                r.viewport_w_ = width;
+                const auto epub = r.Epub({{text}});
+                std::string joined;
+                for (const auto& item : epub) {
+                    joined += item.text;
+                    CheckSpaces(real, item.text, width);
+                }
+                assert(Squeeze(joined) == Squeeze(text));
+                Same(epub, r.Txt(text, false, 1 << 20));
+            }
+        }
+        // The line of the report, far too long: it ends before its last word, not with its words pushed together.
+        const std::string line = "you two always sense each other?”";
+        r.viewport_w_ = MakeTextLineSpacing(&real.font, line, 10000, false).width - real.size;
+        const auto two = r.Epub({{line}});
+        assert(two.size() == 2 && two[0].text == "you two always sense each" && two[1].text == "other?”");
+    }
+    std::cout << "lines tightened for their last mark " << tightened << "\n";
+    assert(tightened > 500);
+#endif
     std::cout << "lines " << lines_seen << ", opening marks left at a line end " << left_alone << "\n";
 #ifndef BASELINE
     assert(left_alone == 0);
 #endif
 }
 """
+
+
+def letters_of(path, size, text):
+    """Advance and ink of the letters of a TrueType font at a size, in whole pixels as FreeType hands them out."""
+    data = path.read_bytes()
+    tables = {data[at:at + 4].decode(): struct.unpack(">II", data[at + 8:at + 16])
+              for at in range(12, 12 + 16 * struct.unpack(">H", data[4:6])[0], 16)}
+    u16 = lambda table, at: struct.unpack_from(">H", data, tables[table][0] + at)[0]
+    s16 = lambda table, at: struct.unpack_from(">h", data, tables[table][0] + at)[0]
+    u32 = lambda table, at: struct.unpack_from(">I", data, tables[table][0] + at)[0]
+    scale = size / u16("head", 18)
+    base = next(u32("cmap", 4 + 8 * i + 4) for i in range(u16("cmap", 2))
+                if u16("cmap", u32("cmap", 4 + 8 * i + 4)) == 4)
+    segments = u16("cmap", base + 6) // 2
+
+    def glyph(cp):
+        for i in range(segments):
+            if cp <= u16("cmap", base + 14 + 2 * i):
+                start = u16("cmap", base + 16 + 2 * segments + 2 * i)
+                delta = u16("cmap", base + 16 + 4 * segments + 2 * i)
+                at = base + 16 + 6 * segments + 2 * i
+                if cp < start:
+                    return 0
+                if u16("cmap", at) == 0:
+                    return (cp + delta) & 0xFFFF
+                found = u16("cmap", at + u16("cmap", at) + 2 * (cp - start))
+                return (found + delta) & 0xFFFF if found else 0
+        return 0
+
+    out = []
+    for cp in sorted({ord(c) for c in text}):
+        index = glyph(cp)
+        assert index, (path.name, hex(cp))
+        advance = u16("hmtx", 4 * min(index, u16("hhea", 34) - 1))
+        place = (u32("loca", 4 * index), u32("loca", 4 * index + 4)) if u16("head", 50) else (
+            2 * u16("loca", 2 * index), 2 * u16("loca", 2 * index + 2))
+        left = right = 0
+        if place[0] != place[1]:
+            left = math.floor(s16("glyf", place[0] + 2) * scale)
+            right = math.ceil(s16("glyf", place[0] + 6) * scale)
+        out.append((cp, round(advance * scale), left, right - left))
+    line = round((s16("hhea", 4) - s16("hhea", 6) + s16("hhea", 8)) * scale)
+    return line, out
+
+
+library = Path(__file__).resolve().parents[1] / "fonts/library"
+book_text = program.split("const std::vector<std::string> book = {", 1)[1].split("};", 1)[0].replace("\n", "")
+fonts = []
+for name in ("Literata", "Noto_Serif", "EB_Garamond", "Alegreya", "Vollkorn", "Newsreader", "Noto_Sans"):
+    for size in (20, 30, 37, 50):
+        line, letters = letters_of(library / f"{name}-Regular.ttf", size, book_text)
+        fonts.append('    {"%s", %d, {%d, 0, RealGlyph}, {%s}},' % (
+            name, size, line, ", ".join("{%d, %d, %d, %d}" % letter for letter in letters)))
+parts["@REAL_FONTS@"] = "\n".join(fonts)
 for key, value in parts.items():
     program = program.replace(key, value)
 
@@ -401,4 +544,5 @@ with tempfile.TemporaryDirectory() as folder:
                     "-fno-sanitize-recover=undefined", *(["-DBASELINE"] if len(sys.argv) > 1 else []), f"-I{tmp}",
                     str(tmp / "test.cc"), str(reader / "hyphenation_tries.cc"), "-o", str(tmp / "test")], check=True)
     subprocess.run([str(tmp / "test")], check=True, timeout=300)
-print("PASS an opening quote or bracket stays with its word (EPUB, TXT, GBK), no text lost, source offsets kept")
+print("PASS an opening quote or bracket stays with its word (EPUB, TXT, GBK), no text lost, source offsets kept, word spaces "
+      "of a tightened line keep two thirds")

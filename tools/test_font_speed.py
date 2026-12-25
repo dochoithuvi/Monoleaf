@@ -37,11 +37,23 @@ assert "(!ready || ready->from_preview)" in poll and "(!ready || st.reader.text_
 load = body(fonts, "static void LoadFont(void* data) {")
 assert load.index("TakeSpareFont(job.file, job.size)") < load.index("TtfRuntimeOpen(job.path") < load.index("TtfRuntimePrewarm(job.ttf")
 assert "&job.cancelled" in load and "s_reload->cancelled.store(true)" in body(fonts, "bool PrepareBookFont(")
-release = body(fonts, "void ReleaseBookFont(bool cancel_prepared) {")
-assert release.index("ReleaseSpareBookFonts();") < release.index("ReleaseRetiredBookFont();")
+close = body(fonts, "static void CloseFonts(void (*close)(TtfRuntime*)) {")
+assert close.index("s_spare_fonts.Drop(close);") < close.index("CloseRetiredFont(close);") < close.index("close(s_ttf_font);")
+# Leaving a book does not wait for its font to be closed; deleting a font, standby and opening a book do.
+assert "CloseFonts(TtfRuntimeClose);" in body(fonts, "void ReleaseBookFont(bool cancel_prepared) {")
+assert "CloseFonts(CloseFontLater);" in body(fonts, "void ReleaseBookFontForLeave() {")
+later = body(fonts, "static void CloseFontLater(TtfRuntime* font) {")
+assert later.index("std::make_shared<SdAccessDeferredTransaction>()") < later.index("TaskExecutor::Schedule(")
+assert later.index("SdAccessTransaction transaction(*access);") < later.index("TtfRuntimeClose(font);") < later.index("TaskDomain::Cleanup")
+assert later.rstrip().endswith("TtfRuntimeClose(font);"), "closed right away when it cannot be left to another task"
+assert nav.count("ReleaseBookFontForLeave();") == 1
+assert "ReleaseBookFontForLeave();" in body(nav, "void FinishDeferredCleanup() {")
+# The rest of the chapter and the spare fonts wait until the new text is on its way to the panel.
+assert "!TextPictureUnderWay() &&" in poll[poll.index("PollSpareBookFonts("):][:200]
+assert poll.index("s_reader_paint.done.load() && !TextPictureUnderWay() &&") < poll.index("StartLayoutWorker();")
 work = body(fonts, "struct SpareFontWork {")
 assert work.index("kSpareFontFreeBytes") < work.index("SdAccessTransaction transaction;") < work.index("TtfRuntimeOpen(")
-assert "TtfRuntimeUse::ReaderSpare" in work and "TtfRuntimePark(font);" in work
+assert "for_book ? TtfRuntimeUse::Reader : TtfRuntimeUse::ReaderSpare" in work and "TtfRuntimePark(font);" in work
 standby = (ROOT / "ui/apps/book/book_vk.cc").read_text()
 assert "ReleaseSpareBookFonts();" in body(standby, "void BookScreen::OnEnterStandby() {")
 assert "SpareBookFontsBusy()" in body(standby, "void BookScreen::PollStandbyWork() {").split("return;", 1)[0]
