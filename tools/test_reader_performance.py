@@ -20,8 +20,12 @@ assert "ReaderPlanEnglishBreak" in baseline
 reader = (header.parent / "book_session.cc").read_text()
 prefs = (header.parent / "book_reader_prefs.cc").read_text()
 # 1.5.0: each path plans once without Liang points, then again with them when the word does not fit.
-assert reader.count("opens_line, glyph_width, text_style_.hyphenation);") == 2
-assert reader.count("opens_line, glyph_width, text_style_.hyphenation, &points);") == 2
+# 1.7.6: laying out a chapter takes the same widths from its memo; the other path still asks the font.
+for width in ("glyph_width", "letter_width"):
+    assert reader.count(f"opens_line, {width}, text_style_.hyphenation);") == 1
+    assert reader.count(f"opens_line, {width}, text_style_.hyphenation, &points);") == 1
+assert "return known ? known->width : step_of(letter);" in reader
+assert "const auto step_of = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };" in reader
 assert "ReaderHyphenationFingerprint(h, vertical_writing_, text_style_.hyphenation)" in reader
 assert 'settings.GetInt("hyphenation", 1)' in prefs  # 1.5.0: on by default (book language)
 assert 'settings.SetInt("hyphenation", p->ival)' in prefs
