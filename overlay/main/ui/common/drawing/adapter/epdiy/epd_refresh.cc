@@ -10,6 +10,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <zlib.h>
 #include "sysmgmt/power/policy/power_policy.h"
 #include "infra/tasks/task_create.h"
 #include "boards/common/display/epdiy/epd_highlevel.h"
@@ -36,6 +37,8 @@
 #include "sysmgmt/update/update_presentation.h"
 #include "config.h"
 #include "epd_text_entry.h"
+#include "display_setup.h"
+#include "monoleaf_start_leaf_picture.h"
 #include "infra/monoleaf_perf.h"
 
 extern "C" {
@@ -1009,6 +1012,40 @@ bool EpdWait(uint32_t sequence, uint32_t timeout_ms) {
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     return last_error.load() == 0;
+}
+
+static uint32_t start_leaf_sequence;  // main task only, 0 = not shown
+
+bool DisplaySetup_ShowStartLeaf() {
+    using namespace start_leaf;
+    const int64_t begin = esp_timer_get_time();
+    if (start_leaf_sequence || !EpdRefreshInit() || !render_fb) {
+        return false;
+    }
+    static_assert((kX & 1) == 0 && (kW & 1) == 0);
+    constexpr size_t kBytes = static_cast<size_t>(kW / 2) * kH;
+    if (kX + kW > epd_width() || kY + kH > epd_height()) {
+        return false;
+    }
+    auto* picture = static_cast<uint8_t*>(heap_caps_malloc(kBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    uLongf size = kBytes;
+    const bool ok = picture && uncompress(picture, &size, kData, sizeof(kData)) == Z_OK && size == kBytes;
+    if (ok) {
+        const int row = epd_width() / 2;
+        for (int y = 0; y < kH; ++y) {
+            memcpy(render_fb + (kY + y) * row + kX / 2, picture + y * (kW / 2), kW / 2);
+        }
+        start_leaf_sequence = EpdSubmit(false);
+        memset(render_fb, 255, fb_bytes);  // the first page is drawn on white, also where it has a margin
+    }
+    heap_caps_free(picture);
+    ESP_LOGI(TAG, "start screen %s after %lldms, prepared in %lldms", ok ? "sent to the panel" : "skipped",
+             static_cast<long long>(begin / 1000), static_cast<long long>((esp_timer_get_time() - begin) / 1000));
+    return ok;
+}
+
+bool DisplaySetup_StartLeafShown() {
+    return start_leaf_sequence && EpdWait(start_leaf_sequence, 4000);
 }
 
 EpdRefreshStats EpdGetStats() {

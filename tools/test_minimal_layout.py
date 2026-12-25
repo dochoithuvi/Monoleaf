@@ -18,7 +18,7 @@ assert "std::string recent_paths[3]" in home and "path==s.path||n>=3" in home
 assert "BookHomeSnapshotLoadRecentAbsPaths(recent_paths)" in home
 assert "ScreenFrontlightShow();" in home and "OnLibraryClicked" in home
 assert "classic?status.height:0" in screen
-assert 'GetInt("home_classic",0)' in snap and 'SetInt("home_classic",static_cast<int>(style))' in snap
+assert 'GetInt("home_classic",-1)' in snap and 'SetInt("home_classic",static_cast<int>(style))' in snap
 assert "kDefaultFooterMask = kBookReaderFooterPercent | kBookReaderFooterPages" in prefs
 assert "kDefaultFooterLayout = kBookReaderFooterBottom" in prefs
 assert 'const char* presets[]={"Minimal","Immersive","Classic"}' in sheet

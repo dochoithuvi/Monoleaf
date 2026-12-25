@@ -87,3 +87,7 @@ enum class HomeStyle : int { Minimal = 0, Classic = 1, OneBook = 2 };
 HomeStyle BookHomeSnapshotHomeStyle();
 // Storage task only; update RAM only after a successful NVS commit.
 bool BookHomeSnapshotSaveHomeStyle(HomeStyle style);
+/** @brief Show this layout from now on, before it is saved. */
+void BookHomeSnapshotUseHomeStyle(HomeStyle style);
+/** @brief The settings were read and hold no layout: nobody has chosen one on this reader yet. */
+bool BookHomeSnapshotHomeNeverChosen();

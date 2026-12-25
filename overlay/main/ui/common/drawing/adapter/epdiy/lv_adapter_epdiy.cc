@@ -55,6 +55,7 @@ void MonoleafPoweredOff_BuildUi(lv_obj_t* root);
 #include "sysmgmt/power/policy/power_policy.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
+#include "display_setup.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/drawing/display_orient.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
@@ -747,10 +748,15 @@ bool LvAdapterEpdiy::Init(bool cellular_hardware) {
         return false;
     }
     lv_screen_load(startup);
-    // Monoleaf: the page shown while the last book opens is drawn too, then nothing until the book is there. The panel
-    // refreshes on its own task, so opening the book does not wait for it.
-    if (!RefreshDisplayNow(s_disp, true) && !boot_resume_factory_) {
-        return false;
+    // Monoleaf: the leaf is on the panel since the start of the board. While the last book opens it stays there; every
+    // other first page replaces it with a full refresh. Without a leaf the page "Opening your book" is drawn, as before.
+    // The panel refreshes on its own task, so opening the book does not wait for it.
+    const bool leaf = DisplaySetup_StartLeafShown();
+    if (!leaf || !boot_resume_factory_) {
+        s_force_full.store(leaf);
+        if (!RefreshDisplayNow(s_disp, true) && !boot_resume_factory_) {
+            return false;
+        }
     }
     if (boot_resume_factory_) {
         FreezeFlush(true);

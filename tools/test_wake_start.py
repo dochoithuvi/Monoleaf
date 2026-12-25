@@ -22,9 +22,9 @@ usb = usb[usb.index("static void ReviveUsjAfterSdRestore(void) {"):]
 usb = usb[:usb.index("\n}\n")]
 assert "vTaskDelay" not in usb and "while" not in usb and "phy_enable_pad(true)" in usb
 
-# Starting: the page that says the book is opening is drawn before updates stop; no camera is looked for.
+# Starting: the page that says the book is opening is drawn (when the leaf is not there already) before updates stop; no camera is looked for.
 display = read("ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc")
-init = display[display.index("lv_screen_load(startup);"):][:600]
+init = display[display.index("lv_screen_load(startup);"):display.index('"LVGL home ready"')]
 assert init.index("RefreshDisplayNow(s_disp, true)") < init.index("FreezeFlush(true);")
 startup = read("ui/application_ui.cc")
 assert "pending = BookScreen::CreateBootResume;\n        return CreateOpeningPage();" in startup

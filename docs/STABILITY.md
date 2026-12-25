@@ -149,3 +149,17 @@ To record on a device, besides the list of 1.7.3:
 - Chapter text in memory: `perf chapter text=file|memory`; free PSRAM and the largest free block after an hour of reading with several chapters; opening the Library and a picture book afterwards; USB while a book is open.
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+### Log of 1.7.4 from the same device
+
+- Starting: panel ready after 1.8 s, card after 2.0 s, touch chip checked at 2.45 s, then 7.3 s for the set-up of the battery gauge (`BatteryGauge::ConfigureBq27220`, 2.46 to 9.74 s), Home about 11 s after switching on. The gauge is the largest part of the start and is unchanged in 1.7.5.
+- Current: opening a book turned Wi-Fi on for KOSync, and page turns prolonged it. Lowest current 156 mA while Wi-Fi was held, 65 mA with it off and the processor at 53 MHz. The log covers less than five minutes, so it gives no battery life.
+- Still over 1 s: Settings > Display 1.29 to 1.48 s, a change of font or size 1.33 to 1.84 s.
+
+## 1.7.5 — Wi-Fi off while reading, start screen, choice of Home
+
+Host tests (`tools/test_reading_network.py`, `tools/test_kosync_reconnect.py`, `tools/test_start_screens.py`) only. To record on a device:
+
+- Wi-Fi: open a book with KOSync on and turn a page every 10 s for ten minutes. The `MlPower` lines should show the lower processor speed and current between pages from a few seconds after the sync, against 1.7.4 with the same book, light and network. The same without KOSync, with "Never", with a font download from the reading menu, with Drop and with an audiobook. The place on the server after closing the book, after standby and after power off.
+- Start: the leaf upright and centred, about 2.5 s after switching on; `start screen sent to the panel after …ms` in the log; the time until Home, filmed on 1.7.4 and 1.7.5; traces of the leaf left on Home and on a page of a book; a start into a book, into a book that is gone from the card, without a card, with the touch chip missing; the start after an update; `PMIC power-on retry` during the leaf, while the battery gauge is set up on the same bus. No leaf when waking from sleep.
+- Home: after a clean installation, after an update with and without a chosen layout; each row; Home, Back and a long press; standby and power off on this page, which then asks again; a start into a book first, which asks at the next start to Home.
