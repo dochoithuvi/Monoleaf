@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>monoleaf. · Try the interface</title>
+<meta name="description" content="A demo of the Monoleaf reader interface in your browser. Nothing is installed.">
+<link rel="stylesheet" href="./demo.css?v=1">
+</head>
+<body>
+<header class="top">
+  <div><strong class="brand">monoleaf.</strong> <span class="muted">Try the interface</span></div>
+  <a href="../">Installer ↗</a>
+</header>
+<p class="banner">This is a demo in your browser, not the real firmware. Nothing is installed and nothing is sent. Screens are simplified; the reader may look slightly different.</p>
+<main class="stage">
+  <div class="device" id="device">
+    <div class="screen-wrap" id="wrap">
+      <div class="screen" id="screen" aria-live="polite"></div>
+      <div class="flash" id="flash"></div>
+      <div class="glow" id="glow"></div>
+    </div>
+    <div class="keys">
+      <button class="key home" id="keyHome" type="button" aria-label="Home key (hold to unlock touch)"></button>
+      <span class="spacer"></span>
+      <button class="key pill" id="keyPrev" type="button" aria-label="Previous page key"></button>
+      <button class="key pill" id="keyNext" type="button" aria-label="Next page key"></button>
+    </div>
+  </div>
+  <aside class="help">
+    <h2>How to try it</h2>
+    <ul>
+      <li><b>Read:</b> tap the cover. Tap the right side of a page to go forward, the left side to go back.</li>
+      <li><b>Reading menu:</b> tap the middle of a page.</li>
+      <li><b>Quick controls:</b> swipe down from the top edge. Swipe up or tap below to close.</li>
+      <li><b>Front keys:</b> the orange key is Home, the two grey keys turn pages.</li>
+      <li><b>Home layout:</b> Settings, then Display.</li>
+    </ul>
+    <p><button id="restart" class="textbtn" type="button">Start again</button></p>
+    <p class="muted small">Books shown are public-domain classics. On the reader, your own EPUB books appear here.</p>
+  </aside>
+</main>
+<script src="./demo.js?v=1"></script>
+</body>
+</html>
