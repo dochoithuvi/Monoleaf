@@ -345,7 +345,21 @@ static bool GroupsPending(){return s.filter!=0 && std::any_of(s.all.begin(),s.al
 static ml_library::Group GroupFor(const Book& b){return s.filter==1?ml_library::AuthorGroup(b.author):ml_library::CollectionGroup(b.path,SD_PATH_BOOKS);}
 static void LeaveGroup();
 
-// The books on the card with the titles and authors known for them: recently read first, then by title.
+// Recently read first, then by title.
+static void SortBooks(const std::vector<std::string>& recent, std::vector<Book>& books) {
+    auto rank = [&recent](const std::string& path) {
+        auto it = std::find(recent.begin(), recent.end(), path);
+        return it == recent.end() ? static_cast<long>(recent.size()) : static_cast<long>(it - recent.begin());
+    };
+    std::sort(books.begin(), books.end(), [&](const Book& a, const Book& b) {
+        const long ra = rank(a.path), rb = rank(b.path);
+        if (ra != rb) {
+            return ra < rb;
+        }
+        return Lower(a.title) < Lower(b.title);
+    });
+}
+// The books on the card with the titles and authors known for them.
 static void ReadBooks(const std::vector<std::string>& recent, std::vector<Book>& books) {
     const int64_t started_us = esp_timer_get_time();
     {
@@ -363,17 +377,7 @@ static void ReadBooks(const std::vector<std::string>& recent, std::vector<Book>&
             }
         }
     }
-    auto rank = [&recent](const std::string& path) {
-        auto it = std::find(recent.begin(), recent.end(), path);
-        return it == recent.end() ? static_cast<long>(recent.size()) : static_cast<long>(it - recent.begin());
-    };
-    std::sort(books.begin(), books.end(), [&](const Book& a, const Book& b) {
-        const long ra = rank(a.path), rb = rank(b.path);
-        if (ra != rb) {
-            return ra < rb;
-        }
-        return Lower(a.title) < Lower(b.title);
-    });
+    SortBooks(recent, books);
     ESP_LOGI(kTag, "perf scan books=%u ms=%d", static_cast<unsigned>(books.size()),
              static_cast<int>((esp_timer_get_time() - started_us) / 1000));
 }
@@ -686,10 +690,20 @@ static cover_page::Step LoadCover(const CoverJob& job,const std::string& path,co
     if(job.only_missing && in_memory && !MlCoverTileExists(tile_key))MlCoverTileSave(tile_key,result.image);
     if(tile && !job.only_missing)CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit);
     have_cover=have_cover || tile;
+    const auto keep=[&]{
+        if(job.only_missing){MlCoverTileSave(tile_key,result.image);return;}
+        CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit);
+        stats.untiled.push_back({info.path,info.file_size,info.mtime});  // written when the page is done
+    };
+    const bool scaled=!have_cover && BookCoverLoadSaved(info.path.c_str(),w,h,result.image,fit,&job.control->abort);
+    if(job.Cancelled())return Step::Stop;
+    if(scaled)keep();
+    have_cover=have_cover || scaled;
     const bool saved=!have_cover && HasSavedCover(info.path);
     if(!may_open_book && (need_metadata || (!have_cover && !saved)))return Step::Later;
     if(job.only_missing && !need_metadata){
         MlCoverMemoEntry memo;
+        if(scaled)++stats.saved;
         if(have_cover || (!saved && MlCoverMemoFind(info.path,info.file_size,info.mtime,memo) && MlCoverMemoSkipDecode(memo)))
             return Step::Nothing;
     }
@@ -712,11 +726,7 @@ static cover_page::Step LoadCover(const CoverJob& job,const std::string& path,co
         if(!opened)loaded=BookCoverLoader_LoadBookDetailCover(info,w,h,result.image,fit,&job.control->abort) &&
                           !result.image.empty();
         if(job.Cancelled())return Step::Stop;
-        if(loaded && job.only_missing)MlCoverTileSave(tile_key,result.image);
-        else if(loaded){
-            CacheListThumbnail(info.path.c_str(),w,h,info.file_size,info.mtime,result.image,fit);
-            stats.untiled.push_back({info.path,info.file_size,info.mtime});  // written when the page is done
-        }
+        if(loaded)keep();
     }
     if(job.Cancelled())return Step::Stop;
     if(!job.group){
@@ -730,6 +740,7 @@ static cover_page::Step LoadCover(const CoverJob& job,const std::string& path,co
     if(current)++stats.shown;
     else if(in_memory)++stats.memory;
     else if(tile)++stats.tile;
+    else if(scaled)++stats.saved;
     else if(!result.image.empty())++(saved&&!need_metadata?stats.saved:stats.book);
     return job.group&&result.image.empty()?Step::Nothing:Step::Ready;
 }
@@ -1549,14 +1560,20 @@ uint32_t PathHash(const std::string& path) { return static_cast<uint32_t>(std::h
 Ready s_ready;  // UI task
 }  // namespace
 static constexpr size_t kReadyBatch = 32;
+static constexpr size_t kReadySortBooks = 200;
 static constexpr int64_t kReadyWorkUs = 200 * 1000;  // then the next second goes on, so that other pictures get their turn
 
 static size_t ReadyPageSize() { return static_cast<size_t>(HomeMinimal_IsOneBook() ? one_book::kPerPage : kListRows); }
 
-// The prepared list may stand for a scan: same card, same reading history, and no title found since.
+// The prepared list may stand for a scan: same card, and no title found since. After reading only the order has changed;
+// a short list is put in order here, on the UI task, and a long one is read again.
 static bool ReadyListUsable(const std::vector<std::string>& recent) {
-    return !s_ready.books.empty() && !s_ready.worked && s_ready.revision == BookLibraryRevision() &&
-           s_ready.recent == recent;
+    if (s_ready.books.empty() || s_ready.worked || s_ready.revision != BookLibraryRevision()) return false;
+    if (s_ready.recent == recent) return true;
+    if (s_ready.books.size() > kReadySortBooks) return false;
+    SortBooks(recent, s_ready.books);
+    s_ready.recent = recent;
+    return true;
 }
 
 static void RunReadyJob(const CoverJob& job) {

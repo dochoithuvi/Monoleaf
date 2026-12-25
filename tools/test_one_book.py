@@ -59,7 +59,7 @@ for action in ("MonoleafLibrary_OneBookWords(root,3,", "MonoleafLibrary_OpenList
 # Library: the real fitting code fills the tile for every shape of cover, so the covers of a row have one height.
 assert "if(one)return {one_book::kTileW,one_book::kTileH,ThumbnailFit::Cover};" in library
 load = library[library.index("static cover_page::Step LoadCover("):library.index("static void ShowOneBookPage(")]
-assert load.count("result.image,fit") == 4 and "options.fit=fit;" in load and "info.mtime,w,h,fit};" in load
+assert load.count("result.image,fit") == 5 and "options.fit=fit;" in load and "info.mtime,w,h,fit};" in load
 sidecar = (root / "business/reader/book_cover_sidecar.cc").read_text()
 fit_code = sidecar[sidecar.index("static bool HasGrayPixels("):sidecar.index("bool BookCoverFitImage(")]
 fit_source = r"""
@@ -69,6 +69,7 @@ fit_source = r"""
 #include <cassert>
 #include <cstdint>
 #include <new>
+#include <utility>
 #include <vector>
 #define ESP_LOGW(...) ((void)0)
 static constexpr bool kGrayCover = true;
@@ -82,8 +83,43 @@ struct RasterImage {
 static bool FitImageSize(int, int, int, int, int*, int*) { return false; }
 static bool ScaleRasterToFit(const RasterImage&, int, int, RasterImage&) { return false; }
 """ + fit_code + r"""
+// Each pixel added up by itself, as FitBookCover did at first.
+static std::vector<uint8_t> Reference(const RasterImage& source, int width, int height, bool binary) {
+    int step_x = source.width, step_y = source.height, dx = 2 * width, dy = 2 * height;
+    if (source.width * height <= source.height * width) { step_y = step_x; dy = dx; } else { step_x = step_y; dx = dy; }
+    const int half_w = std::max(step_x, binary ? dx : dx / 2), half_h = std::max(step_y, binary ? dy : dy / 2);
+    std::vector<uint8_t> out;
+    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+        const int cy = source.height * (dy / 2) + (2 * y + 1 - height) * step_y, cx = source.width * (dx / 2) + (2 * x + 1 - width) * step_x;
+        const int top = std::max(0, cy - half_h), bottom = std::min(source.height * dy, cy + half_h);
+        const int left = std::max(0, cx - half_w), right = std::min(source.width * dx, cx + half_w);
+        unsigned sum = 0;
+        for (int sy = top / dy; sy * dy < bottom; ++sy) {
+            unsigned row_sum = 0;
+            for (int sx = left / dx; sx * dx < right; ++sx)
+                row_sum += source.pixels[size_t(sy) * source.width + sx] * (std::min(right, (sx + 1) * dx) - std::max(left, sx * dx));
+            sum += row_sum * (std::min(bottom, (sy + 1) * dy) - std::max(top, sy * dy));
+        }
+        const unsigned area = (right - left) * (bottom - top);
+        out.push_back((sum + area / 2) / area);
+    }
+    return out;
+}
 int main() {
     using namespace one_book;
+    unsigned seed = 1;
+    for (const auto& size : {std::pair{320, 428}, {285, 428}, {320, 320}, {320, 200}, {61, 97}, {188, 283}, {1, 1}, {188, 1}})
+        for (const bool binary : {false, true}) {
+            RasterImage in, out; in.width = size.first; in.height = size.second;
+            for (int i = 0; i < in.width * in.height; ++i) {
+                const uint8_t v = (seed = seed * 1103515245 + 12345) >> 16;
+                in.pixels.push_back(binary ? (v & 1) * 255 : v);
+            }
+            if (!binary) in.pixels[0] = 7;
+            const RasterImage copy = in;
+            assert(FitBookCover(in, kTileW, kTileH, out, ThumbnailFit::Cover, nullptr));
+            assert(out.pixels == Reference(copy, kTileW, kTileH, binary));
+        }
     const int sizes[][2] = {{600, 900}, {600, 800}, {500, 900}, {900, 900}, {1000, 500}, {90, 140}, {40, 40}, {188, 282}};
     for (const auto& size : sizes) for (int binary = 0; binary < 2; ++binary) {
         RasterImage in, out;

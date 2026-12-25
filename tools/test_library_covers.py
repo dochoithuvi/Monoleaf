@@ -16,6 +16,7 @@ def cut(start, end):
 ui = cut("struct Book {", "struct LibraryUi {")
 control = cut("// Shared by the page on screen and its cover job.", "static std::atomic<bool> s_progress_loading")
 covers = cut("static int PageCount() {", "// As SetTextIfNew: LVGL also")
+sort = cut("static std::string Lower(std::string text)", "static void Walk(") + cut("static void SortBooks(", "// The books on the card with")
 ready = cut("namespace {\nstruct Ready {", "// Keys, the progress timer")
 hold = (ROOT / "ui/common/drawing/adapter/monoleaf_frame_hold.h").read_text()
 hold = "\n".join(line for line in hold.splitlines() if not line.startswith("#"))
@@ -206,6 +207,11 @@ static bool BookCoverLoader_LoadBookDetailCover(BookInfo& i, int w, int h, Raste
     return false;
 }
 
+static int searches = 0;
+static bool BookCoverLoadSaved(const char* p, int w, int h, RasterImage& out, ThumbnailFit, const std::atomic<bool>* abort) {
+    ++searches; return card[p].saved && Decode(p, w, h, out, abort);
+}
+
 // Tasks
 enum class TaskDomain { Image, Storage };
 struct TaskExecutor {
@@ -246,18 +252,19 @@ static uint32_t BookLibraryRevision() { return revision; }
 static std::vector<std::string> recents{"/b0"};
 static void BookHomeSnapshotLoadRecentAbsPaths(std::vector<std::string>& out) { out = recents; }
 struct ScanResult { uint32_t generation = 0; std::vector<Book> books; };
+SORT
 static int scans = 0;
 static bool ScheduleScan(uint32_t generation, std::vector<std::string>, void (*apply)(void*)) {
     return TaskExecutor::Schedule([generation, apply] {
         ++scans;
         auto* result = new ScanResult{generation, {}};
         for (auto& [path, book] : card) {
-            Book b{path, "file " + path};
+            Book b{path, "~file " + path};
             auto known = metadata.find(path);
             if (known != metadata.end()) b.title = known->second.title, b.author = known->second.author, b.indexed = true;
             result->books.push_back(b);
         }
-        std::sort(result->books.begin(), result->books.end(), [](const Book& a, const Book& b) { return a.title < b.title; });
+        SortBooks(recents, result->books);
         apply(result);
     }, TaskDomain::Storage);
 }
@@ -388,7 +395,16 @@ int main() {
     metadata.erase("/b37"); metadata.erase("/b39"); saves = 0; scans = 0;
     const auto tick = [] { MonoleafLibrary_GetReady(); TaskExecutor::RunAll(); };
     tick();
-    assert(scans == 1 && s_ready.page && ReadyListUsable(recents) && !ReadyListUsable({"/b1"}));
+    assert(scans == 1 && s_ready.page && ReadyListUsable(recents) && s_ready.books[0].path == "/b0");
+    // Another book was read since: only the order changes. A long list, new files or new titles need the card.
+    const auto by_scan = [&](std::vector<std::string> recent) { auto b = s_ready.books; std::reverse(b.begin(), b.end()); SortBooks(recent, b);
+        std::vector<std::string> p; for (auto& x : b) p.push_back(x.path); return p; };
+    const auto want = by_scan({"/b7", "/b0"}); std::vector<std::string> have;
+    assert(ReadyListUsable({"/b7", "/b0"})); for (auto& b : s_ready.books) have.push_back(b.path);
+    assert(have == want && have[0] == "/b7" && have[1] == "/b0");
+    assert(ReadyListUsable(recents) && s_ready.books[0].path == "/b0");
+    { const auto held_books = s_ready.books; s_ready.books.resize(201); assert(!ReadyListUsable({"/b1"}) && ReadyListUsable(recents));
+      s_ready.books = held_books; ++revision; assert(!ReadyListUsable(recents)); --revision; }
     const auto first_page = [&] { for (int i = 0; i < 9; ++i) { size_t b; int64_t m; RasterImage image;
         if (!GetListThumbnailNow(s_ready.books[i].path.c_str(), one_book::kTileW, one_book::kTileH, image, ThumbnailFit::Cover, b, m)) return false; }
         return true; };
@@ -456,7 +472,7 @@ int main() {
 }
 '''
 for name, text in (("HEADER", header.replace("#pragma once", "")), ("CACHE", cache), ("CONTROL", control), ("COVERS", covers),
-                   ("HOLD", hold), ("READY", ready)):
+                   ("HOLD", hold), ("READY", ready), ("SORT", sort)):
     test = test.replace(f"\n{name}\n", "\n" + text + "\n")
 test = test.replace("\nUI\n", "\n" + ui + "\n")
 test = test.replace("struct stat st{};", "Stat st{};")

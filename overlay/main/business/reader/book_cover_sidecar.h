@@ -25,5 +25,12 @@ void DeleteBookCoverSidecar(const char* book_path);
 bool BookCoverLoader_LoadBookDetailCover(BookInfo& info, int max_w, int max_h, RasterImage& out,
                                         ThumbnailFit fit, const std::atomic<bool>* abort = nullptr);
 
+/**
+ * @brief Monoleaf: the saved cover of a book at the size of its frame, with one search on the card. False when there is
+ *        none or a new decode of the book could be sharper; BookCoverLoader_LoadBookDetailCover handles these.
+ */
+bool BookCoverLoadSaved(const char* book_path, int max_w, int max_h, RasterImage& out, ThumbnailFit fit,
+                        const std::atomic<bool>* abort = nullptr);
+
 /** @brief Bring a decoded cover to the size of its frame: whole (Contain) or filling it, cropped evenly (Cover). */
 bool BookCoverFitImage(RasterImage& source, int max_w, int max_h, RasterImage& out, ThumbnailFit fit);

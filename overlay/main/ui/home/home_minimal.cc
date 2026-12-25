@@ -1310,6 +1310,8 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     hooks.power = [](UiPagePowerEvent event) {
         if (event == UiPagePowerEvent::PauseImages || event == UiPagePowerEvent::PauseApplications) {
             MonoleafLibrary_StopGettingReady();
+        } else if (event == UiPagePowerEvent::FinishResume && s.timer) {
+            lv_timer_ready(s.timer);  // awake: get ready again without waiting for the next second
         }
     };
     s_page.Bind(s.root, hooks);
