@@ -19,9 +19,9 @@ assert '"Match books by"' in kosync_ui and "OnMatchClicked" in kosync_ui
 # Reference value: KOReader md5("Moby Dick.epub") for a book anywhere on the card.
 assert hashlib.md5(b"Moby Dick.epub").hexdigest() == hashlib.md5("/sdcard/Books/Moby Dick.epub".rsplit("/", 1)[1].encode()).hexdigest()
 
-# Info bar: Off / Minimal / Full in Customize, bound for in-place refresh.
+# Info bar: Off / Minimal / Full / Classic in Customize, bound for in-place refresh.
 quick_settings = sheet.split("static void AtelierQuickSettings", 1)[1].split("static void BuildSheetSettings", 1)[0]
-assert '"Info bar"' in quick_settings and "const int values[]={1,0,3};" in quick_settings
+assert '"Info bar"' in quick_settings and "const int values[]={1,0,3,2};" in quick_settings
 assert "s_sheet_bindings.push_back({chip,OnReadingPreset,values[i],false});" in quick_settings
 assert "if(preset<0||preset>3" in sheet
 assert "kBookReaderFooterTitle|kBookReaderFooterPages|kBookReaderFooterPercent" in sheet

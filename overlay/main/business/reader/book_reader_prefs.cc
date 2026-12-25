@@ -98,8 +98,8 @@ static std::atomic<bool> s_ready{false};
 static constexpr int kTextOptionCount = static_cast<int>(BookTextOption::Count);
 static constexpr const char* kTextKeys[] = {"para_px",       "letter_px",   "line_px",     "margin_px",
                                             "indent_ch",     "ul_offset",   "aa_strength", "margin_top",
-                                            "margin_bottom", "margin_left", "margin_right"};
-static constexpr int kTextDefaults[] = {-1, 0, -1, -1, 2, 0, BOARD_READER_AA_STRENGTH_DEFAULT, -1, -1, -1, -1};
+                                            "margin_bottom", "margin_left", "margin_right", "text_weight"};
+static constexpr int kTextDefaults[] = {-1, 0, -1, -1, 2, 0, BOARD_READER_AA_STRENGTH_DEFAULT, -1, -1, -1, -1, 0};
 static constexpr int kTextMin[] = {BOARD_READER_PARA_GAP_MIN,
                                    -2,
                                    BOARD_READER_LINE_GAP_MIN,
@@ -110,7 +110,8 @@ static constexpr int kTextMin[] = {BOARD_READER_PARA_GAP_MIN,
                                    BOARD_READER_MARGIN_MIN,
                                    BOARD_READER_MARGIN_MIN,
                                    BOARD_READER_MARGIN_MIN,
-                                   BOARD_READER_MARGIN_MIN};
+                                   BOARD_READER_MARGIN_MIN,
+                                   0};
 static constexpr int kTextMax[] = {BOARD_READER_PARA_GAP_MAX,
                                    12,
                                    BOARD_READER_LINE_GAP_MAX,
@@ -121,8 +122,9 @@ static constexpr int kTextMax[] = {BOARD_READER_PARA_GAP_MAX,
                                    BOARD_READER_MARGIN_MAX,
                                    BOARD_READER_MARGIN_MAX,
                                    BOARD_READER_MARGIN_MAX,
-                                   BOARD_READER_MARGIN_MAX};
-static int s_text_values[kTextOptionCount] = {-1, 0, -1, -1, 2, 0, BOARD_READER_AA_STRENGTH_DEFAULT, -1, -1, -1, -1};
+                                   BOARD_READER_MARGIN_MAX,
+                                   kReaderWeightMax};
+static int s_text_values[kTextOptionCount] = {-1, 0, -1, -1, 2, 0, BOARD_READER_AA_STRENGTH_DEFAULT, -1, -1, -1, -1, 0};
 
 static bool IsSafeBasename(const char* name) {
     return SdIsValidFileName(name);
@@ -1110,6 +1112,7 @@ TextStyle BookReaderPrefsTextStyle() {
     style.indent_chars = s_text_values[4];
     style.underline_offset = s_text_values[5];
     style.aa_strength = s_text_values[6];
+    style.weight = s_text_values[static_cast<int>(BookTextOption::Weight)];
     return style;
 }
 

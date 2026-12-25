@@ -211,3 +211,17 @@ Host tests (`tools/test_kept_book.py`, `tools/test_line_breaks.py`, `tools/test_
 - The `slowest page` line after five minutes of reading; the size of the log compared with 1.7.7; `disconnected reason=` when the router is switched off.
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## 1.7.9 — text weight, one place for each setting
+
+Host tests (`tools/test_text_weight.py`, `tools/test_settings_layout.py`, `tools/test_settings_speed.py`, `tools/test_quick_controls.py`, `tools/test_minimal_layout.py`, `tools/test_library_list.py`) only. To record on a device:
+
+- Weight 0 to 6 in a thin and in a heavy font, small and large, Crisp and Strong, with Vietnamese, bold and italic words: photographs of the same page; the page number and the line breaks do not change. Page turn times at 0 and at 6 (`slowest page` line). A quick run through the steps, then a page turn, another font, sleep and leaving the book.
+- PSRAM: 12 KiB are taken with the first step above 0 and kept.
+- Every slider at both ends, portrait and landscape: the signs of the buttons, and the space between the knob and the buttons. Quick panel and Settings > Display > Frontlight as well.
+- The Fonts tab in portrait and landscape: as many fonts as in 1.7.8, Size and Weight, nothing cut off. The first page of the reading settings with all rows, large interface font as well.
+- Settings: eight rows without scrolling; a long network name on one line; the network and the light change on the open page when Wi-Fi connects or the light is changed in the quick panel.
+- Buttons: tap through the choices of a front key, leave at once, and switch off; the choice is there after the start and works on Home. Back from the functions of a key goes to Buttons. The same after a start into the last book, before Home was opened.
+- `perf page` lines of Settings, Display, Home & library and Buttons compared with 1.7.8.
+
+The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

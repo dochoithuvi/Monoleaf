@@ -63,7 +63,7 @@ inline Box GroupRow(int i) {
     return {kMargin, kGridY + i * kGroupRowH, kPanelW - 2 * kMargin, kGroupRowH};
 }
 
-// Library as a list (Settings > Display > Library view): title and author, the progress at the right. Nine rows on the
+// Library as a list (Settings > Home & library): title and author, the progress at the right. Nine rows on the
 // places of GroupRow() here; seven below the taller header of the other two styles.
 inline constexpr int kListStatusW = 110, kListRows = 7, kListRowH = 106, kListLineGap = 4;
 /** @brief Row height below a header, `space` high with the pager already taken off. */

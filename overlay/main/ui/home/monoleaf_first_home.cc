@@ -1,6 +1,6 @@
 /**
  * @file monoleaf_first_home.cc
- * @brief The page a new reader starts on. Settings > Display > Home layout changes the choice later.
+ * @brief The page a new reader starts on. Settings > Home & library changes the choice later.
  */
 #include "ui/home/monoleaf_first_home.h"
 
@@ -153,7 +153,7 @@ lv_obj_t* MonoleafCreateFirstHome() {
             lv_obj_set_pos(rule, kMargin, y + kRowH + (kRowPitch - kRowH) / 2);
         }
     }
-    lv_obj_set_pos(MlLabel(scr, "You can change this later in Settings > Display.", MlText::Meta, width), kMargin,
+    lv_obj_set_pos(MlLabel(scr, "You can change this later in Settings > Home & library.", MlText::Meta, width), kMargin,
                    kFirstRowY + 3 * kRowPitch + 14);
     lv_obj_add_event_cb(scr, OnDeleted, LV_EVENT_DELETE, nullptr);
     VkKeyScreenDesc keys;

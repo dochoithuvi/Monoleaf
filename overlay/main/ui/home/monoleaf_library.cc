@@ -5,7 +5,7 @@
  * The list is read from metalio/e-ink/books on the Storage task (recently read first, then by title) and shown four
  * books per page. Page keys and the ‹ › buttons turn pages; tapping a book opens it.
  * With the One book Home style the same list is shown as nine covers per page, and groups as nine names.
- * With Settings > Display > Library view > List every page is rows of title, author and progress, without covers.
+ * With Settings > Home & library > List every page is rows of title, author and progress, without covers.
  */
 #include "ui/home/monoleaf_library.h"
 #include "ui/home/monoleaf_cover_page.h"

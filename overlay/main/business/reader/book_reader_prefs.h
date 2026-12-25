@@ -373,6 +373,7 @@ enum class BookTextOption {
     MarginBottom,     // 下边距
     MarginLeft,       // 左边距
     MarginRight,      // 右边距
+    Weight,           // Monoleaf: thickness of the letters, 0..kReaderWeightMax
     Count,            // 参数数量
 };
 

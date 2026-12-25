@@ -46,6 +46,7 @@
 #include "ui/application_ui.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/apps/book/reader/monoleaf_book_ready.h"
+#include "ui/apps/settings/settings_common.h"
 #include "ui/apps/settings/settings_screen.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
@@ -1243,22 +1244,36 @@ bool HomeMinimal_HandleBottomKey(int index) {
 // Only the Home short-press assignments are overridden. Existing upstream
 // bindings retain control of side keys, long presses and all other screens.
 static int s_key_draft=kDefaultKeys;
-static lv_obj_t* s_key_editor=nullptr;
+static lv_obj_t* s_key_section=nullptr;
 static lv_obj_t* s_key_labels[3]={};
+static lv_timer_t* s_key_save=nullptr;  // a choice that is not stored yet
 static void RefreshDraft() {
     for(int i=0;i<3;++i) if(s_key_labels[i]) lv_label_set_text(s_key_labels[i],kActionNames[(s_key_draft>>(2*i))&3]);
 }
-static void KeyCycle(lv_event_t* e) {
-    const int i=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-    const int next=(((s_key_draft>>(2*i))&3)+1)&3;
-    s_key_draft=(s_key_draft&~(3<<(2*i)))|(next<<(2*i)); RefreshDraft();
+static void DraftFromStored() {
+    if(s_key_save||s_keymap_saving.load()) return;  // the draft is newer
+    s_key_draft=s_keymap.load(); RefreshDraft();
 }
-static void KeyReset(lv_event_t*) {s_key_draft=kDefaultKeys; RefreshDraft();}
-static void KeyBack(lv_event_t*) {lv_async_call([](void*){ScreenNavigateBack();},nullptr);}
-static void KeyNative(lv_event_t*) {lv_async_call([](void*){ScreenNavigateTo(SettingsScreen::CreateKeys);},nullptr);}
-static void KeySave(lv_event_t*) {
-    if(!s_keymap_loaded.load()||s_keymap_saving.exchange(true)) {ScreenShowToast("Busy. Try again.");return;}
+// Home and Settings > Buttons need it; the second one can be opened from a book before Home was ever built.
+static void LoadKeymap() {
+    if(s_keymap_loaded.load()) return;
+    TaskExecutor::Schedule([] {
+        Settings prefs("monoleaf",false);
+        s_keymap.store(std::clamp<int>(prefs.GetInt("atelier_keys",kDefaultKeys),0,63));
+        s_keymap_loaded.store(true);
+        ScreenLvAsync([](void*) {RefreshHomeKeys(nullptr);DraftFromStored();});
+    },TaskDomain::Storage);
+}
+static void KeysNotSaved() {
+    if(!s_key_save) {s_key_draft=s_keymap.load();RefreshDraft();}
+    ScreenShowToast("Could not save key assignments");
+}
+static void SaveKeyDraft(lv_timer_t*) {
+    if(s_keymap_saving.exchange(true)) return;  // one is being stored: the timer comes back
+    if(s_key_save) lv_timer_delete(s_key_save);
+    s_key_save=nullptr;
     const int draft=s_key_draft;
+    if(draft==s_keymap.load()) {s_keymap_saving.store(false);return;}
     if(!TaskExecutor::Schedule([draft] {
         struct Completion{~Completion(){s_keymap_saving.store(false);}} completion;
         Settings prefs("monoleaf",true);
@@ -1266,58 +1281,41 @@ static void KeySave(lv_event_t*) {
         if(ok) s_keymap.store(draft);
         ScreenLvAsync([](void* arg){
             RefreshHomeKeys(nullptr);
-            ScreenShowToast(arg?"Key assignments saved":"Could not save key assignments");
+            if(!arg) KeysNotSaved();
         },reinterpret_cast<void*>(static_cast<intptr_t>(ok)));
-    },TaskDomain::Storage)) {s_keymap_saving.store(false);ScreenShowToast("Could not save key assignments");}
+    },TaskDomain::Storage)) {s_keymap_saving.store(false);KeysNotSaved();}
 }
-lv_obj_t* HomeMinimal_CreateKeySettings() {
-    auto* scr=lv_obj_create(nullptr); s_key_editor=scr; s_key_draft=s_keymap.load();
-    lv_obj_set_style_bg_color(scr,UiColorBackground(),0); lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,0);
-    lv_obj_clear_flag(scr,LV_OBJ_FLAG_SCROLLABLE); ScreenSetIsHome(false);
-    EpdStatusBar status=ScreenCreateStatusBar(scr);
-    auto* root=MlColumn(scr,6); lv_obj_set_pos(root,MlD(18),status.height+MlD(8));
-    lv_obj_add_flag(root,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_scroll_dir(root,LV_DIR_VER);
-    lv_obj_set_size(root,LV_HOR_RES-2*MlD(18),LV_VER_RES-status.height-MlD(20));
-    MlAtelierArt(root,true,0);
-    MlLabel(root,"Button mapping",MlText::Hero);
-    MlLabel(root,"Choose what the front keys do on Home.",MlText::Meta,MlD(320),LV_LABEL_LONG_WRAP);
-    MlLabel(root,"FRONT BUTTONS",MlText::Caps);
-    auto* diagram=MlBox(root,false);lv_obj_set_size(diagram,LV_PCT(100),MlD(82));
-    auto* bezel=MlBox(diagram,false);lv_obj_set_size(bezel,MlD(294),MlD(57));lv_obj_align(bezel,LV_ALIGN_TOP_MID,0,0);
-    lv_obj_set_style_radius(bezel,MlD(9),0);lv_obj_set_style_border_width(bezel,2,0);lv_obj_set_style_border_color(bezel,UiColorForeground(),0);
-    auto* screen=MlBox(bezel,false);lv_obj_set_size(screen,MlD(270),MlD(18));lv_obj_align(screen,LV_ALIGN_TOP_MID,0,0);
-    lv_obj_set_style_border_width(screen,1,0);lv_obj_set_style_border_color(screen,UiColorForeground(),0);
-    const int centers[]={32,192,264};const char* captions[]={"Left","Middle","Right"};
-    for(int i=0;i<3;++i){
-        auto* key=MlBox(bezel,true);lv_obj_set_size(key,MlD(i==0?22:48),MlD(18));
-        lv_obj_set_style_radius(key,LV_RADIUS_CIRCLE,0);lv_obj_set_pos(key,MlD(centers[i]-(i==0?11:24)),MlD(27));
-        auto* label=MlLabel(diagram,captions[i],MlText::Meta,MlD(68));lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
-        lv_obj_set_pos(label,MlD(15+centers[i]-34),MlD(61));
-    }
-    const char* keys[]={"Left (orange)","Middle","Right"};
+static void KeyCycle(lv_event_t* e) {
+    if(!s_keymap_loaded.load()) {ScreenShowToast("Busy. Try again.");return;}
+    DraftFromStored();
+    const int i=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    const int next=(((s_key_draft>>(2*i))&3)+1)&3;
+    s_key_draft=(s_key_draft&~(3<<(2*i)))|(next<<(2*i)); RefreshDraft();
+    // Going through the choices is one write to NVS, when the taps have stopped or the page is left.
+    if(s_key_save) lv_timer_reset(s_key_save);
+    else s_key_save=lv_timer_create(SaveKeyDraft,1000,nullptr);
+    if(!s_key_save) SaveKeyDraft(nullptr);
+}
+// Settings > Buttons: what the three front keys open on Home.
+void HomeMinimal_BuildKeyRows(lv_obj_t* page) {
+    LoadKeymap();
+    DraftFromStored();
+    auto* section=SettingsCreateSection(page,"Front keys on Home");
+    s_key_section=section;
+    auto* group=SettingsCreateListGroup(section);
+    const char* keys[]={LangString_SETTINGS_KEY_HOME_KEY,LangString_SETTINGS_KEY_BOTTOM_PREVIOUS_KEY,
+        LangString_SETTINGS_KEY_BOTTOM_NEXT_KEY};
     for(int i=0;i<3;++i) {
-        auto* row=MlRow(root,8); lv_obj_set_size(row,LV_PCT(100),MlD(39));
-        lv_obj_set_flex_align(row,LV_FLEX_ALIGN_SPACE_BETWEEN,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_border_color(row,UiColorForeground(),0);
-        lv_obj_set_style_border_width(row,1,0); lv_obj_set_style_border_side(row,LV_BORDER_SIDE_BOTTOM,0);
-        auto* shape=MlBox(row,true);lv_obj_set_size(shape,MlD(i==0?16:25),MlD(12));lv_obj_set_style_radius(shape,LV_RADIUS_CIRCLE,0);
-        MlLabel(row,keys[i],MlText::Body); s_key_labels[i]=MlLabel(row,"",MlText::BodyBold);
-        MlLabel(row,"›",MlText::Body);
-        lv_obj_add_flag(row,LV_OBJ_FLAG_CLICKABLE); HapticAttachClick(row);
-        lv_obj_add_event_cb(row,KeyCycle,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        auto* row=SettingsCreateListRow(group,keys[i],kActionNames[(s_key_draft>>(2*i))&3],KeyCycle,i,false);
+        s_key_labels[i]=lv_obj_get_child(row,1);
     }
-    RefreshDraft();
-    auto* actions=MlRow(root,8);lv_obj_set_width(actions,LV_PCT(100));
-    auto* save=MlPillButton(actions,"Save",true,36,KeySave);lv_obj_set_width(save,0);lv_obj_set_flex_grow(save,1);
-    auto* reset=MlPillButton(actions,"Reset",false,36,KeyReset);lv_obj_set_width(reset,0);lv_obj_set_flex_grow(reset,1);
-    MlLabel(root,"SIDE BUTTONS & GESTURES",MlText::Caps);
-    MlPillButton(root,"Physical key assignments  ›",false,40,KeyNative);
-    MlPillButton(root,"Back to Settings",false,34,KeyBack);
-    lv_obj_add_event_cb(scr,[](lv_event_t* e){
-        if(lv_event_get_target(e)==s_key_editor){s_key_editor=nullptr;for(auto& l:s_key_labels) l=nullptr;}
+    SettingsCreateSectionHint(section,"The keys below the screen, from left to right. Tap one to change what it opens on Home.");
+    lv_obj_add_event_cb(section,[](lv_event_t* e){
+        if(lv_event_get_target_obj(e)!=s_key_section) return;
+        s_key_section=nullptr;
+        for(auto& label:s_key_labels) label=nullptr;
+        if(s_key_save) SaveKeyDraft(nullptr);
     },LV_EVENT_DELETE,nullptr);
-    VkKeyScreenDesc desc; desc.factory=HomeMinimal_CreateKeySettings;
-    VkKey_AttachScreen(scr,"atelier_keys",desc); return scr;
 }
 
 static void InstallFontsOnce() {
@@ -1386,14 +1384,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     RefreshProgress();
     RefreshStreak();
     RefreshNotice();
-    if(!s_keymap_loaded.load()) {
-        TaskExecutor::Schedule([] {
-            Settings prefs("monoleaf",false);
-            s_keymap.store(std::clamp<int>(prefs.GetInt("atelier_keys",kDefaultKeys),0,63));
-            s_keymap_loaded.store(true);
-            ScreenLvAsync(RefreshHomeKeys);
-        },TaskDomain::Storage);
-    }
+    LoadKeymap();
     InstallFontsOnce();
     // Mỗi lần về trang chủ (tối đa 15 giây một lần, và ngay khi thẻ vừa gắn lại / vừa rút khỏi máy tính):
     // tìm .epub và phông chữ ở mọi thư mục trên thẻ và đưa vào đúng chỗ.

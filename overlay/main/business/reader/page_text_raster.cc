@@ -122,6 +122,77 @@ static void BlitGlyphItalic(RasterImage& img, int dst_x, int dst_y, const uint8_
     }
 }
 
+// Monoleaf 1.7.9: the Weight setting. Letters are made thicker where they are drawn; their advance, and with it every
+// line and page of the book, stays the same. One step is about 1/130 of the line height, so that large and small text
+// gain the same share of their stems, and horizontal strokes gain half of what stems gain.
+static constexpr size_t kWeightScratch = 12 * 1024;
+
+static int WeightInk(const lv_font_t* font, int weight) {  // 256ths of a pixel
+    return std::clamp(weight, 0, kReaderWeightMax) * font->line_height * 2;
+}
+
+static uint8_t* WeightScratch() {
+    static uint8_t* s = nullptr;
+    if (s == nullptr) {
+        s = static_cast<uint8_t*>(heap_caps_malloc(kWeightScratch, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    }
+    return s;
+}
+
+struct GlyphInk {
+    const uint8_t* a8;
+    int w, h;
+    uint32_t stride;
+};
+
+// Each place takes the darkest of the last `ink` / 256 pixels to its left, then of the last `ink` / 512 above it; the
+// part of a pixel counts in proportion. False when there is no memory for it: the letter is then drawn as it is.
+static bool ThickenGlyph(GlyphInk& glyph, int ink) {
+    const int across = ink >> 8, across_part = ink & 255, down = ink >> 9, down_part = (ink >> 1) & 255;
+    const int w = glyph.w + across + 1, h = glyph.h + down + 1;
+    uint8_t row[kGlyphScratch * 2] = {};
+    const int lead = across + 1;  // blank pixels before and after the row, so that no place needs a check of its own
+    uint8_t* out = WeightScratch();
+    if (out == nullptr || static_cast<size_t>(w) * h > kWeightScratch ||
+        static_cast<size_t>(w + lead) > sizeof(row)) {
+        return false;
+    }
+    for (int y = 0; y < glyph.h; ++y) {
+        std::memcpy(row + lead, glyph.a8 + static_cast<size_t>(y) * glyph.stride, glyph.w);
+        uint8_t* to = out + static_cast<size_t>(y) * w;
+        for (int x = 0; x < w; ++x) {
+            const uint8_t* at = row + lead + x;
+            int full = at[0];
+            for (int back = 1; back <= across; ++back) {
+                full = std::max<int>(full, at[-back]);
+            }
+            const int more = at[-lead] - full;
+            to[x] = static_cast<uint8_t>(more > 0 ? full + ((more * across_part) >> 8) : full);
+        }
+    }
+    std::memset(out + static_cast<size_t>(glyph.h) * w, 0, static_cast<size_t>(h - glyph.h) * w);
+    for (int y = h - 1; y > 0; --y) {  // upwards: the rows above are still as they were
+        uint8_t* to = out + static_cast<size_t>(y) * w;
+        for (int back = 1; back <= std::min(down, y); ++back) {
+            const uint8_t* above = to - static_cast<size_t>(back) * w;
+            for (int x = 0; x < w; ++x) {
+                to[x] = std::max(to[x], above[x]);
+            }
+        }
+        if (y > down && down_part != 0) {
+            const uint8_t* above = to - static_cast<size_t>(down + 1) * w;
+            for (int x = 0; x < w; ++x) {
+                const int more = above[x] - to[x];
+                if (more > 0) {
+                    to[x] = static_cast<uint8_t>(to[x] + ((more * down_part) >> 8));
+                }
+            }
+        }
+    }
+    glyph = {out, w, h, static_cast<uint32_t>(w)};
+    return true;
+}
+
 // 字形重叠合成后统一加深灰边；整块黑白像素无需重写。
 static bool FinishTextRaster(RasterImage& image, bool antialias, int strength,
                              const std::atomic<bool>* cancelled) {
@@ -187,7 +258,8 @@ static void DrawUnderline(RasterImage& img, int x0, int x1, int y, int mode) {
 static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int line_top, const char* utf8, bool faux_bold,
                          int* out_end_x, bool vertical, bool antialias, int* out_ink_bottom,
                          const TextLineSpacing& spacing, int letter_gap,
-                         const std::atomic<bool>* cancelled, const std::vector<TextStyleRun>* styles = nullptr) {
+                         int weight, const std::atomic<bool>* cancelled,
+                         const std::vector<TextStyleRun>* styles = nullptr) {
     if (font == nullptr || utf8 == nullptr) {
         return false;
     }
@@ -207,6 +279,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
     // after an upper vowel (ที่ กี่ ดิ์) is drawn at the same height and disappears into it; stack it above instead.
     int above_top = INT32_MAX;
     const int above_gap = 1 + font->line_height / 32;
+    const int weight_ink = WeightInk(font, weight);
     int ink_bottom = -1;
 
     size_t next_style = 0;  // Monoleaf: italic and bold words
@@ -325,20 +398,31 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
                 }
                 above_top = std::min(above_top, gy);
             }
+            GlyphInk glyph{a8, gdsc.box_w, gdsc.box_h, stride};
+            if (weight_ink > 0 && ThickenGlyph(glyph, weight_ink)) {
+                // Half of the added ink goes to each side; the last letter of a full line stays on the page.
+                const bool inside = gx + box_w <= img.width;
+                gx = std::max(gx - (weight_ink >> 9), std::min(gx, 0));
+                gy -= weight_ink >> 10;
+                if (!vertical && inside) {
+                    gx = std::min(gx, static_cast<int>(img.width) - glyph.w);
+                }
+            }
             const int thicker = (text_style & kTextBold) != 0 ? (font->line_height >= 44 ? 2 : 1) : faux_bold ? 1 : 0;
             if ((text_style & kTextItalic) != 0 && !vertical && !ReaderWideGlyph(cp)) {
                 const int above = line_top + static_cast<int>(font->line_height - font->base_line) - gy;
-                if (gx >= 0 && gx + box_w <= img.width) {
+                if (gx >= 0 && gx + glyph.w <= img.width) {
                     // The top of a letter at the end of a full line would lean out of the page.
-                    gx = std::min(gx, static_cast<int>(img.width) - box_w - thicker - ((ItalicShift(above, 0) + 255) >> 8));
-                    gx = std::max(gx, -(ItalicShift(above, box_h - 1) >> 8));
+                    gx = std::min(gx, static_cast<int>(img.width) - glyph.w - thicker - ((ItalicShift(above, 0) + 255) >> 8));
+                    gx = std::max(gx, -(ItalicShift(above, glyph.h - 1) >> 8));
                 }
                 for (int dx = 0; dx <= thicker; ++dx) {
-                    BlitGlyphItalic(img, gx + dx, gy, a8, gdsc.box_w, gdsc.box_h, stride, antialias, above);
+                    BlitGlyphItalic(img, gx + dx, gy, glyph.a8, glyph.w, glyph.h, glyph.stride, antialias, above);
                 }
             } else {
                 for (int dx = 0; dx <= thicker; ++dx) {
-                    BlitGlyphA8(img, gx + dx, gy, a8, gdsc.box_w, gdsc.box_h, stride, antialias, rotate, rotated_height);
+                    BlitGlyphA8(img, gx + dx, gy, glyph.a8, static_cast<uint16_t>(glyph.w), static_cast<uint16_t>(glyph.h),
+                                glyph.stride, antialias, rotate, rotated_height);
                 }
             }
             if (font->release_glyph != nullptr) {
@@ -472,7 +556,7 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
                 }
                 const int line_y = y + layout.TextOffset(row);
                 if (!DrawUtf8Line(out, font, text_x, line_y, line.c_str(), true, nullptr, false, antialias, nullptr,
-                                  spacing, style.letter_gap, cancelled)) {
+                                  spacing, style.letter_gap, style.weight, cancelled)) {
                     out.Reset();
                     return false;
                 }
@@ -499,7 +583,8 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
         const bool underline = !item.chapter_title && (underline_mode == 1 || underline_mode == 2);
         const int line_y = y + layout.TextOffset(row);
         if (!DrawUtf8Line(out, font, text_x, line_y, txt, item.chapter_title, underline ? &end_x : nullptr,
-                          false, antialias, underline ? &ink_bottom : nullptr, spacing, style.letter_gap, cancelled, &item.styles)) {
+                          false, antialias, underline ? &ink_bottom : nullptr, spacing, style.letter_gap, style.weight,
+                          cancelled, &item.styles)) {
             out.Reset();
             return false;
         }
@@ -565,7 +650,8 @@ bool RasterPageVerticalTextToL8(const Page& page, const lv_font_t* font, int spa
                                                  style.justify && item.justify && !item.chapter_title,
                                                  true, style.letter_gap);
         if (!DrawUtf8Line(out, font, column_x, top, item.text.c_str(), item.chapter_title, nullptr, true, antialias,
-                          nullptr, spacing, style.letter_gap, cancelled, &item.styles)) {
+                          nullptr, spacing, style.letter_gap, style.weight, cancelled,
+                          &item.styles)) {
             out.Reset();
             return false;
         }

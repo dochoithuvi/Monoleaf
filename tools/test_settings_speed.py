@@ -193,16 +193,15 @@ static void lv_obj_update_layout(lv_obj_t* o){int y=0;for(auto* c:o->children){c
 static void lv_obj_delete(lv_obj_t* o){auto& c=page_.children;const auto at=std::find(c.begin(),c.end(),o);assert(at!=c.end());c.erase(at);delete o;}
 static lv_obj_t* Add(int h,int id){auto* o=new lv_obj_t{{},h,0,id};page_.children.push_back(o);return o;}
 static lv_obj_t* MlBox(lv_obj_t*,bool){return Add(0,0);}static void lv_obj_set_size(lv_obj_t* o,int,int h){o->h=h;}
-static void DisplayHomeLayout(lv_obj_t*){Add(110,1);Add(90,1);}static void DisplayLibraryView(lv_obj_t*){Add(110,2);Add(40,2);}
-static void DisplayPreview(lv_obj_t*){Add(160,3);}static void DisplayReadingText(lv_obj_t*){Add(110,4);Add(70,4);}
-static void DisplayRefresh(lv_obj_t*){Add(110,5);Add(110,5);}static void DisplayPictures(lv_obj_t*){Add(256,6);Add(180,6);}
-static void DisplayMore(lv_obj_t*){Add(192,7);}
+static void DisplayLight(lv_obj_t*){Add(110,1);}static void DisplayRefresh(lv_obj_t*){Add(200,2);Add(200,2);}
+static void DisplayTextEdges(lv_obj_t*){Add(200,3);}static void DisplayPictures(lv_obj_t*){Add(436,4);}
+static void DisplayMore(lv_obj_t*){Add(192,5);}
 """ + part(screen, "static constexpr void (*kDisplaySections[])", "static void ShowAtelierCategory(int cat){") + r"""
 static int Bottom(){auto* last=page_.children.back();return last->y+last->h;}
 static void Clean(){CancelDisplayRest();for(auto* c:page_.children)delete c;page_.children.clear();}
 static std::vector<int> Order(){std::vector<int> o;for(auto* c:page_.children)o.push_back(c->built);return o;}
 int main(){
-    const std::vector<int> whole={1,1,2,2,3,4,4,5,5,6,6,7};
+    const std::vector<int> whole={1,2,2,3,4,5};
     BuildAtelierDisplay(&page_);lv_obj_update_layout(&page_);
     // The screen is full, and the later sections wait for the first picture.
     assert(timer&&page_.children.size()<whole.size()&&page_.children.back()->built==0);
@@ -289,7 +288,7 @@ for layer in ("business", "infra"):
             assert '#include "ui/' not in source.read_text(encoding="utf-8"), source
 assert "CancelDisplayRest();" in part(screen, "static void TearDownActiveTab() {", "\n}")
 assert part(screen, "static lv_obj_t* CreateInternal() {", "s_ui = {};").rstrip().endswith("still there")
-assert "BuildAtelierDisplay(s_ui.content_page);" in part(screen, "static void ShowAtelierCategory(int cat){", "static void ShowHome(){")
+assert "BuildAtelierDisplay(page);" in part(screen, "static void ShowAtelierCategory(int cat){", "static void ShowHome(){")
 # One picture for a chosen font or size: the sheet is not drawn before the text, and not again after it.
 select = part(fonts, "void OnSheetFontSelect(lv_event_t* e) {", "\n}")
 assert select.index("HoldLayoutPicture();") < select.index("ScheduleLayoutApply(true, kLayoutNowMs);")

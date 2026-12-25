@@ -18,9 +18,9 @@ def cut(start, end):
 
 # The setting: Covers unless List was chosen, one place in Settings, read when the Library is made.
 assert "GetInt(kLibraryListKey, 0)" in prefs
-display = settings[settings.index("static void DisplayHomeLayout("):settings.index("static void ShowAtelierCategory(int cat){")]
-assert display.index('"Classic","One book"') < display.index('"Library view"') < display.index("auto* preview=")
-assert "={DisplayHomeLayout,DisplayLibraryView,DisplayPreview," in display  # built in this order
+display = settings[settings.index("static constexpr const char* kHomeStyles[]="):settings.index("static void DisplayRows(")]
+assert display.index('"Classic","One book"') < display.index('"Home layout"') < display.index('"Library view"')
+assert "case kHomePage: BuildHomePage(page); break;" in settings  # Settings > Home & library
 assert 'DisplayChoice(views,"Covers",!MonoleafLibraryList(),SelectLibraryView,0);' in display
 assert 'DisplayChoice(views,"List",MonoleafLibraryList(),SelectLibraryView,1);' in display
 assert library.count("MonoleafLibraryList()") == 2

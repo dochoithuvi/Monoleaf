@@ -14,7 +14,7 @@ header = (root / "business/reader/book_home_snapshot.h").read_text()
 # The older styles keep their stored values: 0 Minimal, 1 Classic. Firmware before One book reads 2 as Minimal (== 1).
 assert "enum class HomeStyle : int { Minimal = 0, Classic = 1, OneBook = 2 };" in header
 assert "saved==1?HomeStyle::Classic:saved==2?HomeStyle::OneBook:HomeStyle::Minimal" in snap
-assert 'const char* names[]={"Minimal","Classic","One book"};' in settings
+assert 'kHomeStyles[]={"Minimal","Classic","One book"};' in settings
 # A new style asks for its cover again, and only after the setting was saved.
 assert "if(arg)HomeMinimal_OnStyleChanged();" in settings
 # Each style has its own builder; the two older ones are reached exactly as before.

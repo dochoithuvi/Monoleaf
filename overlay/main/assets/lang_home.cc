@@ -746,7 +746,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(POWERED_OFF, "已关机", "Powered off")                                                                                                                                                \
     X(SETTINGS_TAB_THEME, "主题", "Theme")                                                                                                                                                 \
     X(SETTINGS_TAB_LANGUAGE, "语言", "Language")                                                                                                                                           \
-    X(SETTINGS_TAB_HAPTIC, "震动", "Haptic")                                                                                                                                               \
+    X(SETTINGS_TAB_HAPTIC, "震动", "Haptic")                                                                                                                                                  \
     X(SETTINGS_SMS_VIBRATION, "短信震动", "SMS vibration")                                                                                                                                 \
     X(SETTINGS_CHARGING_CURRENT, "充电电流", "Charge current")                                                                                                                             \
     X(SETTINGS_CHARGING_FAILED, "设置失败，请重试", "Could not apply setting. Try again.")                                                                                                 \
@@ -783,7 +783,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(SETTINGS_SCREEN_MARGIN_RIGHT, "右移", "Right")                                                                                                                                       \
     X(SETTINGS_SCREEN_FULL_REFRESH_COUNT, "全刷间隔", "Full refresh interval")                                                                                                                  \
     X(SETTINGS_SCREEN_FULL_REFRESH_HINT, "每隔指定次数刷新触发一次全刷", "Trigger a full refresh after the selected number of refreshes.")                                                                \
-    X(SETTINGS_SCREEN_PAGE_EFFECT, "翻页效果", "Page transition")                                                                                                                          \
+    X(SETTINGS_SCREEN_PAGE_EFFECT, "翻页效果", "Menu transition")                                                                                                                          \
     X(SETTINGS_SCREEN_PAGE_WIPE, "推白翻页", "White wipe")                                                                                                                                 \
     X(SETTINGS_SCREEN_PAGE_DIRECT, "直接刷新", "Direct refresh")                                                                                                                           \
     X(SETTINGS_SCREEN_REFRESH_TITLE, "刷新模式", "Refresh mode")                                                                                                                           \

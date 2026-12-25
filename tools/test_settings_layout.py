@@ -34,10 +34,29 @@ assert used == set(shapes), used ^ set(shapes)
 assert "s->kind != Stroke::kEnd" in screen
 
 category = screen[screen.index("static void ShowAtelierCategory(int cat){"):screen.index("static void ShowHome(){")]
-buttons, connections = category.split("case 1:")[1].split("case 4:")[0], category.split("case 5:")[1]
+buttons, connections = category.split("case kButtonsPage:")[1].split("case kSystemPage:")[0], category.split("case kConnectionsPage:")[1]
 assert '"Connections"' in screen and "Wi-Fi & Bluetooth" not in screen
 assert "SettingsTab::kPager" in connections and "SettingsTab::kPager" not in buttons, "the page turner is in one place"
-assert connections.index("kWifi") < connections.index("kBluetooth") < connections.index("kPager") < connections.index("USB / monoleaf. Drop")
+assert connections.index("kWifi") < connections.index("kBluetooth") < connections.index("kPager")
+# 1.7.9: Import has one entry, the only language is not a setting, and everything about the buttons is one page.
+assert "monoleaf. Drop" not in screen and "kLanguage" not in category
+assert buttons.index("HomeMinimal_BuildKeyRows(page);") < buttons.index("SettingsTab::kHaptic") < buttons.index("SettingsKeysBuild(page);")
+assert "return CreateOnCategory<kButtonsPage>();" in screen.split("SettingsScreen::CreateKeys() {", 1)[1].split("\n}", 1)[0]
+home = (root.parents[1] / "home/home_minimal.cc").read_text()
+assert "HomeMinimal_CreateKeySettings" not in home + screen and home.count('SetInt("atelier_keys"') == 1
+assert "lv_timer_create(SaveKeyDraft,1000,nullptr)" in home, "tapping through the choices is one write"
+pages = re.search(r"enum AtelierPage:int\{(.*?),kAtelierPageCount\};", screen)[1].split(",")
+names = re.search(r"kAtelierCategories\[\]=\{(.*?)\};", screen)[1].split(",")
+order = re.search(r"constexpr int order\[\]=\{(.*?)\};", screen)[1].split(",")
+row_icons = re.search(r"icons\[\]=\{(.*?)\};", screen, re.S)[1].replace("\n", "").replace(" ", "").split(",")
+assert len(pages) == len(names) == len(row_icons) and sorted(order) == sorted(pages)
+assert dict(zip(pages, names))["kHomePage"] == '"Home & library"' and dict(zip(pages, row_icons))["kHomePage"] == "settings_icons::kHome"
+# One name and one order for a setting, wherever it is shown.
+quick = (root.parents[1] / "common/widgets/screen_frontlight.cc").read_text()
+sheet = (root.parents[1] / "apps/book/settings/book_settings_sheet.cc").read_text()
+assert '{"Clear","Balanced","Fast"}' in screen and '{"Clear","Balanced","Fast"}' in quick
+for text in (screen, sheet):
+    assert '{"Crisp","Strong","Medium","Light"}' in text and "Text edges" in text and "Anti-aliasing" not in text
 assert "kRowHeight = UiSy(64)" in common and "UiSy(51)" not in common
 assert "std::clamp<int>(left/" in screen
 # The first page has the letters and icons of the pages inside: SettingsCreateListRow sets the text, one constant the icons.

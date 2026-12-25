@@ -332,6 +332,7 @@ static lv_obj_t* TileCaption(lv_obj_t* parent,const char* text,int w,int lane){
     return label;
 }
 
+static int KnobPad(int track_h){return std::max(6,track_h*3/4);}
 static lv_obj_t* Slider(lv_obj_t* parent,int x,int y,int width,int height,int value,bool warmth) {
     auto* slider=lv_slider_create(parent);
     lv_obj_remove_style_all(slider);
@@ -352,7 +353,7 @@ static lv_obj_t* Slider(lv_obj_t* parent,int x,int y,int width,int height,int va
     lv_obj_set_style_border_color(slider,UiColorForeground(),LV_PART_KNOB);
     lv_obj_set_style_border_width(slider,3,LV_PART_KNOB);
     lv_obj_set_style_radius(slider,LV_RADIUS_CIRCLE,LV_PART_KNOB);
-    lv_obj_set_style_pad_all(slider,std::max(6,height*3/4),LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider,KnobPad(height),LV_PART_KNOB);
     // A taller hit area than the drawn track.
     lv_obj_set_ext_click_area(slider,std::max<int>(12,UiSy(14)));
     lv_obj_add_flag(slider,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
@@ -485,9 +486,10 @@ void ScreenFrontlightShow() {
         const int content_w=width-2*margin;
         const int icon_w=std::max<int>(40,UiSx(34));
         const int value_w=std::max<int>(64,UiSx(52));
-        const int slider_x=icon_w+gap;
-        const int slider_w=std::max(1,content_w-slider_x-value_w-gap);
         const int track_h=std::max<int>(10,UiSy(9));
+        // The knob reaches over both ends of the track: it keeps the same distance from the icon and the number.
+        const int slider_x=icon_w+gap+track_h/2+KnobPad(track_h);
+        const int slider_w=std::max(1,content_w-slider_x-value_w-gap-track_h/2-KnobPad(track_h));
         for(int i=0;i<2;++i,y+=row_h+gap){
             auto* row=Box(panel,margin,y,content_w,row_h);
             lv_obj_clear_flag(row,LV_OBJ_FLAG_CLICKABLE);

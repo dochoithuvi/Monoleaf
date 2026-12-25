@@ -73,6 +73,8 @@ struct Page {
     std::vector<PageItem> items;
 };
 
+inline constexpr int kReaderWeightMax = 6;  // Monoleaf: steps of the Weight setting
+
 struct TextStyle {
     bool inline_images = true; // 显示书籍内图片，关闭时在源位置显示插图占位文字
     bool justify = true; // 正文续行两端对齐，关闭时横排左对齐、竖排顶端对齐
@@ -81,6 +83,7 @@ struct TextStyle {
     int indent_chars = 2;                                // 首行缩进字数
     int underline_offset = 0;                            // 装饰线相对默认位置的像素偏移
     int aa_strength = BOARD_READER_AA_STRENGTH_DEFAULT;  // 抗锯齿强度：0 弱、1 中、2 强
+    int weight = 0;  // Monoleaf: how much thicker the letters are drawn, 0..kReaderWeightMax; no effect on the layout
     bool hyphenation = false; // Liang hyphenation by language; legacy split for words longer than a line.
     char hyphenation_code[3] = {0, 0, 0}; // Monoleaf: forced pattern language ("" = the book's language)
 };

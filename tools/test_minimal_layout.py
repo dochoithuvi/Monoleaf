@@ -21,7 +21,7 @@ assert "classic?status.height:0" in screen
 assert 'GetInt("home_classic",-1)' in snap and 'SetInt("home_classic",static_cast<int>(style))' in snap
 assert "kDefaultFooterMask = kBookReaderFooterPercent | kBookReaderFooterPages" in prefs
 assert "kDefaultFooterLayout = kBookReaderFooterBottom" in prefs
-assert 'const char* presets[]={"Minimal","Immersive","Classic"}' in sheet
+assert 'const char* names[]={"Off","Minimal","Full","Classic"};' in sheet  # Info bar, on the first page of the sheet
 assert "ApplyInformationGeometry(area);" in sheet
 assert "ScreenFrontlightHide();UiOpenApp(UiAppId::Settings);" in quick
 assert "ScreenFrontlightSetHomeSettingsAction" not in screen

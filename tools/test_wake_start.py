@@ -31,19 +31,18 @@ assert "pending = BookScreen::CreateBootResume;\n        return CreateOpeningPag
 app = read("sysmgmt/application.cc")
 assert "#if !METALIO_MINIMAL_UI" in app[:app.index("board.GetCamera();")].rsplit("#endif", 1)[-1]
 
-# Back from Import and Front buttons goes to the page they were opened from.
+# Back from Import and from the functions of a key goes to the page they were opened from.
 landing = read("ui/home/monoleaf_ui.cc")
 landing = landing[landing.index("static lv_obj_t* CreateTransferLanding() {"):]
 back = landing[landing.index('MlPillButton(col,"‹"'):].split("\n", 1)[0]
 assert "ScreenNavigateBack();" in back and "MlOpenTab" not in back
-assert re.search(r"static void KeyBack\(lv_event_t\*\) \{lv_async_call\(.*ScreenNavigateBack\(\);", read("ui/home/home_minimal.cc"))
+assert "return CreateOnCategory<kButtonsPage>();" in settings.split("SettingsScreen::CreateKeys() {", 1)[1].split("\n}", 1)[0]
 category = settings[settings.index("static void ShowAtelierCategory(int cat){"):settings.index("static void ShowHome(){")]
 assert "VkKey_SetScreenFactory(kScreenId,kCategoryFactories[cat]);" in category
 table = settings[settings.index("kCategoryFactories[]={"):].split("}", 1)[0].split("{", 1)[1].replace("\n", "").replace(" ", "").split(",")
-names = re.search(r"kAtelierCategories\[\]=\{(.*?)\}", settings)[1].split(",")
-for i, name in enumerate(names[:6]):  # categories 2 and 3 open a screen of their own from the first page
-    assert table[i] == ("SettingsScreen::Create" if i in (2, 3) else f"CreateOnCategory<{i}>"), name
-assert names[5] == '"Connections"'
+pages = re.search(r"enum AtelierPage:int\{(.*?)\};", settings)[1].split(",")
+assert table == ["SettingsScreen::Create" if name in ("kSyncPage", "kImportPage") else f"CreateOnCategory<{name}>"
+                 for name in pages[:pages.index("kUpdatePage")]]  # those two open a screen of their own from the first page
 for path in ROOT.rglob("*"):
     if path.suffix in (".cc", ".h"):
         text = path.read_text()

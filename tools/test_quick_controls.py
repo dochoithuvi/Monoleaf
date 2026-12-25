@@ -32,12 +32,14 @@ print("PASS quick-control state wiring and edge gesture/reader control source ch
 assert "SheetGlyph::Contents,SheetGlyph::Fonts,SheetGlyph::Bookmark,SheetGlyph::Settings" in sheet
 nav = sheet.split("// Icon-only tabs", 1)[1].split("lv_obj_update_layout(body);", 1)[0]
 assert "SheetLabel" not in nav and "names[" not in nav
-assert "AtelierSlider(body,\"Aa\",kAdjustFont" in sheet
+assert "AtelierSlider(left,\"Size\",kAdjustFont" in sheet and "AtelierSlider(right,\"Weight\"" in sheet
 assert "BuildAtelierFontFamilies(body)" in sheet
 assert "kAtelierMarginSlider" in sheet
 assert "BookmarkDeleteOne" in sheet
 # 1.4.2: only the font tab is a half sheet; contents, bookmarks and settings fill the screen.
-assert "if(standard) desired=st.settings.reader_tab==1?LV_VER_RES*(LV_HOR_RES>LV_VER_RES?72:50)/100:LV_VER_RES;" in sheet
+# 1.7.9: it is higher by the one more slider, so that the list of fonts keeps its rows.
+assert "if(standard) desired=st.settings.reader_tab!=1?LV_VER_RES" in sheet
+assert ":LV_HOR_RES>LV_VER_RES?LV_VER_RES*72/100:LV_VER_RES/2+AtelierSliderHeight()+UiSy(8);" in sheet
 assert "atelier_quick" not in sheet
 # 1.4.2: settings detail pages go back to More settings, and "Advanced settings" is gone.
 assert "bool ReadingSettingsPageBack()" in sheet and '"Advanced settings"' not in sheet
@@ -100,7 +102,7 @@ assert "y+(row_h-32)/2" not in panel
 fonts = sheet.split("static void BuildSheetFonts",1)[1].split("static bool RefreshSheetFontControls",1)[0]
 assert "auto* footer=SheetBox(body,width,pager_height)" in fonts
 assert "AddNumericRow" not in fonts
-assert "AtelierSlider(body,\"Aa\",kAdjustFont" in fonts
+assert "AtelierSlider(body,\"Size\",kAdjustFont" in fonts
 assert "⌄" not in sheet and "↕" not in sheet and "↔" not in sheet
 # Independent arithmetic checks of the fixed lanes at 470 portrait/landscape.
 for width, height in ((684,1216),(1216,684)):
@@ -114,7 +116,7 @@ for width, height in ((684,1216),(1216,684)):
     assert track > 0
 print("PASS corrected physical-layout source checks and geometry arithmetic")
 
-assert 'pages[i] == kSettingsTurning ? width : card_w' in sheet
+assert 'const int pages[] = {kSettingsRotation, kSettingsFooter,  kSettingsTapZones,  kSettingsBackground,' in sheet  # 4 x 2 cards
 assert '"Page turn"' in (root/"assets/lang_home.cc").read_text()
 assert "landscape ? 4 : 2" in sheet
 assert "active_family->members.size()==1" in sheet

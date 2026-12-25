@@ -277,7 +277,7 @@ int main() {
         assert(image->w == home_pictures::kW);
     }
     assert(rows[2]->children[1]->children[0]->text == "One book");
-    assert(page->children.back()->text == "You can change this later in Settings > Display." && page->children.back()->y >= below &&
+    assert(page->children.back()->text == "You can change this later in Settings > Home & library." && page->children.back()->y >= below &&
            page->children.back()->y + 40 <= LV_VER_RES);
     // One tap, and a second one on another row before the page is gone.
     Fire(rows[1], LV_EVENT_CLICKED); Fire(rows[2], LV_EVENT_CLICKED);

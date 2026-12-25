@@ -33,7 +33,8 @@ const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh);
 
 // Home short-click actions share the same map as the on-screen icons.
 bool HomeMinimal_HandleBottomKey(int index);
-lv_obj_t* HomeMinimal_CreateKeySettings();
+// Settings > Buttons: adds the three front keys and what each opens on Home.
+void HomeMinimal_BuildKeyRows(lv_obj_t* page);
 
 #include <string>
 // UI thread only; never reads SD during standby.
