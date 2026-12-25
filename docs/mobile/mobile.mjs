@@ -17,7 +17,7 @@ async function restartReader(loader){
   await Promise.race([pulse,pause(5000).then(()=>{throw Error("Reset signal timed out");})]);
 }
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
-import { report } from "./analytics.mjs?v=3";
+import { report } from "./analytics.mjs?v=4";
 // One version number from Monoleaf 1.1.0: tag vX.Y.Z (1.1.0 alone is tagged
 // v1.1.0-atelier-test so 1.0.x devices can update). Legacy test builds
 // v1.0.21+-atelier-test were published as public 1.0.2+; tags, URLs, hashes
@@ -39,7 +39,7 @@ const channel=()=>document.querySelector("input[name=transport]:checked").value;
 const available=()=>channel()==="webusb"?webusb:native;
 const cleanApproved=()=>mode()!=="clean"||$("#cleanConfirm").checked;
 function refresh(){
-  for(const id of ["auto","pick","confirm","file","reload","unofficial","cleanConfirm","shareStats"])$("#"+id).disabled=busy;
+  for(const id of ["auto","pick","confirm","file","reload","unofficial","cleanConfirm"])$("#"+id).disabled=busy;
   document.querySelectorAll("input[name=mode],input[name=transport],#manualBoot").forEach(el=>el.disabled=busy);
   const keep=document.querySelector('input[name=mode][value=keep]');
   keep.disabled=busy||!firmware?.keep;

@@ -36,10 +36,12 @@ assert.equal((await worker.fetch(req("/summary-v2?days=1"),env)).status,401);
 const summary=await worker.fetch(req("/summary-v2?days=1",{headers:{Authorization:"Bearer "+env.ADMIN_TOKEN}}),env);
 assert.equal(summary.status,200);assert.equal((await summary.json()).version,2);
 const {createReporter}=await import("../docs/mobile/analytics.mjs");
-let sent=[];let consent=true;
-const reporter=createReporter({origin:"https://example.workers.dev",platform:"desktop",consented:()=>consent,uuid:()=>base.id,delay:async()=>{},send:async(url,opts)=>{sent.push([url,JSON.parse(opts.body)]);return {status:sent.length===1?503:200,ok:sent.length!==1};}});
+let sent=[];
+const reporter=createReporter({origin:"https://example.workers.dev",platform:"desktop",uuid:()=>base.id,delay:async()=>{},send:async(url,opts)=>{sent.push([url,JSON.parse(opts.body)]);return {status:sent.length===1?503:200,ok:sent.length!==1};}});
 await reporter("attempt",base.version,base.mode,v2.operation_id);assert.equal(sent.length,2);assert.deepEqual(sent[0],sent[1]);
-consent=false;await reporter("verified",base.version,base.mode,v2.operation_id);assert.equal(sent.length,2);
+assert.deepEqual(Object.keys(sent[0][1]).sort(),["event","id","mode","operation_id","platform","source","version"]); // only the seven anonymous fields
+await reporter("verified",base.version,base.mode,v2.operation_id);assert.equal(sent.length,3);
+let none=0;await createReporter({origin:"",platform:"desktop",uuid:()=>base.id,send:async()=>{none++;}})("page_view");assert.equal(none,0); // not configured: nothing sent
 console.log("PASS: V2 event validation, timezone, private summary and stable retry IDs");
 
 const {DatabaseSync}=await import("node:sqlite");
