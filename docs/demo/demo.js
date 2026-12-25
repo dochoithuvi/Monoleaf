@@ -331,7 +331,7 @@ $("keyPower").addEventListener("pointerleave", () => clearTimeout(powerHold));
 const EMBED = document.documentElement.classList.contains("embed");
 function fit() {
   if (EMBED) {   // the iframe in the installer page: the device fills it, under the demo label
-    scale = Math.max(.2, Math.min((window.innerWidth - 32) / W, (window.innerHeight - 112) / H));
+    scale = Math.max(.2, Math.min((window.innerWidth - 32) / W, (window.innerHeight - 124) / H));
     wrap.style.width = Math.round(W * scale) + "px"; wrap.style.height = Math.round(H * scale) + "px";
     screen.style.transform = `scale(${scale})`; return;
   }
