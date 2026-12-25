@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.7.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.4)**
+> **Updating to [Monoleaf 1.7.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.5)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -101,6 +101,7 @@ Only the reading position is synced, not books or settings. It can be approximat
 
 | Version | Highlights |
 | --- | --- |
+| [1.7.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.5) | Wi-Fi goes off soon after its last use while you read, a leaf shows while the reader starts, and the first start asks which Home you want. |
 | [1.7.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.4) | Library, Settings and the Fonts sheet appear in one drawing, a new font or size comes together with the text, long chapters are not read again from their start. |
 | [1.7.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.3) | Library covers saved on the card at the size they are shown, prepared sooner after a start, sleep or a book. |
 | [1.7.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.2) | The Library opens with its covers, prepared while Home is shown; Settings has one text and icon size throughout. |
