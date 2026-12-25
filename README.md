@@ -21,6 +21,24 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 
 <p align="center"><em>Some screens show earlier builds.</em></p>
 
+### Choose your Home
+
+The first start asks which Home you want. One tap opens it, and **Settings → Display → Home layout** changes it at any time.
+
+<p align="center">
+  <a href="docs/images/home-choice.webp"><img src="docs/images/home-choice.webp" alt="Two Monoleaf screens: the leaf shown while the reader starts, and the Choose your Home page with Minimal, Classic and One book" width="720"></a>
+</p>
+
+<p align="center"><em>Left: the start screen. Right: the page shown once, from version 1.7.5. Drawn on a computer, not photographed; the books are made up.</em></p>
+
+| Home | What it shows |
+| --- | --- |
+| **Minimal** | The current book, its progress and your recent covers, without a status bar. |
+| **Classic** | The current book with progress and reading time, the time and battery on top, and shortcuts above the front buttons. |
+| **One book** | One large cover with the pages still to read beside it, the time and your reading streak. |
+
+If you had already chosen a Home before 1.7.5, the page does not appear. Leaving it with Home or Back keeps Minimal.
+
 ## Features
 
 | Screen | What it does |
@@ -28,7 +46,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 | Home | Cover, title, author, progress, reading time and streak, with shortcuts that line up with the device buttons. |
 | Reader | Adjustable fonts, spacing, margins, text weight, hyphenation, italic and bold words and reading information. |
 | Library | Books and audiobooks with cover thumbnails, or books as a plain list of titles, authors and progress (Settings → Display → Library view). |
-| One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it in Settings. |
+| One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it at the first start or in Settings → Display. |
 | Audiobooks | Local MP3 files, one folder for each book (`Author/Book` works too), with the cover from the MP3 file or a picture in the folder, seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
 | Sleep | Calendar date, reading summary, current book and progress. |
 | Import | USB or Wi-Fi transfer, microSD scan, and OPDS catalogs (Project Gutenberg and Unglue.it by default). |
