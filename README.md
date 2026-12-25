@@ -61,7 +61,7 @@ Both installers include **Backup & restore**.
 - **Back up:** connect the reader, select “Back up full flash (.bin)” and keep the 16 MiB file somewhere safe. It holds the firmware and internal data, not the microSD card or eFuses. It may contain private credentials, so never share it.
 - **Restore:** select a backup from the same physical reader, confirm that all flash will be overwritten, then select “Restore full flash”. Keep the cable connected and the screen awake.
 
-Encrypted or secure-boot devices are unsupported, and hardware qualification is pending.
+Encrypted or secure-boot devices are unsupported. Full backup and restore still needs a test on a real device.
 
 ### Advanced: command-line recovery
 
