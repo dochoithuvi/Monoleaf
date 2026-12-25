@@ -87,7 +87,7 @@ function toast(text) {
 
 // ---------- screens ----------
 function bootView() {
-  return `<div class="s center" style="left:0;right:0;top:360px"><img src="./leaf.png" width="260" height="348" alt=""></div>
+  return `<div class="s center" style="left:0;right:0;top:360px"><img src="./leaf.png" width="260" height="348" alt="" draggable="false"></div>
   <div class="s center" style="left:0;right:0;top:795px;font:600 78px/1 Georgia,serif;letter-spacing:1px">monoleaf.</div>
   <div class="s center" style="left:0;right:0;top:880px;font:500 26px/1 system-ui,sans-serif;letter-spacing:2px">A quieter way to read.</div>`;
 }
@@ -106,7 +106,7 @@ function chooserView() {
 function homeMinimal() {
   const b = BOOKS[st.current];
   return `<div class="s wordmark" style="left:36px;top:20px">monoleaf.</div>
-  <div class="s tap" data-act="qc" style="left:562px;top:8px;width:86px;height:68px;display:flex;align-items:center;justify-content:center"><div style="width:18px;height:18px;border-right:3px solid #1d1d1b;border-bottom:3px solid #1d1d1b;transform:rotate(45deg);margin-top:-8px"></div></div>
+  <div class="s tap" data-act="qc" role="button" aria-label="Quick controls" style="left:562px;top:8px;width:86px;height:68px;display:flex;align-items:center;justify-content:center"><div style="width:18px;height:18px;border-right:3px solid #1d1d1b;border-bottom:3px solid #1d1d1b;transform:rotate(45deg);margin-top:-8px"></div></div>
   <div class="s rule" style="left:36px;top:88px;width:612px"></div>
   <div class="s caps center" style="left:36px;top:110px;width:612px">Currently reading</div>
   <div class="tap" data-act="open:${st.current}">${cover(b,158,145,368,522)}</div>
@@ -316,7 +316,8 @@ function act(a) {
 // ---------- input: taps and swipes, in screen pixels ----------
 let scale = 1, down = null;
 const toScreen = e => { const r = wrap.getBoundingClientRect(); return {x:(e.clientX - r.left) / scale, y:(e.clientY - r.top) / scale}; };
-wrap.addEventListener("pointerdown", e => { down = {...toScreen(e), cx:e.clientX, cy:e.clientY, t:e.target}; });
+wrap.addEventListener("pointerdown", e => { down = {...toScreen(e), cx:e.clientX, cy:e.clientY, t:e.target}; try { wrap.setPointerCapture(e.pointerId); } catch {} });
+wrap.addEventListener("dragstart", e => e.preventDefault());
 wrap.addEventListener("pointerup", e => {
   if (!down) return; const start = down; down = null;
   if (st.view === "boot") return;
