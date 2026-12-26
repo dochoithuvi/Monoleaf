@@ -852,6 +852,10 @@ static void OnTimer(lv_timer_t*) {
        !MonoleafBookGetReady(s.path))MonoleafLibrary_GetReady();
 }
 
+void HomeMinimal_GetReadyNext() {
+    if (s.root != nullptr && s.timer != nullptr) lv_timer_ready(s.timer);
+}
+
 /* ---------- Dựng giao diện ---------- */
 
 // Native panel coordinates; calibrated provisionally from the front photo.

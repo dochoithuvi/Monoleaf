@@ -69,10 +69,10 @@ static font_pool::Pool<TtfRuntime> s_spare_fonts;
 static std::atomic<unsigned> s_spare_mount{0};             // the card they were opened from
 static std::mutex s_spare_letters_mutex;
 static std::vector<uint32_t> s_spare_letters;              // of the page on the screen
-static constexpr size_t kMaxSpareFonts = 8;
+static constexpr size_t kMaxSpareFonts = 6;
 // A spare font takes about 0.7 MB when it is ready and up to 2 MB more while it is opened. Below this much free PSRAM no
 // other one is opened: the memory belongs to the pages.
-static constexpr size_t kSpareFontFreeBytes = 9 * 1024 * 1024 / 2;
+static constexpr size_t kSpareFontFreeBytes = 5 * 1024 * 1024;
 static constexpr size_t kSpareFontFreeInternalBytes = 72 * 1024;  // its task and queue are there, about 1 KB each
 
 // Monoleaf 1.7.8: the reading font while no book is open. The one of the book that was left stays, or Home opens it, so
@@ -316,13 +316,17 @@ void PollSpareBookFonts(bool shown, bool idle) {
     static bool settled = false;
     static int shown_scroll = 0, shown_size = 0;
     static unsigned shown_revision = 0;
+    static std::string shown_file, left_file;  // the font in use, and the one before it
+    static bool size_changed = false;          // the last change was one of the size
     const auto& settings = Book_State().settings;
     // Fonts from a card that was taken out are not used again.
     if (!s_spare_fonts.Empty() && s_spare_mount.load() != SdAccessMountGeneration()) {
         shown = false;
     }
     if (!shown) {
-        settled = false;
+        settled = size_changed = false;
+        shown_file.clear();
+        left_file.clear();
         if (s_spare_fonts.Empty()) {
             return;
         }
@@ -338,26 +342,29 @@ void PollSpareBookFonts(bool shown, bool idle) {
         }
         settled = true;
         shown_scroll = scroll;
-        shown_size = size;
         shown_revision = revision;
     }
     try {
         std::vector<font_pool::Key> keys;
         if (shown) {
             const std::string current = BookReaderPrefsFontFile();
+            const int size = BookReaderPrefsFontSize();
+            if (shown_file.empty()) {
+                shown_file = current;
+            } else if (shown_file != current) {
+                left_file = std::exchange(shown_file, current);
+                size_changed = false;
+            } else if (shown_size != size) {
+                size_changed = true;
+            }
+            shown_size = size;
             const auto& limits = GetUiResourceProfile();
-            if (shown_size > 0) {  // [+] and [-]
-                for (const int size : {shown_size + 1, shown_size - 1}) {
-                    if (size >= limits.reader_font_min && size <= limits.reader_font_max) {
-                        keys.push_back({current, size});
-                    }
-                }
-            }
-            for (auto& file : ReadingSheetNextFonts()) {
-                if (keys.size() < kMaxSpareFonts && file != current && IsTtfFileName(file.c_str())) {
-                    keys.push_back({std::move(file), BookFontSizeForChoice()});
-                }
-            }
+            auto files = ReadingSheetNextFonts();
+            files.erase(std::remove_if(files.begin(), files.end(),
+                                       [](const std::string& file) { return !IsTtfFileName(file.c_str()); }),
+                        files.end());
+            keys = font_pool::NextChoices(current, size, limits.reader_font_min, limits.reader_font_max, std::move(files),
+                                          BookFontSizeForChoice(), left_file, size_changed, kMaxSpareFonts);
             auto letters = LettersOnScreen();
             {
                 std::lock_guard<std::mutex> lock(s_spare_letters_mutex);

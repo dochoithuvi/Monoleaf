@@ -19,6 +19,8 @@
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/reader/book_reader_body.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/home/home_minimal.h"
 
 struct ReadyWork {
     std::string book;  // empty: not needed
@@ -39,6 +41,7 @@ static void MakeReady(void* data) {
         }
     }
     s_running.store(false);
+    ScreenLvAsync([](void*) { HomeMinimal_GetReadyNext(); }, nullptr);
     vTaskDeleteWithCaps(nullptr);
 }
 

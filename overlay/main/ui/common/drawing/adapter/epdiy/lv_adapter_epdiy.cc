@@ -354,6 +354,7 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
     const int disp_w = (int)lv_display_get_horizontal_resolution(disp);
     const int disp_h = (int)lv_display_get_vertical_resolution(disp);
     const int64_t copy_from_us = esp_timer_get_time();
+    frame_hold::AddChanged(area->x1, area->y1, area->x2, area->y2);
     // Full refresh drives every pixel, but preserves the complete rendered target.
     // A partial invalidation must never erase the rest of the framebuffer.
     if (lv_display_get_color_format(disp) == LV_COLOR_FORMAT_I1) {

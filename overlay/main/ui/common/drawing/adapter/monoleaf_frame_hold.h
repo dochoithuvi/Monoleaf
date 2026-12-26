@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <esp_log.h>
 #include <esp_timer.h>
 
 /**
@@ -41,8 +42,38 @@ inline void End() { until_us.store(0); }
 inline void SetWhole(bool complete) { whole.store(complete); }
 inline bool TakeWhole() { return whole.exchange(false); }
 
+// UI task: the part of the screen the frame changes, in its order left, top, right, bottom.
+inline int changed[4] = {};
+inline bool changed_new = true;
+
+/** @brief UI task: one of the areas of the frame that is being drawn. */
+inline void AddChanged(int x1, int y1, int x2, int y2) {
+    if (changed_new) {
+        changed[0] = x1, changed[1] = y1, changed[2] = x2, changed[3] = y2;
+        changed_new = false;
+        return;
+    }
+    if (x1 < changed[0]) changed[0] = x1;
+    if (y1 < changed[1]) changed[1] = y1;
+    if (x2 > changed[2]) changed[2] = x2;
+    if (y2 > changed[3]) changed[3] = y2;
+}
+
+/**
+ * @brief UI task: a page had to wait for the panel, which was still showing the frame before it. Says which one that was,
+ *        for a page that is slow only now and then.
+ */
+inline void LogWait(const char* tag, int64_t waited_us) {
+    if (waited_us >= 100000) {
+        ESP_LOGI(tag, "perf waited for the panel ms=%d frame=%d,%d-%d,%d drawn_ago=%d", static_cast<int>(waited_us / 1000),
+                 changed[0], changed[1], changed[2], changed[3],
+                 static_cast<int>((esp_timer_get_time() - drawn_us.load()) / 1000));
+    }
+}
+
 /** @brief UI task: a frame was given to the panel. */
 inline void Drawn() {
+    changed_new = true;
     drawn_us.store(esp_timer_get_time());
     frames.fetch_add(1);
 }

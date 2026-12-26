@@ -119,7 +119,7 @@ print("PASS corrected physical-layout source checks and geometry arithmetic")
 assert 'const int pages[] = {kSettingsRotation, kSettingsFooter,  kSettingsTapZones,  kSettingsBackground,' in sheet  # 4 x 2 cards
 assert '"Page turn"' in (root/"assets/lang_home.cc").read_text()
 assert "landscape ? 4 : 2" in sheet
-assert "active_family->members.size()==1" in sheet
+assert "family && family->size()==1" in sheet
 assert "if(!st.settings.font_multi){BuildAtelierFontFamilies(body);return;}" in sheet
 assert "BookReaderPrefsSetMarginPreset(value)" in sheet
 assert "kBookmarkRemoveOne" in sheet

@@ -239,3 +239,16 @@ Host tests (`tools/test_home_kept_covers.py`, `tools/test_home_cover_boot.py`, `
 - Timed page turn; sleep, wake, restart and power off; the update from the previous version and back.
 
 Removed from the firmware: the assistant with its voice connection, online read-aloud, the factory and ageing tests, the camera, the Opus library and the log upload to a server that does not exist here. MP3 playback, Bluetooth audio and the logs on the card stay. The partition layout, the panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## 1.8.1 — font choices that change the open sheet, Display in one picture
+
+Host tests (`tools/test_font_marks.py`, `tools/test_font_pool.py`, `tools/test_settings_speed.py`, `tools/test_quick_controls.py`) only. To record on a device:
+
+- Fonts tab, portrait and landscape: ten fonts one after the other, then back to the one before, then five sizes and five weights. One black card at a time, the styles of the right family, no grey left of the old card. `perf marks`, `perf seen` and `ready=` lines compared with 1.8.0.
+- A family with one style after one with four and the other way round; a long press on a style; the pages of a long font list; a font from another page of the list; a bitmap font.
+- PSRAM free and largest block after ten fonts; any `@@@ALLOC` line, now with `last=`, `caps=` and `psram=`.
+- Settings > Display opened five times and a tap right after its picture; scroll to its end. `perf waited for the panel` lines: which part of the screen (`frame=`) and how long.
+- Library opened ten seconds after the start and five seconds after a wake: covers from memory (`memory=` in `library covers`).
+- The stock bookshelf in its reading layout: hold a book, select two, Back leaves the selection; Back and the page keys outside it as before.
+
+The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

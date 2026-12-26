@@ -2,6 +2,7 @@
 //   logic  the pool itself, with fonts that only count (ThreadSanitizer)
 //   fonts  the pool with the real font runtime, FreeType and font files (AddressSanitizer)
 #undef NDEBUG
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <chrono>
@@ -43,7 +44,42 @@ struct Ops {
 using Pool = font_pool::Pool<Font>;
 static void Close(Font* font) { --alive, delete font; }
 
+static std::string Names(const std::vector<Key>& keys) {
+    std::string text;
+    for (const auto& key : keys) text += key.file + std::to_string(key.size) + " ";
+    return text;
+}
+static void Choices() {
+    using font_pool::NextChoices;
+    const std::vector<std::string> near = {"b", "c", "d", "e", "a"};
+    // The Fonts sheet was just opened, or another font was chosen: the next fonts come before [+] and [-].
+    assert(Names(NextChoices("a", 40, 20, 60, near, 40, "", false, 6)) == "b40 c40 a41 a39 d40 e40 ");
+    // The font that was left is often chosen again, to compare; it is still there.
+    assert(Names(NextChoices("a", 40, 20, 60, near, 40, "e", false, 6)) == "e40 b40 a41 a39 c40 d40 ");
+    assert(Names(NextChoices("a", 40, 20, 60, near, 40, "gone", false, 3)) == "b40 c40 a41 ");
+    // Who changes the size goes on with it.
+    assert(Names(NextChoices("a", 40, 20, 60, near, 40, "e", true, 4)) == "a41 a39 e40 b40 ");
+    // At the ends of the range, with a bitmap font (it has no size), and with nothing else on the card.
+    assert(Names(NextChoices("a", 60, 20, 60, {}, 60, "", false, 6)) == "a59 ");
+    assert(Names(NextChoices("a", 20, 20, 60, {"a"}, 20, "a", true, 6)) == "a21 ");
+    assert(Names(NextChoices("a.ef", 0, 20, 60, {"b"}, 40, "", false, 6)) == "b40 ");
+    assert(NextChoices("a", 40, 20, 60, near, 40, "", false, 0).empty());
+    // Going through the fonts one after the other finds each one ready, also when only two were made ready meanwhile.
+    std::vector<std::string> cards = {"a", "b", "c", "d", "e", "f"};
+    std::string used = "a", left;
+    for (int step = 0; step < 12; ++step) {
+        auto files = cards;
+        std::rotate(files.begin(), std::find(files.begin(), files.end(), used) + 1, files.end());
+        const auto keys = NextChoices(used, 40, 20, 60, files, 40, left, false, 6);
+        const std::string next = files.front();
+        const auto at = std::find(keys.begin(), keys.end(), Key{next, 40});
+        assert(at - keys.begin() < 2);
+        left = std::exchange(used, next);
+    }
+}
+
 int main() {
+    Choices();
     const auto never = [] { assert(!"nothing to wait for"); };
     {   // Opened in the order of the list, taken out ready, and never opened twice.
         Pool pool;

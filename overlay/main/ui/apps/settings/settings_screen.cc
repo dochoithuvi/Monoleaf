@@ -294,10 +294,7 @@ static void BuildTab(SettingsTab id) {
     s_ui.content_built = true;
 }
 
-static void CancelDisplayRest();
-
 static void TearDownActiveTab() {
-    CancelDisplayRest();
     if (s_ui.content_page == nullptr || !s_ui.content_built || s_ui.active_tab < 0 || s_ui.active_tab >= kTabCount) {
         return;
     }
@@ -324,7 +321,11 @@ static void LogPageSeen() {
 }
 static void PageBuilt(const char* name, int64_t started_us) {
     s_page_from_us = started_us;
-    ESP_LOGI(TAG, "perf page %s built_ms=%d", name, static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+    const int64_t built_us = esp_timer_get_time() - started_us;
+    ESP_LOGI(TAG, "perf page %s built_ms=%d", name, static_cast<int>(built_us / 1000));
+    if (built_us >= 250000) {
+        frame_hold::LogWait(TAG, built_us);  // its settings can only be read when the panel is not being written
+    }
     if (lv_obj_get_screen(s_ui.content_page) == lv_screen_active()) {
         // Within the open screen the page is complete here; the panel need not wait for more of it.
         frame_hold::SetWhole(true);
@@ -721,51 +722,10 @@ static void DisplayPictures(lv_obj_t* page){
     SettingsCreateSectionHint(section,"Sharp UI text smooths the letters of the menus. Smooth image tones keeps the detail of dark pictures.");
 }
 static void DisplayMore(lv_obj_t* page){DisplayRows(page,{SettingsTab::kFont,SettingsTab::kScreen});}
-// The page is longer than the screen. What the first screen shows is made first; the rest follows while the panel draws it.
-static constexpr void (*kDisplaySections[])(lv_obj_t*)={DisplayLight,DisplayRefresh,DisplayTextEdges,DisplayPictures,DisplayMore};
-static constexpr int kDisplaySectionCount=sizeof(kDisplaySections)/sizeof(kDisplaySections[0]);
-static constexpr uint32_t kDisplayRestPollMs=30,kDisplayRestLatestMs=1500;
-static lv_timer_t* s_display_rest=nullptr;  // sections are still to come
-static lv_obj_t* s_display_space=nullptr;   // keeps their place, so that the scroll bar is right from the start
-static int s_display_next=0,s_display_space_h=0;
-static uint32_t s_display_frames=0,s_display_opened=0;
-static void CancelDisplayRest(){
-    if(s_display_rest)lv_timer_delete(s_display_rest);
-    s_display_rest=nullptr;s_display_space=nullptr;
-}
-static void BuildDisplayRest(lv_timer_t* timer){
-    // The first picture goes to the panel first; without one the page is completed anyway.
-    if(timer&&frame_hold::frames.load()==s_display_frames&&lv_tick_elaps(s_display_opened)<kDisplayRestLatestMs)return;
-    auto* page=s_ui.content_page;
-    const int64_t started_us=esp_timer_get_time();
-    if(s_display_space)lv_obj_delete(s_display_space);
-    CancelDisplayRest();
-    const uint32_t first=lv_obj_get_child_count(page);
-    while(s_display_next<kDisplaySectionCount)kDisplaySections[s_display_next++](page);
-    lv_obj_update_layout(page);
-    auto* top=lv_obj_get_child(page,first);
-    auto* last=lv_obj_get_child(page,-1);
-    s_display_space_h=lv_obj_get_y(last)+lv_obj_get_height(last)-lv_obj_get_y(top);
-    ESP_LOGI(TAG,"perf display rest ms=%d",static_cast<int>((esp_timer_get_time()-started_us)/1000));
-}
+// Made whole at once: the lower part takes 20 ms, and a picture of its own for it keeps the panel busy for 0.8 s, just when
+// the next tap comes.
 static void BuildAtelierDisplay(lv_obj_t* page){
-    CancelDisplayRest();
-    s_display_next=0;
-    int bottom=0;
-    const int height=lv_obj_get_height(page);
-    do{
-        kDisplaySections[s_display_next++](page);
-        lv_obj_update_layout(page);
-        auto* last=lv_obj_get_child(page,-1);
-        bottom=lv_obj_get_y(last)+lv_obj_get_height(last);
-    }while(s_display_next<kDisplaySectionCount&&bottom<height);
-    if(s_display_next==kDisplaySectionCount)return;
-    s_display_space=MlBox(page,false);
-    lv_obj_set_size(s_display_space,1,s_display_space_h>0?s_display_space_h:height);
-    s_display_frames=frame_hold::frames.load();
-    s_display_opened=lv_tick_get();
-    s_display_rest=lv_timer_create(BuildDisplayRest,kDisplayRestPollMs,nullptr);
-    if(!s_display_rest)BuildDisplayRest(nullptr);
+    DisplayLight(page);DisplayRefresh(page);DisplayTextEdges(page);DisplayPictures(page);DisplayMore(page);
 }
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=kUpdatePage)return;
@@ -1036,7 +996,6 @@ static lv_obj_t* CreateInternal() {
     s_keys_tab_name = LangString_SETTINGS_KEYS_GESTURES;
     s_font_tab_name = LangString_SETTINGS_FONT_SYSTEM_FONT;
     s_screen_tab_name = "Advanced screen settings";  // what is left of it: menu transition, calibration, black depth
-    CancelDisplayRest();  // of a Settings screen that is still there
     s_ui = {};
 
     lv_obj_t* scr = lv_obj_create(nullptr);

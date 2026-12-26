@@ -63,9 +63,6 @@ static bool CancelBookBatchForKey(const char* key) {
     const char* screen = VkKey_ActiveScreen();
     const auto& st = Book_State();
     if (std::strcmp(screen, kScreenBookshelf) == 0 && (st.shelf.shelf_multi || ShelfDeleteBusy())) {
-        if (st.shelf.reading_layout && std::strcmp(key, "vk_prev") == 0) {
-            return false;
-        }
         BookLvAsync([](void*) { OnShelfMultiCancel(nullptr); });
         return true;
     }

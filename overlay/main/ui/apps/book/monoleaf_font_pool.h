@@ -24,6 +24,41 @@ struct Key {
     bool operator==(const Key& other) const { return size == other.size && file == other.file; }
 };
 
+/**
+ * @brief The next choices of the Fonts sheet, most likely first: the fonts next to the one in use, the one that was left for
+ *        it, and [+] and [-]. Who changes the size is more likely to go on with that.
+ * @param files other fonts, nearest first
+ * @param left the font that was in use before, or empty
+ */
+inline std::vector<Key> NextChoices(const std::string& current, int size, int size_min, int size_max,
+                                    std::vector<std::string> files, int file_size, const std::string& left,
+                                    bool size_changed, size_t most) {
+    files.erase(std::remove(files.begin(), files.end(), current), files.end());
+    const auto before = std::find(files.begin(), files.end(), left);
+    if (before != files.end()) {
+        std::rotate(files.begin(), before, before + 1);
+    }
+    std::vector<Key> keys;
+    size_t next = 0;
+    const auto add_files = [&](size_t count) {
+        for (; count > 0 && next < files.size() && keys.size() < most; --count, ++next) {
+            keys.push_back({std::move(files[next]), file_size});
+        }
+    };
+    if (!size_changed) {
+        add_files(2);
+    }
+    if (size > 0) {
+        for (const int other : {size + 1, size - 1}) {
+            if (other >= size_min && other <= size_max && keys.size() < most) {
+                keys.push_back({current, other});
+            }
+        }
+    }
+    add_files(files.size());
+    return keys;
+}
+
 template <typename Font>
 class Pool {
 public:

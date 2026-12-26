@@ -66,3 +66,6 @@ bool HomeMinimal_IsClassic();
 bool HomeMinimal_IsOneBook();
 // UI task: the next Home asks for its cover again, at the size the new style shows.
 void HomeMinimal_OnStyleChanged();
+// UI task: the last book is ready to be opened; the first page of the Library is prepared next, without waiting for the
+// next look of the timer.
+void HomeMinimal_GetReadyNext();

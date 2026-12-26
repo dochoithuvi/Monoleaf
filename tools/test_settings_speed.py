@@ -5,6 +5,7 @@ counts pictures and compares pixels; how long a picture takes on the panel is fo
 """
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+import re
 import shutil
 import subprocess
 import tempfile
@@ -175,54 +176,6 @@ int main(){
 }
 """
 
-display_program = clock + r"""
-#include <algorithm>
-#include <vector>
-#define LV_PART_MAIN 0
-struct lv_obj_t{std::vector<lv_obj_t*> children;int h=0,y=0,built=0;};
-struct lv_timer_t{void(*run)(lv_timer_t*);};
-static lv_timer_t* timer=nullptr;static bool timers=true;
-static lv_timer_t* lv_timer_create(void(*run)(lv_timer_t*),uint32_t,void*){assert(!timer);return timers?timer=new lv_timer_t{run}:nullptr;}
-static void lv_timer_delete(lv_timer_t* t){assert(t==timer);delete t;timer=nullptr;}
-static uint32_t lv_tick_get(){return uint32_t(now_us/1000);}static uint32_t lv_tick_elaps(uint32_t t){return lv_tick_get()-t;}
-static int height=600;static lv_obj_t page_;static struct{lv_obj_t* content_page=&page_;}s_ui;
-static int lv_obj_get_height(lv_obj_t* o){return o==&page_?height:o->h;}static int lv_obj_get_y(lv_obj_t* o){return o->y;}
-static uint32_t lv_obj_get_child_count(lv_obj_t* o){return o->children.size();}
-static lv_obj_t* lv_obj_get_child(lv_obj_t* o,int i){return o->children.at(i<0?o->children.size()+i:i);}
-static void lv_obj_update_layout(lv_obj_t* o){int y=0;for(auto* c:o->children){c->y=y;y+=c->h+8;}}
-static void lv_obj_delete(lv_obj_t* o){auto& c=page_.children;const auto at=std::find(c.begin(),c.end(),o);assert(at!=c.end());c.erase(at);delete o;}
-static lv_obj_t* Add(int h,int id){auto* o=new lv_obj_t{{},h,0,id};page_.children.push_back(o);return o;}
-static lv_obj_t* MlBox(lv_obj_t*,bool){return Add(0,0);}static void lv_obj_set_size(lv_obj_t* o,int,int h){o->h=h;}
-static void DisplayLight(lv_obj_t*){Add(110,1);}static void DisplayRefresh(lv_obj_t*){Add(200,2);Add(200,2);}
-static void DisplayTextEdges(lv_obj_t*){Add(200,3);}static void DisplayPictures(lv_obj_t*){Add(436,4);}
-static void DisplayMore(lv_obj_t*){Add(192,5);}
-""" + part(screen, "static constexpr void (*kDisplaySections[])", "static void ShowAtelierCategory(int cat){") + r"""
-static int Bottom(){auto* last=page_.children.back();return last->y+last->h;}
-static void Clean(){CancelDisplayRest();for(auto* c:page_.children)delete c;page_.children.clear();}
-static std::vector<int> Order(){std::vector<int> o;for(auto* c:page_.children)o.push_back(c->built);return o;}
-int main(){
-    const std::vector<int> whole={1,2,2,3,4,5};
-    BuildAtelierDisplay(&page_);lv_obj_update_layout(&page_);
-    // The screen is full, and the later sections wait for the first picture.
-    assert(timer&&page_.children.size()<whole.size()&&page_.children.back()->built==0);
-    auto* space=page_.children.back();assert(space->y>=height);
-    timer->run(timer);assert(timer);now_us+=300000;timer->run(timer);assert(timer);
-    frame_hold::Drawn();timer->run(timer);assert(!timer&&Order()==whole);const int full=Bottom();
-    // The next time the scroll bar is right from the first picture on.
-    Clean();BuildAtelierDisplay(&page_);lv_obj_update_layout(&page_);assert(timer&&Bottom()==full);
-    // Leaving the page before the rest is there leaves nothing behind.
-    Clean();assert(!timer);
-    // Nothing is drawn (the screen is asleep, or the page was opened behind another one): it is completed anyway.
-    BuildAtelierDisplay(&page_);now_us+=1501000;timer->run(timer);assert(!timer&&Order()==whole&&Bottom()==full);
-    // Chosen a second time while it is open: built once.
-    Clean();BuildAtelierDisplay(&page_);Clean();BuildAtelierDisplay(&page_);frame_hold::Drawn();timer->run(timer);assert(Order()==whole);
-    // No timer to be had, and a screen that shows everything: the page is whole at once.
-    Clean();timers=false;BuildAtelierDisplay(&page_);assert(Order()==whole);
-    Clean();height=5000;BuildAtelierDisplay(&page_);assert(Order()==whole);
-    Clean();std::cout<<"display page ok\n";
-}
-"""
-
 above_program = r"""
 #include "page_text_raster.h"
 #include <cassert>
@@ -276,18 +229,22 @@ with tempfile.TemporaryDirectory(prefix="monoleaf-settings-") as directory:
     shutil.copy(main / "infra/mono_ink.h", folder / "infra/mono_ink.h")
     with ThreadPoolExecutor(4) as pool:
         jobs = [pool.submit(build, folder, *job) for job in (
-            ("fonts", font_program), ("change", change_program), ("display", display_program),
+            ("fonts", font_program), ("change", change_program),
             ("above", above_program, [folder / "page_text_raster.cc"]))]
         print("; ".join(job.result() for job in jobs))
 
-# The page that waits for its lower part is given up wherever the page is left.
 # The firmware build refuses these: the reader's core and what lies under it do not use the screens' files.
 for layer in ("business", "infra"):
     for source in (main / layer).rglob("*"):
         if source.suffix in {".cc", ".h", ".c"}:
             assert '#include "ui/' not in source.read_text(encoding="utf-8"), source
-assert "CancelDisplayRest();" in part(screen, "static void TearDownActiveTab() {", "\n}")
-assert part(screen, "static lv_obj_t* CreateInternal() {", "s_ui = {};").rstrip().endswith("still there")
+# 1.8.1: Settings > Display is made whole. A second picture for its lower part kept the next tap waiting for the panel.
+display = part(screen, "static void BuildAtelierDisplay(lv_obj_t* page){", "\n}")
+assert re.findall(r"(\w+)\(page\);", display) == [
+    "DisplayLight", "DisplayRefresh", "DisplayTextEdges", "DisplayPictures", "DisplayMore"]
+assert "lv_timer_create" not in part(screen, "static void DisplayMore(", "static void ShowAtelierCategory(int cat){")
+# A page that had to wait for the panel says in the log which picture it waited for.
+assert "frame_hold::LogWait(TAG, built_us);" in part(screen, "static void PageBuilt(", "\n}")
 assert "BuildAtelierDisplay(page);" in part(screen, "static void ShowAtelierCategory(int cat){", "static void ShowHome(){")
 # One picture for a chosen font or size: the sheet is not drawn before the text, and not again after it.
 select = part(fonts, "void OnSheetFontSelect(lv_event_t* e) {", "\n}")
