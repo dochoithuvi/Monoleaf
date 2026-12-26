@@ -226,7 +226,7 @@ Host tests (`tools/test_text_weight.py`, `tools/test_settings_layout.py`, `tools
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## Next version — covers that stay on Home, parts nothing uses
+## 1.8.0 — covers that stay on Home, parts nothing uses
 
 Host tests (`tools/test_home_kept_covers.py`, `tools/test_home_cover_boot.py`, `tools/test_trimmed_features.py`) only. To record on a device:
 
