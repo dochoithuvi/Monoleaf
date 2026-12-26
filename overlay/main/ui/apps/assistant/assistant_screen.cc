@@ -1,3 +1,4 @@
+#include "infra/monoleaf_config.h"
 #include "ui/home/home_minimal.h"
 #include <cstring>
 #include <new>
@@ -538,10 +539,12 @@ lv_obj_t* AssistantScreen::Create() {
     return scr;
 }
 
+#if !METALIO_MINIMAL_UI  // in the minimal firmware both are in conversation_presentation.h
 bool ConversationPresentation::IsActive() {
     // 主事件循环 / SetStatus 会跨线程调用；勿 lv_obj_is_valid / lv_screen_active
     return Assistant_State().active.load(std::memory_order_acquire) && !s_standby.load();
 }
+#endif
 
 void ConversationPresentation::SetStandby(bool standby) {
     if ((!Assistant_State().active.load() && !s_network_hold) || s_standby.exchange(standby) == standby) {
@@ -647,11 +650,8 @@ void ConversationPresentation::FinishPhotoQuestion() {
     }
 }
 
+#if !METALIO_MINIMAL_UI
 void ConversationPresentation::RequestOpen() {
-#if METALIO_MINIMAL_UI
-    ESP_LOGI(TAG, "assistant disabled in minimal UI");
-    return;
-#endif
     auto* adapter = LVAdapterDisplay::Instance();
     if (adapter == nullptr || !adapter->IsReady()) {
         return;
@@ -665,6 +665,7 @@ void ConversationPresentation::RequestOpen() {
     }
     adapter->UnlockUi();
 }
+#endif
 
 void ConversationPresentation::SetEmotion(const char* emotion) {
     if (Assistant_State().chrome.idle_hint == nullptr || !lv_obj_is_valid(Assistant_State().chrome.idle_hint)) {

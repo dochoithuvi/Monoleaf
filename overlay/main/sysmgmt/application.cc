@@ -79,6 +79,10 @@ bool Application::InitializeRuntime() {
         event_group_ = nullptr;
         return false;
     }
+#if METALIO_MINIMAL_UI  // Monoleaf: no assistant session to close before a restart or an update
+    SystemControlInitialize([] {});
+    FirmwareUpdate::GetInstance().Initialize([] { return false; }, [] {});
+#else
     if (!ConversationController::GetInstance().Initialize([] {
             auto& app = Application::GetInstance();
             if (app.event_group_) {
@@ -94,6 +98,7 @@ bool Application::InitializeRuntime() {
     SystemControlInitialize([] { ConversationController::GetInstance().CloseForSystem(); });
     FirmwareUpdate::GetInstance().Initialize([] { return ConversationController::GetInstance().CloseForSystem(); },
                                              [] { ConversationController::GetInstance().StartSession(); });
+#endif
     return true;
 }
 
@@ -123,11 +128,15 @@ void Application::FinishStartup(bool completed) {
 void Application::MainEventLoop() {
     for (;;) {
         const auto bits = xEventGroupWaitBits(event_group_, kClock | kConversation, pdTRUE, pdFALSE, portMAX_DELAY);
+#if !METALIO_MINIMAL_UI
         ConversationController::GetInstance().Poll();
+#endif
         if (bits & kClock) {
             DispatchClockTick();
         }
+#if !METALIO_MINIMAL_UI
         AudioRuntime::GetInstance().RetryPendingReleases();
+#endif
         SystemControlPoll();
     }
 }
@@ -167,7 +176,9 @@ bool Application::Start() try {
     BootStandbyCheckpoint();
     BoardConfigurePreferences([] {
         UserConfigInitialize();
+#if !METALIO_MINIMAL_UI
         ChatCloudInitializeFromNvs();
+#endif
         LangInitFromNvs();
         NtpServer::GetInstance().Initialize();
         UiLoadApplicationPreferences();
@@ -239,7 +250,6 @@ bool Application::Start() try {
 
     BootStandbyCheckpoint();
 
-    auto& conversation = ConversationController::GetInstance();
 #if METALIO_MINIMAL_UI
     // Monoleaf: hỏi GitHub Releases của Monoleaf (không phải máy chủ Cloud Zao), không kích hoạt AI.
     // Có bản mới thì hiện hộp thoại hỏi; lỗi mạng thì im lặng. Vẫn cập nhật được bằng thẻ nhớ hoặc USB.
@@ -247,6 +257,7 @@ bool Application::Start() try {
     TimeServiceSyncNetwork();
     BootStandbyCheckpoint();
 #else
+    auto& conversation = ConversationController::GetInstance();
     auto& firmware = FirmwareUpdate::GetInstance();
     firmware.CheckVersion();
     BootStandbyCheckpoint();
@@ -261,9 +272,9 @@ bool Application::Start() try {
         board,
         {SystemRequestReboot, [](const std::string& url) { return FirmwareUpdate::GetInstance().RequestManual(url); }},
         [](const std::string& payload) { ConversationController::GetInstance().SendMcpMessage(payload); });
-#endif
 
     AudioRuntime::GetInstance().StopIfUnused();
+#endif
 
     SystemState::GetInstance().PublishDevice(kDeviceStateIdle);
     UiRestoreIdleStatus();
@@ -277,9 +288,7 @@ bool Application::Start() try {
         ESP_LOGI(TAG, "Monoleaf build version=%s elf=%s", esp_app_get_description()->version, elf);
     }
     FirmwareMemoryCheckpoint("boot-complete");
-#if METALIO_MINIMAL_UI
-    (void)conversation;  // không chuẩn bị giọng nói: tiết kiệm pin
-#else
+#if !METALIO_MINIMAL_UI
     conversation.OnSystemReady();
     BtChipUpdate::RequestOnBoot();
 #endif
@@ -358,7 +367,9 @@ static void RetrySdCard() {
 }
 
 void Application::DispatchClockTick() {
+#if !METALIO_MINIMAL_UI
     AgingTestPoll();
+#endif
     const int tick = clock_ticks_.fetch_add(1) + 1;
     if (!status_work_queued_.exchange(true)) {
         if (!ScreenLvAsync(
@@ -402,7 +413,8 @@ void Application::DispatchClockTick() {
     if (SystemState::GetInstance().IsReady() && tick % 10 == 0 && !StandbyPresentation::IsActive()) {
         TimeServiceSyncNetwork();
     }
-    if (!METALIO_MINIMAL_UI && SystemState::GetInstance().Phase() == SystemPhase::Running &&
+#if !METALIO_MINIMAL_UI  // Monoleaf: no reading sync with the stock cloud and no activation of the assistant
+    if (SystemState::GetInstance().Phase() == SystemPhase::Running &&
         !StandbyPresentation::IsActive()) {
         UiTryStartBootReadingSync();
     }
@@ -411,7 +423,7 @@ void Application::DispatchClockTick() {
     auto& polling = ActivationPolling::GetInstance();
 
     const bool due = (YunxinBinding::Enabled() ? YunxinBinding::IsDue() : tick % 10 == 0) || polling.HasCheckRequest();
-    if (!METALIO_MINIMAL_UI && SystemState::GetInstance().IsReady() && !conversation.IsConfigured() && due &&
+    if (SystemState::GetInstance().IsReady() && !conversation.IsConfigured() && due &&
         !StandbyPresentation::IsActive() &&
         !polling.IsPaused() && !firmware.IsBusy() && !activation_work_queued_.exchange(true)) {
         if (!TaskExecutor::Schedule(
@@ -446,4 +458,5 @@ void Application::DispatchClockTick() {
             activation_work_queued_.store(false, std::memory_order_release);
         }
     }
+#endif
 }

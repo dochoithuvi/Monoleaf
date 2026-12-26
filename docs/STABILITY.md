@@ -225,3 +225,17 @@ Host tests (`tools/test_text_weight.py`, `tools/test_settings_layout.py`, `tools
 - `perf page` lines of Settings, Display, Home & library and Buttons compared with 1.7.8.
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## Next version — covers that stay on Home, parts nothing uses
+
+Host tests (`tools/test_home_kept_covers.py`, `tools/test_home_cover_boot.py`, `tools/test_trimmed_features.py`) only. To record on a device:
+
+- Minimal Home: leave a book by Home and by Back, five times each; the large cover and the three small ones are in the first picture and do not change afterwards. The same after sleep, after ten minutes, and in Classic and One book.
+- A cover that did change: the book file replaced over USB, a new book opened (it moves to the first place), a book removed. The old picture must not stay.
+- The audiobooks list opened twice; an audiobook with its cover replaced.
+- PSRAM free and largest block on Home, after a large book and after Library.
+- MP3 audiobook over the speaker and over Bluetooth: play, pause, seek, speed, chapter end, sleep while playing, an update started while playing.
+- Every key, short and long, on Home, in Library and in a book. A key that held "Open AI app" or "Hold to record" before the update: it does nothing, its other functions work, and a new choice is saved and still there after a restart.
+- Timed page turn; sleep, wake, restart and power off; the update from the previous version and back.
+
+Removed from the firmware: the assistant with its voice connection, online read-aloud, the factory and ageing tests, the camera, the Opus library and the log upload to a server that does not exist here. MP3 playback, Bluetooth audio and the logs on the card stay. The partition layout, the panel's waveforms, voltages, timing and full-refresh interval are unchanged.

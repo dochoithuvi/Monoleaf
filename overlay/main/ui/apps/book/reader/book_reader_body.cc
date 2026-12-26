@@ -1,3 +1,4 @@
+#include "infra/monoleaf_config.h"
 #include "assets/lang_reader.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
@@ -63,7 +64,9 @@ static void FinishReaderFirstPaintGate() {
     if (st.reader.read_scr != nullptr && lv_obj_is_valid(st.reader.read_scr)) {
         lv_obj_invalidate(st.reader.read_scr);
     }
+#if !METALIO_MINIMAL_UI
     BookAudiobookMaybeResume();
+#endif
 }
 
 void OnReaderUnderlineDraw(lv_event_t* e) {

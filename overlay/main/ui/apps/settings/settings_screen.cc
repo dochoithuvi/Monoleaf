@@ -1,3 +1,4 @@
+#include "infra/monoleaf_config.h"
 #include "sysmgmt/update/firmware_update.h"
 #include "ui/home/home_minimal.h"
 #include "ui/home/monoleaf_fonts.h"
@@ -128,12 +129,16 @@ static constexpr SettingsTabEntry kTabs[] = {
 #endif
     {SettingsTab::kPower, &LangString_SETTINGS_TAB_POWER, SettingsPowerTab_Build, SettingsPowerTab_Reset},
     {SettingsTab::kFrontlight, &LangString_SETTINGS_TAB_FRONTLIGHT, SettingsFrontlightTab_Build, SettingsFrontlightTab_Reset},
+#if !METALIO_MINIMAL_UI
     {SettingsTab::kConversation, &LangString_SETTINGS_TAB_CONVERSATION, SettingsConversationTab_Build, SettingsConversationTab_Reset},
+#endif
     {SettingsTab::kBluetooth, &LangString_SETTINGS_TAB_BLUETOOTH, BluetoothScreen::BuildInto, BluetoothScreen::ResetUi},
     {SettingsTab::kPager, &s_pager_tab_name, SettingsPagerTab_Build, SettingsPagerTab_Reset},
     {SettingsTab::kKeys, &s_keys_tab_name, SettingsKeysBuild, nullptr},
     {SettingsTab::kDateTime, &LangString_SETTINGS_TAB_DATETIME, SettingsDateTimeTab_Build, SettingsDateTimeTab_Reset},
+#if !METALIO_MINIMAL_UI
     {SettingsTab::kTest, &LangString_SETTINGS_TAB_TEST, SettingsTestTab_Build, nullptr},
+#endif
     {SettingsTab::kLog, &LangString_SETTINGS_TAB_LOG, SettingsLogTab_Build, SettingsLogTab_Reset},
     {SettingsTab::kKosync, &s_kosync_tab_name, SettingsKosyncTab_Build, SettingsKosyncTab_Reset},
 #if METALIO_MINIMAL_UI
@@ -245,9 +250,11 @@ static ScreenFactory FactoryForTab(SettingsTab id) {
     if (id == SettingsTab::kSoftwareUpdate) {
         return SettingsScreen::CreateSoftwareUpdate;
     }
+#if !METALIO_MINIMAL_UI
     if (id == SettingsTab::kTest) {
         return SettingsScreen::CreateTest;
     }
+#endif
     return SettingsScreen::Create;
 }
 
@@ -353,9 +360,11 @@ static void ShowTab(int index) {
     BuildTab(id);
     lv_obj_update_layout(s_ui.content_page);
     lv_obj_scroll_to_y(s_ui.content_page, 0, LV_ANIM_OFF);
+#if !METALIO_MINIMAL_UI
     if (id == SettingsTab::kConversation) {
         SettingsConversationTab_OnActivated();
     }
+#endif
     if (id == SettingsTab::kBluetooth) {
         BluetoothScreen::OnActivated();
     }
@@ -939,7 +948,9 @@ static void OnScreenDeleted(lv_event_t* e) {
     if (lv_event_get_target(e) != s_settings_scr) {
         return;
     }
+#if !METALIO_MINIMAL_UI
     SettingsLogUpload_Teardown();
+#endif
     TearDownActiveTab();
     s_ui = {};
     s_settings_scr = nullptr;
@@ -1169,7 +1180,9 @@ void SettingsScreen::SetTitle(const char* title) {
 }
 
 void SettingsScreen_OnEnterStandby() {
+#if !METALIO_MINIMAL_UI
     SettingsLogUpload_Teardown();
+#endif
 }
 
 void SettingsScreen_OnResumeFromStandby() {

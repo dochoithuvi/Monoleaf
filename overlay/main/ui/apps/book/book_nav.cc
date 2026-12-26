@@ -10,6 +10,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lvgl.h>
+#include "infra/monoleaf_config.h"
 #include "infra/monoleaf_perf.h"
 #include "business/conversation/conversation_presentation.h"
 #include "sysmgmt/tasks/task_executor.h"
@@ -476,7 +477,9 @@ void WarnReaderWorkersBusy(const char* where) {
 
 void ReleaseReaderSessionForLeave() {
     MonoleafKosyncOnBookClosing();  // Monoleaf: KOReader sync
+#if !METALIO_MINIMAL_UI
     BookAudiobookLeaveReader();
+#endif
     CancelReaderPageWork();
     EndReadingTimeTracking();
     StopReaderAutoOrient();
@@ -792,7 +795,9 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
             ReaderAutoTurnPageMoved();
             pending_direction = moved;
             prefetch_direction = moved;
+#if !METALIO_MINIMAL_UI
             BookAudiobookNotifyPageChanged(AudiobookSessionWantsResume());
+#endif
         }
         // 跨章更换分页文件；同章页面可以继续接管已有游标。
         if (result->kind == BookNavKind::kDelta && moved && old_position.chapter == position.chapter) {
@@ -892,7 +897,9 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
 }
 
 void PollReaderPageWork() {
+#if !METALIO_MINIMAL_UI  // Monoleaf: no online read-aloud
     BookAudiobookPoll();
+#endif
     PollReaderAutoTurn();
     static FirmwareCacheReclaimer reclaimer(ReclaimReaderPrefetch, nullptr);
     std::lock_guard<std::recursive_mutex> cache_lock(prefetch_mutex);

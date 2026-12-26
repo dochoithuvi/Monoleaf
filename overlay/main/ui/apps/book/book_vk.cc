@@ -1,3 +1,4 @@
+#include "infra/monoleaf_config.h"
 #include "ui/home/home_minimal.h"
 #include <algorithm>
 #include <cstring>
@@ -278,7 +279,9 @@ static bool s_ttf_return_after_standby = false;                   // 导入页�
 static std::optional<SdAccessTransaction> s_reader_standby_hold;  // 资源收尾完成前阻止 SD 卸卡
 
 void BookScreen::OnEnterStandby() {
+#if !METALIO_MINIMAL_UI
     BookAudiobookLeaveReader();
+#endif
     StopReaderAutoOrient();
     s_ttf_return_after_standby |= Book_State().ttf.ttf_mode != BookUiState::TtfMode::kNone;
     TtfPanelClose();
@@ -378,7 +381,9 @@ void BookScreen::PollStandbyWork() {
         }
         RequestSettingsSheetPaint();
     }
+#if !METALIO_MINIMAL_UI
     BookAudiobookMaybeResume();
+#endif
 }
 
 void BookScreen::OnResumeFromStandby() {

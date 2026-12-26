@@ -1,6 +1,7 @@
 #include <lvgl.h>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include "infra/monoleaf_config.h"
 #include "sdkconfig.h"
 #include "config.h"
 #include "assets/lang_config.h"
@@ -192,6 +193,7 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
     if (!touch_ready) {
         return TouchMissingScreen::Create();
     }
+#if !METALIO_MINIMAL_UI
     if (AgingTestLoadBootState()) {
         if (defer_restore) {
             pending = SettingsTestAgingScreen::CreateBootResume;
@@ -199,6 +201,7 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
         }
         return SettingsTestAgingScreen::CreateBootResume();
     }
+#endif
     if (defer_restore && BookScreen::LoadBootResume()) {
         pending = BookScreen::CreateBootResume;
         return CreateOpeningPage();

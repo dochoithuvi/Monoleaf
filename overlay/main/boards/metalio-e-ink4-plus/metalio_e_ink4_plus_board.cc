@@ -4,6 +4,7 @@
  */
 
 #include <esp_log.h>
+#include "infra/monoleaf_config.h"
 #include "boards/common/audio/bluetooth/bt_audio_codec.h"
 #include "boards/common/audio/bluetooth/bluetooth_audio.h"
 #include "boards/common/board/dual_network_board.h"
@@ -142,6 +143,7 @@ public:
         return display_;
     }
 
+#if !METALIO_MINIMAL_UI  // Monoleaf: nothing takes pictures; Board::GetCamera() answers that there is none
     /** @brief 首次检测成功后返回 DVP 摄像头实例，检测结果保留至重启 */
     Camera* GetCamera() override {
         static Camera* camera = []() -> Camera* {
@@ -156,6 +158,7 @@ public:
         }();
         return camera;
     }
+#endif
 
     /** @brief 返回板级音频实例，硬件资源在进入音频功能时按需申请 */
     AudioCodec* GetAudioCodec() override {
