@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.7.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.9)**
+> **Updating to [Monoleaf 1.8.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.0)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -54,7 +54,7 @@ If you had already chosen a Home before 1.7.5, the page does not appear. Leaving
 
 - The interface is in English. Vietnamese text is supported, and Thai works in books without extra fonts; Japanese books need a Japanese font on the card.
 - The interface uses Manrope and books use Readerly R. Add your own fonts, or use **Get fonts** in Aa → Font to download 14 open-licence families.
-- Nonessential assistant and cloud features are hidden or disabled. The upstream reading engine and hardware support stay.
+- The voice assistant, online read-aloud, factory tests and camera support of the original firmware are removed, and its cloud features are hidden. The upstream reading engine stays.
 
 ## Install or update
 
@@ -119,11 +119,11 @@ Only the reading position is synced, not books or settings. It can be approximat
 
 | Version | Highlights |
 | --- | --- |
+| [1.8.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.0) | Home and the audiobooks list keep their covers, also after sleep, and the firmware is about 10% smaller without the parts Monoleaf does not use. |
 | [1.7.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.9) | A Weight slider makes the letters of any font thicker, alignment and hyphenation are on the first page of the reading settings, and Settings has one place and one name for each setting. |
 | [1.7.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.8) | The book you read last stays ready with its font, words keep their spaces in fonts such as Literata, and an unsent KOReader position is kept when the reader is switched off. |
 | [1.7.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.7) | A jump in a long chapter shows its page first and counts the pages afterwards, and the start no longer waits for the battery gauge. |
 | [1.7.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.6) | The next fonts and sizes are made ready while the Fonts sheet is open, and closing it in a long chapter no longer waits until the whole chapter is counted. |
-| [1.7.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.5) | Wi-Fi goes off soon after its last use while you read, a leaf shows while the reader starts, and the first start asks which Home you want. |
 
 The five latest versions. Older versions, full notes and downloads are on [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases).
 
