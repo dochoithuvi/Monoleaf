@@ -253,7 +253,7 @@ Host tests (`tools/test_font_marks.py`, `tools/test_font_pool.py`, `tools/test_s
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## Next version — real names, covers asleep, mark as read
+## 1.8.2 — real names, covers asleep, mark as read
 
 Host tests (`tools/test_library_marks.py`, `tools/test_external_move_and_shutdown.py`, `tools/test_home_kept_covers.py`, `tools/test_home_cover_boot.py`) only. To record on a device:
 
