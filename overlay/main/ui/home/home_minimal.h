@@ -45,6 +45,8 @@ void HomeMinimal_ClearStandbyCover();
 void HomeMinimal_PinPowerOffCover(bool from_standby);
 bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
 void HomeMinimal_ClearPowerOffCover();
+// The title and author to show for a book, from memory only; the title is the file's name when nothing is known.
+void HomeMinimal_BookNames(const std::string& path,std::string& title,std::string& author);
 
 /**
  * @brief At power-on, when the settings are read and before the display exists: a worker gets the cover of Home ready
@@ -59,6 +61,8 @@ bool HomeMinimal_TakeFirstCover(int max_ms);
 
 // Call on UI task after reader first page is presented; no synchronous SD I/O.
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author);
+// UI task: a book is on screen again after a standby. Asks for its cover when there is none for the next standby.
+void HomeMinimal_OnReaderAwake(const std::string& path,const std::string& title,const std::string& author);
 
 // Home style defaults to Minimal; Classic preserves the previous Atelier layout.
 bool HomeMinimal_IsClassic();

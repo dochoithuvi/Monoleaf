@@ -1934,6 +1934,115 @@ bool BookSession::DeleteFile(const char* book) {
     return clean;
 }
 
+// Monoleaf: "Mark as read" and "Mark as unread" in the Library. Only the share that was read changes when a book is marked
+// as read: the place in the book, the reading time and the bookmarks stay. Unread also means the start of the book.
+bool BookSession::SetFinished(const char* book, bool finished, int& previous_x10) try {
+    previous_x10 = -1;
+    const auto format = book ? DetectFormatByPath(book) : BookFormat::kUnknown;
+    if (format == BookFormat::kUnknown) {
+        errno = EINVAL;
+        return false;
+    }
+    std::lock_guard<std::mutex> file_lock(book_file_mu);
+    {
+        std::lock_guard<std::mutex> lock(progress_write_mu);
+        const bool open = std::any_of(open_books.begin(), open_books.end(),
+                                      [&](const auto& item) { return item.second == book; });
+        if (open || FindPendingProgressWrite(book, &BookSessionProgressWrite::book)) {
+            errno = EBUSY;
+            return false;
+        }
+    }
+    SdAccessTransaction transaction;
+    struct stat st{};
+    if (!transaction) {
+        errno = EBUSY;
+        return false;
+    }
+    if (stat(book, &st) != 0) {
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        errno = EINVAL;
+        return false;
+    }
+    const uint64_t size = static_cast<uint64_t>(st.st_size);
+    std::string path = ProgressPath(book);
+    BookSessionProgressBlob blob{};
+    size_t bytes = 0;
+    auto status = ReadSavedProgress(path.c_str(), blob, bytes, true);
+    std::string moved_from;
+    if (status == SdBookRecordStatus::Missing && SdDataRecoverMovedBookRecord(book, moved_from, true)) {
+        // Moved or renamed on a computer: a new record here would hide the place that was reached under the old name.
+        NoteRecoveredBookPath(moved_from, book);
+        path = ProgressPath(book);
+        status = ReadSavedProgress(path.c_str(), blob, bytes, true);
+    }
+    bool same_content = false;
+    if (status == SdBookRecordStatus::Ok && blob.magic[3] >= '4' && (blob.file_size != size || blob.mtime != st.st_mtime)) {
+        // As when the book is opened: either the same book with a new date, or another one, which gets a record of its own.
+        if (!SdDataPrepareBookRecord(book, size, false, false, same_content)) {
+            return false;
+        }
+        path = ProgressPath(book);
+        status = ReadSavedProgress(path.c_str(), blob, bytes, true);
+    }
+    if (path.empty() || status == SdBookRecordStatus::Invalid) {
+        errno = EIO;  // never write over a record that cannot be read
+        return false;
+    }
+    const bool known = status == SdBookRecordStatus::Ok;
+    const bool anchored = known && blob.magic[3] >= '4';
+    if (anchored && (blob.file_size != size || (!same_content && blob.mtime != st.st_mtime) ||
+                     blob.format != static_cast<uint32_t>(format) || blob.parser_version != kSourcePositionVersion)) {
+        errno = EIO;
+        return false;
+    }
+    if (known && !anchored && finished) {
+        errno = ENOTSUP;  // a record of the first versions: its percentage may be the only trace of the place
+        return false;
+    }
+    previous_x10 = !known || bytes < offsetof(BookSessionProgressBlob, reading_seconds)
+                       ? -1 : static_cast<int>(std::min<uint32_t>(1000, blob.pct_x10));
+    if (!known) {
+        blob = {};
+    }
+    if (!finished || !anchored) {
+        blob.chapter = blob.page = 0;
+        blob.source = {};
+        blob.anchor_magic = format == BookFormat::kTxt ? 0x31585442 : 0;
+        blob.txt_anchor = 0;
+        blob.txt_para = format == BookFormat::kTxt ? 1 : 0;
+    }
+    if (known && !anchored) {  // the fields that a shorter record of an older version did not have
+        if (bytes < offsetof(BookSessionProgressBlob, day_id) || !MagicHasLifetime(blob.magic)) blob.reading_seconds = 0;
+        if (bytes < offsetof(BookSessionProgressBlob, anchor_magic) || !MagicHasDaily(blob.magic)) {
+            blob.day_id = blob.daily_seconds = 0;
+        }
+        blob.last_read_at_ms = 0;
+        blob.beijing_day = blob.beijing_seconds = 0;
+    }
+    std::memcpy(blob.magic, "POS5", 4);
+    blob.pct_x10 = finished ? 1000 : 0;
+    blob.file_size = size;
+    blob.mtime = st.st_mtime;
+    blob.format = static_cast<uint32_t>(format);
+    blob.parser_version = kSourcePositionVersion;
+    blob.checksum = ProgressChecksum(blob);
+    if (!WriteFileAtomic(path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob))) {
+        return false;
+    }
+    BookHomeSnapshotUpdateFinishedCount(previous_x10 >= 1000, finished);
+    ProgressPeek snapshot;
+    snapshot.progress_x10 = static_cast<int>(blob.pct_x10);
+    snapshot.reading_seconds = blob.reading_seconds;
+    BookProgressCacheUpsert(book, snapshot);
+    return true;
+} catch (const std::bad_alloc&) {
+    errno = ENOMEM;
+    return false;
+}
+
 bool BookSession::Open(const BookInfo& info) {
     error_ = BookReadError::kInvalidData;
     try {
@@ -2044,6 +2153,11 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         anchor.source_para_start = true;
         if (has_position && position.has_source_anchor) {
             anchor.source_chapter = position.source_anchor.chapter;
+            // Monoleaf: the start as SetFinished writes it, without knowing the first chapter of this book.
+            if (ebook_ && position.source_anchor.chapter == 0 && position.source_anchor.block == 0 &&
+                position.source_anchor.offset == 0) {
+                anchor.source_chapter = ebook_spine_.front();
+            }
             anchor.source_block = position.source_anchor.block;
             anchor.source_offset = position.source_anchor.offset;
             anchor.source_para_start = position.source_anchor.offset == 0;

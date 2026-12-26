@@ -252,3 +252,16 @@ Host tests (`tools/test_font_marks.py`, `tools/test_font_pool.py`, `tools/test_s
 - The stock bookshelf in its reading layout: hold a book, select two, Back leaves the selection; Back and the page keys outside it as before.
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## Next version — real names, covers asleep, mark as read
+
+Host tests (`tools/test_library_marks.py`, `tools/test_external_move_and_shutdown.py`, `tools/test_home_kept_covers.py`, `tools/test_home_cover_boot.py`) only. To record on a device:
+
+- Open a book from the Library, read, sleep, wake, read on without going Home and sleep again, three times: the cover, the title of the book and the author each time, never "EPUB" or the file's name. The same from Home, after power off from the book and from standby, and right after opening a book for the first time.
+- A long title (two lines, then dots), a long author, a book without an author, a TXT file, an audiobook.
+- Minimal Home: the names of the recent books right after power-on and after reading; no frame around the large cover, wide and narrow covers, and a clean edge between the cover and the shadow below it. A book without a cover keeps its frame.
+- Library, as list, covers and One book: hold a book, Mark as read; it is under Finished, Home shows 100 %. Open it again: the place where reading stopped, with the reading time and the bookmarks. Mark as unread: it starts at the first page. Cancel, a tap beside the question, Back. A short tap still opens the book; letting go after a long press does not.
+- The same for a book that was never opened, a TXT file, a book that was moved on a computer, and while the last position is still being written (at once after leaving the book).
+- KOReader sync: a book marked as read does not change the place on the server. After Mark as unread the next open asks nothing and stays at the start.
+
+The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

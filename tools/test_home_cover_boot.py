@@ -105,12 +105,16 @@ source = r'''
 #include <memory>
 #include <new>
 #include <string>
+#include <sys/stat.h>
 #define ESP_LOGI(tag,format,value) ((void)(value))
+#define stat(path,st) ((st)->st_size=5,present?0:-1)
 static unsigned mount_now=1; static bool card=true, opens=true, quiet=false; static int title_sets=0, author_sets=0;
 static unsigned SdAccessMountGeneration(){return mount_now;} static bool SdAccessIsQuiescing(){return quiet;}
 struct SdAccessTransaction{explicit operator bool()const{return card;}};
 static int64_t esp_timer_get_time(){return 0;}
-struct EpubDocument{bool Open(const char*,bool){return opens;}std::string Title(){return "Real title";}std::string Author(){return "Author";}void Close(){}};
+static bool present=true,known=false; static int opened=0;
+static bool MonoleafLibrary_ReadKnownBook(const std::string&,size_t size,std::string& t,std::string& a){if(known&&size==5){t="Kept title";a="Kept author";}return known;}
+struct EpubDocument{bool Open(const char*,bool){++opened;return opens;}std::string Title(){return "Real title";}std::string Author(){return "Author";}void Close(){}};
 struct Label{std::string text;}; struct Home{bool root=true;std::string path="a";Label* title=nullptr;Label* author=nullptr;} s;
 struct Hero{std::string path="a",title,author;unsigned mount=1;} s_hero;
 static bool HeroMatches(const std::string& p){return s_hero.path==p&&s_hero.mount==mount_now;}
@@ -128,6 +132,9 @@ int main(){
     LoadHeroDetails("a",1);assert(title_sets==1&&author_sets==1);         // same text: no extra refresh
     s.path="b";author.text="Other";LoadHeroDetails("a",1);assert(author.text=="Other");  // another book on Home
     s.path="a";s_hero.author.clear();
+    // The names kept for the Library: the book is not opened.
+    known=true;opened=0;LoadHeroDetails("a",1);assert(title.text=="Kept title"&&author.text=="Kept author"&&opened==0);
+    known=false;title.text="Real title";author.text="Other";author_sets=1;s_hero.author.clear();
     card=false;LoadHeroDetails("a",1);card=true;opens=false;LoadHeroDetails("a",1);opens=true;
     quiet=true;LoadHeroDetails("a",1);quiet=false;LoadHeroDetails("a",7);
     assert(s_hero.author.empty()&&author_sets==1);

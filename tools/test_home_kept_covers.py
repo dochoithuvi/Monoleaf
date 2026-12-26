@@ -41,11 +41,12 @@ static lv_obj_t* lv_obj_get_child(lv_obj_t* o,int i){return i<0?o->kids[o->kids.
 static void lv_obj_delete(lv_obj_t* o){auto& k=o->parent->kids;for(size_t i=0;i<k.size();++i)if(k[i]==o){k.erase(k.begin()+i);break;}delete o;++changes;}
 static void lv_obj_set_flag(lv_obj_t* o,int,bool v){o->hidden=v;} static void lv_obj_add_flag(lv_obj_t* o,int){o->hidden=true;}
 static void lv_obj_clear_flag(lv_obj_t* o,int){o->hidden=false;} static void lv_label_set_text(lv_obj_t* o,const char* t){o->text=t;}
+static const char* lv_label_get_text(lv_obj_t* o){return o->text.c_str();}
 static void lv_timer_ready(int*){}
 static bool AttachHeroImage(lv_obj_t* p,const std::shared_ptr<RasterImage>& i,int,int){auto* o=new lv_obj_t;o->parent=p;o->image=i->id;p->kids.push_back(o);++changes;return true;}
 struct HomeUi{bool root=false,minimal=true;std::string path;lv_obj_t *cover=nullptr,*fallback=nullptr,*title=nullptr,*author=nullptr;bool cover_ready=false;
     int cover_w=1,cover_h=1;int64_t cover_retry_us=0;int* timer=nullptr;std::string recent_paths[3];lv_obj_t* recent_covers[3]={};
-    lv_obj_t* recent_fallbacks[3]={};bool recent_shown[3]={};int recent_cover_w=139,recent_cover_h=199;} s;
+    lv_obj_t* recent_fallbacks[3]={};lv_obj_t* recent_names[3]={};bool recent_shown[3]={};int recent_cover_w=139,recent_cover_h=199;} s;
 static void SetHomeTitle(const std::string&){} static void ShowOneBookCover(){}
 static bool MlCoverMemoKnownMissing(const std::string&){return false;}
 static std::atomic<uint32_t> s_recent_epoch{0},s_recent_pending_mask{0},s_recent_cover_ready_mask{0},s_cover_gen{0};
@@ -88,7 +89,7 @@ static void RequestHero(const std::string& path,int,int){
 ''' + chunk("static void LoadCovers(int max_w,int max_h){", "/* ---------- Tự nhập") \
     + chunk("struct RecentCoverResult {", "static bool LoadRecentCoverFromMemo(") + r'''
 static void ReadRecentCover(const std::string& path,const struct ::stat& st,bool kept,size_t kept_bytes,int64_t kept_mtime,uint32_t,RecentCoverResult& r){
-    r.bytes=st.st_size;r.mtime=st.st_mtime;
+    r.bytes=st.st_size;r.mtime=st.st_mtime;r.title="Title of "+path;
     if(kept&&kept_bytes==r.bytes&&kept_mtime==r.mtime){r.unchanged=true;return;}
     ++decodes;r.image.id=OnCard(path)->cover;r.definitely_missing=r.image.empty();
 }
@@ -98,7 +99,7 @@ static void Leave(){s_recent_epoch.fetch_add(1);s_recent_pending_mask=0;s_recent
 static void Home(){
     Leave();s.root=true;s.path=activity[0];s.cover=Box(s.fallback);
     RecentCoverFrame(DISPLAY_CONTENT_W,DISPLAY_CONTENT_H,s.recent_cover_w,s.recent_cover_h);
-    for(int i=0;i<3&&i+1<int(activity.size());++i){s.recent_paths[i]=activity[i+1];s.recent_covers[i]=Box(s.recent_fallbacks[i]);}
+    for(int i=0;i<3&&i+1<int(activity.size());++i){s.recent_paths[i]=activity[i+1];s.recent_covers[i]=Box(s.recent_fallbacks[i]);s.recent_names[i]=new lv_obj_t;s.recent_names[i]->text="file";}
     LoadRecentCovers(s.recent_cover_w,s.recent_cover_h);LoadCovers(1,1);
 }
 static int Shown(lv_obj_t* box){return box->kids.size()>1?box->kids[1]->image:0;}
@@ -111,11 +112,20 @@ int main(){
     card={{"a",{10,1,1}},{"b",{20,2,2}},{"c",{30,3,3}},{"d",{40,4,4}},{"e",{50,5,5}}};
     activity={"a","b","c","d","e"};
     Home();assert(All(0,0,0,0));Run();assert(All(1,2,3,4)&&decodes==4&&!s.recent_fallbacks[0]->text.size()&&s.recent_fallbacks[0]->hidden);
+    // The names of the books come with their covers.
+    for(int i=0;i<3;++i)assert(s.recent_names[i]->text=="Title of "+activity[i+1]);
     // The same book again: all four are in the first picture, and asking the card changes nothing on it.
     Open("a");decodes=0;Home();assert(All(1,2,3,4));changes=0;Run();assert(All(1,2,3,4)&&changes==0&&decodes==0);
     assert(s_recent_cover_ready_mask==7&&s_recent_retry_us==0);
-    // Asleep in the book: the card was mounted again. Standby still refuses the old cover until it was compared.
+    // Asleep in the book: the card was mounted again.
     Open("a");++mount_now;assert(!HeroMatches("a"));decodes=0;Home();assert(All(1,2,3,4));changes=0;Run();
+    assert(changes==0&&decodes==0&&HeroMatches("a"));
+    // The card is mounted again while the cover is decoded (asleep right after opening): it is kept for the sleep, and Home
+    // still compares it.
+    s_hero=HeroCache{};RequestHero("a",1,1);++mount_now;Leave();{auto t=std::move(tasks);tasks.clear();for(auto& f:t)f();}
+    s.root=false;Run();assert(HeroKept("a"));Home();assert(Shown(s.cover)==1);changes=0;Run();assert(changes==0);
+    Leave();s_hero=HeroCache{};RequestHero("a",1,1);{auto t=std::move(tasks);tasks.clear();for(auto& f:t)f();}++mount_now;Run();
+    assert(HeroKept("a")&&!HeroMatches("a"));decodes=0;Home();assert(Shown(s.cover)==1);changes=0;Run();
     assert(changes==0&&decodes==0&&HeroMatches("a"));
     // Another recent book: the one before it moves down, and its small cover was made ready while reading.
     Open("c");decodes=0;Home();assert(All(3,1,2,4));changes=0;Run();assert(changes==0&&decodes==0);
@@ -151,6 +161,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 request = chunk("static void RequestHero(", "void HomeMinimal_PrewarmCover(")
 compare = request.index("if(kept&&kept_bytes==result->bytes&&kept_mtime==result->mtime){")
+read = chunk("static void ReadRecentCover(const std::string& path,const struct stat& st", "static void LoadRecentCovers(")
+assert read.index("MonoleafLibrary_ReadKnownBook(") < read.index("result.unchanged=true;return;")
 assert request.index("if(stat(path.c_str(),&st)!=0)outcome") < compare < request.index("MlAudioDecodeCover(")
 assert "WarmRecentCovers(path);" in chunk("void HomeMinimal_PrewarmCover(", "void HomeMinimal_PrepareFirstCover(")
 # "All books" lies below the line over the recent books and no longer covers a part of it.

@@ -132,6 +132,12 @@ public:
     bool Open(const BookInfo& info);
     /** @brief 删除书籍及关联数据并更新阅读统计；正在打开或阅读时拒绝删除。 */
     static bool DeleteFile(const char* book);
+    /**
+     * @brief Monoleaf: mark a book as read (the place in it is kept) or as unread (it starts at the beginning again).
+     *        Reading time and bookmarks stay. Storage worker only; refused (EBUSY) while the book is open.
+     * @param previous_x10 the share read before, -1 when unknown.
+     */
+    static bool SetFinished(const char* book, bool finished, int& previous_x10);
 
     /** @brief 停止阅读计时、提交尚未接纳的最终进度并释放会话资源 */
     void Close();

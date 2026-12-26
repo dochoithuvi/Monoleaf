@@ -360,6 +360,7 @@ void BookScreen::PollStandbyWork() {
         return;
     }
     ResumeReadingTimeAfterStandby();
+    HomeMinimal_OnReaderAwake(st.reader.session->Info().path, st.reader.session->Title(), st.reader.session->Author());
     UpdateReadFooter();
     if (DisplayUiSetOrient(ReaderDisplayOrient())) {
         if (auto* disp = LVAdapterDisplay::Instance()) {

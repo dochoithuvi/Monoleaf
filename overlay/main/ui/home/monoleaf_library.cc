@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -24,6 +25,7 @@
 #include "business/reader/epub_document.h"
 #include "business/reader/book_cover_sidecar.h"
 #include "business/reader/monoleaf_cover_memo.h"
+#include "business/reader/monoleaf_kosync.h"
 #include "business/reader/monoleaf_cover_tile.h"
 #include "business/reader/monoleaf_epub_jobs.h"
 #include "business/reader/list_thumbnail_cache.h"
@@ -233,6 +235,22 @@ static bool MetaLookup(const std::string& path, size_t size, std::string& title,
     author = it->second.author;
     return true;
 }
+bool MonoleafLibrary_KnownBook(const std::string& path, std::string& title, std::string& author) {
+    std::lock_guard<std::mutex> lock(s_meta_mutex);  // not the one that is held while the card is read
+    const auto it = s_meta.find(path);
+    if (it == s_meta.end() || it->second.title.empty()) return false;
+    title = it->second.title;
+    author = it->second.author;
+    return true;
+}
+bool MonoleafLibrary_ReadKnownBook(const std::string& path, size_t size, std::string& title, std::string& author) {
+    MetaLoad();
+    std::string found, by;
+    if (!MetaLookup(path, size, found, by) || found.empty()) return false;
+    title = std::move(found);
+    author = std::move(by);
+    return true;
+}
 static void MetaStore(const std::string& path, size_t size, const std::string& title, const std::string& author) {
     std::lock_guard<std::mutex> lock(s_meta_mutex);
     auto& e = s_meta[path];
@@ -272,6 +290,24 @@ static void MetaSave() {
     if (saved && generation == s_meta_generation) {
         s_meta_dirty = false;
     }
+}
+void MonoleafLibrary_NoteBook(const std::string& path, const std::string& title, const std::string& author) {
+    if (path.empty() || title.empty() || (author.empty() && title == TitleFromPath(path.c_str()))) return;
+    std::string known, by;
+    if (MonoleafLibrary_KnownBook(path, known, by) && known == MetaField(title) && by == MetaField(author)) return;
+    TaskExecutor::Schedule([path, title, author] {
+        SdAccessTransaction transaction;
+        struct stat st{};
+        if (!transaction || SdAccessIsQuiescing() || stat(path.c_str(), &st) != 0) return;
+        MetaLoad();
+        {
+            std::lock_guard<std::mutex> lock(s_meta_mutex);
+            // The names of the other books are on the card but could not be read: do not write over them.
+            if (!s_meta_loaded && access(kMetaFile, F_OK) == 0) return;
+        }
+        MetaStore(path, static_cast<size_t>(st.st_size), MetaField(title), MetaField(author));
+        MetaSave();  // nothing when they were known already
+    }, TaskDomain::Storage);
 }
 static std::atomic<uint32_t> s_cover_epoch{0};
 // Shared by the page on screen and its cover job. The flags are only ever set, by the UI task except `prefetching`.
@@ -1396,6 +1432,64 @@ static void OnRowClicked(lv_event_t* e) {
     }
 }
 
+// A finger that stays on a book: mark it as read, or as unread when it is finished.
+struct MarkResult {
+    std::string path;
+    int x10 = 0;  // as in the row; -1 when nothing changed
+    int error = 0;
+};
+static void ApplyMark(void* data) {
+    std::unique_ptr<MarkResult> result(static_cast<MarkResult*>(data));
+    if (result->x10 < 0) {
+        ScreenShowToast(result->error == EBUSY ? "Busy. Try again."
+                        : result->error == ENOTSUP ? "Open this book once, then try again."
+                                                   : "Could not mark the book. Check the SD card.");
+        return;
+    }
+    ScreenShowToast(result->x10 ? "Marked as read" : "Marked as unread");
+    if (s.screen && s.screen == lv_screen_active() && s.loaded) RefreshProgress();
+}
+static void MarkBook(const std::string& path, bool finished) {
+    const bool scheduled = TaskExecutor::Schedule([path, finished] {
+        auto result = std::unique_ptr<MarkResult>(new (std::nothrow) MarkResult);
+        if (!result) return;
+        result->path = path;
+        int before = -1;
+        errno = 0;
+        const bool ok = BookSession::SetFinished(path.c_str(), finished, before);
+        result->error = ok ? 0 : errno;
+        result->x10 = !ok ? -1 : finished ? 1000 : 0;
+        ESP_LOGI(kTag, "operation=mark finished=%d before=%d ok=%d errno=%d", finished, before, ok, result->error);
+        // The sync server keeps the place where reading stopped. After starting again it must not bring that place back.
+        if (ok && !finished && before > 0) KosyncNotePosition(path, 0, 1000);
+        auto* raw = result.release();
+        if (!ScreenLvAsync(ApplyMark, raw)) delete raw;
+    }, TaskDomain::Storage);
+    if (!scheduled) ScreenShowToast("Busy. Try again.");
+}
+static void OnRowLongPressed(lv_event_t* e) {
+    const int index = s.page * PerPage() + static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if (!s.screen || s.search_panel || GroupList() || index < 0 || index >= static_cast<int>(s.books.size())) return;
+    const auto& book = *s.books[index];
+    BookSession::ProgressPeek peek;
+    // One book shows covers only: there the progress may not have been read yet, and both are offered.
+    const bool known = book.progress_x10 != -2 || BookProgressCacheTryGet(book.path.c_str(), peek);
+    const int x10 = book.progress_x10 != -2 ? book.progress_x10 : peek.progress_x10;
+    ScreenDialogAction actions[3];
+    size_t count = 0;
+    const std::string path = book.path;
+    if (!known || x10 < 995) actions[count++] = {"Mark as read", [path] { MarkBook(path, true); }};
+    if (!known || x10 >= 995) actions[count++] = {"Mark as unread", [path] { MarkBook(path, false); }};
+    actions[count++] = {"Cancel", {}};
+    lv_obj_t* title = nullptr;
+    if (ScreenShowChoiceDialog(s.screen, book.title.c_str(), actions, count, &title) && title) {
+        const auto* font = MlFont(MlText::BodyBold);
+        lv_obj_set_style_text_font(title, font, 0);
+        lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_max_height(title, 3 * lv_font_get_line_height(font), 0);
+    }
+}
+
 static bool TurnPage(int delta) {
     const int next = std::clamp(s.page + delta, 0, PageCount() - 1);
     if (next != s.page) {
@@ -1495,11 +1589,17 @@ lv_obj_t* MonoleafLibrary_OneBookWords(lv_obj_t* root, int selected, lv_event_cb
     return row;
 }
 
+// A short touch opens; one that stays offers the marks. CLICKED would also come at the end of a long one.
+static void ListenToRow(lv_obj_t* target, int i) {
+    auto* arg = reinterpret_cast<void*>(static_cast<intptr_t>(i));
+    HapticAttachClick(target);
+    lv_obj_add_event_cb(target, OnRowClicked, LV_EVENT_SHORT_CLICKED, arg);
+    lv_obj_add_event_cb(target, OnRowLongPressed, LV_EVENT_LONG_PRESSED, arg);
+}
 static void MakeRowClickable(lv_obj_t* target, int i) {
     lv_obj_add_flag(target, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(target, LV_OBJ_FLAG_HIDDEN);
-    HapticAttachClick(target);
-    lv_obj_add_event_cb(target, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+    ListenToRow(target, i);
 }
 // Made when a page of names is first shown; a page of covers opens without them.
 static void CreateGridTextRow(int i) {
@@ -1864,8 +1964,7 @@ lv_obj_t* MonoleafLibrary_Create() {
             auto* row = CreateTextRow(card, i, inner_w, row_h);
             lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
-            HapticAttachClick(row);
-            lv_obj_add_event_cb(row, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+            ListenToRow(row, i);
         }
     }
     for (int i = 0; i < PerPage() && !s.list; ++i) {
@@ -1874,8 +1973,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         lv_obj_set_size(row.row, LV_PCT(100), MlD(86));
         // White space separates books.
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_CLICKABLE);
-        HapticAttachClick(row.row);
-        lv_obj_add_event_cb(row.row, OnRowClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        ListenToRow(row.row, i);
         row.cover = MlBox(row.row, false);
         lv_obj_set_size(row.cover,cover_w,MlD(78));
         lv_obj_set_style_border_color(row.cover,UiColorForeground(),0);

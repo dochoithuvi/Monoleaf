@@ -31,7 +31,7 @@ page = library[library.index("static void ShowOneBookPage("):library.index("stat
 assert page.index("tile.title=nullptr;") < page.index("lv_obj_clean(tile.cover);")
 # Everything the list form offers is still reachable.
 grid = library[library.index("static void MakeRowClickable("):library.index("static void FinishCreate(")]
-for action in ("OnFilter", "LeaveGroup();", "OnSearch", "OnRowClicked", "MonoleafAudiobooks_Create", "OnTransfer", "OnNext", "OnPrev"):
+for action in ("OnFilter", "LeaveGroup();", "OnSearch", "ListenToRow(target, i);", "MonoleafAudiobooks_Create", "OnTransfer", "OnNext", "OnPrev"):
     assert action in grid, action
 assert "MakeRowClickable(row.row, i);" in grid and "MakeRowClickable(name, i);" in grid and "s.names_parent = root;" in grid
 
