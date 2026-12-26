@@ -63,6 +63,7 @@
 #include "infra/storage/sd_paths.h"
 #include "ui/home/monoleaf_ui.h"
 #include "ui/home/monoleaf_one_book.h"
+#include "ui/home/monoleaf_kept_covers.h"
 #include "ui/home/monoleaf_audiobooks.h"
 #include "ui/home/monoleaf_library.h"
 #include "ui/common/runtime/page_lifecycle.h"
@@ -108,6 +109,7 @@ struct HomeUi {
     std::string recent_paths[3];
     lv_obj_t* recent_covers[3] = {};
     lv_obj_t* recent_fallbacks[3] = {};
+    bool recent_shown[3] = {};
     int recent_cover_w = 0, recent_cover_h = 0;
     int shown_x10 = -2;
     uint32_t shown_minutes = UINT32_MAX;
@@ -125,6 +127,7 @@ static std::atomic<unsigned> s_recent_retry_count[3] = {0, 0, 0};
 static constexpr unsigned kMaxRecentCoverRetries = 3;
 static constexpr int64_t kRecentCoverRetryBaseUs = 1000000LL;
 static void LoadRecentCovers(int w, int h);
+static void WarmRecentCovers(const std::string& open_path);
 bool HomeMinimal_IsClassic(){return BookHomeSnapshotHomeStyle()==HomeStyle::Classic;}
 // Laid out for the portrait panel only; a turned screen keeps the scalable Minimal layout.
 bool HomeMinimal_IsOneBook(){return BookHomeSnapshotHomeStyle()==HomeStyle::OneBook&&LV_HOR_RES<LV_VER_RES;}
@@ -162,6 +165,8 @@ static std::string LatestPath(){
 }
 /** The frame of the cover on the Minimal Home, for the size of that page. */
 static void ReadingCoverFrame(int width,int height,int& w,int& h){w=368*width/684;h=522*height/1216;}
+/** A recent book's cover there. */
+static void RecentCoverFrame(int width,int height,int& w,int& h){w=140*width/684;h=200*height/1216;}
 
 /* ---------- Điều hướng (luôn chạy sau sự kiện chạm) ---------- */
 
@@ -201,6 +206,9 @@ struct CoverResult {
     RasterImage image;
     std::string title, author, path;
     unsigned mount = 0;
+    size_t bytes = 0;    // the book file this belongs to
+    int64_t mtime = 0;
+    bool unchanged = false;  // the cover that is kept is still the one of this file
     bool final = false;  // Monoleaf 1.5.8: a cover, or a book known to have none; no retry needed
 };
 
@@ -209,6 +217,8 @@ struct CoverResult {
 struct HeroCache {
     std::string path, title, author;
     unsigned mount=0;
+    size_t bytes=0;
+    int64_t mtime=0;
     std::shared_ptr<RasterImage> image;
 };
 static HeroCache s_hero;
@@ -267,6 +277,15 @@ struct CoverPin {
 static CoverPin s_standby_pin, s_poweroff_pin;
 static bool HeroMatches(const std::string& path) {
     return s_hero.image && s_hero.path==path && s_hero.mount==SdAccessMountGeneration();
+}
+// Every standby mounts the card again. The cover kept for the same path is shown at once and compared with the card
+// after it; what never looks at the card again (standby, power-off) asks HeroMatches.
+static bool HeroKept(const std::string& path) {
+    return s_hero.image && s_hero.path==path;
+}
+// Of a cover's box only the label for "no cover" stays.
+static void RemoveCoverImage(lv_obj_t* box) {
+    while(box&&lv_obj_get_child_count(box)>1)lv_obj_delete(lv_obj_get_child(box,-1));
 }
 static void FreeCoverImage(lv_event_t* e) {
     delete static_cast<std::shared_ptr<RasterImage>*>(lv_event_get_user_data(e));
@@ -374,10 +393,10 @@ static void SetHomeTitle(const std::string& title) {
     lv_label_set_text(s.title,title.c_str());
 }
 static bool ShowCachedHero() {
-    if(!HeroMatches(s.path)||!s.cover||s.cover_ready)return s.cover_ready;
+    if(!HeroKept(s.path)||!s.cover||s.cover_ready)return s.cover_ready;
     if(s.title&&!s_hero.title.empty())SetHomeTitle(s_hero.title);
     if(s.author&&!s_hero.author.empty())lv_label_set_text(s.author,s_hero.author.c_str());
-    if(!HomeMinimal_AttachCachedCover(s.cover,s.path,s.cover_w,s.cover_h))return false;
+    if(!AttachHeroImage(s.cover,s_hero.image,s.cover_w,s.cover_h))return false;
     if(s.fallback)lv_obj_add_flag(s.fallback,LV_OBJ_FLAG_HIDDEN);
     s.cover_ready=true;
     ShowOneBookCover();
@@ -394,7 +413,7 @@ static void ApplyCover(void* user_data) {
                  result->mount,SdAccessMountGeneration());
         // The card was (re)mounted while this cover was decoding, as at power-on: ask again now
         // instead of waiting for the next timer retry.
-        if(s.root&&result->path==s.path&&!s.cover_ready)s.cover_retry_us=0;
+        if(s.root&&result->path==s.path&&!(s.cover_ready&&HeroMatches(s.path)))s.cover_retry_us=0;
         return;
     }
     const bool current=s.root&&result->path==s.path;
@@ -404,12 +423,22 @@ static void ApplyCover(void* user_data) {
         if(s.title&&!result->title.empty())SetHomeTitle(result->title);
         if(s.author&&!result->author.empty())lv_label_set_text(s.author,result->author.c_str());
     }
+    if(result->unchanged){
+        if(HeroKept(result->path))s_hero.mount=result->mount;
+        if(current)ShowCachedHero();
+        return;
+    }
     if(result->image.empty())return;
     try{
-        s_hero={result->path,result->title,result->author,result->mount,
+        s_hero={result->path,result->title,result->author,result->mount,result->bytes,result->mtime,
                 std::make_shared<RasterImage>(std::move(result->image))};
     }catch(const std::bad_alloc&){return;}
-    if(current)ShowCachedHero();
+    if(!current)return;
+    if(s.cover_ready){  // the file was replaced: the cover that was kept gives way to its new one
+        RemoveCoverImage(s.cover);
+        s.cover_ready=false;
+    }
+    ShowCachedHero();
 }
 // At power-on the cover is often decoded before the screen takes results of workers. It is kept here and shown with
 // the first picture of Home; it used to be thrown away and decoded again five seconds later.
@@ -486,9 +515,12 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
     const auto gen=s_cover_gen.fetch_add(1)+1;
     ESP_LOGI(kTag,"hero request gen=%u mount=%u %dx%d",static_cast<unsigned>(gen),mount,max_w,max_h);
     s_pending_hero=path;s_pending_mount=mount;s_pending_until=now+10*1000000LL;s_pending_gen=gen;
+    const bool kept=HeroKept(path);
+    const size_t kept_bytes=kept?s_hero.bytes:0;
+    const int64_t kept_mtime=kept?s_hero.mtime:0;
     // Image domain, as the stock reading home does for its covers: the Storage queue is busy at power-on
     // (font install, card scan, library index), which left Home without its cover until the reader warmed it.
-    const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h,mount,title,author,queued=now]{
+    const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h,mount,title,author,kept,kept_bytes,kept_mtime,queued=now]{
         // Every way out of this task marks the request finished, so Home can ask again on its next retry.
         struct Finished{uint32_t gen;~Finished(){
             uint32_t seen=s_hero_finished.load();
@@ -512,7 +544,11 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             else if(mount!=SdAccessMountGeneration())outcome="card_remounted";
             else if(stat(path.c_str(),&st)!=0)outcome="book_missing";
             else{
-                if(MlAudioIsPath(path)){
+                result->bytes=static_cast<size_t>(st.st_size);result->mtime=st.st_mtime;
+                if(kept&&kept_bytes==result->bytes&&kept_mtime==result->mtime){
+                    outcome="unchanged";
+                    result->unchanged=result->final=true;
+                }else if(MlAudioIsPath(path)){
                     result->title=MlAudioTitle(path);result->author=MlAudioSubtitle(path);
                     MlAudioDecodeCover(path,max_w,max_h,result->image);
                 }else{
@@ -600,6 +636,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author){
     if(HomeMinimal_IsOneBook())RequestHero(path,one_book::kCoverW,one_book::kCoverH,title,author);
     else RequestHero(path,416,592,title,author);
+    WarmRecentCovers(path);
 }
 void HomeMinimal_PrepareFirstCover(){
     if(BookHomeSnapshotHomeNeverChosen())return;
@@ -615,8 +652,8 @@ void HomeMinimal_PrepareFirstCover(){
 }
 static void LoadCovers(int max_w,int max_h){
     ApplyEarlyCover();
-    if(s.path.empty()||ShowCachedHero()||esp_timer_get_time()<s.cover_retry_us)return;
-    if(MlCoverMemoKnownMissing(s.path)){
+    if(s.path.empty()||(ShowCachedHero()&&HeroMatches(s.path))||esp_timer_get_time()<s.cover_retry_us)return;
+    if(!HeroKept(s.path)&&MlCoverMemoKnownMissing(s.path)){
         s.cover_retry_us=INT64_MAX;  // Monoleaf 1.5.8: shows the title card
         ESP_LOGI(kTag,"hero request skipped reason=known_missing mount=%u",SdAccessMountGeneration());
         return;
@@ -808,7 +845,7 @@ static void OnTimer(lv_timer_t*) {
     RefreshClock();
     RefreshNotice();
     ApplyEarlyCover();
-    if(!s.cover_ready&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
+    if(!(s.cover_ready&&HeroMatches(s.path))&&esp_timer_get_time()>=s.cover_retry_us)LoadCovers(s.cover_w,s.cover_h);
     if(s_recent_retry_us.load()&&esp_timer_get_time()>=s_recent_retry_us.load())LoadRecentCovers(s.recent_cover_w,s.recent_cover_h);
     // The covers of Home itself come first.
     if((s.cover_ready||s_hero_finished.load()>=s_pending_gen)&&!s_recent_pending_mask.load()&&
@@ -885,9 +922,16 @@ static void RefreshHomeKeys(void*) {
 // Three small MRU covers, independently owned; no full library scan or SD I/O on UI.
 struct RecentCoverResult {
     uint32_t epoch=0; unsigned mount=0; int slot=0;
+    std::string path;
+    int w=0,h=0;
+    size_t bytes=0;          // the book file, and
+    int64_t mtime=0;
+    bool unchanged = false;  // the kept cover is still the one of this file
     bool definitely_missing = false;
     RasterImage image;
 };
+// The three on Home and the one that the next book pushes out of the big frame: about 110 KB.
+static kept_covers::Store<RasterImage,4> s_kept_recents;
 static bool RecentCoverReady(int slot) {
     return slot >= 0 && slot < 3 &&
            (s_recent_cover_ready_mask.load() & (1u << slot));
@@ -905,28 +949,51 @@ static void ScheduleRecentCoverRetry(int slot, uint32_t epoch, bool definitely_m
 static void ScheduleRecentCoverRetry(const RecentCoverResult& result) {
     ScheduleRecentCoverRetry(result.slot, result.epoch, result.definitely_missing);
 }
+static bool ShowRecentCover(int i,const std::shared_ptr<RasterImage>& image){
+    auto* cover=s.recent_covers[i];
+    if(!cover)return false;
+    RemoveCoverImage(cover);
+    const bool shown=AttachHeroImage(cover,image,s.recent_cover_w,s.recent_cover_h);
+    s.recent_shown[i]=shown;
+    lv_obj_set_flag(s.recent_fallbacks[i],LV_OBJ_FLAG_HIDDEN,shown);
+    return shown;
+}
 static void ApplyRecentCover(void* arg){
     std::unique_ptr<RecentCoverResult> result(static_cast<RecentCoverResult*>(arg));
     const int i=result->slot;
     if(i<0||i>=3)return;
     const bool same_epoch=result->epoch==s_recent_epoch.load();
+    const bool on_home=same_epoch&&s.root&&s.minimal&&s.recent_covers[i];
     if(same_epoch)s_recent_pending_mask.fetch_and(~(1u<<i));
     if(result->definitely_missing){
+        s_kept_recents.Forget(result->path);
         if(same_epoch)s_recent_retry_count[i].store(kMaxRecentCoverRetries);
+        if(on_home&&s.recent_shown[i]){
+            RemoveCoverImage(s.recent_covers[i]);
+            s.recent_shown[i]=false;
+            lv_obj_clear_flag(s.recent_fallbacks[i],LV_OBJ_FLAG_HIDDEN);
+        }
         return;
     }
-    if(result->mount!=SdAccessMountGeneration()||result->image.empty()){
+    if(result->mount!=SdAccessMountGeneration()||(result->image.empty()&&!result->unchanged)){
         ScheduleRecentCoverRetry(*result);
         return;
     }
-    if(result->epoch!=s_recent_epoch.load()||!s.root||!s.minimal||!s.recent_covers[i])return;
-    auto* cover=s.recent_covers[i];
-    try{
-        auto image=std::make_shared<RasterImage>(std::move(result->image));
-        if(AttachHeroImage(cover,image,lv_obj_get_width(cover)-4,lv_obj_get_height(cover)-4)){
+    if(result->unchanged){
+        if(on_home&&s.recent_shown[i]){
             s_recent_cover_ready_mask.fetch_or(1u<<i);
             s_recent_retry_count[i].store(0);
-            lv_obj_add_flag(s.recent_fallbacks[i],LV_OBJ_FLAG_HIDDEN);
+        }
+        return;
+    }
+    try{
+        auto image=std::make_shared<RasterImage>(std::move(result->image));
+        // Kept also when Home was left meanwhile: the next one has it.
+        s_kept_recents.Put(result->path,result->w,result->h,result->bytes,result->mtime,image);
+        if(!on_home)return;
+        if(ShowRecentCover(i,image)){
+            s_recent_cover_ready_mask.fetch_or(1u<<i);
+            s_recent_retry_count[i].store(0);
         }else{
             ScheduleRecentCoverRetry(*result);
         }
@@ -950,6 +1017,32 @@ static bool LoadRecentCoverFromMemo(const std::string& path, const struct stat& 
     return false;
 }
 
+// Worker, with the card. `epoch` 0: for the next Home, not for the one on screen.
+static void ReadRecentCover(const std::string& path,const struct stat& st,bool kept,size_t kept_bytes,int64_t kept_mtime,
+                            uint32_t epoch,RecentCoverResult& result){
+    const int w=result.w,h=result.h;
+    const auto wanted=[epoch]{return epoch==0||epoch==s_recent_epoch.load();};
+    result.bytes=static_cast<size_t>(st.st_size);result.mtime=st.st_mtime;
+    if(kept&&kept_bytes==result.bytes&&kept_mtime==result.mtime){result.unchanged=true;return;}
+    if(MlAudioIsPath(path)){
+        const bool decoded=MlAudioDecodeCover(path,w,h,result.image);
+        if(!decoded&&!SdAccessIsQuiescing())result.definitely_missing=true;
+        return;
+    }
+    BookInfo info;info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
+    info.file_size=result.bytes;info.mtime=st.st_mtime;
+    if(!GetListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result.image)){
+        if(LoadRecentCoverFromMemo(path,st,w,h,result.image,result.definitely_missing)){
+            if(!result.image.empty()&&wanted())
+                CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result.image);
+        }else if(BookCoverLoader_LoadBookDetailCover(info,w,h,result.image,ThumbnailFit::Contain)&&!result.image.empty()&&wanted()){
+            CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result.image);
+        }
+    }
+    result.definitely_missing=result.image.empty()&&
+        (result.definitely_missing||ListThumbnailUnavailable(path.c_str(),info.file_size,info.mtime));
+}
+
 static void LoadRecentCovers(int w,int h){
     const auto retry_us=s_recent_retry_us.load();
     if(retry_us&&esp_timer_get_time()<retry_us)return;
@@ -965,8 +1058,13 @@ static void LoadRecentCovers(int w,int h){
             continue;
         }
         if(s_recent_pending_mask.load()&bit)continue;
+        // A kept cover is part of the first picture of Home; the card is only asked whether the book is still the same.
+        const auto* cover=s_kept_recents.Find(path,w,h);
+        const bool kept=cover&&(s.recent_shown[i]||ShowRecentCover(i,cover->image));
+        const size_t kept_bytes=kept?cover->bytes:0;
+        const int64_t kept_mtime=kept?cover->mtime:0;
         s_recent_pending_mask.fetch_or(bit);
-        const bool scheduled=TaskExecutor::Schedule([epoch,mount,i,path,w,h]{
+        const bool scheduled=TaskExecutor::Schedule([epoch,mount,i,path,w,h,kept,kept_bytes,kept_mtime]{
             struct Guard {
                 uint32_t epoch;
                 int slot;
@@ -987,6 +1085,7 @@ static void LoadRecentCovers(int w,int h){
             auto result=std::unique_ptr<RecentCoverResult>(new(std::nothrow) RecentCoverResult);
             if(!result)return;
             result->epoch=epoch;result->mount=mount;result->slot=i;
+            result->path=path;result->w=w;result->h=h;
             {
                 SdAccessTransaction transaction;
                 struct stat st{};
@@ -995,24 +1094,7 @@ static void LoadRecentCovers(int w,int h){
                     if(errno==ENOENT||errno==ENOTDIR)guard.definitely_missing=true;
                     return;
                 }
-                if(MlAudioIsPath(path)){
-                    const bool decoded=MlAudioDecodeCover(path,w,h,result->image);
-                    if(!decoded&&!SdAccessIsQuiescing())result->definitely_missing=true;
-                }else{
-                BookInfo info;info.path=path;info.title=TitleFromPath(path.c_str());info.format=DetectFormatByPath(path.c_str());
-                info.file_size=static_cast<size_t>(st.st_size);info.mtime=st.st_mtime;
-                if(!GetListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image)){
-                    if(LoadRecentCoverFromMemo(path,st,w,h,result->image,result->definitely_missing)){
-                        if(!result->image.empty()&&epoch==s_recent_epoch.load())
-                            CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
-                    }else if(BookCoverLoader_LoadBookDetailCover(info,w,h,result->image,ThumbnailFit::Contain)&&!result->image.empty()&&epoch==s_recent_epoch.load()){
-                        CacheListThumbnail(path.c_str(),w,h,info.file_size,info.mtime,result->image);
-                    }
-                }
-                result->definitely_missing = result->image.empty() &&
-                    (result->definitely_missing ||
-                     ListThumbnailUnavailable(path.c_str(),static_cast<size_t>(st.st_size),st.st_mtime));
-                }
+                ReadRecentCover(path,st,kept,kept_bytes,kept_mtime,epoch,*result);
             }
             if(epoch!=s_recent_epoch.load())return;
             guard.definitely_missing=result->definitely_missing;
@@ -1026,6 +1108,41 @@ static void LoadRecentCovers(int w,int h){
             ESP_LOGW(kTag,"recent cover task scheduling failed slot=%d",i);
         }
     }
+}
+// The book that is open pushes the one before it down to the recent books: its small cover is made ready now, after
+// the first page is shown, instead of when Home is on screen again.
+static void WarmRecentCovers(const std::string& open_path){
+    if(HomeMinimal_IsClassic()||BookHomeSnapshotHomeStyle()==HomeStyle::OneBook)return;
+    int w=0,h=0;
+    RecentCoverFrame(DISPLAY_CONTENT_W,DISPLAY_CONTENT_H,w,h);
+    std::vector<std::string> recent,missing;
+    BookHomeSnapshotLoadRecentAbsPaths(recent);
+    MlActivityRecent(recent);
+    int n=0;
+    for(const auto& path:recent){
+        if(path.empty()||path==open_path)continue;
+        if(n++==3)break;
+        if(!s_kept_recents.Find(path,w,h)&&!MlCoverMemoKnownMissing(path))missing.push_back(path);
+    }
+    if(missing.empty())return;
+    const auto mount=SdAccessMountGeneration();
+    TaskExecutor::Schedule([missing=std::move(missing),mount,w,h]{
+        for(const auto& path:missing){
+            auto result=std::unique_ptr<RecentCoverResult>(new(std::nothrow) RecentCoverResult);
+            if(!result)return;
+            result->mount=mount;result->path=path;result->w=w;result->h=h;
+            {
+                SdAccessTransaction transaction;
+                struct stat st{};
+                if(!transaction||SdAccessIsQuiescing()||mount!=SdAccessMountGeneration())return;
+                if(stat(path.c_str(),&st)!=0)continue;
+                ReadRecentCover(path,st,false,0,0,0,*result);
+            }
+            if(result->image.empty())continue;
+            auto* raw=result.release();
+            if(!ScreenLvAsync(ApplyRecentCover,raw))delete raw;
+        }
+    },TaskDomain::Image);
 }
 static void OnRecentClicked(lv_event_t* e){
     const int i=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
@@ -1074,7 +1191,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     }
     auto* divider=MlBox(root,true);lv_obj_set_size(divider,X(612),1);pos(divider,36,854);
     auto* recent=MlLabel(root,"RECENT BOOKS",MlText::Caps,X(360));pos(recent,36,867);
-    auto* all=MlBox(root,false);lv_obj_set_size(all,X(190),Y(54));pos(all,458,853);
+    auto* all=MlBox(root,false);lv_obj_set_size(all,X(190),Y(48));pos(all,458,856);  // below the line
     auto* all_text=MlLabel(all,"All books  >",MlText::MetaBold);lv_obj_align(all_text,LV_ALIGN_RIGHT_MID,0,0);
     lv_obj_add_flag(all,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(all);
     lv_obj_add_event_cb(all,OnLibraryClicked,LV_EVENT_CLICKED,nullptr);
@@ -1097,7 +1214,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(card);
         lv_obj_add_event_cb(card,OnRecentClicked,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
     }
-    s.recent_cover_w=X(140);s.recent_cover_h=Y(200);
+    RecentCoverFrame(width,height,s.recent_cover_w,s.recent_cover_h);
     if(!n){
         auto* empty=MlLabel(root,"Your recently opened books will appear here.",MlText::Meta,X(612),LV_LABEL_LONG_WRAP);
         pos(empty,36,937);center(empty);

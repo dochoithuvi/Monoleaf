@@ -12,7 +12,7 @@ sheet=(root/"ui/apps/book/settings/book_settings_sheet.cc").read_text()
 quick=(root/"ui/common/widgets/screen_frontlight.cc").read_text()
 assert "BuildReadingHome(s.root,width,height,cover_w,cover_h)" in home
 assert "else BuildAtelier(s.root,width,height,cover_w,cover_h)" in home
-assert "s_recent_epoch.fetch_add(1)" in home and "result->epoch!=s_recent_epoch.load()" in home
+assert "s_recent_epoch.fetch_add(1)" in home and "const bool same_epoch=result->epoch==s_recent_epoch.load();" in home
 assert "result->mount!=SdAccessMountGeneration()" in home
 assert "std::string recent_paths[3]" in home and "path==s.path||n>=3" in home
 assert "BookHomeSnapshotLoadRecentAbsPaths(recent_paths)" in home

@@ -261,6 +261,11 @@ void NoteNoCover(uint64_t key){
 }
 }
 void MlAudioForgetCovers(){cover_round.fetch_add(1);}
+static int64_t CoverVersion(const struct stat& st){return static_cast<int64_t>(st.st_mtime)+cover_round.load();}
+bool MlAudioCoverCurrent(const std::string& path,size_t bytes,int64_t version){
+    struct stat st{};
+    return !SdAccessIsQuiescing()&&stat(path.c_str(),&st)==0&&static_cast<size_t>(st.st_size)==bytes&&CoverVersion(st)==version;
+}
 bool MlAudioDecodeCover(const std::string& path,int w,int h,RasterImage& out){
     if(!MlAudioIsPath(path)||SdAccessIsQuiescing())return false;
     struct stat st{};
@@ -268,7 +273,7 @@ bool MlAudioDecodeCover(const std::string& path,int w,int h,RasterImage& out){
     // Kept in memory until the card is mounted again or the list is refreshed: a page seen before costs one stat for
     // each book, also when the book has no cover.
     const auto bytes=static_cast<size_t>(st.st_size);
-    const auto version=static_cast<int64_t>(st.st_mtime)+cover_round.load();
+    const auto version=CoverVersion(st);
     if(GetListThumbnail(path.c_str(),w,h,bytes,version,out)&&!out.empty())return true;
     const auto key=CoverKey(path,bytes,version);
     if(KnownNoCover(key))return false;

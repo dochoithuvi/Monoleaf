@@ -43,11 +43,12 @@ assert "std::try_to_lock" in known, "the UI thread never waits on the memo file"
 assert "heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < kDefiniteFreePsram" in memo_src
 
 # Recent covers use the saved-cover memo path before the shared decoder, and retain retry handling.
-recent_memo = home[home.index("static bool LoadRecentCoverFromMemo"):home.index("static void LoadRecentCovers(int w,int h){")]
+recent_memo = home[home.index("static bool LoadRecentCoverFromMemo"):home.index("static void ReadRecentCover(")]
 assert "MlCoverMemoFind" in recent_memo and "LoadSavedCover" in recent_memo
 assert "definitely_missing = out.empty()" in recent_memo
 recent_load = home[home.index("static void LoadRecentCovers(int w,int h){"):home.index("static void OnRecentClicked")]
-assert recent_load.index("LoadRecentCoverFromMemo") < recent_load.index("BookCoverLoader_LoadBookDetailCover")
+recent_read = home[home.index("static void ReadRecentCover("):home.index("static void LoadRecentCovers(int w,int h){")]
+assert recent_read.index("LoadRecentCoverFromMemo") < recent_read.index("BookCoverLoader_LoadBookDetailCover")
 assert "s_recent_pending_mask" in home and "s_recent_retry_us" in home
 
 # Transient recent-cover failures are retried, while definitive missing covers are not retried.
@@ -65,7 +66,7 @@ assert "s_recent_retry_count[i].load()>=kMaxRecentCoverRetries" in recent_load
 assert "errno==ENOENT" in recent_load and "errno==ENOTDIR" in recent_load
 assert "guard.definitely_missing=true" in recent_load
 assert "s_recent_cover_ready_mask.fetch_or" in apply_recent
-assert "if(!decoded&&!SdAccessIsQuiescing())result->definitely_missing=true;" in recent_load
+assert "if(!decoded&&!SdAccessIsQuiescing())result.definitely_missing=true;" in recent_read
 
 # The shared loader (library, shelf, recent covers) uses the memo before opening the book.
 loader_src = (ROOT / "business/reader/book_cover_sidecar.cc").read_text()

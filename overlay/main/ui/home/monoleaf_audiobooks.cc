@@ -13,6 +13,7 @@
 #include "boards/common/storage/sd_access.h"
 #include "business/app_store/app_audio_player.h"
 #include "business/reader/monoleaf_audio.h"
+#include "business/reader/list_thumbnail_cache.h"
 #include "infra/image/raster_image.h"
 #include "infra/storage/sd_paths.h"
 #include "sysmgmt/tasks/task_executor.h"
@@ -84,17 +85,33 @@ lv_obj_t* Column(lv_obj_t* scr){
 void Center(lv_obj_t* label){lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);}
 void RefreshList();
 struct CoverLoad{unsigned generation,mount;int row;RasterImage cover;};
+bool PlaceCover(int i,RasterImage&& cover){
+    auto* image=new(std::nothrow) RasterImage(std::move(cover));if(!image)return false;
+    if(list.image[i])lv_obj_delete(list.image[i]);
+    auto* obj=lv_image_create(list.art[i]);list.image[i]=obj;
+    lv_image_set_src(obj,&image->dsc);lv_obj_align(obj,LV_ALIGN_RIGHT_MID,0,0);
+    lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);EpdSetContentRole(obj,EpdContentRole::Cover);
+    lv_obj_add_event_cb(obj,[](lv_event_t* e){delete static_cast<RasterImage*>(lv_event_get_user_data(e));},LV_EVENT_DELETE,image);
+    return true;
+}
+// Covers still in memory are part of the first picture of a page; the others come from the card after it.
+struct WantedCover{std::string path;bool shown=false;size_t bytes=0;int64_t version=0;};
 void LoadCovers(){
     const auto generation=cover_gen.fetch_add(1)+1;
     const auto mount=list.mount;
-    std::vector<std::string> visible;
+    const int w=list.art_w,h=list.art_h;
+    std::vector<WantedCover> visible;
     for(int i=0;i<list.per;++i){
         if(list.image[i]){lv_obj_delete(list.image[i]);list.image[i]=nullptr;}
         const size_t index=list.page*list.per+i;
-        if(index<list.paths.size())visible.push_back(list.paths[index]);
+        if(index>=list.paths.size())continue;
+        WantedCover wanted{list.paths[index]};
+        RasterImage kept;
+        wanted.shown=GetListThumbnailNow(wanted.path.c_str(),w,h,kept,ThumbnailFit::Contain,wanted.bytes,wanted.version)&&
+                     PlaceCover(i,std::move(kept));
+        visible.push_back(std::move(wanted));
     }
     if(visible.empty())return;
-    const int w=list.art_w,h=list.art_h;
     TaskExecutor::Schedule([generation,mount,visible=std::move(visible),w,h]{
         for(size_t i=0;i<visible.size();++i){
             if(cover_gen.load()!=generation||mount!=SdAccessMountGeneration()||SdAccessIsQuiescing())return;
@@ -103,18 +120,15 @@ void LoadCovers(){
             r->generation=generation;r->mount=mount;r->row=int(i);
             {
                 SdAccessTransaction transaction;
-                if(!transaction||!MlAudioDecodeCover(visible[i],w,h,r->cover))continue;
+                const auto& wanted=visible[i];
+                if(!transaction||(wanted.shown&&MlAudioCoverCurrent(wanted.path,wanted.bytes,wanted.version))||
+                   !MlAudioDecodeCover(wanted.path,w,h,r->cover))continue;
             }
             auto* raw=r.release();
             if(!ScreenLvAsync([](void* data){
                 std::unique_ptr<CoverLoad> result(static_cast<CoverLoad*>(data));
                 if(!list.screen||result->generation!=cover_gen.load()||result->mount!=SdAccessMountGeneration())return;
-                auto* image=new(std::nothrow) RasterImage(std::move(result->cover));if(!image)return;
-                const int i=result->row;
-                auto* obj=lv_image_create(list.art[i]);list.image[i]=obj;
-                lv_image_set_src(obj,&image->dsc);lv_obj_align(obj,LV_ALIGN_RIGHT_MID,0,0);
-                lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);EpdSetContentRole(obj,EpdContentRole::Cover);
-                lv_obj_add_event_cb(obj,[](lv_event_t* e){delete static_cast<RasterImage*>(lv_event_get_user_data(e));},LV_EVENT_DELETE,image);
+                PlaceCover(result->row,std::move(result->cover));
             },raw))delete raw;
         }
     },TaskDomain::Storage);
