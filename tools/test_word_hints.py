@@ -107,6 +107,7 @@ int main(int argc,char** argv){
     assert(Hints({Line("a gaunt man, gaunt",true),Line("and gaunt")})=="thin");
     assert(Hints({Line("scowl and scowling",true)})=="frown");
     assert(Hints({Line("Gaunt men. Bleak trees",true)})=="thingloomy,bare"&&Hints({Line("the Gaunt men of GNARLED",true)})=="");
+    assert(Hints({Line("to Mr. Gaunt and J. Bleak",true)})==""&&Hints({Line("a man. Gaunt",true)})=="thin");
     assert(Hints({Line("Grace fell",true)})==""&&Hints({Line("the grace",true)})=="elegance");
     assert(Hints({Line("Gaunt men")})=="");  // at the top of a page nobody knows what was before
     assert(Hints({Line("he left.",true),Line("Gaunt men")})=="thin"&&Hints({Line("he left",true),Line("Gaunt men")})=="");

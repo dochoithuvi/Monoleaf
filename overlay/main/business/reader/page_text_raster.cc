@@ -634,7 +634,8 @@ public:
         for (size_t i = 0; i < spots.size();) {
             if (!HitWordPart(spots, i)) {
                 const uint32_t cp = spots[i++].cp;
-                sentence_ = cp == '.' || cp == '!' || cp == '?' || cp == 0x2026 || sentence_;
+                sentence_ = (cp == '.' && !title_) || cp == '!' || cp == '?' || cp == 0x2026 || sentence_;
+                title_ = false;
                 continue;
             }
             size_t end = i + 1;
@@ -642,6 +643,7 @@ public:
                 ++end;
             }
             const bool starts = std::exchange(sentence_, false);
+            title_ = end - i <= 3 && spots[i].cp >= 'A' && spots[i].cp <= 'Z' && end < spots.size();  // Mr. Mrs. Dr. J.
             const bool part = (i == 0 && cut_before) || (item.hyphenated && end + 1 >= spots.size());
             ml_hints::Hint hint;
             if (!part && Known(text, spots, i, end, starts, hint) &&
@@ -730,6 +732,7 @@ private:
     const bool hyphenation_;
     std::vector<uint32_t> seen_;  // each word once on a page
     bool sentence_ = false;       // the next word starts a sentence; not known at the top of a page
+    bool title_ = false;          // a name comes after the point that follows
     bool cut_ = false;            // the row before ended inside a word
     bool first_ = true;
 };
