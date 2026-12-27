@@ -266,7 +266,7 @@ Host tests (`tools/test_library_marks.py`, `tools/test_external_move_and_shutdow
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## Next version — a way out of Transfer, whole folders, bookmarks as text, front light buttons
+## 1.8.3 — whole folders, bookmarks as text, light buttons
 
 Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tools/test_kosync_reconnect.py`, `tools/test_page_first.py`, `tools/test_front_light.py`, `tools/test_opds_wiring.py`, `tools/test_reader_shortcuts.py`) and the upload page in a desktop browser against a stand-in for the reader. To record on a device:
 
@@ -284,4 +284,4 @@ Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tool
 - Page turn has Direct refresh and Wipe. Ripple was tried on a device on 27 December and taken out: with Smooth text it was much too slow, with Crisp text passable. In that log 146 refreshes shared 117 power-ups, so about 29 of them were the extra step, and a scan took about 0.53 s on average. A reader on which Ripple was chosen in the trial build turns pages with Direct refresh again.
 - Free internal RAM and PSRAM while bookmarks are sent; the time Wi-Fi stays on after a book was closed.
 
-Content the server refuses (403, code 2003) is sent once and then rests until the bookmarks of that book change; `operation=send_bookmarks result=refused` is in the log once. How CrossPoint Sync takes bookmarks was written from a description of its interface, not tried against a server yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+Content the server refuses (403, code 2003) is sent once and then rests until the bookmarks of that book change; `operation=send_bookmarks result=refused` is in the log once. How CrossPoint Sync takes bookmarks was written from a description of its interface. In the logs of the trial builds a server answered a second upload after the position with 200, twice; what it shows of the bookmarks, and a removed one, were not checked. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
