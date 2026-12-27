@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <lvgl.h>
 #include "reader_types.h"
 
@@ -46,6 +47,15 @@ int EstimatePageTextHeight(const Page& page, const lv_font_t* font, int spacing_
  */
 size_t PageItemsAbove(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int page_h,
                       int visible_h, int line_gap = -1);
+
+/**
+ * @brief Monoleaf: the word drawn at (x, y) of the picture that RasterPageTextToL8 makes from the same arguments.
+ * @param neighbour copies the page before (-1) or after (1); asked only when a word may go over the edge of the page
+ * @return false on a space, a margin, a picture or a sign that is no word. Reads the font, never the drawing buffer.
+ */
+bool TextWordAt(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int page_w, int page_h,
+                int x, int y, TextWordHit& out, const TextStyle& style = {},
+                const std::function<bool(int, Page&)>& neighbour = {});
 
 /** @brief 页内是否仅有文本（可走页光栅） */
 bool PageIsTextOnly(const Page& page);

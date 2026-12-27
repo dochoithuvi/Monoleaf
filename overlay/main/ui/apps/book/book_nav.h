@@ -102,11 +102,17 @@ void PollReaderPageWork();
 /** @brief 是否存在待执行或正在准备的正文请求。 */
 bool ReaderPageWorkPending();
 
+/** @brief Monoleaf: the page on the screen is about to be replaced; preparing its neighbours does not count. */
+bool ReaderPageChanging();
+
 /** @brief Monoleaf: the chapter is laid out; a page still being drawn from its preview is not used any more. */
 bool DropReaderPreviewPage();
 
 /** @brief 取走已发布的正文结果，由正文绘制函数消费。 */
 std::unique_ptr<ReaderPageResult> TakeReaderPageResult();
+
+/** @brief Monoleaf: a copy of the page before (-1) or after (1) the one on the screen, when it is at hand. UI task. */
+bool CopyNeighbourPage(int delta, Page& out);
 
 /** @brief 离开或换参时作废结果并清空积压输入。 */
 void CancelReaderPageWork();

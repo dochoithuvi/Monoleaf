@@ -2,6 +2,7 @@
 #include <esp_timer.h>
 #include <esp_log.h>
 #include "ui/apps/book/reader/book_auto_turn.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/apps/book/book_nav.h"
@@ -37,7 +38,7 @@ static bool AutoTurnReadingVisible() {
     };
     return st.reader.read_scr && lv_obj_is_valid(st.reader.read_scr) && lv_screen_active() == st.reader.read_scr &&
            !StandbyPresentation::IsActive() && st.reader.read_chrome == BookUiState::ReadChrome::kReading &&
-           !visible(st.settings.settings_sheet) && !ScreenFrontlightIsVisible() && st.reader.session &&
+           !visible(st.settings.settings_sheet) && !ScreenFrontlightIsVisible() && !DictionaryCardActive() && st.reader.session &&
            st.reader.session->IsOpen() && !st.reader.opening.load() && !st.reader.standby_paused &&
            !st.reader.deferred_cleanup && !st.reader.prefs_reopen_pending && !st.reader.layout_again;
 }

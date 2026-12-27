@@ -39,6 +39,7 @@
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "ui/apps/book/settings/book_audiobook_ctrl.h"
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/shelf/book_bookshelf.h"
@@ -464,6 +465,7 @@ void RenderReaderPage() {
     }
 
     CancelPageImageLoad();
+    CloseDictionaryCard();  // Monoleaf: its word was on the page that goes away
     const Page* page = st.reader.session->CurrentPageData();
     const bool reuse_raster =
         page && !page_images && prepared->background_mode == 0 && PageIsTextOnly(*page) &&

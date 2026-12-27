@@ -28,6 +28,7 @@
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/reader/monoleaf_book_ready.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "ui/apps/book/settings/book_audiobook_ctrl.h"
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
@@ -284,6 +285,7 @@ void BookScreen::OnEnterStandby() {
     TtfPanelClose();
     CancelReadFontScan();
     CloseBookmarkMessage();
+    CloseDictionaryCard();
     ResetBookmarkSelection();
     PauseReadingTimeForStandby();
     auto& st = Book_State();

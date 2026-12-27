@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
@@ -255,21 +256,33 @@ static void DrawUnderline(RasterImage& img, int x0, int x1, int y, int mode) {
     }
 }
 
+// Monoleaf: where one letter of a line stands: [x0, x1) is the step it takes, with its share of the spacing.
+struct LetterSpot {
+    size_t begin = 0, end = 0;  // bytes in the text of the line
+    uint32_t cp = 0;
+    int x0 = 0, x1 = 0;  // the same for a mark, which stands on the letter before it
+};
+
+// With `spots` nothing is drawn: the letters are only measured, by the very steps that place them on the page.
 static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int line_top, const char* utf8, bool faux_bold,
                          int* out_end_x, bool vertical, bool antialias, int* out_ink_bottom,
                          const TextLineSpacing& spacing, int letter_gap,
                          int weight, const std::atomic<bool>* cancelled,
-                         const std::vector<TextStyleRun>* styles = nullptr) {
+                         const std::vector<TextStyleRun>* styles = nullptr,
+                         std::vector<LetterSpot>* spots = nullptr) {
     if (font == nullptr || utf8 == nullptr) {
         return false;
     }
-    uint8_t* scratch = GlyphScratch();
-    if (scratch == nullptr) {
+    // The buffer belongs to the task that draws; measuring runs next to it and must not touch it.
+    uint8_t* scratch = spots ? nullptr : GlyphScratch();
+    if (scratch == nullptr && !spots) {
         return false;
     }
-    lv_draw_buf_t draw_buf;
-    lv_draw_buf_init(&draw_buf, kGlyphScratch, kGlyphScratch, LV_COLOR_FORMAT_A8, kGlyphScratch, scratch,
-                     static_cast<size_t>(kGlyphScratch) * kGlyphScratch);
+    lv_draw_buf_t draw_buf{};
+    if (!spots) {
+        lv_draw_buf_init(&draw_buf, kGlyphScratch, kGlyphScratch, LV_COLOR_FORMAT_A8, kGlyphScratch, scratch,
+                         static_cast<size_t>(kGlyphScratch) * kGlyphScratch);
+    }
 
     const uint8_t* p = reinterpret_cast<const uint8_t*>(utf8);
     size_t left = std::strlen(utf8);
@@ -302,6 +315,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
                (*styles)[next_style].begin <= static_cast<size_t>(p - reinterpret_cast<const uint8_t*>(utf8))) {
             text_style = (*styles)[next_style++].style;
         }
+        const size_t at = static_cast<size_t>(p - reinterpret_cast<const uint8_t*>(utf8));
         p += n;
         left -= n;
         if (cp == '\n' || cp == '\r') {
@@ -322,9 +336,14 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
             if (track_spacing) {
                 ObserveTextGlyph(spacing_state, font, cp, gdsc, false, letter_gap);
             }
-            pen_x += TextAdvanceWithGap(vertical ? VerticalAdvance(cp, font->line_height, 1)
-                                                 : std::max(1, static_cast<int>(lv_font_get_glyph_width(font, cp, 0))),
-                                        letter_gap);
+            const int step = TextAdvanceWithGap(vertical ? VerticalAdvance(cp, font->line_height, 1)
+                                                         : std::max(1, static_cast<int>(lv_font_get_glyph_width(font, cp, 0))),
+                                                letter_gap);
+            if (spots) {
+                const int left_x = pen_x + spacing.Offset(spacing_state.slots, spacing_state.capacity);
+                spots->push_back({at, at + n, cp, left_x, left_x + step});
+            }
+            pen_x += step;
             continue;
         }
         const bool mark = !vertical && TextZeroAdvanceMark(cp, gdsc.adv_w);
@@ -338,14 +357,14 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         }
         // Use glyph-sized geometry for both built-in and external font callbacks.
         const uint32_t glyph_stride = lv_draw_buf_width_to_stride(gdsc.box_w, LV_COLOR_FORMAT_A8);
-        if (static_cast<size_t>(glyph_stride) * gdsc.box_h > draw_buf.data_size) {
+        if (!spots && static_cast<size_t>(glyph_stride) * gdsc.box_h > draw_buf.data_size) {
             return false;
         }
         draw_buf.header.w = gdsc.box_w;
         draw_buf.header.h = gdsc.box_h;
         draw_buf.header.stride = glyph_stride;
         draw_buf.header.cf = LV_COLOR_FORMAT_A8;
-        const void* bm = lv_font_get_glyph_bitmap(&gdsc, &draw_buf);
+        const void* bm = spots ? nullptr : lv_font_get_glyph_bitmap(&gdsc, &draw_buf);
         if (bm != nullptr && gdsc.box_w > 0 && gdsc.box_h > 0) {
             if (!vertical && out_ink_bottom) {
                 ink_bottom = std::max(ink_bottom, ReaderGlyphInkBottom(font, gdsc));
@@ -430,14 +449,21 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
             }
         }
         if (mark) {
+            if (spots) {
+                spots->push_back({at, at + n, cp, mark_x + shift, mark_x + shift});
+            }
             continue;  // stays on the letter before it
         }
         above_top = INT32_MAX;
         mark_x = pen_x + TextGlyphAdvance(gdsc);
-        pen_x += TextAdvanceWithGap(
+        const int step = TextAdvanceWithGap(
             vertical ? VerticalAdvance(cp, font->line_height, std::max(1, static_cast<int>(gdsc.adv_w)))
                      : TextGlyphAdvance(gdsc),
             letter_gap);
+        if (spots) {
+            spots->push_back({at, at + n, cp, pen_x + shift, pen_x + shift + step});
+        }
+        pen_x += step;
     }
     if (out_end_x != nullptr) {
         *out_end_x = pen_x + (vertical ? spacing.Offset(std::max(0, glyph_index - 1))
@@ -481,6 +507,84 @@ uint8_t ReadingBackgroundPixel(int mode, int x, int y, int width, int height) {
     return ((vertical && y % 3 == 0) || (horizontal && x % 3 == 0) || corner) ? 0 : 255;
 }
 
+// Monoleaf: one row of a page of horizontal text. Drawing the page and finding a word under a finger both walk the
+// page with WalkTextRows and place the text with PlaceTextRow, so a word is found where it was drawn.
+struct TextRow {
+    const PageItem* item = nullptr;
+    size_t index = 0;            // of the item on the page
+    size_t begin = 0, end = 0;   // bytes of item->text; a chapter title of several lines has a row for each
+    int top = 0, height = 0;     // the cell of the row
+    int line_y = 0;              // top of the letters' line in it
+    bool part = false;           // a line of such a chapter title
+};
+
+struct TextRowPlace {
+    int x = 0;
+    TextLineSpacing spacing;
+};
+
+enum class RowWalk { kDone, kStopped, kNoRoom };
+
+template <class Row, class Picture>
+static RowWalk WalkTextRows(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int page_h,
+                            int line_gap, bool& any, Row&& on_row, Picture&& on_picture) {
+    const auto layout = MakeTextLineLayout(font, page_h, spacing_percent, false, line_gap);
+    lv_coord_t y = 0;
+    int row = 0;
+    bool previous_title = false;
+    any = false;
+    for (size_t index = 0; index < page.items.size(); ++index) {
+        const auto& item = page.items[index];
+        if (item.kind != ContentKind::kText) {
+            on_picture(y);
+            y += item.image_h;
+            previous_title = false;
+            any = true;
+            continue;
+        }
+        if (item.text.empty()) {
+            continue;
+        }
+        if (item.para_gap_before && any) {
+            y = static_cast<lv_coord_t>(y + ReaderParagraphGap(para_gap, previous_title));
+        }
+        // 章名可能含「第N章\\n章节名」：按行画并垂直推进
+        const bool part = item.chapter_title && item.text.find('\n') != std::string::npos;
+        for (size_t begin = 0; begin < item.text.size();) {
+            const size_t newline = part ? item.text.find('\n', begin) : std::string::npos;
+            const size_t end = newline == std::string::npos ? item.text.size() : newline;
+            if (row >= layout.count || y + layout.CellHeight(row) > page_h) {
+                return RowWalk::kNoRoom;
+            }
+            const int height = layout.CellHeight(row);
+            if (!on_row(TextRow{&item, index, begin, end, y, height, y + layout.TextOffset(row), part})) {
+                return RowWalk::kStopped;
+            }
+            y += height;
+            ++row;
+            begin = newline == std::string::npos ? item.text.size() : newline + 1;
+        }
+        any = true;
+        previous_title = item.chapter_title;
+    }
+    return RowWalk::kDone;
+}
+
+static TextRowPlace PlaceTextRow(const TextRow& row, const std::string& text, const lv_font_t* font, int page_w,
+                                 lv_coord_t indent_px, const TextStyle& style) {
+    const auto& item = *row.item;
+    const bool indent = item.para_indent && !item.chapter_title;
+    TextRowPlace place;
+    place.spacing = MakeTextLineSpacing(font, text, page_w - (indent ? indent_px : 0),
+                                        style.justify && item.justify && !item.chapter_title, false, style.letter_gap);
+    if (item.chapter_title || item.centered) {
+        place.x = place.spacing.width < page_w ? (page_w - place.spacing.width) / 2 : 0;
+    } else if (indent) {
+        place.x = indent_px;
+    }
+    return place;
+}
+
 bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int page_w,
                         int page_h, int underline_mode, RasterImage& out, bool antialias, std::vector<int>* image_tops,
                         const TextStyle& style, const std::atomic<bool>* cancelled) {
@@ -491,7 +595,6 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
     if (font == nullptr || page_w <= 0 || page_h <= 0) {
         return false;
     }
-    const auto layout = MakeTextLineLayout(font, page_h, spacing_percent, false, style.line_gap);
     const int image_h = EstimatePageTextHeight(page, font, spacing_percent, para_gap, page_h, style.line_gap);
     if (image_h <= 0) {
         return false;
@@ -512,96 +615,305 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
     out.height = static_cast<uint16_t>(image_h);
 
     const lv_coord_t indent_px = ParaIndentPadPx(font, style.indent_chars);
-    lv_coord_t y = 0;
-    int row = 0;
-    bool any = false, previous_title = false;
-
-    for (const auto& item : page.items) {
+    bool any = false;
+    const auto draw_row = [&](const TextRow& row) {
         if (RasterCancelled(cancelled)) {
-            out.Reset();
             return false;
         }
-        if (item.kind != ContentKind::kText) {
-            if (image_tops) {
-                image_tops->push_back(y);
-            }
-            y += item.image_h;
-            previous_title = false;
-            any = true;
-            continue;
-        }
-        if (item.text.empty()) {
-            continue;
-        }
-        if (item.para_gap_before && any) {
-            y = static_cast<lv_coord_t>(y + ReaderParagraphGap(para_gap, previous_title));
-        }
-        if (row >= layout.count || y + layout.CellHeight(row) > page_h) {
-            return false;
-        }
-
-        lv_coord_t text_x = 0;
-        const char* txt = item.text.c_str();
-        // 章名可能含「第N章\\n章节名」：按行画并垂直推进
-        if (item.chapter_title && std::strchr(txt, '\n') != nullptr) {
-            const char* p = txt;
-            while (p != nullptr && *p != '\0') {
-                const char* nl = std::strchr(p, '\n');
-                std::string line = nl ? std::string(p, static_cast<size_t>(nl - p)) : std::string(p);
-                const auto spacing = MakeTextLineSpacing(font, line, page_w, false, false, style.letter_gap);
-                const lv_coord_t tw = spacing.width;
-                text_x = tw < page_w ? static_cast<lv_coord_t>((page_w - tw) / 2) : 0;
-                if (row >= layout.count || y + layout.CellHeight(row) > page_h) {
-                    return false;
-                }
-                const int line_y = y + layout.TextOffset(row);
-                if (!DrawUtf8Line(out, font, text_x, line_y, line.c_str(), true, nullptr, false, antialias, nullptr,
-                                  spacing, style.letter_gap, style.weight, cancelled)) {
-                    out.Reset();
-                    return false;
-                }
-                y += layout.CellHeight(row++);
-                p = nl ? nl + 1 : nullptr;
-            }
-            any = true;
-            previous_title = true;
-            continue;
-        }
-        const int available = page_w - (item.para_indent && !item.chapter_title ? indent_px : 0);
-        const auto spacing = MakeTextLineSpacing(font, item.text, available,
-                                                 style.justify && item.justify && !item.chapter_title, false,
-                                                 style.letter_gap);
-        if (item.chapter_title || item.centered) {
-            const lv_coord_t tw = spacing.width;
-            text_x = tw < page_w ? static_cast<lv_coord_t>((page_w - tw) / 2) : 0;
-        } else if (item.para_indent) {
-            text_x = indent_px;
-        }
-
-        int end_x = text_x;
+        const auto& item = *row.item;
+        const std::string line = row.part ? item.text.substr(row.begin, row.end - row.begin) : std::string();
+        const std::string& text = row.part ? line : item.text;
+        const auto place = PlaceTextRow(row, text, font, page_w, indent_px, style);
+        int end_x = place.x;
         int ink_bottom = -1;
         const bool underline = !item.chapter_title && (underline_mode == 1 || underline_mode == 2);
-        const int line_y = y + layout.TextOffset(row);
-        if (!DrawUtf8Line(out, font, text_x, line_y, txt, item.chapter_title, underline ? &end_x : nullptr,
-                          false, antialias, underline ? &ink_bottom : nullptr, spacing, style.letter_gap, style.weight,
-                          cancelled, &item.styles)) {
-            out.Reset();
+        if (!DrawUtf8Line(out, font, place.x, row.line_y, text.c_str(), item.chapter_title, underline ? &end_x : nullptr,
+                          false, antialias, underline ? &ink_bottom : nullptr, place.spacing, style.letter_gap,
+                          style.weight, cancelled, row.part ? nullptr : &item.styles)) {
             return false;
         }
         if (underline) {
-            const int row_remaining = y + layout.CellHeight(row) - line_y;
+            const int row_remaining = row.top + row.height - row.line_y;
             const int ul_top = ReaderAlignedUnderlineTop(font->line_height, ink_bottom,
                                                         style.underline_offset, row_remaining);
             if (ul_top >= 0) {
-                DrawUnderline(out, text_x, end_x - 1, line_y + ul_top, underline_mode);
+                DrawUnderline(out, place.x, end_x - 1, row.line_y + ul_top, underline_mode);
             }
         }
-        y += layout.CellHeight(row++);
-        any = true;
-        previous_title = item.chapter_title;
+        return true;
+    };
+    const auto keep_top = [&](int top) {
+        if (image_tops) {
+            image_tops->push_back(top);
+        }
+    };
+    if (WalkTextRows(page, font, spacing_percent, para_gap, page_h, style.line_gap, any, draw_row, keep_top) !=
+        RowWalk::kDone) {
+        out.Reset();
+        return false;
     }
-
     return FinishTextRaster(out, antialias, style.aa_strength, cancelled) && any;
+}
+
+// A letter or digit of a word that a dictionary could have; the soft hyphen of an e-book is part of its word.
+static bool HitWordLetter(uint32_t cp) {
+    return ReaderEnglishLetter(cp) || cp == 0xAD;
+}
+
+static bool HitWordHyphen(uint32_t cp) {
+    return cp == '-' || cp == 0x2010 || cp == 0x2011;
+}
+
+// Is letter `i` of a line part of a word? An apostrophe or a hyphen is, between two letters.
+static bool HitWordPart(const std::vector<LetterSpot>& spots, size_t i) {
+    if (HitWordLetter(spots[i].cp)) {
+        return true;
+    }
+    return (ReaderWordApostrophe(spots[i].cp) || HitWordHyphen(spots[i].cp)) && i > 0 && i + 1 < spots.size() &&
+           HitWordLetter(spots[i - 1].cp) && HitWordLetter(spots[i + 1].cp);
+}
+
+enum class LineJoin { kNone, kSame, kDropHyphen };
+
+// Does the word at the end of `first` go on at the start of `second`, the next line of the text?
+static LineJoin JoinedLines(const PageItem& first, const PageItem& second) {
+    if (first.kind != ContentKind::kText || second.kind != ContentKind::kText || second.para_gap_before ||
+        second.para_indent || first.chapter_title != second.chapter_title || first.text.empty() || second.text.empty() ||
+        first.text.find('\n') != std::string::npos || second.text.find('\n') != std::string::npos) {
+        return LineJoin::kNone;
+    }
+    uint32_t cp = 0, before = 0, last = 0, next = 0;
+    for (size_t i = 0; i < first.text.size();) {
+        i += std::max<size_t>(1, ReaderUtf8Decode(first.text, i, &cp));
+        before = last;
+        last = cp;
+    }
+    ReaderUtf8Decode(second.text, 0, &next);
+    if (!HitWordLetter(next)) {
+        return LineJoin::kNone;
+    }
+    if (first.hyphenated) {
+        return last == '-' && HitWordLetter(before) ? LineJoin::kDropHyphen : LineJoin::kNone;
+    }
+    // Spaces at the end of a line are not kept, so only the places in the book tell whether there was one.
+    const bool known = first.source_block != UINT32_MAX && second.source_block != UINT32_MAX;
+    if (known && (first.source_chapter != second.source_chapter || first.source_block != second.source_block ||
+                  first.source_begin + first.text.size() != second.source_begin)) {
+        return LineJoin::kNone;
+    }
+    if (HitWordHyphen(last)) {
+        return HitWordLetter(before) ? LineJoin::kSame : LineJoin::kNone;
+    }
+    return known && HitWordLetter(last) ? LineJoin::kSame : LineJoin::kNone;
+}
+
+// The part of a word that a line starts or ends with, without its place.
+static std::string WordAtEdge(const std::string& text, bool at_end, bool drop_hyphen) {
+    std::vector<LetterSpot> spots;
+    const size_t size = text.size() - (drop_hyphen ? 1 : 0);
+    for (size_t i = 0; i < size;) {
+        uint32_t cp = 0;
+        const size_t n = std::max<size_t>(1, ReaderUtf8Decode(text, i, &cp));
+        spots.push_back({i, i + n, cp, 0, 0});
+        i += n;
+    }
+    if (spots.empty()) {
+        return {};
+    }
+    if (!at_end) {
+        size_t i = 0;
+        while (i < spots.size() && HitWordPart(spots, i)) {
+            ++i;
+        }
+        return text.substr(0, i ? spots[i - 1].end : 0);
+    }
+    size_t i = spots.size();
+    // A hyphen of the word itself may be the last sign of its line.
+    if (HitWordHyphen(spots[i - 1].cp) && i > 1) {
+        --i;
+    }
+    while (i > 0 && HitWordPart(spots, i - 1)) {
+        --i;
+    }
+    return text.substr(i < spots.size() ? spots[i].begin : size, i < spots.size() ? size - spots[i].begin : 0);
+}
+
+bool TextWordAt(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int page_w, int page_h,
+                int x, int y, TextWordHit& out, const TextStyle& style,
+                const std::function<bool(int, Page&)>& neighbour) {
+    out = {};
+    if (font == nullptr || page_w <= 0 || page_h <= 0 || x < 0 || x >= page_w || y < 0) {
+        return false;
+    }
+    std::vector<TextRow> rows;
+    bool any = false;
+    if (WalkTextRows(page, font, spacing_percent, para_gap, page_h, style.line_gap, any,
+                     [&](const TextRow& row) { rows.push_back(row); return true; }, [](int) {}) != RowWalk::kDone) {
+        return false;
+    }
+    const lv_coord_t indent_px = ParaIndentPadPx(font, style.indent_chars);
+    const auto letters = [&](const TextRow& row, std::vector<LetterSpot>& spots) {
+        const std::string text = row.item->text.substr(row.begin, row.end - row.begin);
+        const auto place = PlaceTextRow(row, text, font, page_w, indent_px, style);
+        RasterImage none;
+        return DrawUtf8Line(none, font, place.x, row.line_y, text.c_str(), false, nullptr, false, false, nullptr,
+                            place.spacing, style.letter_gap, 0, nullptr, nullptr, &spots) && !spots.empty();
+    };
+    const auto mark = [&](const TextRow& row, const std::vector<LetterSpot>& spots, size_t first, size_t last) {
+        out.lines.push_back({std::max(0, spots[first].x0), std::min(page_w, spots[last].x1),
+                             row.line_y + font->line_height, row.top + row.height});
+    };
+
+    size_t at = 0;
+    while (at < rows.size() && !(y >= rows[at].top && y < rows[at].top + rows[at].height)) {
+        ++at;
+    }
+    std::vector<LetterSpot> spots;
+    if (at == rows.size() || !letters(rows[at], spots)) {
+        return false;
+    }
+    size_t touched = 0;
+    while (touched < spots.size() && !(x >= spots[touched].x0 && x < spots[touched].x1)) {
+        ++touched;
+    }
+    if (touched == spots.size() || TextWordSpace(spots[touched].cp)) {
+        return false;
+    }
+    const auto& item = *rows[at].item;
+    const bool added_hyphen = item.hyphenated && rows[at].end == item.text.size() && spots.back().cp == '-';
+    if (!HitWordPart(spots, touched)) {
+        // On a comma or a quote: the word it stands at.
+        size_t left = touched, right = touched;
+        while (left > 0 && !HitWordPart(spots, left) && !TextWordSpace(spots[left].cp)) {
+            --left;
+        }
+        while (right + 1 < spots.size() && !HitWordPart(spots, right) && !TextWordSpace(spots[right].cp)) {
+            ++right;
+        }
+        touched = HitWordPart(spots, left) ? left : right;
+        if (!HitWordPart(spots, touched)) {
+            return false;
+        }
+    }
+    size_t first = touched, last = touched;
+    while (first > 0 && HitWordPart(spots, first - 1)) {
+        --first;
+    }
+    while (last + 1 < spots.size() && HitWordPart(spots, last + 1)) {
+        ++last;
+    }
+    const std::string line = item.text.substr(rows[at].begin, rows[at].end - rows[at].begin);
+    out.word = line.substr(spots[first].begin, spots[last].end - spots[first].begin);
+    out.source_chapter = item.source_chapter;
+    out.source_block = item.source_block;
+    const bool placed = item.source_block != UINT32_MAX && !item.chapter_title;
+    out.source_begin = item.source_begin + (placed ? static_cast<uint32_t>(spots[first].begin) : 0);
+    out.source_end = placed ? item.source_begin + static_cast<uint32_t>(spots[last].end) : item.source_end;
+
+    // The word goes on in the next line, or came from the one before it: also across the edge of the page.
+    struct Place {
+        const Page* page;
+        size_t index;
+        const PageItem& Item() const { return page->items[index]; }
+    };
+    const auto next_to = [&](Place place, int step, Page& other) {
+        for (;;) {
+            for (size_t i = place.index + static_cast<size_t>(step); i < place.page->items.size(); i += static_cast<size_t>(step)) {
+                if (place.page->items[i].kind != ContentKind::kText || !place.page->items[i].text.empty()) {
+                    return Place{place.page, i};
+                }
+            }
+            if (place.page != &page || !neighbour || !neighbour(step, other)) {
+                return Place{nullptr, 0};
+            }
+            place = {&other, step > 0 ? SIZE_MAX : other.items.size()};
+        }
+    };
+    // Marks bytes [begin, end) of a line that is on this page.
+    const auto mark_part = [&](Place place, size_t begin, size_t end, bool before) {
+        const auto row = std::find_if(rows.begin(), rows.end(), [&](const TextRow& r) { return r.index == place.index; });
+        std::vector<LetterSpot> part;
+        if (place.page != &page || row == rows.end() || !letters(*row, part)) {
+            return;
+        }
+        size_t from = 0, to = part.size() - 1;
+        while (from < to && part[from].begin < begin) {
+            ++from;
+        }
+        while (to > from && part[to].end > end) {
+            --to;
+        }
+        mark(*row, part, from, to);
+        if (before) {
+            std::rotate(out.lines.begin(), out.lines.end() - 1, out.lines.end());
+        }
+    };
+    constexpr int kMaxLines = 8;  // of one word
+    // The hyphen that was added at the end of the line belongs to the picture of the word, not to the word.
+    const bool hyphen_after = last + 2 == spots.size() && HitWordHyphen(spots.back().cp);
+    mark(rows[at], spots, first, hyphen_after && added_hyphen ? spots.size() - 1 : last);
+
+    Page other;
+    Place place{&page, rows[at].index};
+    for (int n = 0; n < kMaxLines && first == 0 && rows[at].begin == 0 && !place.Item().para_gap_before &&
+                    !place.Item().para_indent; ++n) {
+        const auto before = next_to(place, -1, other);
+        const auto join = before.page ? JoinedLines(before.Item(), place.Item()) : LineJoin::kNone;
+        if (join == LineJoin::kNone) {
+            break;
+        }
+        const auto& text = before.Item().text;
+        const size_t shown = text.size() - (join == LineJoin::kDropHyphen ? 1 : 0);
+        const std::string part = WordAtEdge(text, true, join == LineJoin::kDropHyphen);
+        out.word.insert(0, part);
+        if (placed) {
+            out.source_begin = before.Item().source_begin + static_cast<uint32_t>(shown - part.size());
+        }
+        mark_part(before, shown - part.size(), text.size(), true);
+        if (part.size() != shown) {
+            break;
+        }
+        place = before;
+    }
+    place = {&page, rows[at].index};
+    bool to_end = rows[at].end == item.text.size() && (last + 1 == spots.size() || hyphen_after);
+    bool hyphen = hyphen_after;
+    for (int n = 0; n < kMaxLines && to_end; ++n) {
+        const auto after = next_to(place, 1, other);
+        const auto join = after.page ? JoinedLines(place.Item(), after.Item()) : LineJoin::kNone;
+        if (join == LineJoin::kNone) {
+            break;
+        }
+        if (join == LineJoin::kSame && hyphen) {
+            // The hyphen of the word itself, the last sign of its line.
+            const auto& text = place.Item().text;
+            size_t from = text.size() - 1;
+            while (from > 0 && (static_cast<uint8_t>(text[from]) & 0xC0) == 0x80) {
+                --from;
+            }
+            out.word += text.substr(from);
+            if (n == 0) {
+                out.lines.back().x1 = std::min(page_w, spots.back().x1);
+            }
+        }
+        const auto& text = after.Item().text;
+        const std::string part = WordAtEdge(text, false, false);
+        out.word += part;
+        if (placed) {
+            out.source_end = after.Item().source_begin + static_cast<uint32_t>(part.size());
+        }
+        uint32_t rest = 0;
+        const size_t rest_bytes = ReaderUtf8Decode(text, part.size(), &rest);
+        hyphen = rest_bytes > 0 && HitWordHyphen(rest) && part.size() + rest_bytes == text.size();
+        to_end = part.size() == text.size() || hyphen;
+        mark_part(after, 0, part.size() + (hyphen ? rest_bytes : 0), false);
+        place = after;
+    }
+    for (size_t i; (i = out.word.find("\xC2\xAD")) != std::string::npos;) {
+        out.word.erase(i, 2);
+    }
+    constexpr size_t kMaxWordBytes = 96;
+    return !out.word.empty() && out.word.size() <= kMaxWordBytes;
 }
 
 bool RasterPageVerticalTextToL8(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap,

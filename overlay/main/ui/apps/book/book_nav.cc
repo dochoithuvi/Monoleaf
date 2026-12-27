@@ -15,6 +15,7 @@
 #include "business/conversation/conversation_presentation.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_nav.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "assets/lang_config.h"
@@ -485,6 +486,7 @@ void ReleaseReaderSessionForLeave() {
     StopReaderAutoOrient();
     CancelReadFontScan();
     CloseBookmarkMessage();
+    CloseDictionaryCard();
     auto& st = Book_State();
     const bool refresh_reader_aa = st.reader.read_scr != nullptr && BookReaderPrefsAntialias();
     CancelReaderPrefsReopen();
@@ -649,6 +651,7 @@ void DetachReadBodyInput(lv_obj_t* obj) {
         return;
     }
     lv_obj_remove_event_cb(obj, OnReadContentClicked);
+    DictionaryDetachHold(obj);
     // 正文整页热区：进目录/设置后须摘掉，否则空白处仍早震
     HapticDetachClick(obj);
 }
@@ -662,6 +665,7 @@ void AttachReadBodyInput(lv_obj_t* obj) {
     // 页内热区：touch_feed 按下早震；业务回调里勿再 Pulse
     HapticAttachClick(obj);
     lv_obj_add_event_cb(obj, OnReadContentClicked, LV_EVENT_CLICKED, nullptr);
+    DictionaryAttachHold(obj);
 }
 
 void GoHomeFromBookAsync(void* /*user_data*/) {
@@ -1224,8 +1228,31 @@ void PollReaderPageWork() {
     }
 }
 
+bool CopyNeighbourPage(int delta, Page& out) try {
+    {
+        const std::lock_guard<std::recursive_mutex> lock(prefetch_mutex);
+        for (const auto& page : prefetched) {
+            if (page && page->value == delta && page->cursor) {
+                if (const auto* data = page->cursor->CurrentPageData()) {
+                    out = *data;
+                    return true;
+                }
+            }
+        }
+    }
+    const auto& session = Book_State().reader.session;
+    return session && session->CopyNearbyPage(delta, out);
+} catch (const std::bad_alloc&) {
+    return false;
+}
+
 bool ReaderPageWorkPending() {
     return pending || page_work_busy;
+}
+
+bool ReaderPageChanging() {
+    return pending || ready || (page_work_busy && !prefetching) ||
+           s_reader_paint.seq.load() != s_reader_paint.done.load();
 }
 
 bool DropReaderPreviewPage() {

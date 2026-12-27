@@ -73,6 +73,18 @@ struct Page {
     std::vector<PageItem> items;
 };
 
+// Monoleaf: a word found on a page, without the punctuation around it and whole when a line cuts it.
+struct TextWordHit {
+    struct Line {
+        int x0 = 0, x1 = 0;          // the part of the word in one line, [x0, x1)
+        int below = 0, bottom = 0;   // first row under its letters, and the end of the line's cell
+    };
+    std::string word;
+    uint32_t source_chapter = 0, source_block = UINT32_MAX;
+    uint32_t source_begin = 0, source_end = 0;  // as in PageItem: bytes of the block, for text that has them
+    std::vector<Line> lines;                    // one, or one more for each line the word goes over
+};
+
 inline constexpr int kReaderWeightMax = 6;  // Monoleaf: steps of the Weight setting
 
 struct TextStyle {

@@ -285,3 +285,21 @@ Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tool
 - Free internal RAM and PSRAM while bookmarks are sent; the time Wi-Fi stays on after a book was closed.
 
 Content the server refuses (403, code 2003) is sent once and then rests until the bookmarks of that book change; `operation=send_bookmarks result=refused` is in the log once. How CrossPoint Sync takes bookmarks was written from a description of its interface. In the logs of the trial builds a server answered a second upload after the position with 200, twice; what it shows of the bookmarks, and a removed one, were not checked. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## Next version — dictionary, step 1
+
+Hold a word for 0.6 s: it is underlined and a small card shows its entry from a StarDict set in `/Dictionaries`. Host tests (`tools/test_dictionary.py`) only. The sets are not part of the firmware or of a release. To record on a device, with the `Dictionary` lines of the log (`operation=lookup … ms=`, from the end of the hold to the card):
+
+- No `/Dictionaries` folder, an empty one, and one with a packed set only (`.dict.dz`, `.idx.gz`): a held finger acts as before, and the log says `result=none`. A set copied while a book is open is found the next time a book is opened.
+- One word: about 0.3 s or less from the end of the hold to the card, with a small and a large set (over 100 000 words).
+- 50 words in a row: the last as quick as the first; free internal RAM, PSRAM and its largest block before and after.
+- The word under the finger is the one that is underlined: every size, a bitmap and an outline font, bold and italic words, Weight 6, letter gap, line spacing at its smallest, justified text, first lines, centred titles, a word at each edge of the page, and a word cut at the end of a line and at the end of a page.
+- Portrait and landscape, both ways round. The card never covers its word, and no line of its text is cut.
+- Closing: a tap on the card, beside it, and Back. The page does not turn, neither then nor when the finger that held the word is lifted. The page keys and a swipe scroll a long entry. Home, sleep with the card open, the quick panel over it, Auto turn on.
+- A finger held on a space, a margin or a picture, and a finger that moves: as before. A short tap and a swipe turn the page as before.
+- Right after a page turn, after a new font, and while a chapter is still being counted: a hold either shows the word that is under the finger or does what it did before.
+- The card taken out while a book is open: "The dictionary could not be read", and the book goes on.
+- Pronunciations in letters the interface font lacks are left out; no empty boxes.
+- What stays on the glass of the underline and the card after closing, with Crisp and with smooth text.
+
+Not in this step: several sets, `.dict.dz`, 64-bit offsets, vertical text, selecting and marking text. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

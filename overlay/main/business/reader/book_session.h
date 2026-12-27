@@ -224,6 +224,9 @@ public:
     /** @brief 按需物化并借用当前页内容，读取或分配失败时返回空指针 */
     const Page* CurrentPageData() const;
 
+    /** @brief Monoleaf: a copy of the page `delta` after the current one in this chapter; false when it is not laid out. */
+    bool CopyNearbyPage(int delta, Page& out) const;
+
     /** @brief 借用当前书籍的书签及其加载错误状态 */
     const BookBookmarkStore& BookmarkStore() const {
         return bookmarks_;

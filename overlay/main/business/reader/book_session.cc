@@ -4105,6 +4105,22 @@ const Page* BookSession::CurrentPageData() const try {
     return nullptr;
 }
 
+bool BookSession::CopyNearbyPage(int delta, Page& out) const try {
+    const int page = page_index_ + delta;
+    if (live_preview_active_ || page_index_ < 0 || page < 0 || page >= PageCount()) {
+        return false;
+    }
+    // Through a store of its own: a read that fails here must not spoil the pages that are being read.
+    BookPageStore pages;
+    if (!pages_.CloneReadOnly(pages)) {
+        return false;
+    }
+    out = pages[static_cast<size_t>(page)];
+    return pages.Good();
+} catch (const std::bad_alloc&) {
+    return false;
+}
+
 bool BookSession::GoToPage(int page) {
     navigation_anchor_ = {};
     if (live_preview_active_) {

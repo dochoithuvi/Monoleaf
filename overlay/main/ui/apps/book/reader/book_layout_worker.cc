@@ -23,6 +23,7 @@
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/reader/monoleaf_bookmark_export.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "business/reader/book_tap_zones.h"
 #include "ui/common/widgets/screen_common.h"
@@ -287,6 +288,9 @@ void OnReadContentClicked(lv_event_t* e) {
     if (st.reader.read_chrome == BookUiState::ReadChrome::kToc) {
         // 目录整页：页内触摸不退出、不翻页；仅盖板 vk 返回
         return;
+    }
+    if (DictionaryTookTouch()) {
+        return;  // Monoleaf: this touch was held on a word
     }
     lv_point_t pt = {};
     if (!ReadEventPoint(e, &pt)) {
