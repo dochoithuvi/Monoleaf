@@ -22,6 +22,7 @@
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
+#include "ui/apps/book/reader/monoleaf_bookmark_export.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "business/reader/book_tap_zones.h"
 #include "ui/common/widgets/screen_common.h"
@@ -100,6 +101,7 @@ static void OnLayoutDone(uint32_t token, bool ok) {
     if (!IsLayoutHintBusy()) {
         MarkLayoutHintDone();
     }
+    MonoleafExportBookmarks();  // the chapter names may be known only now
 }
 
 void LayoutWorker(void* arg) {

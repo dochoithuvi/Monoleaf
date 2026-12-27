@@ -33,6 +33,7 @@
 #include "ui/apps/book/book_font_runtime.h"
 #include "ui/apps/book/book_geom.h"
 #include "ui/apps/book/book_nav.h"
+#include "ui/apps/book/reader/monoleaf_bookmark_export.h"
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/home/home_minimal.h"
@@ -205,6 +206,7 @@ void BookRunPostOpenWork() {
         return;
     }
     HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);
+    MonoleafExportBookmarks();
 }
 
 static void ApplyOpenCompletion(ScreenUiCompletion* completion) {

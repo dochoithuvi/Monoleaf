@@ -299,6 +299,7 @@ inline std::map<std::string,std::string> nvs;
 inline std::function<void()> during;               // runs in the middle of a request
 inline std::vector<std::pair<std::string,std::string>> clips; // path and body of every request with bookmarks
 inline int clip_status=200;
+inline std::string clip_answer;
 inline std::string log;
 }
 """,
@@ -325,7 +326,7 @@ struct Http {
         }else answer=sim::server[url.substr(url.rfind('/')+1)];
         return true;
     }
-    int GetStatusCode(){return clip?sim::clip_status:sim::status;} std::string ReadAll(){return answer;}
+    int GetStatusCode(){return clip?sim::clip_status:sim::status;} std::string ReadAll(){return clip?sim::clip_answer:answer;}
 };
 struct Network { std::unique_ptr<Http> CreateHttp(int){return std::make_unique<Http>();} };
 struct Board {
@@ -430,7 +431,7 @@ static void Bookmarks(){
     // One removed: only its removal goes out, once.
     const std::string first=clippings::Id(1700000000,book.notes[0].text);
     book.notes.erase(book.notes.begin());got=Send(book);
-    assert(got.size()==1&&got[0]=="{\"clippings\":[{\"id\":\""+first+"\",\"deleted\":1}]}");assert(Send(book).empty());
+    assert(got.size()==1&&got[0]=="{\"items\":[{\"id\":\""+first+"\",\"deleted\":1}]}");assert(Send(book).empty());
     // Offline: kept, sent once the connection is there, the newest state only. A waiting job never wakes the network.
     sim::online=false;book.notes.push_back(Note(3,1700000120,"third"));assert(Send(book).empty()&&s_notes.size()==1);
     book.notes.push_back(Note(4,1700000180,"fourth"));assert(Send(book).empty()&&s_notes.size()==1);
@@ -453,6 +454,24 @@ static void Bookmarks(){
     // The list cannot be written: nothing is sent that could not be removed later.
     commit_ok=false;book.notes.push_back(Note(300,1700009000,"late"));assert(Send(book).empty());
     commit_ok=true;assert(Send(book).size()==1);
+    // Content the server does not accept (403, code 2003) is asked once, also over a restart, until the bookmarks change.
+    sim::clip_status=403;sim::clip_answer="code=#2003;";
+    const auto refused=Note(302,1700009002,"refused");book.notes.push_back(refused);
+    got=Send(book);assert(got.size()==1&&s_notes.empty());
+    for(int i=0;i<3;++i)assert(Send(book).empty());
+    // Every batch gets its one try; a refused one does not hold up the others.
+    for(uint32_t i=400;i<460;++i)book.notes.push_back(Note(i,1700020000+i,"more"));
+    got=Send(book);assert(got.size()==2&&Count(got[0],"\"text\"")==50&&Count(got[1],"\"text\"")==11);assert(Send(book).empty());
+    // A bookmark is removed: one more try with what is left. The refused removal then rests as well.
+    book.notes.erase(book.notes.end()-60,book.notes.end());
+    got=Send(book);assert(got.size()==2&&Count(got[0]+got[1],"\"deleted\"")==60&&Count(got[0]+got[1],"\"text\"")==1);assert(Send(book).empty());
+    sim::clip_status=200;sim::clip_answer.clear();assert(Send(book).empty());
+    book.notes.push_back(Note(303,1700009003,"accepted"));
+    got=Send(book);assert(got.size()==2&&Count(got[0]+got[1],"\"deleted\"")==60&&Count(got[0]+got[1],"\"text\"")==2);assert(Send(book).empty());
+    // Any other 403 (the account, a proxy) may pass: it is asked again the next time.
+    sim::clip_status=403;sim::clip_answer="code=#2001;";book.notes.push_back(Note(304,1700009004,"account"));
+    assert(Send(book).size()==1&&Send(book).size()==1);
+    sim::clip_status=200;sim::clip_answer.clear();assert(Send(book).size()==1);
     // A server without a place for bookmarks: the setting turns itself off, the place in the book is still sent.
     sim::clip_status=404;book.notes.push_back(Note(301,1700009001,"later"));assert(Send(book).size()==1);
     assert(!KosyncLoadConfig().send_bookmarks&&sim::nvs["send_bmk"]=="0"&&KosyncReady(KosyncLoadConfig()));
@@ -570,11 +589,13 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++","-std=c++17","-O1","-g","-fsanitize=address,undefined","-fno-sanitize-recover=all","-Wall","-Wextra","-Werror",
                     f'-DSD_APP_ROOT="{tmp}"',"-I",str(tmp),"-I",str(root),str(tmp/"client.cc"),"-o",str(tmp/"client")],check=True)
     printed=subprocess.run([str(tmp/"client")],check=True,capture_output=True,text=True).stdout
-    sent=json.loads(printed)["clippings"]
+    body=json.loads(printed)
+    assert list(body)==["items"]  # the server reads nothing else
+    sent=body["items"]
     text='một "hai"\nba\\'
     assert sent[0]=={"id":hashlib.sha256(("1700000000"+text).encode()).hexdigest()[:16],"spine":2,"start_page":4,"end_page":4,
-                     "pages":0,"start_word":0,"end_word":0,"words":0,"para":0,"chapter":"Một","text":text,"created_at":1700000000}
+                     "pages":0,"start_word":0,"end_word":0,"words":0,"chapter":"Một","text":text,"created_at":1700000000}
     assert sent[1]["id"]==hashlib.sha256(b"1700000060second").hexdigest()[:16]
     assert "reader" not in printed and '"k"' not in printed
-print("PASS bookmarks to CrossPoint Sync: names, escaping, removals, offline, id reuse, no clock, batches, 404, other server")
+print("PASS bookmarks to CrossPoint Sync: names, items, escaping, removals, offline, id reuse, no clock, batches, 403, 404, other server")
 print("PASS KoSync client: one network job, latest position per book kept and sent later, going back is not undone")

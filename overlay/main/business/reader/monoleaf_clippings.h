@@ -31,6 +31,8 @@ enum class State : char {
     Tried = 't',    // sent, but no answer came: the server may have it
     Sent = 's',
     Removed = 'd',  // the bookmark is gone, the server has to be told
+    Refused = 'r',  // the server said this content is wrong: not again before the bookmarks change
+    RefusedRemoval = 'x',
 };
 struct Row {
     std::string id;
@@ -47,6 +49,7 @@ inline std::string TextOf(const BookNote& note) { return book_notes::Utf8Head(no
 
 /** Brings the list in line with the bookmarks there are now. @return false when a name could not be computed. */
 inline bool Plan(const BookNotes& book, std::vector<Row>& rows, int64_t now) {
+    const auto gone = [](const Row& row) { return row.state == State::Removed || row.state == State::RefusedRemoval; };
     std::vector<bool> used(rows.size(), false);
     std::vector<const BookNote*> added;
     for (const auto& note : book.notes) {
@@ -54,7 +57,7 @@ inline bool Plan(const BookNotes& book, std::vector<Row>& rows, int64_t now) {
         for (; at < rows.size(); ++at) {
             const auto& row = rows[at];
             // The number of a bookmark is used again after the newest one was removed, so its text must match too.
-            if (!used[at] && row.state != State::Removed && row.bookmark == note.id && row.added_at == note.added_at &&
+            if (!used[at] && !gone(row) && row.bookmark == note.id && row.added_at == note.added_at &&
                 row.id == Id(row.created_at, TextOf(note))) {
                 break;
             }
@@ -66,10 +69,14 @@ inline bool Plan(const BookNotes& book, std::vector<Row>& rows, int64_t now) {
         }
     }
     std::vector<Row> next;
+    bool changed = !added.empty();
     for (size_t i = 0; i < rows.size(); ++i) {
         if (!used[i]) {
             if (rows[i].state == State::New) continue;
-            rows[i].state = State::Removed;
+            if (!gone(rows[i])) {
+                rows[i].state = State::Removed;
+                changed = true;
+            }
         }
         next.push_back(rows[i]);
     }
@@ -89,11 +96,19 @@ inline bool Plan(const BookNotes& book, std::vector<Row>& rows, int64_t now) {
         }
         next.push_back(std::move(row));
     }
+    // The bookmarks changed: what was refused gets one more try.
+    for (auto& row : next) {
+        if (!changed) break;
+        if (row.state == State::Refused) row.state = State::Tried;
+        if (row.state == State::RefusedRemoval) row.state = State::Removed;
+    }
     rows.swap(next);
     return true;
 }
 
-inline bool Pending(const Row& row) { return row.state != State::Sent; }
+inline bool Pending(const Row& row) {
+    return row.state == State::New || row.state == State::Tried || row.state == State::Removed;
+}
 
 inline void AddJsonString(std::string& out, const std::string& text) {
     out += '"';
@@ -132,8 +147,9 @@ inline void AddItem(std::string& out, const Row& row, const BookNote* note) {
     }
     const std::string page = std::to_string(note->page);
     out += ",\"spine\":" + std::to_string(note->chapter) + ",\"start_page\":" + page + ",\"end_page\":" + page;
-    // Monoleaf marks pages, not words: 0 where it has nothing to say. No note and no colour, so neither is sent.
-    out += ",\"pages\":0,\"start_word\":0,\"end_word\":0,\"words\":0,\"para\":0,\"chapter\":";
+    // Monoleaf marks pages, not words, so these are 0. The paragraph is not known and 0 would name the first one: it is
+    // left out, like the note and the colour, which a bookmark does not have.
+    out += ",\"pages\":0,\"start_word\":0,\"end_word\":0,\"words\":0,\"chapter\":";
     AddJsonString(out, Characters(book_notes::OneLine(note->chapter_title), kMaxChapterChars));
     out += ",\"text\":";
     AddJsonString(out, TextOf(*note));
@@ -143,7 +159,7 @@ inline void AddItem(std::string& out, const Row& row, const BookNote* note) {
 /** The next request: up to kBatch rows that are pending, from `from` on. `sent` gets their places in rows. */
 inline std::string Batch(const BookNotes& book, const std::vector<Row>& rows, size_t from, std::vector<size_t>& sent) {
     sent.clear();
-    std::string body = "{\"clippings\":[";
+    std::string body = "{\"items\":[";
     for (size_t i = from; i < rows.size() && sent.size() < kBatch; ++i) {
         if (!Pending(rows[i])) continue;
         const BookNote* note = nullptr;
@@ -188,14 +204,15 @@ inline std::vector<Row> Read(const std::string& text, const std::string& account
         row.bookmark = static_cast<uint32_t>(std::strtoul(from, &rest, 10));
         from = rest;
         row.added_at = std::strtoll(from, &rest, 10);
-        if (rest == from || rest[0] != ' ' || rest[1] == '\0' || rest[2] != '\0' || !std::strchr("ntsd", rest[1])) continue;
+        if (rest == from || rest[0] != ' ' || rest[1] == '\0' || rest[2] != '\0' || !std::strchr("ntsdrx", rest[1])) continue;
         row.state = static_cast<State>(rest[1]);
         rows.push_back(std::move(row));
     }
     return rows;
 }
 
-/** CrossPoint Sync has no other mark than its address. */
+/** By its address, the only sure mark known here: a server of one's own is seen only when its address has the word too.
+ * To take any server for one would show the setting to people whose server cannot use it. */
 inline bool IsCrossPoint(const std::string& server) {
     std::string lower = server;
     for (char& c : lower) {

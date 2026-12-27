@@ -832,6 +832,17 @@ void StopSendingBookmarks(const std::string& server) {
     }, TaskDomain::Storage);
 }
 
+/** The answer of the server to content it does not accept: the same content will never do. */
+bool ContentRefused(int status, const std::string& answer) {
+    if (status != 403) return false;
+    cJSON* root = cJSON_Parse(answer.c_str());
+    if (root == nullptr) return false;
+    const cJSON* code = cJSON_GetObjectItemCaseSensitive(root, "code");
+    const bool refused = cJSON_IsNumber(code) && code->valuedouble == 2003;
+    cJSON_Delete(root);
+    return refused;
+}
+
 /** @return false when there is no usable connection: keep the job for later. */
 bool RunNotes(const KosyncConfig& config, const BookNotes& book) {
     if (!KosyncNetworkConnected()) return false;
@@ -865,11 +876,21 @@ bool RunNotes(const KosyncConfig& config, const BookNotes& book) {
         std::string body = clippings::Batch(book, rows, from, sent);
         if (body.empty()) break;
         from = sent.back() + 1;
-        const int status = Request(config, "PUT", "/api/v1/clippings/" + hash, std::move(body), nullptr, nullptr, true);
+        std::string answer;
+        const int status = Request(config, "PUT", "/api/v1/clippings/" + hash, std::move(body), &answer, nullptr, true);
         if (status == 404) {
             ESP_LOGI(kTag, "operation=send_bookmarks result=not_supported");
             StopSendingBookmarks(config.server);
             break;
+        }
+        if (ContentRefused(status, answer)) {
+            ESP_LOGW(kTag, "operation=send_bookmarks result=refused count=%u", static_cast<unsigned>(sent.size()));
+            for (const size_t at : sent) {
+                rows[at].state = rows[at].state == clippings::State::Removed ? clippings::State::RefusedRemoval
+                                                                             : clippings::State::Refused;
+            }
+            changed = true;
+            continue;  // the others may be fine
         }
         const bool ok = status >= 200 && status < 300;
         const bool later = status <= 0 || status == 429 || status >= 500;

@@ -53,6 +53,12 @@ int main() {
     other.path = books + "/D.epub"; BookNotesSave(other);
     other.notes.clear(); BookNotesSave(other); BookNotesSave(other);
     BookNotesSave({});  // there was no memory for the text
+    // A book with bookmarks from before: its file is written once, and one that is there is not touched.
+    other.path = books + "/Old.epub"; other.notes = {{1, 0, 2, 1700000000, "I", "old"}, {2, 1, 0, 1700000060, "II", "older"}};
+    BookNotesSave(other, true);
+    BookNotes less = other; less.notes.pop_back(); BookNotesSave(less, true);
+    less.path = book.path; BookNotesSave(less, true);
+    assert(warnings == 2);
     assert(warnings == 2);
 }
 '''
@@ -67,13 +73,60 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++", "-std=c++20", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror",
                     f'-DSD_MOUNT_POINT="{card}"', "-I", str(d), "-I", str(ROOT), str(d / "test.cc"), "-o", str(d / "test")], check=True)
     subprocess.run([str(d / "test")], check=True, env={**os.environ, "TZ": "Asia/Ho_Chi_Minh"})
-    assert sorted(p.name for p in (card / "Bookmarks").iterdir()) == ["B.epub.md", "C.epub.md"]
+    assert sorted(p.name for p in (card / "Bookmarks").iterdir()) == ["B.epub.md", "C.epub.md", "Old.epub.md"]
     assert (card / "Bookmarks/B.epub.md").read_text() == (
         "# Một cuốn\n\nTác giả\n\n"
         "## Chapter 1\n\n> no clock, no page\n\n"
         "## Chương 3\n\nPage 5 · 2023-11-15 05:13\n\n> dòng một\n> dòng \"hai\"\n\n"
         "Page 7 · 2023-11-15 05:14\n\n> same chapter\n")
     assert (card / "Bookmarks/C.epub.md").read_text().count("> ") == 1
+
+    old = (card / "Bookmarks/Old.epub.md").read_text()
+    assert "## I\n\nPage 3" in old and "## II\n\n" in old and "> older\n" in old
+
+# Books with bookmarks from before: once per opening, only when the chapter names are known and the record was read.
+reader = ROOT / "ui/apps/book/reader"
+FAKE = """#pragma once
+#include <atomic>
+#include <memory>
+#include <string>
+#include <vector>
+#include "business/reader/monoleaf_bookmark_notes.h"
+struct Store { std::string error; std::vector<int> entries; const std::string& Error() const { return error; }
+               const std::vector<int>& Entries() const { return entries; } };
+struct Session { bool open = true, pending = false; Store store;
+    bool IsOpen() const { return open; } bool StructurePending() const { return pending; } const Store& BookmarkStore() const { return store; }
+    BookNotes DescribeBookmarks(const std::vector<int>& e) const { BookNotes b; b.path = "p"; b.notes.resize(e.size()); return b; } };
+struct State { struct { std::unique_ptr<Session> session; std::atomic<uint32_t> open_token{0}; } reader; };
+inline State& Book_State() { static State s; return s; }
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    d = Path(tmp)
+    (d / "ui/apps/book").mkdir(parents=True)
+    (d / "ui/apps/book/book_screen_priv.h").write_text(FAKE)
+    (d / "test.cc").write_text("""#include "ui/apps/book/reader/monoleaf_bookmark_export.cc"
+#include <cassert>
+int saves = 0; size_t last = 0; bool missing_only = true;
+void BookNotesSave(BookNotes b, bool only) { ++saves; last = b.notes.size(); missing_only = missing_only && only; }
+int main() {
+    auto& r = Book_State().reader;
+    MonoleafExportBookmarks(); assert(saves == 0);
+    r.session = std::make_unique<Session>(); r.session->store.entries = {1, 2}; r.session->pending = true;
+    r.open_token = 1; MonoleafExportBookmarks(); assert(saves == 0);
+    r.session->pending = false; MonoleafExportBookmarks(); assert(saves == 1 && last == 2);
+    MonoleafExportBookmarks(); assert(saves == 1);
+    r.open_token = 2; MonoleafExportBookmarks(); assert(saves == 2);
+    r.open_token = 3; r.session->store.error = "damaged"; MonoleafExportBookmarks(); assert(saves == 2);
+    r.open_token = 4; r.session->store = {}; MonoleafExportBookmarks(); assert(saves == 2 && missing_only);
+}
+""")
+    subprocess.run(["g++", "-std=c++20", "-g", "-fsanitize=address,undefined", "-Wall", "-Wextra", "-Werror", "-I", str(d), "-I", str(ROOT),
+                    str(d / "test.cc"), "-o", str(d / "test")], check=True)
+    subprocess.run([str(d / "test")], check=True)
+opened = (reader / "book_open_worker.cc").read_text().split("void BookRunPostOpenWork() {", 1)[1].split("\n}\n", 1)[0]
+counted = (reader / "book_layout_worker.cc").read_text().split("static void OnLayoutDone(", 1)[1].split("\n}\n", 1)[0]
+assert "MonoleafExportBookmarks();" in opened  # after the first page
+assert counted.index("CommitLiveRelayout(") < counted.index("MonoleafExportBookmarks();")
 
 # After the bookmark is saved, from the list as it is then; a failed save writes nothing.
 sheet = (ROOT / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
@@ -87,4 +140,4 @@ where = [p.name for p in ROOT.rglob("*.cc") if "Send bookmarks to CrossPoint Syn
 assert where == ["settings_kosync_tab.cc"], where
 client = (ROOT / "business/reader/monoleaf_kosync.cc").read_text()
 assert 'settings.GetBool("send_bmk", false)' in client
-print("PASS bookmarks as Markdown: format, names, failed writes; the CrossPoint switch is on the Sync page only")
+print("PASS bookmarks as Markdown: format, names, failed writes, books from before; the CrossPoint switch is on the Sync page only")

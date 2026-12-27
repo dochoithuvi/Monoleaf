@@ -99,5 +99,8 @@ bool Markdown(const BookNotes& book, Sink&& sink) {
 
 }  // namespace book_notes
 
-/** @brief Write the Markdown file of a book on the Storage worker, or remove it when no bookmark is left. Any thread. */
-void BookNotesSave(BookNotes book);
+/**
+ * @brief Write the Markdown file of a book on the Storage worker, or remove it when no bookmark is left. Any thread.
+ * @param only_if_missing leave a file that is there as it is
+ */
+void BookNotesSave(BookNotes book, bool only_if_missing = false);

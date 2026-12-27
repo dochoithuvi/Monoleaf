@@ -18,11 +18,12 @@
 static constexpr const char* kTag = "BookNotes";
 static constexpr const char* kFolder = SD_MOUNT_POINT "/Bookmarks";
 
-static bool Write(const BookNotes& book) {
+static bool Write(const BookNotes& book, bool only_if_missing) {
     SdAccessTransaction transaction;
     if (!transaction) return false;
     const std::string target = std::string(kFolder) + "/" + book_notes::FileName(book.path, SD_PATH_BOOKS);
     if (book.notes.empty()) return unlink(target.c_str()) == 0 || errno == ENOENT;
+    if (only_if_missing && access(target.c_str(), F_OK) == 0) return true;
     if (!SdEnsureDir(kFolder)) return false;
     const std::string temporary = target + ".tmp";
     FILE* file = std::fopen(temporary.c_str(), "wb");
@@ -42,14 +43,14 @@ static bool Write(const BookNotes& book) {
     return ok;
 }
 
-void BookNotesSave(BookNotes book) try {
+void BookNotesSave(BookNotes book, bool only_if_missing) try {
     if (book.path.empty()) return;
     auto kept = std::make_shared<const BookNotes>(std::move(book));
     // The bookmark itself is saved already: whatever happens here is only worth a line in the log, without the title.
-    TaskExecutor::Schedule([kept] {
+    TaskExecutor::Schedule([kept, only_if_missing] {
         bool ok = false;
         try {
-            ok = Write(*kept);
+            ok = Write(*kept, only_if_missing);
         } catch (const std::bad_alloc&) {
         }
         if (!ok) ESP_LOGW(kTag, "operation=write_markdown result=failed errno=%d", errno);
