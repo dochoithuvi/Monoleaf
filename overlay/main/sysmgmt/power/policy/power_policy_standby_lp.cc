@@ -15,6 +15,7 @@
 #include "power_policy_priv.h"
 #include "sysmgmt/power/power_lifecycle.h"
 #include "sysmgmt/power/standby_presentation.h"
+#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 
 constexpr const char* TAG = "PowerPolicy";
@@ -398,6 +399,7 @@ static void StandbyLpTask(void* /*arg*/) {
         xSemaphoreTake(power_policy_mu, portMAX_DELAY);
         const bool wake_exit = power_policy_standby_wake_exit;
         const bool shutting_down = power_policy_shutdown_requested;
+        const int64_t wake_key_us = power_policy_last_user_activity_us;  // set by the request to wake up
         power_policy_lp_session_active = false;
         xSemaphoreGive(power_policy_mu);
         unsigned restore_attempts = 0;
@@ -408,8 +410,11 @@ static void StandbyLpTask(void* /*arg*/) {
             vTaskDelay(pdMS_TO_TICKS(500));
         }
         if (wake_exit && !shutting_down) {
-            // Monoleaf: light first. The card and the page take another second or two.
+            // Monoleaf: light first, and the page as it was. Whatever has to be drawn waits for the card, which is mounted
+            // while the panel shows that. The key counts as one for the processor too, which slept at its lowest speed.
             Frontlight::GetInstance().ResumeAfterForceLow();
+            PowerPolicy::GetInstance().NotifyCpuActivity();
+            EpdShowWakeFrame(wake_key_us);
             // Also covers wake during draining, before light_sleep_once was called.
             power_hw_sd_restore();
             PowerLifecycleResumeCellular();

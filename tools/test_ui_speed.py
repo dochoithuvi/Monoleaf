@@ -175,11 +175,12 @@ names = re.findall(r'"(\w+)"', re.search(r"kNames\[.*?\] = \{([^}]*)\}", perf, r
 assert len(stats) == len(slow) == len(names)
 assert [(s, n) for s, n, ms in zip(stats, names, slow) if s.startswith("Tap") and ms == 1000] == [
     ("TapBook", "book"), ("TapText", "text"), ("TapSheet", "sheet"), ("TapSettings", "settings"),
-    ("TapLibrary", "library"), ("TapWord", "word")]
+    ("TapLibrary", "library"), ("TapWord", "word"), ("TapWake", "wake")]
 for stat, path in (("TapBook", "ui/apps/book/reader/book_layout_debounce.cc"),
                    ("TapText", "ui/apps/book/reader/book_layout_debounce.cc"),
                    ("TapSheet", "ui/apps/book/settings/book_settings_sheet.cc"),
                    ("TapSettings", "ui/apps/settings/settings_screen.cc"), ("TapLibrary", "ui/home/monoleaf_library.cc"),
+                   ("TapWake", "ui/common/drawing/adapter/epdiy/epd_refresh.cc"),
                    ("TapWord", "ui/apps/book/reader/monoleaf_dictionary_card.cc")):
     assert f"mlperf::Stat::{stat}" in read(path), stat
 print("PASS one picture for a book and for the fonts; times from a tap to its picture")

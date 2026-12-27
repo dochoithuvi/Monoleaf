@@ -33,16 +33,17 @@ enum class Stat : unsigned {
     TapSettings,      // Settings, or a page of it
     TapLibrary,       // the Library, or another page of it
     TapWord,          // the dictionary, from the end of the hold
+    TapWake,          // from the wake key to the first picture after standby
     kCount
 };
 
 // Samples above this many milliseconds are counted as "slow" in the summary.
 inline constexpr uint32_t kSlowMs[static_cast<unsigned>(Stat::kCount)] = {
-    20, 100, 100, 200, 20, 20, 50, 300, 500, 50, 50, 1000, 50, 1500, 1000, 1000, 1000, 1000, 1000, 1000};
+    20, 100, 100, 200, 20, 20, 50, 300, 500, 50, 50, 1000, 50, 1500, 1000, 1000, 1000, 1000, 1000, 1000, 1000};
 
 inline constexpr const char* kNames[static_cast<unsigned>(Stat::kCount)] = {
     "lock_wait", "round", "lv_timers", "cb_wait", "cb_run", "completion", "queue", "work", "total",
-    "guard_wait", "power_up", "scan", "power_down", "draw", "book", "text", "sheet", "settings", "library", "word"};
+    "guard_wait", "power_up", "scan", "power_down", "draw", "book", "text", "sheet", "settings", "library", "word", "wake"};
 
 struct Bucket {
     std::atomic<uint32_t> n{0};
@@ -149,7 +150,7 @@ inline void ReportIfDue(bool panel_busy) {
     const bool has_ui = FormatGroup(ui, sizeof(ui), Stat::UiLockWait, Stat::UiCompletionRun, &ui_slow);
     const bool has_page = FormatGroup(page, sizeof(page), Stat::PageQueue, Stat::PageTotal);
     const bool has_epd = FormatGroup(epd, sizeof(epd), Stat::EpdGuardWait, Stat::EpdTotal);
-    const bool has_taps = FormatGroup(taps, sizeof(taps), Stat::TapBook, Stat::TapWord);
+    const bool has_taps = FormatGroup(taps, sizeof(taps), Stat::TapBook, Stat::TapWake);
     // Idle UI rounds alone are not worth a line; report when pages or panel work happened, or the UI was slow.
     if (!has_page && !has_epd && !has_taps && ui_slow == 0) {
         return;

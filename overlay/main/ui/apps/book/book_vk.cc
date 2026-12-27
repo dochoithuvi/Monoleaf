@@ -9,6 +9,7 @@
 #include "ui/apps/book/book_vk.h"
 #include "boards/common/storage/sd_access.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
 #include "ui/common/drawing/display_orient.h"
 #include "ui/common/drawing/font/ttf_convert.h"
 #include "ui/apps/assistant/assistant_screen.h"
@@ -378,7 +379,8 @@ void BookScreen::PollStandbyWork() {
     ResumeReadingTimeAfterStandby();
     HomeMinimal_OnReaderAwake(st.reader.session->Info().path, st.reader.session->Title(), st.reader.session->Author());
     UpdateReadFooter();
-    if (DisplayUiSetOrient(ReaderDisplayOrient())) {
+    // Monoleaf: a page that lies on its side is on the panel again already, cleaned; it needs no second full refresh.
+    if (DisplayUiSetOrient(ReaderDisplayOrient()) && !EpdWakeFrameShown()) {
         if (auto* disp = LVAdapterDisplay::Instance()) {
             disp->RequestFullOnNextCommit();
         }

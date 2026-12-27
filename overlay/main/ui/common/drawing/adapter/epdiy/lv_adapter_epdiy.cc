@@ -55,6 +55,7 @@ void MonoleafPoweredOff_BuildUi(lv_obj_t* root);
 #include "sysmgmt/power/policy/power_policy.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
+#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
 #include "display_setup.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/drawing/display_orient.h"
@@ -372,12 +373,13 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
         if (!s_defer_standby_commit.load(std::memory_order_relaxed)) {
             auto* root = lv_display_get_screen_active(disp);
             const bool after_wake = s_restore_frontlight_after_commit.exchange(false);
-            if (const int64_t woken = mlperf::g_wake_us.exchange(0); after_wake && woken != 0) {
+            if (const int64_t woken = mlperf::g_wake_us.load(); after_wake && woken != 0) {
                 ESP_LOGI("MlPerf", "wake key to page ready for the panel=%dms",
                          static_cast<int>((esp_timer_get_time() - woken) / 1000));
             }
             const auto sequence = EpdSubmit(force, s_stream_paint.load(), after_wake,
                                             UiPageLifecycle::HasPendingDetailsFrame(root));
+            mlperf::g_wake_us.store(0);  // the panel has the time now, if it did not have the page already
             UiPageLifecycle::FrameSubmitted(root, sequence);
             frame_hold::Drawn();
         }
@@ -1193,7 +1195,21 @@ void LvAdapterEpdiy::BeginStandbyEnterPaint() {
     ESP_LOGI(TAG, "standby enter: defer panel commit until Park");
 }
 
+// Monoleaf: the page behind standby, for the panel to begin with when the device wakes up. Drawn once more first, because the
+// page may have closed something for standby; when there is nothing to draw, or the panel is busy, it is the last frame.
+static void KeepWakeFrame() {
+    if (!frame_hold::Active()) {
+        const bool deferred = s_defer_standby_commit.exchange(true);
+        RefreshDisplayNow(s_disp);
+        s_defer_standby_commit.store(deferred);
+    }
+    EpdKeepWakeFrame();
+}
+
 void LvAdapterEpdiy::PrepareWallpaperOverlay() {
+    if (!powering_off_) {
+        KeepWakeFrame();
+    }
     if (WallpaperFrame_HasBase() || (!Wallpaper_IsOverlay(true) && !Wallpaper_IsOverlay(false))) {
         return;
     }
@@ -1268,7 +1284,11 @@ void LvAdapterEpdiy::WakeEpdFromStandby() {
     FreezeFlush(false);
     SetStreamPaintMode(false);
     s_force_full.store(false);
-    EpdRequestScreenChange(true);
+    // Monoleaf: the panel has the page already when standby ended the usual way, and gets only what changed since.
+    EpdDropWakeFrame();
+    if (!EpdWakeFrameShown()) {
+        EpdRequestScreenChange(true);
+    }
     if (lv_screen_active() != nullptr) {
         lv_obj_invalidate(lv_screen_active());
     }

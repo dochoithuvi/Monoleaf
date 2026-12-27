@@ -12,9 +12,9 @@ light = read("boards/common/display/frontlight.cc")
 light_h = read("boards/common/display/frontlight.h")
 settings = read("ui/apps/settings/settings_screen.cc")
 
-# Order after a wake: rails, light, card, page, and only then the rest of a long press.
+# Order after a wake: rails, light, the kept page, card, page, and only then the rest of a long press.
 end = standby[standby.index("while (!shutting_down && power_hw_standby_rails_restore()"):]
-order = ["power_hw_standby_rails_restore()", "ResumeAfterForceLow();", "power_hw_sd_restore();", "FinishWake()", "FinishPowerHold();"]
+order = ["power_hw_standby_rails_restore()", "ResumeAfterForceLow();", "EpdShowWakeFrame(", "power_hw_sd_restore();", "FinishWake()", "FinishPowerHold();"]
 assert [end.index(x) for x in order] == sorted(end.index(x) for x in order)
 assert end.index("if (wake_exit && !shutting_down) {") < end.index("ResumeAfterForceLow();"), "no light on the way to off"
 usb = read("boards/common/power/topology/eink4_plus_power_hw.cc")

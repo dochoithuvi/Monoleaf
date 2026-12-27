@@ -36,7 +36,8 @@ assert create.index("frame_hold::Begin(kFirstPictureMs)") < create.index("if (!s
 assert create.index("LV_EVENT_DELETE") > create.index("frame_hold::End();"), "a page that is gone holds nothing"
 drawing = (ROOT / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
 timer = drawing[drawing.index("static void DisplayRefreshTimer("):]
-assert "frame_hold::Active()" in timer[:400] and drawing.count("frame_hold::Active") == 1, "only the periodic drawing waits"
+assert "frame_hold::Active()" in timer[:400] and drawing.count("frame_hold::Active") == 2, "only the periodic drawing waits"
+assert "static void KeepWakeFrame() {\n    if (!frame_hold::Active()) {" in drawing, "and standby does not draw a page that waits for its covers"
 assert drawing.index("UiPageLifecycle::FrameSubmitted(root, sequence);\n            frame_hold::Drawn();") > drawing.index("EpdSubmit(force")
 panel = (ROOT / "ui/common/drawing/adapter/epdiy/epd_refresh.cc").read_text()
 assert "pending_at = frame_hold::TakeWhole() ? 0 : esp_timer_get_time();" in panel and panel.count("TakeWhole") == 1

@@ -153,7 +153,11 @@ void BookBindPageLifecycle(lv_obj_t* root, bool reader) {
         hooks.update_ms = 50;
     }
     hooks.power = [](UiPagePowerEvent event) {
-        if (event == UiPagePowerEvent::PauseApplications) {
+        if (event == UiPagePowerEvent::PrepareOverlay) {
+            // The page is kept next, for waking up. What standby closes is not in it any more.
+            CloseBookmarkMessage();
+            CloseDictionaryCard();
+        } else if (event == UiPagePowerEvent::PauseApplications) {
             BookScreen::OnEnterStandby();
             BookRequestUiWork();
         } else if (event == UiPagePowerEvent::ResumeViews) {
