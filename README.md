@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.8.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.2)**
+> **Updating to [Monoleaf 1.8.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.3)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -113,17 +113,17 @@ Create a KOReader progress-sync account in KOReader, then enter it in **Settings
 - **While reading**, a new position is uploaded whenever Wi-Fi is on. Otherwise Wi-Fi is turned on for it at most once every 15 minutes.
 - **Leaving a book** uploads the position too.
 
-Only the reading position is synced, not books or settings. It can be approximate, because devices paginate differently.
+Only the reading position is synced, not books or settings. With a CrossPoint Sync server your bookmarks can be sent too; that switch is off by default. It can be approximate, because devices paginate differently.
 
 ## Release history
 
 | Version | Highlights |
 | --- | --- |
+| [1.8.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.3) | Upload a whole folder over Wi-Fi, bookmarks are also a Markdown file on the card and can go to CrossPoint Sync, and the front light has − and + buttons and a warmth slider in Settings. |
 | [1.8.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.2) | Hold a book in the Library to mark it as read, books are shown by their real title with the author on the sleep screen, and the cover no longer turns into "EPUB" there. |
 | [1.8.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.1) | Choosing a font changes the open sheet instead of building it again, with the next fonts prepared first, and Settings > Display comes in one picture. |
 | [1.8.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.0) | Home and the audiobooks list keep their covers, also after sleep, and the firmware is about 10% smaller without the parts Monoleaf does not use. |
 | [1.7.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.9) | A Weight slider makes the letters of any font thicker, alignment and hyphenation are on the first page of the reading settings, and Settings has one place and one name for each setting. |
-| [1.7.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.8) | The book you read last stays ready with its font, words keep their spaces in fonts such as Literata, and an unsent KOReader position is kept when the reader is switched off. |
 
 The five latest versions. Older versions, full notes and downloads are on [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases).
 
