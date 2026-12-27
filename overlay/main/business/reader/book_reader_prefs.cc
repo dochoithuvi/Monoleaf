@@ -250,7 +250,7 @@ static void LoadFromNvs() {
     if (!BOARD_SUPPORTS_PAGE_WIPE) {
         s_page_turn = BOARD_READER_PAGE_TURN_DEFAULT;
     }
-    if (s_page_turn < kBookReaderPageTurnSlide || s_page_turn > kBookReaderPageTurnWipe) {
+    if (s_page_turn != kBookReaderPageTurnSlide && s_page_turn != kBookReaderPageTurnWipe) {
         s_page_turn = BOARD_READER_PAGE_TURN_DEFAULT;
     }
     s_shelf_view = ClampShelfView(settings.GetInt(kNvsShelfViewKey, kDefaultShelfView));
@@ -878,7 +878,7 @@ void BookReaderPrefsSetPageTurn(int mode) {
     if (!BOARD_SUPPORTS_PAGE_WIPE) {
         mode = kBookReaderPageTurnSlide;
     }
-    if (mode < kBookReaderPageTurnSlide || mode > kBookReaderPageTurnWipe) {
+    if (mode != kBookReaderPageTurnSlide && mode != kBookReaderPageTurnWipe) {
         return;
     }
     BookReaderPrefsEnsureLoaded();

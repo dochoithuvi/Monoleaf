@@ -1102,9 +1102,6 @@ static const char* SheetTurnSummary() {
     if (BookReaderPrefsPageTurn() == kBookReaderPageTurnWipe) {
         return LangString_BOOK_TURN_PUSH;
     }
-    if (BookReaderPrefsPageTurn() == kBookReaderPageTurnRipple) {
-        return "Ripple";
-    }
     return LangString_SETTINGS_SCREEN_PAGE_DIRECT;
 }
 
@@ -1738,9 +1735,9 @@ static void BuildSheetSettings(lv_obj_t* body) {
         const int column = SettingsColumn(body, {LangString_BOOK_TURN_TITLE, LangString_BOOK_AUTO_TURN,
                                                  LangString_BOOK_TURN_INTERVAL, LangString_BOOK_SHAKE_TURN,
                                                  LangString_BOOK_SHAKE_LEVEL});
-        const char* labels[] = {LangString_SETTINGS_SCREEN_PAGE_DIRECT, LangString_BOOK_TURN_PUSH, "Ripple"};
-        const int values[] = {kBookReaderPageTurnSlide, kBookReaderPageTurnWipe, kBookReaderPageTurnRipple};
-        SettingsRow(body, LangString_BOOK_TURN_TITLE, BOARD_SUPPORTS_PAGE_WIPE ? 3 : 1, labels, SheetPageTurn, values,
+        const char* labels[] = {LangString_SETTINGS_SCREEN_PAGE_DIRECT, LangString_BOOK_TURN_PUSH};
+        const int values[] = {kBookReaderPageTurnSlide, kBookReaderPageTurnWipe};
+        SettingsRow(body, LangString_BOOK_TURN_TITLE, BOARD_SUPPORTS_PAGE_WIPE ? 2 : 1, labels, SheetPageTurn, values,
                     BookReaderPrefsPageTurn(), false, 0, column);
         AddSwitchRow(body, LangString_BOOK_SHAKE_TURN, SheetShakeTurnToggle, column);
         AddNumericRow(body, LangString_BOOK_SHAKE_LEVEL, kAdjustShake, BookReaderPrefsShakeLevel(), 1, 5, 1, true,

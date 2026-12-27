@@ -48,16 +48,11 @@ assert 'version.find_first_not_of("0123456789.")!=std::string::npos' in update
 assert "else continue; // explicit Atelier channel only" not in update
 print("PASS AI-key frontlight default and unified version tags")
 
-# Ripple is a third choice on the Page turn row; the default is not touched, and a board without the effects has one.
+# Ripple was tried on a device and taken out again: too slow. A saved Ripple is read as Direct refresh.
 _sheet = (ROOT / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
 _prefs = (ROOT / "business/reader/book_reader_prefs.cc").read_text()
 _config = (ROOT / "sysmgmt/storage/user_config.cc").read_text()
-_turning = _sheet.split("page == kSettingsTurning) {", 1)[1]
-assert '{LangString_SETTINGS_SCREEN_PAGE_DIRECT, LangString_BOOK_TURN_PUSH, "Ripple"}' in _turning
-assert "{kBookReaderPageTurnSlide, kBookReaderPageTurnWipe, kBookReaderPageTurnRipple}" in _turning
-assert "BOARD_SUPPORTS_PAGE_WIPE ? 3 : 1, labels, SheetPageTurn" in _turning
-assert "s_page_turn < kBookReaderPageTurnSlide || s_page_turn > kBookReaderPageTurnWipe" in _prefs
-assert "mode < kBookReaderPageTurnSlide || mode > kBookReaderPageTurnWipe" in _prefs
-assert "(BOARD_SUPPORTS_PAGE_WIPE && (number == 1 || number == 2))" in _config
-assert 'CFG_INT("reader", "page_turn", BOARD_READER_PAGE_TURN_DEFAULT, 0, 2)' in _config
-print("PASS Ripple is kept by the settings, the card and the sheet")
+assert '"Ripple"' not in _sheet and "const int values[] = {kBookReaderPageTurnSlide, kBookReaderPageTurnWipe};" in _sheet
+assert "if (s_page_turn != kBookReaderPageTurnSlide && s_page_turn != kBookReaderPageTurnWipe) {\n        s_page_turn = BOARD_READER_PAGE_TURN_DEFAULT;" in _prefs
+assert "return number == 0 || (BOARD_SUPPORTS_PAGE_WIPE && number == 2);" in _config
+print("PASS page turn: Direct refresh and Wipe only")
