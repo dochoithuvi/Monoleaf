@@ -18,6 +18,7 @@
 #include "config.h"
 #include "font_bitmap_expand.h"
 #include "font_loader.h"
+#include "monoleaf_glyph_lookup.h"
 #include "epdfont.h"
 #include "ui_fonts.h"
 #include "ui/common/drawing/ui_profile.h"
@@ -40,6 +41,21 @@ static FontpackLvglFontpackLvFont s_fonts[kMaxFonts];
 static std::mutex s_fonts_mutex;
 static bool s_flash_tried = false;
 static bool s_flash_ok = false;
+
+// Monoleaf: see monoleaf_glyph_lookup.h.
+static portMUX_TYPE s_lookup_mux = portMUX_INITIALIZER_UNLOCKED;
+struct LookupLock {
+    LookupLock() { portENTER_CRITICAL(&s_lookup_mux); }
+    ~LookupLock() { portEXIT_CRITICAL(&s_lookup_mux); }
+};
+static GlyphLookup<GlyphInfo, LookupLock> s_lookup;
+
+static bool PackGlyph(uint32_t letter, uint16_t size, uint16_t bpp, GlyphInfo* glyph) {
+    return s_lookup.Get(fontpack_make_key(letter, size, bpp), glyph, [&](GlyphInfo* out) {
+        const bool ready = font_loader_is_ready();
+        return get_glyph(letter, size, bpp, out) ? GlyphAnswer::Found : ready ? GlyphAnswer::Missing : GlyphAnswer::Failed;
+    });
+}
 
 struct FontpackLvglSdGlyphCacheEntry {
     uint64_t key;       // 字符、字号和灰度组合
@@ -136,7 +152,7 @@ static bool GetSdGlyph(uint32_t letter, uint16_t size, uint16_t bpp, GlyphData* 
 static bool LookupGlyph(const lv_font_t* font, uint32_t letter, GlyphInfo* glyph, GlyphData* sd, bool* sd_absent) {
     auto* f = static_cast<const FontpackLvglFontpackLvFont*>(font->dsc);
     if (font != &f->sd) {
-        return get_glyph(letter, f->size, f->bpp, glyph);
+        return PackGlyph(letter, f->size, f->bpp, glyph);
     }
     if (!GetSdGlyph(letter, f->size, f->bpp, sd, sd_absent)) {
         return false;
@@ -228,7 +244,7 @@ static const void* GetGlyphBitmapCb(lv_font_glyph_dsc_t* g_dsc, lv_draw_buf_t* d
             return nullptr;
         }
         GlyphInfo mapped{};
-        if (!get_glyph(g_dsc->gid.index, f->size, f->bpp, &mapped) || !GlyphMatchesDescriptor(mapped, *g_dsc, 0)) {
+        if (!PackGlyph(g_dsc->gid.index, f->size, f->bpp, &mapped) || !GlyphMatchesDescriptor(mapped, *g_dsc, 0)) {
             return nullptr;
         }
         return mapped.bitmap;
@@ -279,7 +295,7 @@ static bool UnicodeGlyph(const lv_font_t* font, lv_font_glyph_dsc_t* out, uint32
     const auto* f = static_cast<const FontpackLvglFontpackLvFont*>(font->dsc);
     const int px = f->size & 0x7fff;
     GlyphInfo source{};
-    if (px > 64 || !get_glyph(letter, kUnicodeSourceKey, 2, &source)) {
+    if (px > 64 || !PackGlyph(letter, kUnicodeSourceKey, 2, &source)) {
         return false;
     }
     out->adv_w = ScaleUnicode(source.advance, px); // Thai combining marks have zero advance.
@@ -298,7 +314,7 @@ static bool UnicodeGlyph(const lv_font_t* font, lv_font_glyph_dsc_t* out, uint32
 static const void* UnicodeBitmap(lv_font_glyph_dsc_t* dsc, lv_draw_buf_t* buf) {
     if (!dsc || dsc->req_raw_bitmap || !buf || !buf->data || !dsc->box_w || !dsc->box_h) return nullptr;
     GlyphInfo source{};
-    if (!get_glyph(dsc->gid.index, kUnicodeSourceKey, 2, &source) ||
+    if (!PackGlyph(dsc->gid.index, kUnicodeSourceKey, 2, &source) ||
         !source.bitmap || !source.width || !source.height ||
         (static_cast<size_t>(source.width)*source.height+3)/4 > source.bmp_len) return nullptr;
     const unsigned w = dsc->box_w, h = dsc->box_h;
@@ -547,6 +563,9 @@ bool fontpack_lv_ensure_ready(void) {
         ESP_LOGE(TAG, "operation=font_map stage=%s result=failed code=%d", failure_stage, error);
     } else {
         ESP_LOGI(TAG, "fontpack ready items=%lu", static_cast<unsigned long>(font_loader_item_count()));
+        using Entry = decltype(s_lookup)::Entry;  // 24 KiB
+        s_lookup.Start(static_cast<Entry*>(
+            heap_caps_calloc(decltype(s_lookup)::kEntries, sizeof(Entry), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
     }
     xSemaphoreGive(s_lock);
     return s_flash_ok;

@@ -1,11 +1,14 @@
 
 #include <algorithm>
+#include <cstring>
+#include <utility>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <lvgl.h>
 #include "ui/apps/book/reader/book_layout_debounce.h"
 #include "assets/lang_reader.h"
 #include "business/reader/reader.h"
+#include "infra/monoleaf_perf.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
@@ -19,16 +22,22 @@
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/runtime/page_lifecycle.h"
 
 static uint32_t s_layout_delay_ms = kLayoutDebounceMs;
 static constexpr uint32_t kLayoutTouchRetryMs = 20;    // the finger is still down
 // Then the sheet is shown without the new text. One drawing takes about 0.7 s, so waiting for text that comes within this
 // time ends sooner than drawing the sheet first and the text after it.
 static constexpr uint32_t kLayoutPictureHoldMs = 1300;
-// The same for a book that is opened from memory. Its first page is there well before this, or it does not come soon.
-static constexpr uint32_t kOpenPictureHoldMs = 700;
+// The same for a book that is opened. From memory its first page is there well before this, or it does not come soon.
+// From the card it took 0.75 to 1.1 s (1.8.2, six books), and 0.6 s of that was the panel showing "Opening": reading the card
+// stands still while the panel is written. Without that picture the page comes in the first one.
+static constexpr uint32_t kOpenPictureHoldMs = 700, kReadPictureHoldMs = 1000;
 static int64_t s_picture_from_us = 0;                  // a change waits for its picture since then
 static const char* s_picture_of = "change";
+static UiPageLifecycle s_text_picture;                 // tells when the text has reached the panel
+static int64_t s_text_from_us = 0;
+static mlperf::Stat s_text_of = mlperf::Stat::TapText;
 static constexpr int64_t kTextPictureUs = 400 * 1000;  // whatever happens to the picture, the other work then goes on
 static int64_t s_text_until_us = 0;
 static uint32_t s_text_frames = 0;                     // frames the panel had been given when the text was ready
@@ -42,9 +51,14 @@ void HoldLayoutPicture() {
 void HoldOpeningPicture(bool kept) {
     s_picture_from_us = esp_timer_get_time();
     s_picture_of = "open";
-    if (kept) {
-        frame_hold::Begin(kOpenPictureHoldMs);
-    }
+    frame_hold::Begin(kept ? kOpenPictureHoldMs : kReadPictureHoldMs);
+}
+
+static void LogTextSeen() {
+    const int64_t took = esp_timer_get_time() - s_text_from_us;
+    mlperf::Record(s_text_of, took);
+    ESP_LOGI("BookLayout", "perf %s seen_ms=%d render_ms=%d/%d", s_text_of == mlperf::Stat::TapBook ? "open" : "change",
+             static_cast<int>(took / 1000), frame_hold::RenderMs(), frame_hold::CopyMs());
 }
 
 bool TextPictureUnderWay() {
@@ -60,7 +74,12 @@ void ShowLayoutPicture(const char* why) {
     const bool together = frame_hold::Active();
     ESP_LOGI("BookLayout", "perf %s %s ready_ms=%d together=%d", s_picture_of, why,
              static_cast<int>((esp_timer_get_time() - s_picture_from_us) / 1000), together ? 1 : 0);
-    s_picture_from_us = 0;
+    s_text_from_us = std::exchange(s_picture_from_us, 0);
+    s_text_of = std::strcmp(s_picture_of, "open") == 0 ? mlperf::Stat::TapBook : mlperf::Stat::TapText;
+    if (std::strcmp(why, "text") == 0) {
+        s_text_picture.Bind(Book_State().reader.content, {}, true);
+        s_text_picture.DeferDetails(LogTextSeen);
+    }
     // What the sheet has to change goes out in the same picture.
     if (Book_State().reader.read_chrome == BookUiState::ReadChrome::kSettings &&
         s_settings_sheet_paint.seq.load() != s_settings_sheet_paint.done.load() &&

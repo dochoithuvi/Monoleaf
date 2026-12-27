@@ -45,6 +45,7 @@
 #include "ui/apps/book/reader/book_layout_worker.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
+#include "ui/apps/book/settings/book_font_multi.h"
 #include "business/reader/book_tap_zones.h"
 #include "ui/apps/book/shelf/book_bookshelf.h"
 #include "ui/apps/book/shelf/book_home.h"
@@ -209,6 +210,7 @@ void BookRunPostOpenWork() {
     HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);
     MonoleafExportBookmarks();
     DictionaryLookForFiles();
+    PrepareReadFontList();  // once for each card; the Fonts sheet then opens with it
 }
 
 static void ApplyOpenCompletion(ScreenUiCompletion* completion) {

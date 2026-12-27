@@ -57,6 +57,7 @@
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/common/drawing/font/font_awesome.h"
+#include "ui/common/drawing/font/monoleaf_glyph_lookup.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
 
@@ -589,10 +590,12 @@ static void LogCoversSeen() {
         ++books;
         covers += shown && lv_obj_check_type(shown, &lv_image_class);
     }
-    ESP_LOGI("MlPerf", "library covers seen page=%d covers=%d/%d built=%dms render=%d/%dms drawn=%dms after=%dms", s.page + 1,
+    mlperf::Record(mlperf::Stat::TapLibrary, esp_timer_get_time() - s.asked_us);
+    ESP_LOGI("MlPerf", "library covers seen page=%d covers=%d/%d built=%dms render=%d/%dms drawn=%dms after=%dms letters=%u/%u", s.page + 1,
              covers, books, static_cast<int>((s.built_us - s.asked_us) / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(),
              static_cast<int>((frame_hold::drawn_us.load() - s.asked_us) / 1000),
-             static_cast<int>((esp_timer_get_time() - s.asked_us) / 1000));
+             static_cast<int>((esp_timer_get_time() - s.asked_us) / 1000),
+             static_cast<unsigned>(g_glyph_lookups.read.exchange(0)), static_cast<unsigned>(g_glyph_lookups.asked.exchange(0)));
     s.asked_us = 0;
 }
 // Everything that loads quickly is on the page, or there was nothing to wait for.

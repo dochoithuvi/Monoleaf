@@ -6,6 +6,7 @@
 #include "ui/home/monoleaf_ui.h"
 #include "infra/monoleaf_status_prefs.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "infra/monoleaf_perf.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "infra/monoleaf_version.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
@@ -57,6 +58,7 @@
 #include "ui/apps/settings/settings_log_upload.h"
 #include "ui/apps/settings/settings_network_tab.h"
 #include "ui/apps/settings/network/network_screen.h"
+#include "ui/common/drawing/font/monoleaf_glyph_lookup.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/apps/settings/bluetooth/bluetooth_screen.h"
@@ -315,9 +317,11 @@ static int64_t s_page_from_us = 0;
 static void LogPageSeen() {
     s_page_lifecycle.CancelDetails();
     s_page_lifecycle.DeferDetails([] {
-        ESP_LOGI(TAG, "perf page seen_ms=%d render_ms=%d/%d drawn_ms=%d",
+        mlperf::Record(mlperf::Stat::TapSettings, esp_timer_get_time() - s_page_from_us);
+        ESP_LOGI(TAG, "perf page seen_ms=%d render_ms=%d/%d drawn_ms=%d letters=%u/%u",
                  static_cast<int>((esp_timer_get_time() - s_page_from_us) / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(),
-                 static_cast<int>((frame_hold::drawn_us.load() - s_page_from_us) / 1000));
+                 static_cast<int>((frame_hold::drawn_us.load() - s_page_from_us) / 1000),
+                 static_cast<unsigned>(g_glyph_lookups.read.exchange(0)), static_cast<unsigned>(g_glyph_lookups.asked.exchange(0)));
     });
 }
 static void PageBuilt(const char* name, int64_t started_us) {

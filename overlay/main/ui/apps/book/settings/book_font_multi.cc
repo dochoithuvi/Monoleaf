@@ -61,7 +61,8 @@ static bool s_font_waiting = false;    // a page was asked for and has not arriv
 static bool s_font_preparing = false;  // reading the list for a sheet that is not open yet
 static bool s_font_hold = false;       // the first picture is waiting for the list
 static std::string s_font_asked;       // what the running request looks for
-static constexpr uint32_t kFontListHoldMs = 260;  // the first picture waits this long for the list
+// The first picture waits this long for the list. Drawing it without the list would stop the reading for 0.6 s.
+static constexpr uint32_t kFontListHoldMs = 700;
 static constexpr uint32_t kFontPollMs = 25, kFontCountPollMs = 100;
 
 static bool FontMemoUsable() {
@@ -174,11 +175,10 @@ static bool FontEntriesFrom(const SdDirectoryPage::Result& result, std::vector<R
     return false;
 }
 
-// Monoleaf: the list is read as soon as the reading menu is open, while the reader looks at it.
+// Monoleaf: the list is read as soon as a book or the reading menu is open, while the reader looks at it.
 static void FontPrepareTick() {
     auto& st = Book_State();
-    if (st.reader.standby_paused || !st.reader.read_scr ||
-        st.reader.read_chrome != BookUiState::ReadChrome::kSettings || SdAccessIsQuiescing()) {
+    if (st.reader.standby_paused || !st.reader.read_scr || SdAccessIsQuiescing()) {
         CancelReadFontScan();
         return;
     }

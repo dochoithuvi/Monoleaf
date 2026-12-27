@@ -70,6 +70,7 @@ static UiFontResourcePtr s_current;
 static char s_system_font[SD_FILE_NAME_CAPACITY] = {};
 static char s_requested_font[SD_FILE_NAME_CAPACITY] = {};
 static uint32_t s_revision = 0;
+static std::atomic<bool> s_other_font{false};  // Monoleaf: a font from the card is in use; else its lock is not needed
 static bool s_use_builtin = false; // 流式字体恢复前使用内置字形，保留原资源及当前选择
 static bool s_restore_failed = false;
 static uint32_t s_restore_failure_revision = 0;
@@ -100,7 +101,7 @@ static const std::array<const lv_font_t*, kUiFontCount>& BuiltinFonts() {
 }
 
 static const lv_font_t* FontSource(unsigned index, UiFontResourcePtr& owner) {
-    {
+    if (s_other_font.load(std::memory_order_acquire)) {
         std::lock_guard<std::mutex> lock(s_font_mutex);
         owner = s_use_builtin ? UiFontResourcePtr{} : s_current;
     }
@@ -191,7 +192,7 @@ static bool ValidFontFile(const char* file) {
     return !file[0] || (extension && (strcasecmp(extension, ".ttf") == 0 || strcasecmp(extension, ".otf") == 0));
 }
 
-static void UpdateFontView(unsigned index, const UiFontResourcePtr& resource) {
+static bool UpdateFontView(unsigned index, const UiFontResourcePtr& resource) {
     auto& views = FontViews();
     const auto& spec = kUiFontSpecs[index];
     const auto* selected = resource ? TtfRuntimeFont(resource->fonts[spec.font_slot]) : nullptr;
@@ -199,10 +200,13 @@ static void UpdateFontView(unsigned index, const UiFontResourcePtr& resource) {
     if (spec.monoleaf_title) {
         views[index].static_bitmap = selected ? 0 : BuiltinFonts()[index]->static_bitmap;
     }
+    return selected != nullptr;
 }
 
 static void UpdateFontViews(const UiFontResourcePtr& resource) {
-    for (unsigned i = 0; i < kUiFontCount; ++i) UpdateFontView(i, resource);
+    bool other = false;
+    for (unsigned i = 0; i < kUiFontCount; ++i) other |= UpdateFontView(i, resource);
+    s_other_font.store(other, std::memory_order_release);
 }
 
 static bool PublishFont(const UiFontResourcePtr& resource, uint32_t revision, bool restore) {

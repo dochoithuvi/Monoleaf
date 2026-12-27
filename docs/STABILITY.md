@@ -302,7 +302,7 @@ Hold a word for 0.6 s: it is underlined and a small card shows its entry from a 
 - Pronunciations in letters the interface font lacks are left out; no empty boxes.
 - What stays on the glass of the underline and the card after closing, with Crisp and with smooth text.
 
-Downloading (Settings › Home & library › Get dictionaries) uses the downloader of "Get fonts", with its list and files in `dictionaries/library` of the `main` branch. That folder is not published yet: until then the page says that there is nothing to download, and shows the sets copied by hand. Host tests (`tools/test_compact_font_refresh.py`) only. To record on a device:
+Downloading (Settings › Home & library › Get dictionaries) uses the downloader of "Get fonts", with its list and files in `dictionaries/library` of the `main` branch. English-Vietnamese (111,023 words, 13 MB) and WordNet 3.1 (84,604 words, 16 MB) are there since 27 December; where they come from and their licences are in `NOTICE.md` and beside the files. Host tests (`tools/test_compact_font_refresh.py`) only; they also read both sets with the code of the reader. To record on a device:
 
 - A large set over Wi-Fi: time, progress on its line, leaving the page and coming back, a tap to cancel, Wi-Fi lost half way, a full card. After each of these a held word either uses the set from before or does nothing; the next try asks only for the files that are missing.
 - Afterwards the set is in use without opening the book again. With two sets, "Use" on the other one changes the card for the next held word, and the choice is there after a restart.
@@ -310,3 +310,34 @@ Downloading (Settings › Home & library › Get dictionaries) uses the download
 - Turning pages during a download, and Get fonts: list, download, cancel and choice as in 1.8.3.
 
 Not in this step: looking up in several sets at once, removing a set on the device, `.dict.dz`, 64-bit offsets, vertical text, selecting and marking text. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## Next version — answers within a second
+
+Log of 1.8.2 from one device, from the tap to the finished picture, in milliseconds:
+
+| What | Times seen | Median | Slowest | Over 1 s |
+|---|---|---|---|---|
+| Settings and its pages | 13 | 889 | 1126 (Display) | 5 |
+| The reading menu, its tabs and pages | 20 | 1097 | 1388 (Fonts) | 15 |
+| Library, and turning its pages | 22 | 991 | 1595 | 8 |
+| Opening a book, until its text is ready; the panel comes on top | 5 | 1005 | 1456 | 3 |
+| Another font or size, until the text is ready; the panel comes on top | 4 | 326 | 598 | 0 |
+
+About 670 ms of each picture is the panel itself and stays as it is, so everything else has to fit in the remaining 330 ms. What was changed, in software only:
+
+- A book from the card: "Opening" was drawn first, and while the panel showed it (0.6 s) the reading of the book stood still, in five openings out of five. The page now waits up to 1 s for the text and then comes in the first picture. A book that needs longer shows "Opening" up to 1 s later than before.
+- The list of fonts is read once after a book was opened, not when the menu is, and the Fonts tab waits up to 0.7 s (0.26 s before) for a list that is still being read.
+- The letters of the interface: where each one is in the font pack was looked for in flash every time a label was measured or drawn, about 13 steps through a list of 19,845. The last 1024 answers are kept (24 KB of PSRAM). For the text of one Settings page, asked for as often as a page does, 120 searches instead of 6690 (`tools/test_ui_speed.py`, on a computer). Its share of the time on the device is not known; the log now says it.
+- Labels that shrink to fit their button are measured once and not twice.
+
+To record on a device, from the log:
+
+- `MlPerf: tap to picture`, every five minutes: number, average, slowest and how many over 1 s, for `book`, `text`, `sheet`, `settings`, `library` and `word`. This now includes the panel for a book and for a change of the text.
+- `letters=a/b` on the lines of Settings, the reading menu and the Library: a letters were looked for in flash, b were asked for. A page that is opened a second time should have a near 0.
+- Opening from the Library: ten books that were not opened since the start, small and large, one of them for the first time ever. `perf open text … together=1` when the text came in the first picture. Does the tap still feel answered when a large book takes longer?
+- The first page turns right after opening, while the list of fonts is being read, compared with 1.8.3; the same with a hundred fonts on the card.
+- The Fonts tab as the first thing after opening a book, and after a font was copied by USB.
+- Another interface font from the card, back to the built-in one, the card taken out while it is in use, and sleep: letters never missing or from the wrong font.
+- Free PSRAM and internal RAM as in 1.8.3, less 24 KB.
+
+Not reached by this: a cover that is seen for the first time has to be decoded (1.2 to 1.6 s in the Library), and the first page of a book that was never opened. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

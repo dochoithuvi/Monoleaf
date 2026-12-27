@@ -130,7 +130,7 @@ int main(){
     ForgetReadFontList();state.settings.reader_tab=3;state.reader.read_chrome=BookUiState::ReadChrome::kSettings;PrepareReadFontList();Watch(100,false);
     const int requests=s_font_directory.requests;s=OpenFonts();assert(s_font_directory.requests==requests&&!s.empty_seen&&s.first_ms<=80);Close();
     // A slow card: the sheet does not wait longer than the hold for it.
-    ForgetReadFontList();card.read_ms=2000;s=OpenFonts();assert(s.first_ms>=255&&s.first_ms<=265&&s.last==card.files);Close();card.read_ms=150;
+    ForgetReadFontList();card.read_ms=2000;s=OpenFonts();assert(s.first_ms>=int(kFontListHoldMs)-5&&s.first_ms<=int(kFontListHoldMs)+5&&s.last==card.files);Close();card.read_ms=150;
     // A card that fails ends the hold and keeps nothing.
     ForgetReadFontList();card.fails=true;s=OpenFonts();assert(state.settings.font_scan_failed&&s.first_ms<=200);Close();card.fails=false;
     s=OpenFonts();assert(s.last==card.files&&!state.settings.font_scan_failed);Close();
@@ -146,15 +146,34 @@ int main(){
 change_program = clock + r"""
 #include <atomic>
 #include <algorithm>
+#include <cstring>
+#include <utility>
+#include <vector>
 struct Coalesce{std::atomic<uint32_t> seq{0},done{0};};static Coalesce s_settings_sheet_paint;
 static void ScreenPaintCoalesceReset(Coalesce* c){c->done.store(c->seq.load());}
-struct BookUiState{enum class ReadChrome{kNone,kSettings};struct{ReadChrome read_chrome=ReadChrome::kSettings;}reader;struct{bool reader_sheet_scrolling=false;}settings;};
+struct BookUiState{enum class ReadChrome{kNone,kSettings};struct{ReadChrome read_chrome=ReadChrome::kSettings;int page=0;void* content=&page;}reader;struct{bool reader_sheet_scrolling=false;}settings;};
 static BookUiState state;static BookUiState& Book_State(){return state;}
 static int sheets=0;static void RefreshSettingsSheet(){++sheets;}
 static bool finger=false;static bool TouchUiFingerIsDown(){return finger;}
 static constexpr uint32_t kLayoutDebounceMs=300;
+// The panel tells when the text is there; a new change before that takes its place.
+struct UiPageHooks{};
+struct UiPageLifecycle{void(*seen)()=nullptr;void Bind(void* root,UiPageHooks,bool){assert(root);seen=nullptr;}void DeferDetails(void(*load)()){seen=load;}};
+namespace mlperf{enum class Stat{TapBook,TapText};static std::vector<std::pair<Stat,int64_t>> taps;static void Record(Stat s,int64_t us){taps.push_back({s,us});}}
 """ + part(debounce, "static uint32_t s_layout_delay_ms", "void DrawUncoveredText() {") + r"""
+static void Seen(){assert(s_text_picture.seen);const auto run=s_text_picture.seen;s_text_picture.seen=nullptr;run();}
 int main(){
+    // A book is opened, then its font changed: each is counted once, from the tap until the panel is done.
+    HoldOpeningPicture(true);now_us+=300000;ShowLayoutPicture("text");now_us+=670000;Seen();
+    assert(mlperf::taps.size()==1&&mlperf::taps[0]==std::make_pair(mlperf::Stat::TapBook,int64_t{970000}));
+    ShowLayoutPicture("text");assert(!s_text_picture.seen);  // a page turn is no change
+    HoldLayoutPicture();now_us+=400000;ShowLayoutPicture("failed");assert(!s_text_picture.seen);
+    HoldLayoutPicture();now_us+=400000;ShowLayoutPicture("text");now_us+=670000;Seen();
+    assert(mlperf::taps.size()==2&&mlperf::taps[1]==std::make_pair(mlperf::Stat::TapText,int64_t{1070000}));
+    // A book from the card may take longer than one from memory before "Opening" is drawn.
+    HoldOpeningPicture(true);now_us+=701000;assert(!frame_hold::Active());
+    HoldOpeningPicture(false);now_us+=999000;assert(frame_hold::Active());now_us+=2000;assert(!frame_hold::Active());ShowLayoutPicture("text");
+    sheets=0;frame_hold::TakeWhole();
     (void)s_layout_delay_ms;(void)kLayoutTouchRetryMs;
     // The text is ready in time: the sheet and the text leave together, with nothing to merge.
     HoldLayoutPicture();assert(frame_hold::Active());now_us+=300000;s_settings_sheet_paint.seq=1;ShowLayoutPicture("text");

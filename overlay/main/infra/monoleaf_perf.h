@@ -27,16 +27,22 @@ enum class Stat : unsigned {
     EpdScan,          // waveform scan, including recovery
     EpdPowerDown,     // panel rails off
     EpdTotal,         // whole Draw
+    TapBook,          // from a tap to the finished picture: a book is opened
+    TapText,          // another font, size or spacing, until the text is there
+    TapSheet,         // the reading menu, or another tab or page of it
+    TapSettings,      // Settings, or a page of it
+    TapLibrary,       // the Library, or another page of it
+    TapWord,          // the dictionary, from the end of the hold
     kCount
 };
 
 // Samples above this many milliseconds are counted as "slow" in the summary.
 inline constexpr uint32_t kSlowMs[static_cast<unsigned>(Stat::kCount)] = {
-    20, 100, 100, 200, 20, 20, 50, 300, 500, 50, 50, 1000, 50, 1500};
+    20, 100, 100, 200, 20, 20, 50, 300, 500, 50, 50, 1000, 50, 1500, 1000, 1000, 1000, 1000, 1000, 1000};
 
 inline constexpr const char* kNames[static_cast<unsigned>(Stat::kCount)] = {
     "lock_wait", "round", "lv_timers", "cb_wait", "cb_run", "completion", "queue", "work", "total",
-    "guard_wait", "power_up", "scan", "power_down", "draw"};
+    "guard_wait", "power_up", "scan", "power_down", "draw", "book", "text", "sheet", "settings", "library", "word"};
 
 struct Bucket {
     std::atomic<uint32_t> n{0};
@@ -138,13 +144,14 @@ inline void ReportIfDue(bool panel_busy) {
         return;
     }
     g_window_start_us.store(now, std::memory_order_relaxed);
-    char ui[256], page[160], epd[256];
+    char ui[256], page[160], epd[256], taps[256];
     uint32_t ui_slow = 0;
     const bool has_ui = FormatGroup(ui, sizeof(ui), Stat::UiLockWait, Stat::UiCompletionRun, &ui_slow);
     const bool has_page = FormatGroup(page, sizeof(page), Stat::PageQueue, Stat::PageTotal);
     const bool has_epd = FormatGroup(epd, sizeof(epd), Stat::EpdGuardWait, Stat::EpdTotal);
+    const bool has_taps = FormatGroup(taps, sizeof(taps), Stat::TapBook, Stat::TapWord);
     // Idle UI rounds alone are not worth a line; report when pages or panel work happened, or the UI was slow.
-    if (!has_page && !has_epd && ui_slow == 0) {
+    if (!has_page && !has_epd && !has_taps && ui_slow == 0) {
         return;
     }
     const unsigned window_s = static_cast<unsigned>((now - start) / 1000000);
@@ -166,6 +173,9 @@ inline void ReportIfDue(bool panel_busy) {
     }
     if (has_epd) {
         ESP_LOGI("MlPerf", "epd %s", epd);
+    }
+    if (has_taps) {
+        ESP_LOGI("MlPerf", "tap to picture %s", taps);  // slow: more than a second
     }
     // Only the small internal heaps are walked for a largest block; PSRAM reports free/min, as the system monitor.
     ESP_LOGI("MlPerf", "mem dma free=%uK min=%uK largest=%uK internal free=%uK psram free=%uK min=%uK",

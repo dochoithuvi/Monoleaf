@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cctype>
 #include "infra/monoleaf_config.h"
+#include "infra/monoleaf_perf.h"
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
@@ -33,6 +34,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/display_orient.h"
+#include "ui/common/drawing/font/monoleaf_glyph_lookup.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/drawing/screen_draw.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -2317,10 +2319,12 @@ static void BuildSheetFonts(lv_obj_t* body) {
 static UiPageLifecycle s_sheet_picture;
 static int64_t s_sheet_from_us = 0;
 static void LogSheetSeen() {
-    ESP_LOGI("BookSheet", "perf seen tab=%d page=%d ms=%d render=%d/%d drawn=%d", Book_State().settings.reader_tab,
+    mlperf::Record(mlperf::Stat::TapSheet, esp_timer_get_time() - s_sheet_from_us);
+    ESP_LOGI("BookSheet", "perf seen tab=%d page=%d ms=%d render=%d/%d drawn=%d letters=%u/%u", Book_State().settings.reader_tab,
              Book_State().settings.reader_settings_page,
              static_cast<int>((esp_timer_get_time() - s_sheet_from_us) / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(),
-             static_cast<int>((frame_hold::drawn_us.load() - s_sheet_from_us) / 1000));
+             static_cast<int>((frame_hold::drawn_us.load() - s_sheet_from_us) / 1000),
+             static_cast<unsigned>(g_glyph_lookups.read.exchange(0)), static_cast<unsigned>(g_glyph_lookups.asked.exchange(0)));
 }
 
 #if METALIO_MINIMAL_UI

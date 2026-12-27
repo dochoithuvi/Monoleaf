@@ -15,6 +15,7 @@
 #include "business/reader/monoleaf_font_store.h"
 #include "business/reader/monoleaf_stardict.h"
 #include "business/reader/page_text_raster.h"
+#include "infra/monoleaf_perf.h"
 #include "infra/monoleaf_status_prefs.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_font_runtime.h"
@@ -27,6 +28,7 @@
 #include "ui/common/runtime/input/screen_gesture.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/modal.h"
+#include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/widgets/screen_common.h"
 
 namespace {
@@ -56,6 +58,8 @@ StarDict& Dictionary() {
 std::atomic<uint32_t> s_token{0};  // changed by the UI task; an older answer is thrown away
 bool s_waiting = false;
 UiModal s_modal;
+UiPageLifecycle s_picture;  // tells when the card has reached the panel
+int64_t s_asked_us = 0;
 lv_obj_t* s_root = nullptr;
 lv_obj_t* s_viewport = nullptr;
 int s_row = 1;    // height of one line of the text
@@ -247,6 +251,14 @@ void ApplyLookup(ScreenUiCompletion* completion) {
     }
     if (!shown) {
         CloseDictionaryCard();
+    } else {
+        s_asked_us = lookup->started_us;
+        s_picture.Bind(s_root, {}, true);
+        s_picture.DeferDetails([] {
+            const int64_t took = esp_timer_get_time() - s_asked_us;
+            mlperf::Record(mlperf::Stat::TapWord, took);
+            ESP_LOGI(kTag, "perf card seen_ms=%d", static_cast<int>(took / 1000));
+        });
     }
     ESP_LOGI(kTag, "operation=lookup result=%d reads=%d text_bytes=%u ms=%lld", static_cast<int>(lookup->result),
              lookup->reads, static_cast<unsigned>(lookup->entry.text.size()),
