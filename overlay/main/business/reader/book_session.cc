@@ -5222,6 +5222,32 @@ bool BookSession::CaptureCurrentPageBookmark(BookBookmark& entry, std::string& e
     }
 }
 
+BookNotes BookSession::DescribeBookmarks(const std::vector<BookBookmark>& entries) const {
+    BookNotes book{info_.path, display_title_, display_author_, {}};
+    if (book.title.empty()) {
+        book.title = TitleFromPath(info_.path.c_str());
+    }
+    std::vector<const BookBookmark*> ordered;
+    ordered.reserve(entries.size());
+    for (const auto& entry : entries) {
+        ordered.push_back(&entry);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const BookBookmark* a, const BookBookmark* b) {
+        return SourceBefore(a->start, b->start) || (!SourceBefore(b->start, a->start) && a->id < b->id);
+    });
+    book.notes.reserve(ordered.size());
+    for (const auto* entry : ordered) {
+        BookNote note{entry->id, entry->start.chapter, entry->page, entry->added_at, {}, entry->excerpt};
+        const int chapter = ReadingChapterForPosition(entry->start);
+        const auto* toc = chapter >= 0 ? TocAt((*reading_chapters_)[chapter].toc_index) : nullptr;
+        if (toc != nullptr) {
+            note.chapter_title = toc->title;
+        }
+        book.notes.push_back(std::move(note));
+    }
+    return book;
+}
+
 bool BookSession::GoToBookmarkPosition(const BookSourcePosition& position) {
     if (!open_) {
         return false;

@@ -52,6 +52,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "ui/apps/book/reader/book_reader_orient.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
+#include "ui/apps/book/reader/monoleaf_kosync_reader.h"
 #include "ui/apps/book/settings/book_bookmark_art.h"
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/settings/book_sheet_icons.h"
@@ -2604,6 +2605,7 @@ static void BookmarkMessage(const std::string& text) {
 
 struct BookBookmarkUiResult : ScreenUiCompletion {
     BookInfo info;
+    BookNotes notes;  // the bookmarks as they are after this change, for the Markdown file
     BookBookmarkRequest request;
 };
 static BookBookmarkUiResult* s_bookmark_write = nullptr; // 完成交付前不接纳第二次修改
@@ -2618,12 +2620,17 @@ static void ApplyBookmarkSave(ScreenUiCompletion* completion) {
     }
     std::unique_ptr<BookBookmarkUiResult> owner(result);
     s_bookmark_write = nullptr;
+    if (result->request->ok) {
+        // Before the checks below: the file belongs to the book, also when it was closed meanwhile.
+        BookNotesSave(std::move(result->notes));
+    }
     if (!session || !session->IsOpen() || session->Info().path != result->info.path ||
         session->Info().file_size != result->info.file_size || session->Info().mtime != result->info.mtime) {
         return;
     }
     if (result->request->ok) {
         session->AdoptBookmarks(std::move(result->request->store));
+        MonoleafKosyncOnBookmarksChanged();
         if (state.reader.content && !state.reader.standby_paused) {
             ResetBookmarkSelection();
             RequestSettingsSheetPaint();
@@ -2647,6 +2654,19 @@ static bool SaveBookmarkChange(BookSession& session, std::vector<uint32_t> remov
     }
     auto result = std::make_unique<BookBookmarkUiResult>();
     result->info = session.Info();
+    try {
+        auto after = session.BookmarkStore().Entries();
+        if (remove.empty()) {
+            after.push_back(entry);
+        } else {
+            after.erase(std::remove_if(after.begin(), after.end(), [&](const BookBookmark& item) {
+                return std::find(remove.begin(), remove.end(), item.id) != remove.end();
+            }), after.end());
+        }
+        result->notes = session.DescribeBookmarks(after);
+    } catch (const std::bad_alloc&) {
+        result->notes = {};  // the bookmark is worth more than its text: the next change writes the file
+    }
     result->apply = ApplyBookmarkSave;
     auto* context = result.get();
     result->request = BookBookmarkSubmit(session.BookmarkStore(), std::move(entry), std::move(remove),

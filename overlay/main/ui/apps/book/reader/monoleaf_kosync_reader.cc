@@ -50,6 +50,7 @@ struct OpenSync {
     bool retry_pending = false;
     bool retry_used = false;
     bool closing = false;
+    bool bookmarks_sent = false;  // handed over as they are now
 };
 OpenSync s_open;
 uint32_t s_revision = 0;
@@ -75,6 +76,24 @@ bool ReaderReady() {
            !st.reader.prefs_reopen_pending && !st.reader.layout_again;
 }
 
+/** Only where a request was made anyway, so it never wakes Wi-Fi by itself. The server gets what it does not know yet. */
+void SendBookmarks() {
+    const auto& st = Book_State();
+    if (s_open.bookmarks_sent || !KosyncSendsBookmarks(KosyncLoadConfig()) || !st.reader.session ||
+        !st.reader.session->IsOpen() || st.reader.session->Info().path != s_open.path) return;
+    // The chapter names are known once the book is counted through; a clipping is sent once and keeps what it got.
+    if (st.reader.session->StructurePending() && !s_open.closing) return;
+    // A record that could not be read is not a book without bookmarks: that would remove them on the server.
+    const auto& store = st.reader.session->BookmarkStore();
+    if (!store.Error().empty()) return;
+    try {
+        KosyncSendBookmarks(st.reader.session->DescribeBookmarks(store.Entries()));
+        s_open.bookmarks_sent = true;
+    } catch (const std::bad_alloc&) {
+        ESP_LOGI(kTag, "operation=send_bookmarks result=no_memory");
+    }
+}
+
 void ApplyPull(void* data) {
     std::unique_ptr<PullResult> result(static_cast<PullResult*>(data));
     auto& st = Book_State();
@@ -88,6 +107,7 @@ void ApplyPull(void* data) {
            s_revision==result->revision) s_open.retry_pending=true;
         return;
     }
+    if (!st.reader.opening.load()) SendBookmarks();
     if(!result->remote.found) return;
     if (result->remote.outdated || result->remote.same_device) {
         ESP_LOGI(kTag, "operation=auto_pull result=kept_local reason=%s remote=%d",
@@ -171,7 +191,10 @@ void OnPeriodicPush(lv_timer_t*) {
     if (s_periodic_paused || s_open.closing || !ReaderReady() || !PositionChanged()) return;
     const uint32_t since = lv_tick_elaps(s_last_push_ms);
     if (KosyncNetworkConnected()) {
-        if (since >= kOnlinePushGapMs) PushCurrent("online", true);
+        if (since >= kOnlinePushGapMs) {
+            PushCurrent("online", true);
+            SendBookmarks();
+        }
     } else if (since >= kWakePushGapMs) {
         PushCurrent("wake", false);
     }
@@ -192,6 +215,8 @@ void MonoleafKosyncOnReaderNavigation() {
     ++s_revision;
     s_open.retry_pending=false;
 }
+
+void MonoleafKosyncOnBookmarksChanged() { s_open.bookmarks_sent = false; }
 
 void MonoleafKosyncOnBookOpened() {
     auto& st = Book_State();
@@ -241,6 +266,7 @@ void MonoleafKosyncOnBookClosing() {
     s_open.closing=true;
     s_open.retry_pending=false;
     PushCurrent("close", false);
+    SendBookmarks();
 }
 
 void MonoleafKosyncOnPowerOff() {

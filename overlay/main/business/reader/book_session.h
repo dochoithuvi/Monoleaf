@@ -15,6 +15,7 @@
 #include "book_toc.h"
 #include "ebook_document.h"
 #include "epub_document.h"
+#include "monoleaf_bookmark_notes.h"
 #include "monoleaf_chapter_memo.h"
 #include "reader_types.h"
 #include "txt_chapter.h"
@@ -236,6 +237,9 @@ public:
 
     /** @brief 提取当前页书签及摘要快照，不执行文件保存。 */
     bool CaptureCurrentPageBookmark(BookBookmark& entry, std::string& error);
+
+    /** @brief Monoleaf: bookmarks as text, in reading order, with the title, the author and the chapter names. */
+    BookNotes DescribeBookmarks(const std::vector<BookBookmark>& entries) const;
 
     /** @brief 接入已完成原子保存的书签快照，不访问存储。 */
     void AdoptBookmarks(BookBookmarkStore store) { bookmarks_ = std::move(store); }

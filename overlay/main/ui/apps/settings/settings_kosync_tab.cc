@@ -46,6 +46,7 @@ struct KosyncTabUi {
     KosyncField field = KosyncField::kServer;
     std::string text;              // text being edited
     lv_obj_t* match_row = nullptr;
+    lv_obj_t* bookmarks = nullptr;  // only shown for a CrossPoint Sync server
     bool show_password = false;    // Show/Hide while typing the password
 };
 
@@ -86,6 +87,10 @@ void Refresh() {
     SetRowValue(s_ui.user_row, config.username.empty() ? "Not set" : config.username.c_str());
     SetRowValue(s_ui.password_row, config.userkey.empty() ? "Not set" : "Saved");
     SetRowValue(s_ui.match_row, config.match_filename ? "File name" : "File content");
+    if (s_ui.bookmarks != nullptr) {
+        lv_obj_set_state(s_ui.bookmarks, LV_STATE_CHECKED, config.send_bookmarks);
+        lv_obj_set_flag(lv_obj_get_parent(s_ui.bookmarks), LV_OBJ_FLAG_HIDDEN, !KosyncServerTakesBookmarks(config.server));
+    }
 }
 
 // Same two choices as KOReader: Progress sync -> Document matching method.
@@ -301,6 +306,18 @@ void OnToggle(lv_event_t* e) {
     }
 }
 
+void OnBookmarksToggle(lv_event_t* e) {
+    KosyncConfig config = KosyncLoadConfig();
+    config.send_bookmarks = lv_obj_has_state(lv_event_get_current_target_obj(e), LV_STATE_CHECKED);
+    if (!KosyncSaveConfig(config)) {
+        SetStatus("Could not save the setting.");
+        Refresh();
+        return;
+    }
+    SetStatus(config.send_bookmarks ? "Bookmarks go to CrossPoint Sync with the reading position, with the first words of the page."
+                                    : "Bookmarks stay on this reader.");
+}
+
 void OnFieldClicked(lv_event_t* e) {
     const auto field = static_cast<KosyncField>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     OpenEditor(lv_event_get_current_target_obj(e), field);
@@ -428,6 +445,7 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     auto* group = SettingsCreateListGroup(account);
     s_ui.server_row = SettingsCreateListRow(group, "Server", "...", OnFieldClicked,
                                             static_cast<intptr_t>(KosyncField::kServer));
+    s_ui.bookmarks = SettingsCreateToggle(group, "Send bookmarks to CrossPoint Sync", OnBookmarksToggle);
     s_ui.user_row =
         SettingsCreateListRow(group, "Username", "...", OnFieldClicked, static_cast<intptr_t>(KosyncField::kUser));
     s_ui.password_row = SettingsCreateListRow(group, "Password", "...", OnFieldClicked,

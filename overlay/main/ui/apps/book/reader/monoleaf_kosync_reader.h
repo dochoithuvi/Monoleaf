@@ -12,6 +12,9 @@ void MonoleafKosyncOnBookClosing();
 /** @brief Switching off with a book open: upload the position only if the network is connected right now. */
 void MonoleafKosyncOnPowerOff();
 
+/** @brief A bookmark of the open book was added or removed: send it with the next upload, when that is set up. */
+void MonoleafKosyncOnBookmarksChanged();
+
 /** @brief Track accepted reader navigation to guard against late pull results. */
 void MonoleafKosyncOnReaderNavigation();
 

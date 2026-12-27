@@ -1,4 +1,5 @@
 #include "ui/home/home_minimal.h"
+#include "ui/home/monoleaf_ui.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
@@ -1314,6 +1315,8 @@ static void OnSyncClicked(lv_event_t* e) {
     ScheduleUserCloudSync();
 }
 
+static void LeaveTransfer();
+
 static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     auto& st = s_cloud;
     // 为贴底页码留出 kFooterOutsideH，列表区可多挤一行
@@ -1333,9 +1336,35 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     Cloud_DisableScroll(body);
     lv_obj_clear_flag(body, LV_OBJ_FLAG_CLICKABLE);
 
+#if METALIO_MINIMAL_UI
+    // The same back button as on the Import page, before the tabs. It always leaves, whatever tab is open.
+    lv_obj_t* head = lv_obj_create(body);
+    lv_obj_remove_style_all(head);
+    lv_obj_set_size(head, Cloud_ContentWidth(), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(head, kRowGap, 0);
+    Cloud_DisableScroll(head);
+    lv_obj_clear_flag(head, LV_OBJ_FLAG_CLICKABLE);
+    MlPillButton(head, "‹", false, 28, [](lv_event_t*) {
+        if (s_cloud.dialogs.dialog_mask != nullptr) {
+            return;
+        }
+        // An open password entry goes first: its keyboard would take the back for itself.
+        if (s_cloud.data.mode == kCloudModeWifi) {
+            NetworkScreen::OnVkKey("vk_home");
+        }
+        LeaveTransfer();
+    });
+    lv_obj_t* tab_row = lv_obj_create(head);
+    lv_obj_remove_style_all(tab_row);
+    lv_obj_set_width(tab_row, 0);
+    lv_obj_set_flex_grow(tab_row, 1);
+#else
     lv_obj_t* tab_row = lv_obj_create(body);
     lv_obj_remove_style_all(tab_row);
     lv_obj_set_width(tab_row, Cloud_ContentWidth());
+#endif
     lv_obj_set_height(tab_row, std::max<int>(kTabH, ScreenTextHeight(UiFont(UiFontRole::Title)) + UiSy(16)));
     lv_obj_set_style_bg_color(tab_row, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(tab_row, LV_OPA_COVER, 0);
@@ -1696,6 +1725,23 @@ static void RequestStopTransfer() {
     }
 }
 
+/** The one way out, for the back button and for every key: end what runs, then return to the page this one was opened
+ * from. The card goes back to the reader, and Wi-Fi or the hotspot stops, when the screen is deleted. */
+static void LeaveTransfer() {
+    RequestStopTransfer();
+    ScreenLvAsync([](void*) {
+        if (!ScreenAlive()) {
+            return;
+        }
+        const char* active = VkKey_ActiveScreen();
+        if (active == nullptr || std::strcmp(active, kScreenId) != 0) {
+            ESP_LOGI(TAG, "skip stale back: active=%s screen=%s", active != nullptr ? active : "null", kScreenId);
+            return;
+        }
+        ScreenNavigateBack();
+    });
+}
+
 static bool Cloud_OnVkKey(const char* key) {
     if (key == nullptr) {
         return true;
@@ -1708,47 +1754,31 @@ static bool Cloud_OnVkKey(const char* key) {
             return true;
         }
         if (home || std::strcmp(key, "vk_prev") == 0) {
-            RequestStopTransfer();
-            ScreenLvAsync([](void*) {
-                if (ScreenAlive()) {
-                    ScreenNavigateBack();
-                }
-            });
+            LeaveTransfer();
         }
         return true;
     }
-    if (st.xfer.pending_index >= 0) {
+    // Steps inside the page exist only on the App tab: a running download, then its list pages.
+    const bool app = st.data.mode == kCloudModeApp;
+    if (app && st.xfer.pending_index >= 0) {
         if (home || std::strcmp(key, "vk_prev") == 0) {
             AbortDownloadJobFromUi();
         }
         return true;
     }
     if (home) {
-        RequestStopTransfer();
-        ScreenNavigateBack();
+        LeaveTransfer();
         return true;
     }
     // 等网/拉列表中仍可翻页看已有数据；离页再 StopTransfer
 
     if (std::strcmp(key, "vk_prev") == 0) {
-        if (st.data.page > 0) {
+        if (app && st.data.page > 0) {
             --st.data.page;
             RequestCloudRender();
             return true;
         }
-        RequestStopTransfer();
-        ScreenLvAsync([](void*) {
-            if (!ScreenAlive()) {
-                return;
-            }
-            const char* active = VkKey_ActiveScreen();
-            if (active == nullptr || std::strcmp(active, kScreenId) != 0) {
-                ESP_LOGI(TAG, "vk_prev skip stale back: active=%s screen=%s", active != nullptr ? active : "null",
-                         kScreenId);
-                return;
-            }
-            ScreenNavigateBack();
-        });
+        LeaveTransfer();
         return true;
     }
     if (std::strcmp(key, "vk_next") == 0) {

@@ -265,3 +265,19 @@ Host tests (`tools/test_library_marks.py`, `tools/test_external_move_and_shutdow
 - KOReader sync: a book marked as read does not change the place on the server. After Mark as unread the next open asks nothing and stays at the start.
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## Next version — a way out of Transfer, whole folders, bookmarks as text
+
+Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tools/test_kosync_reconnect.py`, `tools/test_page_first.py`) and the upload page in a desktop browser against a stand-in for the reader. To record on a device:
+
+- Settings > Import > USB-C, then the back button on the screen: Import, and once more: Settings. The same with the back key, and with Transfer opened from the Library and from Home.
+- Drop with the Wi-Fi panel open and with the password page open, back on the screen: Import at once, and no hotspot or Wi-Fi left running by it. Hotspot, then Wi-Fi, then USB, then back once: Import.
+- USB connected to a computer, books copied, back: the page is left once the card is with the reader again, and the Library has the new books.
+- The tabs beside the back button, in portrait and landscape and with the largest interface text.
+- Upload folder from Chrome, Edge, Firefox and Safari on a computer: a series with two levels and Vietnamese names, 100 files, a second time over the first, stopped half way, Wi-Fi lost half way. On a phone the entry is not there and Upload files works as before.
+- Bookmarks: add three, remove one: `/Bookmarks/<book>.md` on the card has two, in the order of the book, and the list in the reader is the same after a restart. Remove the last one: the file is gone. Time from the tap to the saved bookmark compared with 1.8.2. A card that is full, and one that is taken out: the bookmark's own message only.
+- Sync page: "Send bookmarks to CrossPoint Sync" is there only with an address that has "crosspoint" in it, and appears and goes away when the address is changed.
+- With it on: two bookmarks are on the server after the book was closed, a removed one disappears with the next sync, one added without Wi-Fi arrives after the next connection or the next time the book is opened. Another server, or the switch off: no request but those for the position, and the position is synced as before.
+- Free internal RAM and PSRAM while bookmarks are sent; the time Wi-Fi stays on after a book was closed.
+
+How CrossPoint Sync takes bookmarks was written from a description of its interface, not tried against a server yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

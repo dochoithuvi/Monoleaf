@@ -1,5 +1,7 @@
 """Run the actual UI-side Sync controller with small host fakes for the device and network."""
 from pathlib import Path
+import hashlib
+import json
 import subprocess
 import tempfile
 
@@ -33,6 +35,14 @@ struct BookSession {
     const SessionInfo& Info() const { return info; }
     int ReadingProgressX10() const { return progress; }
     int ChapterIndex() const { return 0; }
+    struct Store { std::string error; std::vector<int> entries; const std::string& Error() const { return error; }
+                   const std::vector<int>& Entries() const { return entries; } } store;
+    bool structure_pending=false;
+    bool StructurePending() const { return structure_pending; }
+    const Store& BookmarkStore() const { return store; }
+    BookNotes DescribeBookmarks(const std::vector<int>& entries) const {
+        BookNotes b{info.path,"","",{}}; b.notes.resize(entries.size()); return b;
+    }
 };
 struct State {
     struct Reader {
@@ -67,6 +77,11 @@ inline bool KosyncRequestPush(const std::string&,int,int,std::function<void(bool
     if(only_if_connected && !connected){ ++offline_skips; if(done) done(false); return true; }
     ++pushes; if(done) done(push_ok); return true;
 }
+inline bool send_bookmarks=false;
+inline int bookmark_jobs=0,bookmarks_handed=0;
+inline KosyncConfig KosyncLoadConfig() { return {}; }
+inline bool KosyncSendsBookmarks(const KosyncConfig&) { return send_bookmarks; }
+inline void KosyncSendBookmarks(BookNotes b) { ++bookmark_jobs; bookmarks_handed=int(b.notes.size()); }
 inline int cancels=0,retries=0,note_permille=0,note_highest=0;
 inline bool book_open=false;
 struct PowerPolicy { static PowerPolicy& GetInstance() { static PowerPolicy p; return p; } void NotifyBookOpen(bool open) { book_open=open; } };
@@ -180,6 +195,26 @@ int main(){
     Open();MonoleafKosyncOnBookClosing();assert(cancels==before+1);
     Open();Remote(100);before=pushes;state.reader.session->progress=160;MonoleafKosyncOnReaderNavigation();
     Tick(1);assert(pushes==before+1);
+    // Bookmarks go with the requests that are made anyway: after the pull, with a push, on closing, and only when they
+    // changed. Never while they could not be read (an empty list would remove them on the server).
+    MonoleafKosyncOnBookClosing();
+    state.reader.session->store.entries={1,2};
+    Open();Remote(100);MonoleafKosyncOnBookmarksChanged();MonoleafKosyncOnBookClosing();assert(bookmark_jobs==0);  // setting off
+    send_bookmarks=true;
+    Open();assert(bookmark_jobs==0);Remote(100);assert(bookmark_jobs==1&&bookmarks_handed==2);
+    MonoleafKosyncOnBookClosing();assert(bookmark_jobs==1);                      // unchanged
+    Open();Remote(100);assert(bookmark_jobs==2);
+    state.reader.session->store.entries={1};MonoleafKosyncOnBookmarksChanged();assert(bookmark_jobs==2);
+    state.reader.session->progress=190;MonoleafKosyncOnReaderNavigation();Tick(1);assert(bookmark_jobs==3&&bookmarks_handed==1);
+    state.reader.session->store.entries={};MonoleafKosyncOnBookmarksChanged();
+    MonoleafKosyncOnBookClosing();assert(bookmark_jobs==4&&bookmarks_handed==0);
+    state.reader.session->store.error="unreadable";
+    Open();Remote(100);MonoleafKosyncOnBookClosing();assert(bookmark_jobs==4);
+    state.reader.session->store.error.clear();
+    // Chapter names are not known yet: later, at the latest when the book is closed.
+    state.reader.session->structure_pending=true;
+    Open();Remote(100);assert(bookmark_jobs==4);MonoleafKosyncOnBookClosing();assert(bookmark_jobs==5);
+    state.reader.session->structure_pending=false;
     std::puts("PASS real KoSync reader controller: reconnect once, local navigation wins, no stale jump/push or auth retry; "
               "background push free while online, Wi-Fi woken at most every 15 min, paused after a failure; "
               "power-off push only when connected");
@@ -251,6 +286,8 @@ inline void cJSON_free(void* p){std::free(p);}
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 namespace sim {
 inline long long now_us=1;
 inline bool online=true, reachable=true, keep_furthest=false;
@@ -260,18 +297,24 @@ inline std::map<std::string,double> place;
 inline std::string order;
 inline std::map<std::string,std::string> nvs;
 inline std::function<void()> during;               // runs in the middle of a request
+inline std::vector<std::pair<std::string,std::string>> clips; // path and body of every request with bookmarks
+inline int clip_status=200;
+inline std::string log;
 }
 """,
     "boards/common/board/board.h": r"""#pragma once
 #include "sim.h"
 #include "cJSON.h"
 struct Http {
-    bool cancelled=false; std::string body,answer; long long deadline=0;
+    bool cancelled=false,clip=false; std::string body,answer; long long deadline=0;
     void SetTimeout(int){} void SetRequestDeadline(long long d){deadline=d;} void SetHeader(const std::string&,const std::string&){}
     void SetContent(std::string&& b){body=std::move(b);} void Close(){} void Cancel(){cancelled=true;}
     bool Open(const std::string& method,const std::string& url){
         ++sim::requests; if(!(deadline>sim::now_us)) std::abort();
         if(sim::during){auto f=std::move(sim::during);sim::during=nullptr;f();}
+        if(const auto at=url.find("/api/v1/");at!=std::string::npos){
+            sim::clips.emplace_back(method+" "+url.substr(at),body);clip=true;return sim::reachable;
+        }
         if(cancelled||!sim::reachable)return false;
         sim::order+=method[0];
         if(sim::status!=200)return true;
@@ -282,7 +325,7 @@ struct Http {
         }else answer=sim::server[url.substr(url.rfind('/')+1)];
         return true;
     }
-    int GetStatusCode(){return sim::status;} std::string ReadAll(){return answer;}
+    int GetStatusCode(){return clip?sim::clip_status:sim::status;} std::string ReadAll(){return answer;}
 };
 struct Network { std::unique_ptr<Http> CreateHttp(int){return std::make_unique<Http>();} };
 struct Board {
@@ -292,6 +335,45 @@ struct Board {
 };
 """,
     "boards/common/storage/sd_access.h": "#pragma once\nstruct SdAccessTransaction { explicit operator bool() const { return true; } };\n",
+    "infra/storage/sd_paths.h": """#pragma once
+#include <sys/stat.h>
+#define SD_PATH_SETTINGS SD_APP_ROOT "/settings"
+inline int SdEnsureDir(const char* path){struct stat s;return (!stat(path,&s)||!mkdir(path,0777))?1:0;}
+""",
+    "infra/storage/sd_file_commit.h": r"""#pragma once
+#include <cstdio>
+#include <string>
+enum class SdCommitResult{Ok,Failed};
+inline bool commit_ok=true;
+inline SdCommitResult SdCommitFile(const std::string& from,const std::string& to,bool){return commit_ok&&!std::rename(from.c_str(),to.c_str())?SdCommitResult::Ok:SdCommitResult::Failed;}
+""",
+    "mbedtls/md.h": r"""#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+enum mbedtls_md_type_t { MBEDTLS_MD_SHA256 };
+struct mbedtls_md_info_t {};
+inline const mbedtls_md_info_t* mbedtls_md_info_from_type(mbedtls_md_type_t){static mbedtls_md_info_t i;return &i;}
+inline int mbedtls_md(const mbedtls_md_info_t*,const unsigned char* p,size_t n,unsigned char* out){
+    static const uint32_t k[64]={0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0xfc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x6ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
+    uint32_t h[8]={0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+    std::string m(reinterpret_cast<const char*>(p),n);m+=char(0x80);while(m.size()%64!=56)m+='\0';
+
+    for(int i=7;i>=0;--i)m+=char((uint64_t(n)*8)>>(8*i));
+    const auto r=[](uint32_t x,int b){return x>>b|x<<(32-b);};
+    for(size_t at=0;at<m.size();at+=64){uint32_t w[64],v[8];
+        for(int i=0;i<16;++i){w[i]=0;for(int j=0;j<4;++j)w[i]=w[i]<<8|(unsigned char)m[at+4*i+j];}
+        for(int i=16;i<64;++i)w[i]=w[i-16]+(r(w[i-15],7)^r(w[i-15],18)^w[i-15]>>3)+w[i-7]+(r(w[i-2],17)^r(w[i-2],19)^w[i-2]>>10);
+        for(int i=0;i<8;++i)v[i]=h[i];
+        for(int i=0;i<64;++i){const uint32_t a=v[7]+(r(v[4],6)^r(v[4],11)^r(v[4],25))+((v[4]&v[5])^(~v[4]&v[6]))+k[i]+w[i];
+            const uint32_t b=(r(v[0],2)^r(v[0],13)^r(v[0],22))+((v[0]&v[1])^(v[0]&v[2])^(v[1]&v[2]));
+            for(int j=7;j>0;--j)v[j]=v[j-1];
+            v[4]+=a;v[0]=a+b;}
+        for(int i=0;i<8;++i)h[i]+=v[i];}
+    for(int i=0;i<32;++i)out[i]=(unsigned char)(h[i/4]>>(24-8*(i%4)));
+    return 0;
+}
+""",
     "infra/storage/settings.h": r"""#pragma once
 #include "sim.h"
 struct Settings { Settings(const char*,bool){}
@@ -331,6 +413,52 @@ static KosyncRemote Pull(const std::string& book){
 // As the settings page does it: the client answers from RAM after its first read.
 static void Enable(bool on){auto c=KosyncLoadConfig();c.enabled=on;assert(KosyncSaveConfig(c));}
 static double Place(const std::string& book){return sim::place[Id(book)];}
+static BookNote Note(uint32_t id,long long when,const std::string& text,const std::string& chapter="Một"){return {id,2,4,when,chapter,text};}
+static int Count(const std::string& text,const std::string& part){int n=0;for(size_t at=0;(at=text.find(part,at))!=std::string::npos;at+=part.size())++n;return n;}
+static std::vector<std::string> Send(const BookNotes& book){sim::clips.clear();KosyncSendBookmarks(book);Settle();std::vector<std::string> out;for(auto& c:sim::clips)out.push_back(c.second);return out;}
+static void Bookmarks(){
+    sim::online=true;
+    BookNotes book{"/sdcard/x/clip.epub","T","A",{Note(1,1700000000,"một \"hai\"\nba\\"),Note(2,1700000060,"second")}};
+    // Any other server, or the setting off: no request at all.
+    auto c=KosyncLoadConfig();c.send_bookmarks=true;assert(KosyncSaveConfig(c));assert(Send(book).empty());
+    c.server="https://CrossPoint.example.org/";c.send_bookmarks=false;assert(KosyncSaveConfig(c));assert(Send(book).empty());
+    c.send_bookmarks=true;assert(KosyncSaveConfig(c)&&sim::nvs["send_bmk"]=="1");
+    // Both are new. The same again: nothing. The names are what the server expects.
+    auto got=Send(book);assert(got.size()==1&&Count(got[0],"\"id\"")==2&&sim::clips[0].first=="PUT /api/v1/clippings/"+Id("clip.epub"));
+    std::puts(got[0].c_str());
+    assert(Send(book).empty());
+    // One removed: only its removal goes out, once.
+    const std::string first=clippings::Id(1700000000,book.notes[0].text);
+    book.notes.erase(book.notes.begin());got=Send(book);
+    assert(got.size()==1&&got[0]=="{\"clippings\":[{\"id\":\""+first+"\",\"deleted\":1}]}");assert(Send(book).empty());
+    // Offline: kept, sent once the connection is there, the newest state only. A waiting job never wakes the network.
+    sim::online=false;book.notes.push_back(Note(3,1700000120,"third"));assert(Send(book).empty()&&s_notes.size()==1);
+    book.notes.push_back(Note(4,1700000180,"fourth"));assert(Send(book).empty()&&s_notes.size()==1);
+    sim::online=true;sim::now_us+=kMaxRetryGapUs;KosyncRetryPushes();Settle();
+    assert(sim::clips.size()==1&&Count(sim::clips[0].second,"\"text\"")==2&&s_notes.empty());
+    // No answer: the server may have it, so removing it afterwards tells the server.
+    sim::clip_status=503;book.notes.push_back(Note(5,1700000240,"fifth"));Send(book);assert(s_notes.size()==1);s_notes.clear();
+    sim::clip_status=200;book.notes.pop_back();got=Send(book);
+    assert(got.size()==1&&Count(got[0],"\"deleted\":1")==1&&got[0].find(clippings::Id(1700000240,"fifth"))!=std::string::npos);
+    // The number of a removed bookmark is used again: another clipping, and the old one goes.
+    book.notes.back()=Note(4,1700000300,"other");got=Send(book);assert(got.size()==1&&Count(got[0],"\"deleted\"")==1&&Count(got[0],"\"text\"")==1);
+    // Without a clock each gets a time of its own and keeps it.
+    for(uint32_t i=10;i<13;++i)book.notes.push_back(Note(i,5,"same"));
+    got=Send(book);assert(got.size()==1&&Count(got[0],"\"text\"")==3);assert(Send(book).empty());
+    // Not more than 50 at once.
+    for(uint32_t i=100;i<220;++i)book.notes.push_back(Note(i,1700001000+i,"n"));
+    got=Send(book);assert(got.size()==3&&Count(got[0],"\"text\"")==50&&Count(got[2],"\"text\"")==20);assert(Send(book).empty());
+    // Another account knows none of them.
+    c.username="somebody";assert(KosyncSaveConfig(c));got=Send(book);assert(got.size()==3&&Count(got[0],"\"deleted\"")==0);
+    // The list cannot be written: nothing is sent that could not be removed later.
+    commit_ok=false;book.notes.push_back(Note(300,1700009000,"late"));assert(Send(book).empty());
+    commit_ok=true;assert(Send(book).size()==1);
+    // A server without a place for bookmarks: the setting turns itself off, the place in the book is still sent.
+    sim::clip_status=404;book.notes.push_back(Note(301,1700009001,"later"));assert(Send(book).size()==1);
+    assert(!KosyncLoadConfig().send_bookmarks&&sim::nvs["send_bmk"]=="0"&&KosyncReady(KosyncLoadConfig()));
+    assert(Send(book).empty());
+    assert(KosyncRequestPush("b1",400,0,{}));Settle();assert(Place("b1")>0.39);
+}
 int main(){
     sim::nvs={{"enabled","1"},{"user","reader"},{"key","k"},{"match_fn","1"}};
     // Offline, eight books opened and closed: one job on the shared worker, every caller answered, nothing lost.
@@ -431,6 +559,7 @@ int main(){
     ended=false;assert(KosyncRequestPull("b1",[&](bool ok,const KosyncRemote&){ended=!ok;}));Storage();assert(ended);
     assert(KosyncRequestPush("b1",300,0,{}));Storage();assert(s_pushes.size()==1);Settle();
     sim::now_us+=kMaxRetryGapUs;KosyncRetryPushes();Settle();assert(s_pushes.empty()&&Place("b1")>0.29);
+    Bookmarks();
 }
 """
 with tempfile.TemporaryDirectory() as tmp:
@@ -439,6 +568,13 @@ with tempfile.TemporaryDirectory() as tmp:
         path=tmp/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(content)
     (tmp/"client.cc").write_text(code)
     subprocess.run(["g++","-std=c++17","-O1","-g","-fsanitize=address,undefined","-fno-sanitize-recover=all","-Wall","-Wextra","-Werror",
-                    "-I",str(tmp),"-I",str(root),str(tmp/"client.cc"),"-o",str(tmp/"client")],check=True)
-    subprocess.run([str(tmp/"client")],check=True)
+                    f'-DSD_APP_ROOT="{tmp}"',"-I",str(tmp),"-I",str(root),str(tmp/"client.cc"),"-o",str(tmp/"client")],check=True)
+    printed=subprocess.run([str(tmp/"client")],check=True,capture_output=True,text=True).stdout
+    sent=json.loads(printed)["clippings"]
+    text='một "hai"\nba\\'
+    assert sent[0]=={"id":hashlib.sha256(("1700000000"+text).encode()).hexdigest()[:16],"spine":2,"start_page":4,"end_page":4,
+                     "pages":0,"start_word":0,"end_word":0,"words":0,"para":0,"chapter":"Một","text":text,"created_at":1700000000}
+    assert sent[1]["id"]==hashlib.sha256(b"1700000060second").hexdigest()[:16]
+    assert "reader" not in printed and '"k"' not in printed
+print("PASS bookmarks to CrossPoint Sync: names, escaping, removals, offline, id reuse, no clock, batches, 404, other server")
 print("PASS KoSync client: one network job, latest position per book kept and sent later, going back is not undone")

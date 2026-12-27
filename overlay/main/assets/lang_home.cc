@@ -1745,6 +1745,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WEB_FILEMAN_RELOAD, "重新加载", "Reload") \
     X(WEB_FILEMAN_ROOT_FOLDER, "根目录", "Root folder") \
     X(WEB_FILEMAN_UPLOAD_FILES, "上传文件", "Upload files") \
+    X(WEB_FILEMAN_UPLOAD_FOLDER, "上传文件夹", "Upload folder") \
     X(WEB_FILEMAN_NEW_FOLDER, "新建文件夹", "New folder") \
     X(WEB_FILEMAN_FOLDER_NAME, "文件夹名称", "Folder name") \
     X(WEB_FILEMAN_FOLDER, "文件夹", "Folder") \
@@ -1760,6 +1761,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WEB_FILEMAN_SAVE_TO, "保存到：", "Save to: ") \
     X(WEB_FILEMAN_SAVE_TO_2, "保存到", "Save to") \
     X(WEB_FILEMAN_CHOOSE_FILES, "选择文件", "Choose files") \
+    X(WEB_FILEMAN_CHOOSE_FOLDER, "选择文件夹", "Choose folder") \
     X(WEB_FILEMAN_NO_MORE_FOLDERS, "已到底~", "No more folders") \
     X(WEB_FILEMAN_OPERATION_FAILED_REFRESH_TO_CHECK_THEN_RETRY, "操作失败，请刷新确认后重试", "Operation failed. Refresh to check, then retry.") \
     X(WEB_FILEMAN_WAIT_FOR_THE_UPLOAD_TO_FINISH_BEFORE_DOWNLOADING, "上传期间暂不支持下载，请完成后重试", "Wait for the upload to finish before downloading.") \

@@ -19,6 +19,7 @@
 #include <functional>
 #include <cstdint>
 #include <string>
+#include "business/reader/monoleaf_bookmark_notes.h"
 
 struct KosyncConfig {
     bool enabled = false;
@@ -26,6 +27,7 @@ struct KosyncConfig {
     std::string username;
     std::string userkey;  // md5(password), lower-case hex; the password itself is never stored
     bool match_filename = false;  // KOReader "Filename" document matching instead of "Binary"
+    bool send_bookmarks = false;  // also send the bookmarks; only a CrossPoint Sync server takes them
 };
 
 /**
@@ -73,6 +75,18 @@ void KosyncCancelPull();
  */
 bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
                        std::function<void(bool)> done = {}, bool only_if_connected = false, bool power_off = false);
+
+/** @brief true for the address of a CrossPoint Sync server: the only one that takes bookmarks. */
+bool KosyncServerTakesBookmarks(const std::string& server);
+/** @brief true when bookmarks are to be sent: sync is ready, the server takes them and the setting is on. */
+bool KosyncSendsBookmarks(const KosyncConfig& config);
+/**
+ * @brief Send what the server does not know yet of the bookmarks of a book, the removed ones too (fire and forget).
+ *
+ * Goes after the pull and the uploads and only uses a connection that is there. Without one it waits in RAM for the
+ * next; after a restart the next open of the book finds the same bookmarks again, so nothing is lost.
+ */
+void KosyncSendBookmarks(BookNotes book);
 
 /** @brief Send positions that could not be uploaded before. Cheap when there are none; call it while online. */
 void KosyncRetryPushes();

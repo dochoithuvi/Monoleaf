@@ -404,6 +404,20 @@ int main(int, char** arguments) {
             }
             reader->Build();
         }
+        // Bookmarks as text: in reading order, each under the name of its chapter; file 4 has none of its own.
+        {
+            std::vector<BookBookmark> marks;
+            for (const auto& [id, chapter, block] : std::vector<std::array<uint32_t, 3>>{{7, 5, 1}, {3, 4, 1}, {9, 0, 1}, {2, 0, 1}}) {
+                marks.push_back({id, {chapter, block, 0}, {chapter, block, 1}, id, 1700000000 + id, "text"});
+            }
+            const auto book = plain.s.DescribeBookmarks(marks);
+            assert(book.path == plain.s.info_.path && book.notes.size() == 4);
+            const uint32_t ids[] = {2, 9, 3, 7};
+            for (int i = 0; i < 4; ++i) assert(book.notes[i].id == ids[i] && book.notes[i].page == ids[i] && book.notes[i].text == "text");
+            assert(book.notes[3].chapter == 5 && book.notes[2].chapter == 4 && book.notes[2].added_at == 1700000003);
+            if (seed % 2 == 0) assert(book.notes[0].chapter_title == "c0" && book.notes[2].chapter_title == "c3" && book.notes[3].chapter_title == "c5");
+            for (const auto& note : book.notes) assert(!note.chapter_title.empty());
+        }
         const auto total = quick.s.source_sizes_->back();
         for (int step = 0; step < 16; ++step) {
             const int value = random() % 1001;
@@ -524,7 +538,7 @@ int main(int, char** arguments) {
 '''
 
 SOURCES = ("monoleaf_kept_book.h", "book_session.h", "book_session.cc", "book_session_nav.cc", "book_disk_cache.h", "book_disk_cache.cc",
-           "html_content.h", "html_content.cc", "reader_types.h", "monoleaf_text_styles.h", "monoleaf_chapter_memo.h",
+           "html_content.h", "html_content.cc", "reader_types.h", "monoleaf_text_styles.h", "monoleaf_chapter_memo.h", "monoleaf_bookmark_notes.h",
            "monoleaf_glyph_memo.h", "vertical_text.h", "text_spacing.h", "hyphenation.h", "hyphenation_store.cc")
 
 with tempfile.TemporaryDirectory(prefix="monoleaf-page-first-") as directory:
