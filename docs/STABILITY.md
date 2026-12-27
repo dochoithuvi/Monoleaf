@@ -286,7 +286,7 @@ Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tool
 
 Content the server refuses (403, code 2003) is sent once and then rests until the bookmarks of that book change; `operation=send_bookmarks result=refused` is in the log once. How CrossPoint Sync takes bookmarks was written from a description of its interface. In the logs of the trial builds a server answered a second upload after the position with 200, twice; what it shows of the bookmarks, and a removed one, were not checked. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## Next version — dictionary, step 1
+## Next version — dictionary
 
 Hold a word for 0.6 s: it is underlined and a small card shows its entry from a StarDict set in `/Dictionaries`. Host tests (`tools/test_dictionary.py`) only. The sets are not part of the firmware or of a release. To record on a device, with the `Dictionary` lines of the log (`operation=lookup … ms=`, from the end of the hold to the card):
 
@@ -302,4 +302,11 @@ Hold a word for 0.6 s: it is underlined and a small card shows its entry from a 
 - Pronunciations in letters the interface font lacks are left out; no empty boxes.
 - What stays on the glass of the underline and the card after closing, with Crisp and with smooth text.
 
-Not in this step: several sets, `.dict.dz`, 64-bit offsets, vertical text, selecting and marking text. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+Downloading (Settings › Home & library › Get dictionaries) uses the downloader of "Get fonts", with its list and files in `dictionaries/library` of the `main` branch. That folder is not published yet: until then the page says that there is nothing to download, and shows the sets copied by hand. Host tests (`tools/test_compact_font_refresh.py`) only. To record on a device:
+
+- A large set over Wi-Fi: time, progress on its line, leaving the page and coming back, a tap to cancel, Wi-Fi lost half way, a full card. After each of these a held word either uses the set from before or does nothing; the next try asks only for the files that are missing.
+- Afterwards the set is in use without opening the book again. With two sets, "Use" on the other one changes the card for the next held word, and the choice is there after a restart.
+- A set copied by hand is on the page, also without Wi-Fi, and can be chosen.
+- Turning pages during a download, and Get fonts: list, download, cancel and choice as in 1.8.3.
+
+Not in this step: looking up in several sets at once, removing a set on the device, `.dict.dz`, 64-bit offsets, vertical text, selecting and marking text. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

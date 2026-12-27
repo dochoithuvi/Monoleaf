@@ -478,25 +478,28 @@ std::string Shown(const std::string& text, const std::function<bool(uint32_t)>& 
 
 }  // namespace stardict
 
-StarDictFiles StarDict::Find(const std::string& folder, int* refused) {
+std::vector<StarDictFiles> StarDict::List(const std::string& folder, int* refused, size_t most) {
     std::vector<std::string> sets, folders;
     ListFolder(folder, sets, &folders);
     int bad = 0;
-    StarDictFiles found;
-    for (size_t next = 0; found.base.empty(); ++next) {
+    std::vector<StarDictFiles> found;
+    for (size_t next = 0; found.size() < most; ++next) {
         for (const auto& base : sets) {
             StarDictFiles files;
-            if (ReadInfo(base, files)) {
-                found = std::move(files);
+            if (!ReadInfo(base, files)) {
+                ++bad;
+                continue;
+            }
+            found.push_back(std::move(files));
+            if (found.size() >= most) {
                 break;
             }
-            ++bad;
         }
         if (next >= folders.size()) {
             break;
         }
         sets.clear();
-        if (found.base.empty()) {
+        if (found.size() < most) {
             ListFolder(folders[next], sets, nullptr);
         }
     }
@@ -504,6 +507,18 @@ StarDictFiles StarDict::Find(const std::string& folder, int* refused) {
         *refused = bad;
     }
     return found;
+}
+
+StarDictFiles StarDict::Find(const std::string& folder, int* refused, const std::string& chosen) {
+    if (refused) {
+        *refused = 0;
+    }
+    StarDictFiles files;
+    if (!chosen.empty() && ReadInfo(folder + "/" + chosen, files)) {
+        return files;
+    }
+    auto first = List(folder, refused, 1);
+    return first.empty() ? StarDictFiles{} : std::move(first.front());
 }
 
 void StarDict::Use(StarDictFiles files) {

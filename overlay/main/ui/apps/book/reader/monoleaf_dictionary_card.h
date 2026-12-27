@@ -8,7 +8,7 @@
  */
 #include <lvgl.h>
 
-/** @brief Look for a dictionary on the Storage worker; once each time a book is opened. */
+/** @brief Look for a dictionary on the Storage worker; each time a book is opened and after another set was chosen. */
 void DictionaryLookForFiles();
 
 /** @brief Watch the reading area for a held finger. */

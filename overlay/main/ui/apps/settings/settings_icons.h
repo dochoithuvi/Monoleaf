@@ -57,6 +57,9 @@ inline constexpr Stroke kClock[] = {ML_A(120, 120, 95, 0, 360), ML_L(120, 60, 12
 inline constexpr Stroke kLog[] = {ML_BOX(45, 25, 195, 215), ML_L(80, 80, 160, 80), ML_L(80, 120, 160, 120),
                                   ML_L(80, 160, 130, 160), ML_END};
 
+inline constexpr Stroke kBook[] = {ML_BOX(50, 25, 190, 215), ML_L(82, 25, 82, 215), ML_L(110, 75, 162, 75),
+                                   ML_L(110, 110, 162, 110), ML_END};
+
 #undef ML_L
 #undef ML_A
 #undef ML_D

@@ -1,8 +1,9 @@
 /**
  * @file monoleaf_font_store_ui.cc
- * @brief "Get fonts" (Aa › Font, and Settings › Font): one paged list of font families.
+ * @brief "Get fonts" (Aa › Font, and Settings › Font) and "Dictionaries" (Settings › Home & library): one paged list.
  *
- * Tap a family to download its styles to the memory card; tap it again to cancel. The network and card work runs
+ * Tap a line to download it to the memory card; tap it again to cancel. One dictionary is used at a time: the one that
+ * was downloaded last, or another one on the card after a tap on it. The network and card work runs
  * on worker tasks (monoleaf_font_store.cc). Results come back with ScreenLvAsync; a list for a screen that is gone
  * is dropped (generation counter), and a download goes on when the screen is left.
  */
@@ -18,6 +19,8 @@
 #include <vector>
 
 #include "business/reader/monoleaf_font_store.h"
+#include "infra/monoleaf_status_prefs.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -31,6 +34,22 @@ LV_FONT_DECLARE(font_awesome_30_1);
 
 namespace {
 
+struct ShelfText {
+    const char* title;
+    const char* subtitle;
+    const char* ready;    // after the name, when a download is done
+    const char* on_card;  // a tap on a font that is there
+    const char* screen_id;
+};
+
+const ShelfText& Text(Shelf shelf) {
+    static constexpr ShelfText fonts{"Get fonts", "The best fonts for reading books", " is ready. Choose it in Aa › Font.",
+                                     "Already on the memory card. Choose it in Aa › Font.", "ml_fonts"};
+    static constexpr ShelfText dictionaries{"Dictionaries", "Hold a word in a book to look it up",
+                                            " is ready. Hold a word in a book.", "", "ml_dictionaries"};
+    return shelf == Shelf::kFonts ? fonts : dictionaries;
+}
+
 struct RowUi {
     lv_obj_t* row = nullptr;
     lv_obj_t* title = nullptr;
@@ -40,6 +59,7 @@ struct RowUi {
 };
 
 struct Ui {
+    Shelf shelf = Shelf::kFonts;
     lv_obj_t* screen = nullptr;
     lv_obj_t* subtitle = nullptr;
     lv_obj_t* status = nullptr;
@@ -57,14 +77,25 @@ Ui s;
 std::atomic<uint32_t> s_generation{0};
 
 // The download outlives the screen: leaving and coming back shows its progress.
+Shelf s_family_shelf = Shelf::kFonts;
 std::string s_family;  // being downloaded, empty when idle
 int s_permille = 0;
+Shelf s_failed_shelf = Shelf::kFonts;
 std::string s_failed_family;  // the last failure stays on its row
 std::string s_failed_reason;
 
 int PageCount() {
     const int per = std::max<int>(1, s.rows.size());
     return std::max<int>(1, (static_cast<int>(s.list.families.size()) + per - 1) / per);
+}
+
+bool Downloading(const ml_fonts::Family& family) {
+    return s.shelf == s_family_shelf && family.name == s_family;
+}
+
+// The dictionary that words are looked up in.
+bool Used(int index) {
+    return s.shelf == Shelf::kDictionaries && s.list.installed[index] && s.list.families[index].set == s.list.used;
 }
 
 void SetEnabled(lv_obj_t* obj, bool enabled) {
@@ -74,21 +105,24 @@ void SetEnabled(lv_obj_t* obj, bool enabled) {
 
 void RenderRow(RowUi& row, int index) {
     const auto& family = s.list.families[index];
-    const bool active = family.name == s_family;
-    const bool failed = !active && family.name == s_failed_family;
+    const bool active = Downloading(family);
+    const bool failed = !active && s.shelf == s_failed_shelf && family.name == s_failed_family;
+    // A dictionary that is there and not used can be chosen; the check mark is on the one in use.
+    const bool choice = s.shelf == Shelf::kDictionaries && s.list.installed[index] && !Used(index);
     char meta[160];
     if (failed) {
         std::snprintf(meta, sizeof(meta), "Not saved: %s", s_failed_reason.c_str());
     } else {
         const unsigned tenths = (family.Bytes() + 52429) / 104858;  // of a megabyte
-        std::snprintf(meta, sizeof(meta), "%s \xC2\xB7 %u.%u MB", family.note.c_str(), tenths / 10, tenths % 10);
+        std::snprintf(meta, sizeof(meta), "%s \xC2\xB7 %u.%u MB%s", family.note.c_str(), tenths / 10, tenths % 10,
+                      Used(index) ? " \xC2\xB7 In use" : "");
     }
     lv_label_set_text(row.title, family.name.c_str());
     lv_label_set_text(row.meta, meta);
     char percent[16];
     std::snprintf(percent, sizeof(percent), "%d%%", s_permille / 10);
-    lv_label_set_text(row.text, active ? percent : "");
-    lv_label_set_text(row.icon, active ? "" : s.list.installed[index] ? FONT_AWESOME_CHECK : FONT_AWESOME_DOWNLOAD);
+    lv_label_set_text(row.text, active ? percent : choice ? "Use" : "");
+    lv_label_set_text(row.icon, active || choice ? "" : s.list.installed[index] ? FONT_AWESOME_CHECK : FONT_AWESOME_DOWNLOAD);
 }
 
 void Render() {
@@ -96,11 +130,11 @@ void Render() {
         return;
     }
     const bool list = !s.loading && s.list.ok;
-    lv_label_set_text(s.subtitle, "The best fonts for reading books");
+    lv_label_set_text(s.subtitle, s.list.offline ? "Only the ones on the memory card could be listed" : Text(s.shelf).subtitle);
     const std::string status = s.loading ? "Loading…" : s.list.ok ? "" : s.list.error;
     lv_label_set_text(s.status, status.c_str());
     lv_obj_set_flag(s.status, LV_OBJ_FLAG_HIDDEN, status.empty());
-    lv_obj_set_flag(s.retry, LV_OBJ_FLAG_HIDDEN, s.loading || s.list.ok);
+    lv_obj_set_flag(s.retry, LV_OBJ_FLAG_HIDDEN, s.loading || (s.list.ok && !s.list.offline));
     s.page = std::clamp(s.page, 0, PageCount() - 1);
     const int per = static_cast<int>(s.rows.size());
     for (int i = 0; i < per; ++i) {
@@ -150,7 +184,8 @@ struct ListDone {
 void Load() {
     const uint32_t generation = s_generation.fetch_add(1) + 1;
     s.list = {};
-    s.loading = FontStoreFetch(ListDone{generation});
+    s.loading = FontStoreFetch(s.shelf, s.shelf == Shelf::kDictionaries ? MonoleafDictionary() : std::string(),
+                               ListDone{generation});
     if (!s.loading) {
         s.list.error = "The device is busy. Try again in a moment.";
     }
@@ -159,8 +194,21 @@ void Load() {
 
 /* ---------- a download ---------- */
 
+/** Words are looked up in this one from now on, also in a book that is open. */
+void UseDictionary(const std::string& set) {
+    if (MonoleafDictionary() != set) {
+        MonoleafSetDictionary(set);
+    }
+    DictionaryLookForFiles();
+    if (s.shelf == Shelf::kDictionaries) {
+        s.list.used = set;
+    }
+}
+
 struct InstallEvent {
+    Shelf shelf = Shelf::kFonts;
     std::string family;
+    std::string set;
     int permille = 0;
     bool done = false;
     FontStoreResult result;
@@ -168,7 +216,7 @@ struct InstallEvent {
 
 void ApplyInstall(void* data) {
     std::unique_ptr<InstallEvent> event(static_cast<InstallEvent*>(data));
-    if (event->family != s_family) {
+    if (event->shelf != s_family_shelf || event->family != s_family) {
         return;
     }
     s_permille = event->permille;
@@ -176,17 +224,21 @@ void ApplyInstall(void* data) {
         const auto& result = event->result;
         s_family.clear();
         if (result.ok) {
-            const std::string text = event->family + " is ready. Choose it in Aa › Font.";
+            if (event->shelf == Shelf::kDictionaries) {
+                UseDictionary(event->set);
+            }
+            const std::string text = event->family + Text(event->shelf).ready;
             ScreenShowToast(text.c_str());
         } else if (result.cancelled) {
             ScreenShowToast("Download cancelled");
         } else {
+            s_failed_shelf = event->shelf;
             s_failed_family = event->family;
             s_failed_reason = result.error;
             ScreenShowToast(result.error.c_str());
         }
     }
-    if (s.screen == nullptr || s.loading || !s.list.ok) {
+    if (s.screen == nullptr || s.loading || !s.list.ok || s.shelf != event->shelf) {
         return;
     }
     // Only the family's own row changes: one small partial E-Ink update.
@@ -202,6 +254,9 @@ void ApplyInstall(void* data) {
             RenderRow(s.rows[index % per], index);
         }
     }
+    if (event->done && event->result.ok && s.shelf == Shelf::kDictionaries) {
+        Render();  // the one used before loses its mark
+    }
 }
 
 void Post(InstallEvent&& event) {
@@ -213,20 +268,23 @@ void Post(InstallEvent&& event) {
 
 // E-Ink friendly progress: at most every 5 %.
 struct ProgressSink {
+    Shelf shelf;
     std::string family;
     int last = 0;
     void operator()(int permille) {
         if (permille - last >= 50) {
             last = permille;
-            Post({family, permille, false, {}});
+            Post({shelf, family, {}, permille, false, {}});
         }
     }
 };
 
 struct DoneSink {
+    Shelf shelf;
     std::string family;
+    std::string set;
     void operator()(FontStoreResult result) const {
-        Post({family, 1000, true, std::move(result)});
+        Post({shelf, family, set, 1000, true, std::move(result)});
     }
 };
 
@@ -242,24 +300,31 @@ void OnRow(lv_event_t* e) {
         s_family.clear();  // also when the end of an earlier download could not be posted
     }
     const auto& family = s.list.families[index];
-    if (family.name == s_family) {
+    if (Downloading(family)) {
         FontStoreCancelInstall();
         ScreenShowToast("Cancelling download…");
         return;
     }
-    if (FontStoreBusy()) {
-        ScreenShowToast("One font at a time. Tap the one being downloaded to cancel it.");
+    if (s.list.installed[index]) {
+        if (s.shelf == Shelf::kFonts) {
+            ScreenShowToast(Text(s.shelf).on_card);
+        } else if (!Used(index)) {
+            UseDictionary(family.set);
+            Render();
+        }
         return;
     }
-    if (s.list.installed[index]) {
-        ScreenShowToast("Already on the memory card. Choose it in Aa › Font.");
+    if (FontStoreBusy()) {
+        ScreenShowToast("One download at a time. Tap the one that is running to cancel it.");
         return;
     }
     const std::string failed = std::move(s_failed_family);
     s_failed_family.clear();
+    s_family_shelf = s.shelf;
     s_family = family.name;
     s_permille = 0;
-    if (!FontStoreInstall(family, ProgressSink{family.name}, DoneSink{family.name})) {
+    if (!FontStoreInstall(s.shelf, family, ProgressSink{s.shelf, family.name},
+                          DoneSink{s.shelf, family.name, family.set})) {
         s_family.clear();
         s_failed_family = failed;
         ScreenShowToast("The device is busy. Try again in a moment.");
@@ -310,10 +375,9 @@ lv_obj_t* PagerButton(lv_obj_t* parent, const char* symbol, lv_event_cb_t cb) {
     return button;
 }
 
-}  // namespace
-
-lv_obj_t* MonoleafFontStore_Create() {
+lv_obj_t* Create(Shelf shelf, ScreenFactory factory) {
     s = Ui{};
+    s.shelf = shelf;
     lv_obj_t* scr = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
@@ -348,7 +412,7 @@ lv_obj_t* MonoleafFontStore_Create() {
     lv_obj_set_size(header, LV_PCT(100), MlD(50));
     MlPillButton(header, "\xE2\x80\xB9", false, 36,
                  [](lv_event_t*) { lv_async_call([](void*) { ScreenNavigateBack(); }, nullptr); });
-    auto* title = MlLabel(header, "Get fonts", MlText::Hero, 0, LV_LABEL_LONG_DOT);
+    auto* title = MlLabel(header, Text(shelf).title, MlText::Hero, 0, LV_LABEL_LONG_DOT);
     lv_obj_set_width(title, 0);
     lv_obj_set_flex_grow(title, 1);
     s.subtitle = MlLabel(root, "", MlText::Meta, inner_w, LV_LABEL_LONG_DOT);
@@ -407,10 +471,20 @@ lv_obj_t* MonoleafFontStore_Create() {
     s.next = PagerButton(pager, FONT_AWESOME_ANGLE_RIGHT, [](lv_event_t*) { Turn(1); });
 
     VkKeyScreenDesc desc;
-    desc.factory = MonoleafFontStore_Create;
+    desc.factory = factory;
     desc.on_key = OnKey;
     desc.on_page_key = [](const char* key, bool long_press) { return long_press || OnKey(key); };
-    VkKey_AttachScreen(scr, "ml_fonts", desc);
+    VkKey_AttachScreen(scr, Text(shelf).screen_id, desc);
     Load();
     return scr;
+}
+
+}  // namespace
+
+lv_obj_t* MonoleafFontStore_Create() {
+    return Create(Shelf::kFonts, MonoleafFontStore_Create);
+}
+
+lv_obj_t* MonoleafDictionaryStore_Create() {
+    return Create(Shelf::kDictionaries, MonoleafDictionaryStore_Create);
 }

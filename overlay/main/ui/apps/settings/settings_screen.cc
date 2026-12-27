@@ -1,6 +1,7 @@
 #include "infra/monoleaf_config.h"
 #include "sysmgmt/update/firmware_update.h"
 #include "ui/home/home_minimal.h"
+#include "ui/home/monoleaf_font_store_ui.h"
 #include "ui/home/monoleaf_fonts.h"
 #include "ui/home/monoleaf_ui.h"
 #include "infra/monoleaf_status_prefs.h"
@@ -678,6 +679,12 @@ static void BuildHomePage(lv_obj_t* page){
     DisplayChoice(views,"Covers",!MonoleafLibraryList(),SelectLibraryView,0);
     DisplayChoice(views,"List",MonoleafLibraryList(),SelectLibraryView,1);
     SettingsCreateSectionHint(library,"List shows titles and authors only.");
+    auto* words=SettingsCreateSection(page,"Dictionary");
+    auto* group=SettingsCreateListGroup(words);
+    AddIcon(SettingsCreateListRow(group,"Get dictionaries","",[](lv_event_t*){
+        ScreenNavigateTo(MonoleafDictionaryStore_Create);
+    }),settings_icons::kBook,kIconSize);
+    SettingsCreateSectionHint(words,"Hold a word in a book to look it up.");
 }
 static void DisplayRows(lv_obj_t* page,std::initializer_list<SettingsTab> tabs){
     auto* group=SettingsCreateListGroup(page);AtelierGroup(group);

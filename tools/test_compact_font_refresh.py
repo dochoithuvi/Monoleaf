@@ -64,8 +64,10 @@ int main(){
     subprocess.run([tmp + "/n"], check=True)
 assert "UiSy(batch_count > 1 && !landscape ? 54 : 34)" in sheet and "std::max<int>(UiSx(76),pager_h)" in sheet
 
-# "Get fonts": the list and files in fonts/library, and the real downloader on a host with a fake server and card.
+# "Get fonts" and "Dictionaries": the list and files in fonts/library, and the real downloader on a host with a fake
+# server and card. The dictionaries of the test are made up.
 import hashlib
+import struct
 import subprocess
 import tempfile
 
@@ -122,15 +124,16 @@ inline int psa_hash_abort(psa_hash_operation_t*){--sim::open_hashes;return 0;}
 #include <sstream>
 #include <string>
 namespace sim{
-inline std::string library;inline bool online=true;inline int status=200,requests=0;
+inline std::string library,asked;inline bool online=true;inline int status=200,requests=0;
 inline size_t cut=std::string::npos;inline bool damage=false;inline std::function<void()> reading;inline std::string catalog;
 }
 class Http{public:std::string body;size_t at=0;bool cancelled=false;
     void SetTimeout(int){}void SetHeader(const std::string&,const std::string&){}
     bool Open(const std::string&,const std::string& url){
-        const std::string base="https://raw.githubusercontent.com/dochoithuvi/Monoleaf/main/fonts/library/";
+        const std::string main="https://raw.githubusercontent.com/dochoithuvi/Monoleaf/main/";
+        const std::string base=main+(url.compare(main.size(),5,"fonts")==0?"fonts/library/":"dictionaries/library/");
         if(url.compare(0,base.size(),base)!=0)abort();
-        ++sim::requests;const std::string name=url.substr(base.size());
+        ++sim::requests;const std::string name=url.substr(base.size());sim::asked+=name+" ";
         if(name=="catalog.txt"&&!sim::catalog.empty())body=sim::catalog;
         else{std::ifstream f(sim::library+"/"+name,std::ios::binary);std::stringstream s;s<<f.rdbuf();body=s.str();}
         if(sim::damage&&name!="catalog.txt")body[body.size()/2]^=1;
@@ -145,7 +148,7 @@ struct Board{Network net;static Board& GetInstance(){static Board b;return b;}bo
 """,
     "boards/common/storage/SdCardManager.hpp": '#pragma once\nnamespace sim{inline bool card=true;}struct SdCardManager{static SdCardManager& GetInstance(){static SdCardManager m;return m;}bool IsMounted(){return sim::card;}};\n',
     "boards/common/storage/sd_access.h": '#pragma once\nnamespace sim{inline bool taken=false;}struct SdAccessTransaction{~SdAccessTransaction(){}explicit operator bool()const{return !sim::taken;}};\n',
-    "infra/storage/sd_paths.h": '#pragma once\n#define SD_APP_ROOT "card"\n#define SD_PATH_FONT_SRC SD_APP_ROOT "/fonts_ttf"\n',
+    "infra/storage/sd_paths.h": '#pragma once\n#define SD_MOUNT_POINT "card"\n#define SD_APP_ROOT SD_MOUNT_POINT "/app"\n#define SD_PATH_FONT_SRC SD_APP_ROOT "/fonts_ttf"\n',
     "sysmgmt/power/policy/power_policy.h": '#pragma once\nenum class PowerNeed{OtaDownload};struct PowerNeedHold{explicit PowerNeedHold(PowerNeed){}~PowerNeedHold(){}};\n',
     "sysmgmt/tasks/task_executor.h": '#pragma once\n#include <functional>\nenum class TaskDomain{NetworkIo,Transfer};namespace sim{inline bool room=true;}struct TaskExecutor{static bool Schedule(std::function<void()> f,TaskDomain){if(!sim::room)return false;f();return true;}};\n',
 }
@@ -156,9 +159,54 @@ program = store + r"""
 #include <set>
 #include <dirent.h>
 static std::set<std::string> Card(){std::set<std::string> out;if(DIR* d=opendir(SD_PATH_FONT_SRC)){while(auto* e=readdir(d))if(std::string(e->d_name).size()>2)out.insert(e->d_name);closedir(d);}return out;}
-static FontStorePage List(){FontStorePage p;assert(FontStoreFetch([&](FontStorePage r){p=std::move(r);}));return p;}
+static FontStorePage List(){FontStorePage p;assert(FontStoreFetch(Shelf::kFonts,"",[&](FontStorePage r){p=std::move(r);}));return p;}
 static std::vector<int> steps;
-static FontStoreResult Get(const ml_fonts::Family& f){FontStoreResult r;steps.clear();assert(FontStoreInstall(f,[](int p){steps.push_back(p);},[&](FontStoreResult x){r=x;}));assert(!FontStoreBusy()&&sim::open_hashes==0);return r;}
+static FontStoreResult Get(const ml_fonts::Family& f){FontStoreResult r;steps.clear();assert(FontStoreInstall(Shelf::kFonts,f,[](int p){steps.push_back(p);},[&](FontStoreResult x){r=x;}));assert(!FontStoreBusy()&&sim::open_hashes==0);return r;}
+static std::string Words(){std::string s;const std::string dir=DictionaryFolder();if(DIR* d=opendir(dir.c_str())){std::set<std::string> n;while(auto* e=readdir(d))if(e->d_name[0]!='.'||std::string(e->d_name).size()>2)n.insert(e->d_name);closedir(d);for(auto& i:n)s+=i+" ";}return s;}
+static FontStorePage Sets(const std::string& chosen=""){FontStorePage p;assert(FontStoreFetch(Shelf::kDictionaries,chosen,[&](FontStorePage r){p=std::move(r);}));assert(p.installed.size()==p.families.size());return p;}
+static FontStoreResult GetSet(const ml_fonts::Family& f){FontStoreResult r;assert(FontStoreInstall(Shelf::kDictionaries,f,[](int){},[&](FontStoreResult x){r=x;}));assert(!FontStoreBusy()&&sim::open_hashes==0);return r;}
+static std::string Say(const std::string& chosen,const std::string& word){StarDict d;d.Use(StarDict::Find(DictionaryFolder(),nullptr,chosen));DictionaryEntry e;return d.Lookup(word,e)==DictionaryResult::kFound?e.text:"-";}
+static void Dictionaries(const std::string& served){
+    sim::library=served+"/one";sim::requests=0;
+    // The list: only whole sets, the .ifo last; a font is not a dictionary and the other way round.
+    std::vector<ml_fonts::Family> f;const std::string h(64,'a');
+    const auto one=[&](std::initializer_list<const char*> names,const char* size="5"){std::string l="monoleaf-dictionaries 1\nfamily|D|n\n";for(auto* n:names)l+=std::string("file|")+n+"|"+size+"|"+h+"\n";
+        assert(ml_fonts::ParseCatalog(l,f,Shelf::kDictionaries)&&f.size()<2);return f.size()==1;};
+    assert(one({"a_b-1.dict","a_b-1.idx","a_b-1.ifo"})&&f[0].set=="a_b-1"&&f[0].Bytes()==15&&one({"a.dict","a.idx","a.ifo"},"67108864")&&!one({"a.dict","a.idx","a.ifo"},"67108865"));
+    assert(!one({"a.ifo","a.idx","a.dict"})&&!one({"a.dict","a.idx"})&&!one({"a.dict","b.idx","a.ifo"})&&!one({"a.dict","a.idx","a.ifo","a.ifo"})&&!one({}));
+    for(const char* bad:{"a.dict.dz","a.idx.gz","a.ttf",".dict","../a.dict","x/a.dict","a..dict","a b.dict","-a.dict","adict"})assert(!one({bad,"a.idx","a.ifo"}));
+    assert(!ml_fonts::ParseCatalog("monoleaf-fonts 1\n",f,Shelf::kDictionaries)&&!ml_fonts::ParseCatalog("monoleaf-dictionaries 1\n",f));
+    // Nothing on the card yet.
+    auto list=Sets();assert(list.ok&&!list.offline&&list.families.size()==2&&list.used.empty()&&!list.installed[0]&&!list.installed[1]);
+    const auto big=list.families[0],small=list.families[1];assert(big.set=="Big"&&small.set=="Small");
+    sim::online=false;list=Sets();assert(!list.ok&&!list.error.empty());sim::online=true;
+    // Cut off or cancelled before the end: there is no set that can be used.
+    sim::reading=[]{FontStoreCancelInstall();};auto r=GetSet(big);assert(r.cancelled&&Words().empty()&&Say("","w100")=="-");
+    sim::damage=true;assert(!GetSet(big).ok&&Words().empty());sim::damage=false;
+    {auto part=big;part.files.resize(1);r=GetSet(part);assert(r.ok&&Words()=="Big.dict "&&Sets().used.empty()&&!Sets().installed[0]);}
+    // The rest only.
+    sim::asked.clear();assert(GetSet(big).ok&&sim::asked=="Big.idx Big.ifo "&&Words()=="Big.dict Big.idx Big.ifo "&&Say("","w100")=="one 100");
+    list=Sets();assert(list.used=="Big"&&list.installed[0]&&!list.installed[1]);
+    // Two sets: the chosen one; the first by name when it is not there any more.
+    assert(GetSet(small).ok&&Say("Small","cat")=="small"&&Say("Small","w100")=="-"&&Say("Big","w100")=="one 100"&&Say("Gone","w100")=="one 100");
+    assert(Sets().used=="Big"&&Sets("Small").used=="Small"&&Sets("Gone").used=="Big"&&Sets("../x").used=="Big");
+    // Sets copied by hand can be chosen as well, also without the network; damaged ones are not shown.
+    mkdir((std::string(DictionaryFolder())+"/My set").c_str(),0775);
+    for(const char* e:{".dict",".idx",".ifo"}){std::ifstream in(served+"/one/Small"+e,std::ios::binary);std::ofstream o(std::string(DictionaryFolder())+"/My set/own"+e,std::ios::binary);o<<in.rdbuf();}
+    {std::ofstream o(std::string(DictionaryFolder())+"/bad.ifo");o<<"x";}
+    list=Sets("My set/own");assert(list.families.size()==3&&list.used=="My set/own"&&list.families[2].set==list.used&&list.families[2].name=="Small words"&&list.installed[2]&&list.families[2].Bytes()>0);
+    sim::online=false;list=Sets("My set/own");assert(list.ok&&list.offline&&list.families.size()==3&&list.used=="My set/own"&&list.families[0].set=="Big");sim::online=true;
+    assert(Say("My set/own","cat")=="small");
+    sim::card=false;list=Sets();assert(list.ok&&list.families.size()==2&&list.used.empty()&&!list.installed[0]);sim::card=true;
+    sim::taken=true;assert(Sets().used.empty());sim::taken=false;
+    // A new edition under the same name: until its last file is there, the old and the new are never used together.
+    sim::library=served+"/two";list=Sets();const auto next=list.families[0];assert(next.set=="Big"&&!list.installed[0]&&list.families.size()==3);
+    {auto wrong=next;wrong.files[0].sha256=h;assert(!GetSet(wrong).ok&&Say("Big","w100")=="one 100");}
+    sim::taken=true;assert(!GetSet(next).ok);sim::taken=false;assert(Say("Big","w100")=="one 100");
+    {auto part=next;part.files[1].sha256=h;assert(!GetSet(part).ok&&Words().find("Big.ifo")==std::string::npos&&Say("Big","w100")=="-");}
+    assert(GetSet(next).ok&&Say("Big","w100")=="second 100"&&Sets("Big").installed[0]&&Words().find("part")==std::string::npos);
+    std::cout<<"PASS Dictionaries: list, whole sets only, choice, own sets, offline, new edition\n";
+}
 int main(int,char** argv){
     sim::library=argv[1];
     // What is not understood is skipped, with the whole family it belongs to; nothing can leave the font folder.
@@ -177,7 +225,7 @@ int main(int,char** argv){
     sim::status=404;assert(!List().ok&&!Get(a).error.empty());sim::status=200;
     sim::catalog="<html>";assert(!List().ok);sim::catalog=std::string(70000,'x');assert(!List().ok);sim::catalog.clear();
     sim::card=false;assert(!Get(a).ok);sim::card=true;
-    sim::room=false;assert(!FontStoreInstall(a,[](int){},[](FontStoreResult){})&&!FontStoreBusy());sim::room=true;
+    sim::room=false;assert(!FontStoreInstall(Shelf::kFonts,a,[](int){},[](FontStoreResult){})&&!FontStoreBusy());sim::room=true;
     assert(Card().empty());
     // Damaged or cut off: no file under its real name, no rest left behind.
     sim::damage=true;auto r=Get(a);assert(!r.ok&&r.error.find("damaged")!=std::string::npos&&Card().empty());sim::damage=false;
@@ -189,25 +237,61 @@ int main(int,char** argv){
     assert(steps.back()==1000&&std::is_sorted(steps.begin(),steps.end())&&steps.front()>200);
     list=List();assert(list.installed[0]&&!list.installed[1]);
     // An older file of the same name is replaced, a correct one is not asked for again.
-    {std::FILE* o=std::fopen(PathOf(b.files[0]).c_str(),"wb");std::fputs("old",o);std::fclose(o);}
+    {std::FILE* o=std::fopen(PathOf(Shelf::kFonts,b.files[0]).c_str(),"wb");std::fputs("old",o);std::fclose(o);}
     // The card goes to USB just before the new file is put in place: the old one is still there.
     sim::taken=true;r=Get(b);assert(!r.ok&&r.error.find("in use")!=std::string::npos);sim::taken=false;
-    {char old[4]={};std::FILE* o=std::fopen(PathOf(b.files[0]).c_str(),"rb");assert(o&&std::fread(old,1,3,o)==3&&std::string(old)=="old");std::fclose(o);}
+    {char old[4]={};std::FILE* o=std::fopen(PathOf(Shelf::kFonts,b.files[0]).c_str(),"rb");assert(o&&std::fread(old,1,3,o)==3&&std::string(old)=="old");std::fclose(o);}
     assert(Get(b).ok&&List().installed[1]&&Card().size()==8);sim::requests=0;assert(Get(b).ok&&sim::requests==0);
     // Same length, other content.
-    {std::FILE* o=std::fopen(PathOf(b.files[1]).c_str(),"r+b");std::fputs("old",o);std::fclose(o);}
+    {std::FILE* o=std::fopen(PathOf(Shelf::kFonts,b.files[1]).c_str(),"r+b");std::fputs("old",o);std::fclose(o);}
     assert(Get(b).ok&&sim::requests==1);
     std::cout<<"PASS Get fonts: list, checks, cancel, resume and replace\n";
+    Dictionaries(argv[2]);
 }
 """
+
+
+def dictionary(folder, stem, book, words):
+    index, text = b"", b""
+    for word, meaning in sorted(words):
+        index += word.encode() + b"\0" + struct.pack(">II", len(text), len(meaning))
+        text += meaning.encode()
+    info = f"StarDict's dict ifo file\nversion=2.4.2\nbookname={book}\nwordcount={len(words)}\nidxfilesize={len(index)}\nsametypesequence=m\n"
+    lines = [f"family|{book}|Test"]
+    for extension, data in ((".dict", text), (".idx", index), (".ifo", info.encode())):
+        (folder / (stem + extension)).write_bytes(data)
+        lines.append(f"file|{stem}{extension}|{len(data)}|{hashlib.sha256(data).hexdigest()}")
+    return lines
+
+
 with tempfile.TemporaryDirectory() as temp:
     temp = Path(temp)
+    (temp / "card").mkdir()
+    for edition, text in (("one", "one"), ("two", "second")):
+        served = temp / "served" / edition
+        served.mkdir(parents=True)
+        lines = ["monoleaf-dictionaries 1"]
+        lines += dictionary(served, "Big", "Big words", [(f"w{i}", f"{text} {i}") for i in range(4000)])
+        lines += dictionary(served, "Small", "Small words", [("cat", "small")])
+        (served / "catalog.txt").write_text("\n".join(lines) + "\n")
     for name, content in fakes.items():
         path = temp / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
     (temp / "store.cc").write_text(program)
     subprocess.run(["g++", "-std=c++17", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
-                    "-Wall", "-Wextra", "-Werror", "-I", str(temp), "-I", str(root), str(temp / "store.cc"),
+                    "-Wall", "-Wextra", "-Werror", "-Wno-ignored-attributes", "-I", str(temp), "-I", str(root), str(temp / "store.cc"),
+                    str(root / "business/reader/monoleaf_stardict.cc"),
                     "-o", str(temp / "store")], check=True)
-    subprocess.run([str(temp / "store"), str(library)], cwd=temp, check=True)
+    subprocess.run([str(temp / "store"), str(library), str(temp / "served")], cwd=temp, check=True)
+
+# One dictionary is in use: the choice is stored once, by the UI task, and a book that is open uses it at once.
+page = (root / "ui/home/monoleaf_font_store_ui.cc").read_text()
+use = page.split("void UseDictionary(", 1)[1].split("\n}\n", 1)[0]
+assert use.index("if (MonoleafDictionary() != set)") < use.index("MonoleafSetDictionary(set);") < use.index("DictionaryLookForFiles();")
+assert page.count("UseDictionary(event->set);") == 1 and page.count("UseDictionary(family.set);") == 1
+card = (root / "ui/apps/book/reader/monoleaf_dictionary_card.cc").read_text()
+assert "Schedule([chosen = MonoleafDictionary()] {" in card and "StarDict::Find(DictionaryFolder(), &refused, chosen)" in card
+assert "MonoleafDictionary" not in store and "Settings" not in store.split("namespace {", 1)[1].replace("Connect in Settings", "")
+settings = (root / "ui/apps/settings/settings_screen.cc").read_text()
+assert "ScreenNavigateTo(MonoleafDictionaryStore_Create);" in settings.split("static void BuildHomePage(", 1)[1].split("\n}\n", 1)[0]

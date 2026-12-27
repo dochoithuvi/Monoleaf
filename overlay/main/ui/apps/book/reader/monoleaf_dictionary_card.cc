@@ -12,9 +12,10 @@
 #include <esp_log.h>
 #include <esp_timer.h>
 #include "boards/common/storage/sd_access.h"
+#include "business/reader/monoleaf_font_store.h"
 #include "business/reader/monoleaf_stardict.h"
 #include "business/reader/page_text_raster.h"
-#include "infra/storage/sd_paths.h"
+#include "infra/monoleaf_status_prefs.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_font_runtime.h"
 #include "ui/apps/book/book_nav.h"
@@ -31,7 +32,6 @@
 namespace {
 
 constexpr const char* kTag = "Dictionary";
-constexpr const char* kFolder = SD_MOUNT_POINT "/Dictionaries";
 constexpr uint32_t kHoldMs = 600;
 constexpr int kMaxLinesOfText = 10;  // of one screen of the card; more is scrolled
 
@@ -340,14 +340,15 @@ void OnHold(lv_event_t* event) {
 }  // namespace
 
 void DictionaryLookForFiles() {
-    if (!TaskExecutor::Schedule([] {
+    // The choice is read here: a worker may not be allowed to read the flash.
+    if (!TaskExecutor::Schedule([chosen = MonoleafDictionary()] {
             const SdAccessTransaction transaction;
             if (!transaction) {
                 return;
             }
             try {
                 int refused = 0;
-                auto files = StarDict::Find(kFolder, &refused);
+                auto files = StarDict::Find(DictionaryFolder(), &refused, chosen);
                 const bool found = !files.base.empty();
                 if (found || refused > 0) {
                     ESP_LOGI(kTag, "operation=find result=%s index_kb=%u refused=%d", found ? "found" : "none",

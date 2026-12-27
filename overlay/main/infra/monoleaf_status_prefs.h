@@ -6,6 +6,7 @@
  */
 
 #include <atomic>
+#include <string>
 
 #include "infra/storage/settings.h"
 
@@ -104,6 +105,16 @@ inline void MonoleafSetLibraryList(bool list) {
     library_list.store(list ? 1 : 0, std::memory_order_relaxed);
     Settings settings("monoleaf", true);
     settings.SetInt(kLibraryListKey, list ? 1 : 0);
+}
+
+/** The dictionary to look words up in: its path below /Dictionaries, without the extension. Empty: the first by name. */
+inline std::string MonoleafDictionary() {
+    return Settings("monoleaf").GetString("dictionary");
+}
+
+inline void MonoleafSetDictionary(const std::string& set) {
+    Settings settings("monoleaf", true);
+    settings.SetString("dictionary", set);
 }
 
 /**

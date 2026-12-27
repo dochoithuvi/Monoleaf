@@ -33,10 +33,14 @@ public:
     static constexpr size_t kMaxTextBytes = 8 * 1024;
 
     /**
-     * @brief The first usable dictionary by file name, in the folder or in a folder right below it.
+     * @brief The usable dictionaries by file name, in the folder and then in the folders right below it.
      * @param refused counts dictionaries that are there but compressed, incomplete or damaged; may be null
+     * @param most stop at this many
      */
-    static StarDictFiles Find(const std::string& folder, int* refused = nullptr);
+    static std::vector<StarDictFiles> List(const std::string& folder, int* refused, size_t most);
+
+    /** @brief The chosen one (its path below the folder, without the extension) if it is there, else the first of List. */
+    static StarDictFiles Find(const std::string& folder, int* refused = nullptr, const std::string& chosen = "");
 
     /** @brief A new choice of files; forgets what was remembered of the index before. */
     void Use(StarDictFiles files);

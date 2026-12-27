@@ -2,12 +2,15 @@
 
 /**
  * @file monoleaf_font_catalog.h
- * @brief The list of downloadable fonts (fonts/library/catalog.txt in the project's repository).
+ * @brief The lists of what can be downloaded: fonts/library/catalog.txt and dictionaries/library/catalog.txt in the
+ * project's repository.
  *
- *   monoleaf-fonts 1
+ *   monoleaf-fonts 1                 (or: monoleaf-dictionaries 1)
  *   family|<name>|<note>
  *   file|<file name>|<bytes>|<SHA-256, 64 lower-case hex digits>
  *
+ * A dictionary is one StarDict set: its .dict, .idx and .ifo, in this order. The .ifo comes last because a set without
+ * it is not looked at, so half a download is never used.
  * Lines with another first word are skipped, so that a later list can say more. Plain C++, tested on a host.
  */
 #include <cstdint>
@@ -19,7 +22,12 @@ namespace ml_fonts {
 
 inline constexpr size_t kMaxFamilies = 60;
 inline constexpr size_t kMaxFiles = 8;                    // per family
-inline constexpr uint32_t kMaxFileBytes = 8 * 1024 * 1024;
+
+enum class Shelf : uint8_t { kFonts, kDictionaries };
+
+constexpr uint32_t MaxFileBytes(Shelf shelf) {
+    return (shelf == Shelf::kFonts ? 8 : 64) * 1024 * 1024;
+}
 
 struct File {
     std::string name;
@@ -31,6 +39,7 @@ struct Family {
     std::string name;
     std::string note;
     std::vector<File> files;
+    std::string set;  // dictionaries: where the set is on the card, below its folder and without the extension
 
     uint32_t Bytes() const {
         uint32_t total = 0;
@@ -41,16 +50,18 @@ struct Family {
     }
 };
 
-/** @brief A plain font file name: no folder, no hidden file, nothing a FAT card refuses. */
-inline bool SafeFileName(std::string_view name) {
-    if (name.size() < 5 || name.size() > 64 || name.front() == '-') {
+/** @brief A plain file name of the shelf: no folder, no hidden file, nothing a FAT card refuses. */
+inline bool SafeFileName(std::string_view name, Shelf shelf = Shelf::kFonts) {
+    const size_t dot = name.find('.');
+    if (dot == 0 || dot == std::string_view::npos || name.size() > 64 || name.front() == '-') {
         return false;
     }
-    const std::string_view extension = name.substr(name.size() - 4);
-    if (extension != ".ttf" && extension != ".otf") {
+    const std::string_view extension = name.substr(dot);
+    if (shelf == Shelf::kFonts ? extension != ".ttf" && extension != ".otf"
+                               : extension != ".dict" && extension != ".idx" && extension != ".ifo") {
         return false;
     }
-    for (char c : name.substr(0, name.size() - 4)) {
+    for (char c : name.substr(0, dot)) {
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) {
             return false;
         }
@@ -58,8 +69,17 @@ inline bool SafeFileName(std::string_view name) {
     return true;
 }
 
-/** @brief Read the list. A family with a line that is not understood is left out whole. False: not a font list. */
-inline bool ParseCatalog(std::string_view text, std::vector<Family>& out) {
+/** @brief Whether these are the three files of one StarDict set, the .ifo last. */
+inline bool IsWholeSet(const std::vector<File>& files) {
+    if (files.size() != 3) {
+        return false;
+    }
+    const std::string stem = files[0].name.substr(0, files[0].name.find('.'));
+    return files[0].name == stem + ".dict" && files[1].name == stem + ".idx" && files[2].name == stem + ".ifo";
+}
+
+/** @brief Read a list. A family with a line that is not understood is left out whole. False: not a list of this shelf. */
+inline bool ParseCatalog(std::string_view text, std::vector<Family>& out, Shelf shelf = Shelf::kFonts) {
     out.clear();
     const auto next = [](std::string_view& from, char separator) {
         const size_t at = from.find(separator);
@@ -74,12 +94,17 @@ inline bool ParseCatalog(std::string_view text, std::vector<Family>& out) {
         }
         return one;
     };
-    if (line() != "monoleaf-fonts 1") {
+    const uint32_t most = MaxFileBytes(shelf);
+    if (line() != (shelf == Shelf::kFonts ? "monoleaf-fonts 1" : "monoleaf-dictionaries 1")) {
         return false;
     }
     Family family;
     bool good = false;
     const auto finish = [&] {
+        if (shelf == Shelf::kDictionaries && good) {
+            good = IsWholeSet(family.files);
+            family.set = good ? family.files[0].name.substr(0, family.files[0].name.find('.')) : std::string();
+        }
         if (good && !family.files.empty() && out.size() < kMaxFamilies) {
             out.push_back(std::move(family));
         }
@@ -100,11 +125,11 @@ inline bool ParseCatalog(std::string_view text, std::vector<Family>& out) {
             uint64_t size = 0;
             const std::string_view digits = next(rest, '|');
             for (char c : digits) {
-                size = c >= '0' && c <= '9' && size <= kMaxFileBytes ? size * 10 + (c - '0') : uint64_t{kMaxFileBytes} + 1;
+                size = c >= '0' && c <= '9' && size <= most ? size * 10 + (c - '0') : uint64_t{most} + 1;
             }
             file.size = static_cast<uint32_t>(size);
             file.sha256 = next(rest, '|');
-            good = SafeFileName(file.name) && size > 0 && size <= kMaxFileBytes && file.sha256.size() == 64 &&
+            good = SafeFileName(file.name, shelf) && size > 0 && size <= most && file.sha256.size() == 64 &&
                    file.sha256.find_first_not_of("0123456789abcdef") == std::string::npos &&
                    family.files.size() < kMaxFiles;
             family.files.push_back(std::move(file));
