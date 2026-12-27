@@ -151,6 +151,7 @@ change_program = clock + r"""
 #include <vector>
 struct Coalesce{std::atomic<uint32_t> seq{0},done{0};};static Coalesce s_settings_sheet_paint;
 static void ScreenPaintCoalesceReset(Coalesce* c){c->done.store(c->seq.load());}
+static int page_seen=0;static void OpeningPageSeen(){++page_seen;}
 struct BookUiState{enum class ReadChrome{kNone,kSettings};struct{ReadChrome read_chrome=ReadChrome::kSettings;int page=0;void* content=&page;}reader;struct{bool reader_sheet_scrolling=false;}settings;};
 static BookUiState state;static BookUiState& Book_State(){return state;}
 static int sheets=0;static void RefreshSettingsSheet(){++sheets;}

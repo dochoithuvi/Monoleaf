@@ -22,6 +22,7 @@
 #include "business/reader/reader_page_render.h"
 #include "business/reader/text_encoding.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "ui/common/drawing/display_orient.h"
 #include "ui/common/drawing/font/epdfont.h"
 #include "ui/apps/book/book_font_runtime.h"
@@ -40,6 +41,7 @@
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/reader/monoleaf_dictionary_card.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/settings/book_audiobook_ctrl.h"
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/shelf/book_bookshelf.h"
@@ -68,6 +70,94 @@ static void FinishReaderFirstPaintGate() {
 #if !METALIO_MINIMAL_UI
     BookAudiobookMaybeResume();
 #endif
+}
+
+static void SetPageRoles(EpdContentRole content_role, bool mono_info) {
+    const auto& reader = Book_State().reader;
+    EpdSetContentRole(reader.content, content_role);
+    // Monoleaf: the page number and progress change on every turn. While they were grey, a black/white page was still
+    // sent through the long grey waveform. They now follow the reading text.
+    for (auto* host : {reader.info_header, reader.footer_host}) {
+        if (host && mono_info != EpdHasContentRole(host)) {
+            mono_info ? EpdSetContentRole(host, EpdContentRole::UiMonochrome) : EpdClearContentRole(host);
+        }
+    }
+}
+
+static EpdContentRole TextContentRole() {
+    return BookReaderPrefsAntialias() ? EpdContentRole::UiAntialias : EpdContentRole::UiMonochrome;
+}
+
+// The picture of the text, in the column of the page. With `reuse` it takes the place of the one that is there.
+static lv_obj_t* PlacePageRaster(RasterImage&& raster, lv_coord_t col_x, EpdContentRole content_role, bool reuse_raster) {
+    auto& st = Book_State();
+    const int col_w = raster.width, ink_h = raster.height;
+    auto* heap_img = reuse_raster ? static_cast<RasterImage*>(lv_obj_get_user_data(st.reader.text_raster_image))
+                                  : new RasterImage();
+    if (reuse_raster) {
+        lv_image_cache_drop(&heap_img->dsc);
+        lv_image_header_cache_drop(&heap_img->dsc);
+    }
+    *heap_img = std::move(raster);
+    lv_obj_t* slot = reuse_raster ? lv_obj_get_parent(st.reader.text_raster_image) : nullptr;
+    lv_obj_t* col = reuse_raster ? lv_obj_get_parent(slot) : lv_obj_create(st.reader.content);
+    if (!reuse_raster) {
+        lv_obj_remove_style_all(col);
+    }
+    lv_obj_set_size(col, col_w, ink_h);
+    lv_obj_set_pos(col, col_x, 0);
+    lv_obj_clear_flag(col, LV_OBJ_FLAG_CLICKABLE);
+    Book_DisableScroll(col);
+
+    if (!reuse_raster) {
+        slot = lv_obj_create(col);
+        lv_obj_remove_style_all(slot);
+    }
+    lv_obj_set_size(slot, col_w, ink_h);
+    lv_obj_clear_flag(slot, LV_OBJ_FLAG_CLICKABLE);
+    if (reuse_raster) {
+        heap_img->BindDsc();
+        lv_image_set_src(st.reader.text_raster_image, &heap_img->dsc);
+        EpdSetContentRole(st.reader.text_raster_image, content_role);
+    } else {
+        AttachPageImageToSlot(slot, heap_img, content_role);
+        st.reader.text_raster_image = lv_obj_get_child(slot, 0);
+        lv_obj_add_event_cb(
+            st.reader.text_raster_image,
+            [](lv_event_t* event) {
+                auto& image = Book_State().reader.text_raster_image;
+                if (image == lv_event_get_target(event)) {
+                    image = nullptr;
+                }
+            },
+            LV_EVENT_DELETE, nullptr);
+    }
+    return col;
+}
+
+bool ShowReaderPicture(RasterImage&& picture) {
+    auto& st = Book_State();
+    if (!st.reader.content || !lv_obj_is_valid(st.reader.content) || picture.empty()) {
+        return false;
+    }
+    SyncReaderAaForImmersion(true);
+    ApplyReaderPageGeometry(ReaderGeomMode::kImmersive);
+    const auto area = ReadContentArea();
+    const lv_coord_t x = area.x1 + (st.reader.viewport_w - picture.width) / 2;
+    if (x < area.x1 || x + picture.width > area.x2 + 1) {
+        return false;
+    }
+    st.reader.open_bar = nullptr;
+    st.reader.open_pct_lbl = nullptr;
+    lv_obj_set_style_layout(st.reader.content, LV_LAYOUT_NONE, 0);
+    lv_obj_clean(st.reader.content);
+    Book_DisableScroll(st.reader.content);
+    AttachReadBodyInput(st.reader.content);
+    lv_obj_set_style_text_color(st.reader.content, UiColorForeground(), 0);
+    SetPageRoles(TextContentRole(), !BookReaderPrefsAntialias());
+    PlacePageRaster(std::move(picture), x, TextContentRole(), false);
+    FinishReaderFirstPaintGate();
+    return true;
 }
 
 void OnReaderUnderlineDraw(lv_event_t* e) {
@@ -394,8 +484,10 @@ void RenderReaderPage() {
     UpdateReadFooter();
     // Loading/errors/TOC stay binary; opt into text gray only when a page exists.
     // Monoleaf 1.5.0: with Sharp UI text on, the TOC and messages keep their grey edges too.
-    EpdSetContentRole(st.reader.content,
-                      MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : EpdContentRole::Monochrome);
+    if (!OpeningPageShown()) {
+        EpdSetContentRole(st.reader.content,
+                          MonoleafUiAntialias() ? EpdContentRole::ApplicationImage : EpdContentRole::Monochrome);
+    }
     st.reader.open_bar = nullptr;
     st.reader.open_pct_lbl = nullptr;
     if (st.reader.read_chrome == BookUiState::ReadChrome::kToc) {
@@ -436,7 +528,7 @@ void RenderReaderPage() {
          !st.reader.session->NeedsCurrentPagePreview() && !st.reader.session->HasCurrentPagePreview())) {
         if (!ReaderWorkersBusy() && st.reader.session->Error() != BookReadError::kNone) {
             Book_ShowMessage(st.reader.content, LangString_BOOK_PAGE_LOAD_FAILED);
-        } else {
+        } else if (!OpeningPageShown()) {
             ShowReaderPageLoading();
         }
         return;
@@ -456,8 +548,12 @@ void RenderReaderPage() {
 
     // Monoleaf: the picture that waited for this text can be shown, whichever way it is drawn below.
     struct LayoutPictureOnExit {
-        ~LayoutPictureOnExit() { ShowLayoutPicture("text"); }
+        bool drawn = true;
+        ~LayoutPictureOnExit() {
+            if (drawn) ShowLayoutPicture("text");
+        }
     } layout_picture;
+    ReaderPageDrawn(false);
     st.reader.text_outdated = prepared->partial;
     if (prepared->partial && st.reader.session->HasCurrentPagePreview()) {
         // The rest of the page is drawn now, behind the sheet, so that it is there when the sheet is closed.
@@ -472,6 +568,10 @@ void RenderReaderPage() {
         st.reader.text_raster_image && lv_obj_is_valid(st.reader.text_raster_image) &&
         lv_obj_get_child_count(st.reader.content) == 1 &&
         lv_obj_get_child_count(lv_obj_get_parent(lv_obj_get_parent(st.reader.text_raster_image))) == 1;
+    // Monoleaf: the book was opened with the picture of its last page. Its own page mostly looks the same: then the
+    // picture stays, and the panel has nothing to do.
+    const bool same_page = reuse_raster && prepared->direction == 0 && OpeningPageIs(prepared->raster);
+    layout_picture.drawn = !same_page || frame_hold::Active();
     if (!reuse_raster) {
         lv_obj_clean(st.reader.content);
         Book_DisableScroll(st.reader.content);
@@ -485,6 +585,9 @@ void RenderReaderPage() {
             SetReadSettingsSheetVisible(true);
         }
         return;
+    }
+    if (OpeningPageEnd()) {
+        ESP_LOGI(TAG, "perf last_page same=%d", same_page ? 1 : 0);
     }
 
     if (prepared->direction != 0) {
@@ -500,20 +603,15 @@ void RenderReaderPage() {
         EpdRequestPageTurn(prepared->direction, viewport);
     }
     const int background = prepared->background_mode;
-    auto content_role = BookReaderPrefsAntialias() ? EpdContentRole::UiAntialias : EpdContentRole::UiMonochrome;
+    auto content_role = TextContentRole();
     if (page_images) {
         content_role = EpdContentRole::Monochrome;
     } else if (background == 3) {
         content_role = EpdContentRole::ReaderAntialias;
     }
-    EpdSetContentRole(st.reader.content, content_role);
-    // Monoleaf: the page number and progress change on every turn. While they were grey, a black/white page was still
-    // sent through the long grey waveform. They now follow the reading text.
-    const bool mono_info = !BookReaderPrefsAntialias() && background != 3;
-    for (auto* host : {st.reader.info_header, st.reader.footer_host}) {
-        if (host && mono_info != EpdHasContentRole(host)) {
-            mono_info ? EpdSetContentRole(host, EpdContentRole::UiMonochrome) : EpdClearContentRole(host);
-        }
+    if (!same_page) {
+        SetPageRoles(content_role, !BookReaderPrefsAntialias() && background != 3);
+        lv_obj_set_style_text_color(st.reader.content, background == 3 ? lv_color_black() : UiColorForeground(), 0);
     }
     const int64_t t0 = esp_timer_get_time();
 
@@ -521,7 +619,6 @@ void RenderReaderPage() {
     const lv_coord_t max_w = st.reader.viewport_w;
     const auto content_area = ReadContentArea();
     const lv_coord_t content_h = st.reader.viewport_h;
-    lv_obj_set_style_text_color(st.reader.content, background == 3 ? lv_color_black() : UiColorForeground(), 0);
     const bool background_changed = st.reader.background_image != prepared->background;
     if (background_changed && st.reader.background_layer && lv_obj_is_valid(st.reader.background_layer)) {
         lv_obj_delete(st.reader.background_layer);
@@ -605,56 +702,19 @@ void RenderReaderPage() {
         const lv_coord_t col_x = content_area.x1 + (max_w - col_w) / 2;
         const int ink_h = prepared->ink_height;
 
-        auto* heap_img = reuse_raster ? static_cast<RasterImage*>(lv_obj_get_user_data(st.reader.text_raster_image))
-                                      : new RasterImage();
-        if (reuse_raster) {
-            lv_image_cache_drop(&heap_img->dsc);
-            lv_image_header_cache_drop(&heap_img->dsc);
-        }
-        *heap_img = std::move(prepared->raster);
-        lv_obj_t* slot = reuse_raster ? lv_obj_get_parent(st.reader.text_raster_image) : nullptr;
-        lv_obj_t* col = reuse_raster ? lv_obj_get_parent(slot) : lv_obj_create(st.reader.content);
-        if (!reuse_raster) {
-            lv_obj_remove_style_all(col);
-        }
-        lv_obj_set_size(col, col_w, ink_h);
-        lv_obj_set_pos(col, col_x, 0);
-        lv_obj_clear_flag(col, LV_OBJ_FLAG_CLICKABLE);
-        Book_DisableScroll(col);
-
-        if (!reuse_raster) {
-            slot = lv_obj_create(col);
-            lv_obj_remove_style_all(slot);
-        }
-        lv_obj_set_size(slot, col_w, ink_h);
-        lv_obj_clear_flag(slot, LV_OBJ_FLAG_CLICKABLE);
-        if (reuse_raster) {
-            heap_img->BindDsc();
-            lv_image_set_src(st.reader.text_raster_image, &heap_img->dsc);
-            EpdSetContentRole(st.reader.text_raster_image, content_role);
-        } else {
-            AttachPageImageToSlot(slot, heap_img, content_role);
-            st.reader.text_raster_image = lv_obj_get_child(slot, 0);
-            lv_obj_add_event_cb(
-                st.reader.text_raster_image,
-                [](lv_event_t* event) {
-                    auto& image = Book_State().reader.text_raster_image;
-                    if (image == lv_event_get_target(event)) {
-                        image = nullptr;
-                    }
-                },
-                LV_EVENT_DELETE, nullptr);
-        }
-
-        size_t image_index = 0;
-        for (const auto& item : page->items) {
-            if (item.kind != ContentKind::kText) {
-                attach_image(col, item, col_w, prepared->image_tops[image_index++]);
+        if (!same_page) {
+            lv_obj_t* col = PlacePageRaster(std::move(prepared->raster), col_x, content_role, reuse_raster);
+            size_t image_index = 0;
+            for (const auto& item : page->items) {
+                if (item.kind != ContentKind::kText) {
+                    attach_image(col, item, col_w, prepared->image_tops[image_index++]);
+                }
             }
         }
         StartPageImageWorker(prepared->direction);
         UpdateReadFooter();
         FinishReaderFirstPaintGate();
+        ReaderPageDrawn(background == 0 && !prepared->partial && PageIsTextOnly(*page));
         ResetPointerLongPress();
         if (settings_overlay) {
             SetReadStatusVisible(true);

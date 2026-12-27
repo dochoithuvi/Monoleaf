@@ -324,6 +324,13 @@ public:
     /** @brief 一次读取进度及累计秒数，优先使用待执行快照，其次读取正式或可恢复记录 */
     static ProgressPeek PeekProgress(const char* book_path);
 
+    /**
+     * @brief Monoleaf: where this book will be opened, as it was saved last.
+     * @param size, mtime the file of the book at that time.
+     * @return false when there is no such record, or only an old one without a place in the text.
+     */
+    static bool PeekSavedPlace(const char* book_path, BookSourcePosition& place, uint64_t& size, int64_t& mtime);
+
     /** @brief 读取指定进度记录，区分读取成功、缺失和无法读取。 */
     static SdBookRecordStatus PeekProgressRecord(const char* progress_path, ReadingSyncPeek& out, int64_t reported_at_ms);
 

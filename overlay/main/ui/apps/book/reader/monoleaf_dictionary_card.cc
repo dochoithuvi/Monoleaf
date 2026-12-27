@@ -1,4 +1,5 @@
 #include "ui/apps/book/reader/monoleaf_dictionary_card.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 
 #include <algorithm>
 #include <atomic>
@@ -75,7 +76,7 @@ struct Hold {
 bool PageCanBeRead() {
     const auto& reader = Book_State().reader;
     return s_available.load() && reader.session && reader.session->IsOpen() && !reader.opening.load() &&
-           reader.read_chrome == BookUiState::ReadChrome::kReading && reader.read_scr &&
+           !OpeningPageShown() && reader.read_chrome == BookUiState::ReadChrome::kReading && reader.read_scr &&
            lv_screen_active() == reader.read_scr && !reader.standby_paused && !reader.deferred_cleanup &&
            !reader.session->VerticalWriting() && !reader.session->IsPageImagesMode() && !reader.text_outdated &&
            reader.text_raster_image && lv_obj_is_valid(reader.text_raster_image) && !reader.layout_again &&

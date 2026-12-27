@@ -19,6 +19,7 @@
 #include "ui/apps/book/reader/book_layout_worker.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
@@ -55,6 +56,7 @@ void HoldOpeningPicture(bool kept) {
 }
 
 static void LogTextSeen() {
+    OpeningPageSeen();
     const int64_t took = esp_timer_get_time() - s_text_from_us;
     mlperf::Record(s_text_of, took);
     ESP_LOGI("BookLayout", "perf %s seen_ms=%d render_ms=%d/%d", s_text_of == mlperf::Stat::TapBook ? "open" : "change",
@@ -76,7 +78,7 @@ void ShowLayoutPicture(const char* why) {
              static_cast<int>((esp_timer_get_time() - s_picture_from_us) / 1000), together ? 1 : 0);
     s_text_from_us = std::exchange(s_picture_from_us, 0);
     s_text_of = std::strcmp(s_picture_of, "open") == 0 ? mlperf::Stat::TapBook : mlperf::Stat::TapText;
-    if (std::strcmp(why, "text") == 0) {
+    if (std::strcmp(why, "text") == 0 || std::strcmp(why, "last_page") == 0) {
         s_text_picture.Bind(Book_State().reader.content, {}, true);
         s_text_picture.DeferDetails(LogTextSeen);
     }
@@ -173,6 +175,7 @@ void ApplyReaderLayoutLive(bool reload_font) {
     if (st.reader.viewport_w <= 0 || st.reader.viewport_h <= 0) {
         return;
     }
+    ShowOpeningInformation({});  // Monoleaf: the page number of the last time was counted with the old layout
     // 先停止旧编排，再应用新参数，避免两个后台任务并行或共享 font_ 被释放。
     if (ReaderWorkersBusy()) {
         CancelReaderPageWork();

@@ -17,6 +17,7 @@
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "assets/lang_config.h"
 #include "assets/lang_reader.h"
@@ -280,10 +281,9 @@ static lv_obj_t* ResumeReadingSettings() {
         VkKey_AttachScreen(screen, kScreenRead, BookAiLongPressDesc(ResumeReadingSettings));
         return screen;
     }
+    st.reader.settings_resume_after_open = true;  // Monoleaf: before the screen, which asks for it
     auto* screen = ResumeReaderScreen();
-    if (screen == st.reader.read_scr) {
-        st.reader.settings_resume_after_open = true;
-    }
+    st.reader.settings_resume_after_open = screen == st.reader.read_scr;
     return screen;
 }
 
@@ -343,6 +343,10 @@ void ToggleReadSettingsSheetAsync(void* /*user_data*/) {
         return;
     }
     auto& st = Book_State();
+    if (OpeningPageShown()) {
+        OpeningPageRemember(BookTapZoneAction::kMenu);
+        return;
+    }
     if (st.reader.read_scr == nullptr || st.reader.opening.load() || !st.reader.session ||
         !st.reader.session->IsOpen()) {
         return;
@@ -477,6 +481,7 @@ void WarnReaderWorkersBusy(const char* where) {
 }
 
 void ReleaseReaderSessionForLeave() {
+    ReaderPageKeep();  // Monoleaf: the book opens with this page the next time
     MonoleafKosyncOnBookClosing();  // Monoleaf: KOReader sync
 #if !METALIO_MINIMAL_UI
     BookAudiobookLeaveReader();
@@ -864,6 +869,7 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
             RequestRenderReaderPage();
         }
         if (!pending) {
+            OpeningPageEnd();  // Monoleaf: the kept page stays, and the reader can turn it
             ShowLayoutPicture("failed");
         }
     }

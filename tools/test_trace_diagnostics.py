@@ -126,11 +126,21 @@ worker = read("ui/apps/book/reader/book_open_worker.cc")
 done = worker[worker.index("static void AsyncOpenDone(void* user_data) {"):worker.index("void BookRunPostOpenWork() {")]
 assert done.index("RenderReaderPage();") < done.index("PollReaderPageWork();") < done.index("ShowReadSettingsSheet(false);")
 assert "s_post_open.pending = true;" in done
-assert "lv_timer_set_repeat_count(s_post_open.fallback, 1);" in done, "the deferred work runs within 3 s anyway"
+assert "s_post_open.fallback = lv_timer_create(OnPostOpenTimer, 3000, nullptr);" in done
 assert "MonoleafKosyncOnBookOpened();" in done, "KOReader sync keeps its place (its revision guard)"
-post = worker[worker.index("void BookRunPostOpenWork() {"):worker.index("static void ApplyOpenCompletion(")]
-assert "s_post_open.token != st.reader.open_token.load()" in post, "a stale open never prewarms"
-assert "HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);" in post
+assert "MonoleafKosyncAskForPosition" not in done, "asking the server took part of the first page's time"
+# The timer comes first after 3 s, page or not. A published page is only waited for until it is drawn.
+look = worker[worker.index("static void OnPostOpenTimer(lv_timer_t*) {"):worker.index("static UiModal s_window_modal;")]
+assert "s_reader_paint.seq.load() != s_reader_paint.done.load() || TextPictureUnderWay()" in look
+assert "if (!Book_State().reader.standby_paused && !(s_post_open.published && drawing)) {\n        RunPostOpenWork();" in look
+published = worker[worker.index("void BookRunPostOpenWork() {"):worker.index("static void RunPostOpenWork() {")]
+assert "if (!s_post_open.pending || s_post_open.published) {\n        return;" in published, "once for each book"
+assert "lv_timer_set_period(s_post_open.fallback, kPostOpenLookMs);" in published
+post = worker[worker.index("static void RunPostOpenWork() {"):worker.index("static void ApplyOpenCompletion(")]
+assert post.index("lv_timer_delete(s_post_open.fallback);") < post.index("s_post_open.token != st.reader.open_token.load()")
+assert "s_post_open.token != st.reader.open_token.load() || !st.reader.session" in post, "a stale open never prewarms"
+assert post.index("HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);") < post.index(
+    "MonoleafKosyncAskForPosition();")
 publish = nav[nav.index("static void PublishReaderPage("):nav.index("void PollReaderPageWork() {")]
 assert "BookRunPostOpenWork();" in publish
 print("open first page ok")

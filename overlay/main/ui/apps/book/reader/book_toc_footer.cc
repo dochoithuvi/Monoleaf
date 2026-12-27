@@ -3,6 +3,7 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#include <utility>
 #include <esp_timer.h>
 #include <lvgl.h>
 #include "ui/common/widgets/screen_text.h"
@@ -41,24 +42,64 @@ struct BookInformationText {
     }
 };
 
+// Monoleaf: of the page that a book is opened with, until the book is there and its pages are counted. Without it the page
+// number would go away and come back in view of the reader.
+static PageInformation s_opening_information;
+
+static bool ReaderBookIsOpen() {
+    const auto& session = Book_State().reader.session;
+    return session && session->IsOpen();
+}
+
+static void AddOpeningInformation(BookInformationText& text) {
+    auto& kept = s_opening_information;
+    if (kept.percent.empty()) {
+        return;
+    }
+    char* const percent = text.values[kBookInformationPercent];
+    char* const pages = text.values[kBookInformationPages];
+    const bool open = ReaderBookIsOpen();
+    const bool counted = open && std::strcmp(pages, "--/--") != 0;
+    BookSourcePosition first, end;
+    if ((counted && (!text.title.empty() || kept.title.empty())) ||
+        (open && Book_State().reader.session->CaptureBookmarkRange(first, end) &&
+         (first.chapter != kept.at.chapter || first.block != kept.at.block || first.offset != kept.at.offset))) {
+        kept = {};  // the book tells everything itself, or the page was turned
+        return;
+    }
+    if (!open) {
+        std::snprintf(percent, sizeof(text.values[0]), "%s", kept.percent.c_str());
+    }
+    if (!counted && !kept.pages.empty()) {
+        std::snprintf(pages, sizeof(text.values[0]), "%s", kept.pages.c_str());
+    }
+    if (text.title.empty()) {
+        text.title = kept.title;
+    }
+}
+
 static BookInformationText ReadBookInformationText(int mask) {
     BookInformationText result;
-    auto& session = Book_State().reader.session;
-    // While source preview is pending, ReadingProgressX10 returns the last saved value.
-    const int percent = session->ReadingProgressX10();
-    std::snprintf(result.values[kBookInformationPercent], sizeof(result.values[0]), "%d.%d%%", percent / 10, percent % 10);
-    if ((session->Info().format == BookFormat::kTxt && session->TocCount() == 0) || session->PageCountsEstimated()) {
-        std::memcpy(result.values[kBookInformationPages], "--/--", 6);
-    } else {
-        std::snprintf(result.values[kBookInformationPages], sizeof(result.values[0]), "%d / %d",
-                      session->CurrentPage() + 1, std::max(1, session->PageCount()));
-    }
-    if (mask & kBookReaderFooterTitle) {
-        result.title = session->CurrentTocTitle();
-        if (result.title.empty() && !session->StructurePending()) {
-            result.title = LangString_BOOK_BODY;
+    if (ReaderBookIsOpen()) {
+        auto& session = Book_State().reader.session;
+        // While source preview is pending, ReadingProgressX10 returns the last saved value.
+        const int percent = session->ReadingProgressX10();
+        std::snprintf(result.values[kBookInformationPercent], sizeof(result.values[0]), "%d.%d%%", percent / 10,
+                      percent % 10);
+        if ((session->Info().format == BookFormat::kTxt && session->TocCount() == 0) || session->PageCountsEstimated()) {
+            std::memcpy(result.values[kBookInformationPages], "--/--", 6);
+        } else {
+            std::snprintf(result.values[kBookInformationPages], sizeof(result.values[0]), "%d / %d",
+                          session->CurrentPage() + 1, std::max(1, session->PageCount()));
+        }
+        if (mask & kBookReaderFooterTitle) {
+            result.title = session->CurrentTocTitle();
+            if (result.title.empty() && !session->StructurePending()) {
+                result.title = LangString_BOOK_BODY;
+            }
         }
     }
+    AddOpeningInformation(result);
     if (mask & kBookReaderFooterTime) {
         const std::time_t now = std::time(nullptr);
         if (struct tm* local = std::localtime(&now)) {
@@ -290,7 +331,7 @@ void UpdateReadFooter() {
     }
     char buf[128];
     const lv_font_t* footer_font = Book_ItemFont();
-    if (!st.reader.session || !st.reader.session->IsOpen()) {
+    if (!ReaderBookIsOpen() && s_opening_information.percent.empty()) {
         return;
     }
     if (st.reader.read_chrome == BookUiState::ReadChrome::kToc) {
@@ -320,6 +361,26 @@ void UpdateReadFooter() {
     }
     UpdateBookInformationView(view, BookReaderPrefsFooterPositions(true), text, footer_font,
                               UiSx(8), ScreenMeasureTextWidth(footer_font, "  "), true);
+}
+
+void ShowOpeningInformation(PageInformation information) {
+    s_opening_information = std::move(information);
+    if (!s_opening_information.percent.empty()) {
+        UpdateReadFooter();
+    }
+}
+
+PageInformation ReadPageInformation() {
+    PageInformation information;
+    if (ReaderBookIsOpen()) {
+        const auto text = ReadBookInformationText(BookReaderPrefsFooterMask());
+        information.title = text.title;
+        information.percent = text.values[kBookInformationPercent];
+        if (std::strcmp(text.values[kBookInformationPages], "--/--") != 0) {
+            information.pages = text.values[kBookInformationPages];
+        }
+    }
+    return information;
 }
 
 void RenderTocList() {

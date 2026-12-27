@@ -123,7 +123,7 @@ int main() {
     subprocess.run(["g++", "-std=c++20", "-g", "-fsanitize=address,undefined", "-Wall", "-Wextra", "-Werror", "-I", str(d), "-I", str(ROOT),
                     str(d / "test.cc"), "-o", str(d / "test")], check=True)
     subprocess.run([str(d / "test")], check=True)
-opened = (reader / "book_open_worker.cc").read_text().split("void BookRunPostOpenWork() {", 1)[1].split("\n}\n", 1)[0]
+opened = (reader / "book_open_worker.cc").read_text().split("static void RunPostOpenWork() {", 1)[1].split("\n}\n", 1)[0]
 counted = (reader / "book_layout_worker.cc").read_text().split("static void OnLayoutDone(", 1)[1].split("\n}\n", 1)[0]
 assert "MonoleafExportBookmarks();" in opened  # after the first page
 assert counted.index("CommitLiveRelayout(") < counted.index("MonoleafExportBookmarks();")

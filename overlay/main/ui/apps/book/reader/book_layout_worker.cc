@@ -24,6 +24,7 @@
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/reader/monoleaf_bookmark_export.h"
 #include "ui/apps/book/reader/monoleaf_dictionary_card.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "business/reader/book_tap_zones.h"
 #include "ui/common/widgets/screen_common.h"
@@ -277,7 +278,7 @@ void OnReadContentClicked(lv_event_t* e) {
     if (st.reader.content == nullptr || lv_event_get_target(e) != st.reader.content) {
         return;
     }
-    if (st.reader.opening.load() || !st.reader.session || !st.reader.session->IsOpen()) {
+    if (!OpeningPageShown() && (st.reader.opening.load() || !st.reader.session || !st.reader.session->IsOpen())) {
         return;
     }
     if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings) {

@@ -37,6 +37,8 @@ inline uint16_t lv_font_get_glyph_width(const lv_font_t* f, uint32_t cp, uint32_
     "freertos/FreeRTOS.h": "#pragma once\n#define pdMS_TO_TICKS(x) (x)\n",
     "freertos/task.h": "#pragma once\n#include <cstdint>\nusing TickType_t=uint32_t;inline void vTaskDelay(int){}inline TickType_t xTaskGetTickCount(){return 0;}\n",
     "ff.h": "#pragma once\n",
+    "monoleaf_last_page.h": "#pragma once\n#include <string>\ninline void ForgetLastPage(const std::string&) {}\n"
+                            "inline void RemoveLastPage(const std::string&) {}\n",
     "assets/lang_config.h": "#pragma once\n",
     "assets/lang_reader.h": "#pragma once\n" + "".join(
         f'#define LangString_BOOK_{name} "{text}"\n' for name, text in (

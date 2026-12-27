@@ -12,6 +12,7 @@
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/book_library.h"
 #include "business/reader/monoleaf_kept_book.h"
+#include "business/reader/monoleaf_last_page.h"
 #include "infra/tasks/task_create.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/power/power_lifecycle.h"
@@ -23,7 +24,8 @@
 #include "ui/home/home_minimal.h"
 
 struct ReadyWork {
-    std::string book;  // empty: not needed
+    std::string page;  // the last page of this book; empty: not needed
+    std::string book;  // the same, for the book itself
     bool font = false;
 };
 
@@ -33,6 +35,9 @@ static void MakeReady(void* data) {
     {
         PowerCpuWorkHold cpu_work;
         const std::unique_ptr<ReadyWork> work(static_cast<ReadyWork*>(data));
+        if (!work->page.empty()) {
+            PrepareLastPage(work->page);  // first: it is what the reader sees first
+        }
         if (!work->book.empty()) {
             PrepareKeptBook(work->book);
         }
@@ -67,6 +72,7 @@ bool MonoleafBookGetReady(const std::string& path) {
         if (path != asked || mount != asked_mount) {
             asked = path;
             asked_mount = mount;
+            work->page = path;
             if (DetectFormatByPath(path.c_str()) == BookFormat::kEpub) {
                 work->book = path;
             }
@@ -75,7 +81,7 @@ bool MonoleafBookGetReady(const std::string& path) {
         return false;
     }
     work->font = WantReadyBookFont();
-    if (work->book.empty() && !work->font) {
+    if (work->page.empty() && !work->font) {
         return false;
     }
     const bool font = work->font;

@@ -225,14 +225,18 @@ void MonoleafKosyncOnBookOpened() {
     const uint32_t token = st.reader.open_token.load(), revision = s_revision;
     const int position = st.reader.session->ReadingProgressX10();
     s_open = {path, token, revision, position, position};
-    PowerPolicy::GetInstance().NotifyBookOpen(true);  // before the pull: its end decides when Wi-Fi may stop
     s_last_pushed_path.clear();
     s_last_pushed_permille = -1;
     s_periodic_paused = false;
     s_push_failed.store(0);
     StopPeriodicPush();
+}
+
+void MonoleafKosyncAskForPosition() {
+    if (s_open.closing || s_open.path.empty() || s_open.token != Book_State().reader.open_token.load()) return;
+    PowerPolicy::GetInstance().NotifyBookOpen(true);  // before the pull: its end decides when Wi-Fi may stop
     monoleaf_network::SetOnlineObserver(MonoleafKosyncOnNetworkReady);
-    if (SchedulePull(path,token,revision)) {  // sync is on and set up
+    if (SchedulePull(s_open.path, s_open.token, s_open.revision)) {  // sync is on and set up
         s_open.pulling = true;
         s_last_push_ms = lv_tick_get();
         s_periodic_timer = lv_timer_create(OnPeriodicPush, kCheckMs, nullptr);

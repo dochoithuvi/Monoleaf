@@ -112,6 +112,7 @@ void Open() {
     ++state.reader.open_token;
     state.reader.session->progress=100;
     MonoleafKosyncOnBookOpened();
+    MonoleafKosyncAskForPosition();
 }
 void Offline() {
     auto reply=std::move(pending);
@@ -129,6 +130,15 @@ void NetworkReady() {
 }
 int main(){
     NetworkReady();assert(pulls==0 && !book_open);
+    MonoleafKosyncAskForPosition();assert(pulls==0 && !book_open && !live_timer);  // no book is open
+    // The first page of a book goes before the network. A page turned meanwhile stays, and closing the book asks nothing.
+    ++state.reader.open_token;MonoleafKosyncOnBookOpened();assert(pulls==0 && !book_open && !live_timer);
+    MonoleafKosyncOnReaderNavigation();state.reader.session->progress=130;
+    MonoleafKosyncAskForPosition();assert(pulls==1 && book_open && live_timer);Remote(750);assert(jumps==0);
+    MonoleafKosyncOnBookClosing();assert(pushes==1 && !book_open && !live_timer);
+    ++state.reader.open_token;MonoleafKosyncOnBookOpened();MonoleafKosyncOnBookClosing();
+    MonoleafKosyncAskForPosition();assert(pulls==1 && pushes==1 && !book_open && !live_timer);
+    pulls=pushes=cancels=retries=0;pending=nullptr;
     Open(); assert(pulls==1 && book_open);Offline();
     monoleaf_network::Inputs offline{};
     offline.enabled=true;

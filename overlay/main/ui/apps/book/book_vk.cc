@@ -29,6 +29,7 @@
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/reader/monoleaf_book_ready.h"
 #include "ui/apps/book/reader/monoleaf_dictionary_card.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/settings/book_audiobook_ctrl.h"
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
@@ -144,10 +145,15 @@ bool BookScreen::OnPageKey(const char* key_name, bool long_press) {
     if (long_press) {
         VkPageRepeatTryStart(key_name, BookPageRepeatStep);
     } else {
+        const int delta = std::strcmp(key_name, "vk_prev") == 0 ? -1 : 1;
         if (reader) {
             ReaderAutoTurnManualInput();
+            if (OpeningPageShown()) {
+                OpeningPageRemember(delta < 0 ? BookTapZoneAction::kPrev : BookTapZoneAction::kNext);
+                return true;
+            }
         }
-        BookPageRepeatStep(std::strcmp(key_name, "vk_prev") == 0 ? -1 : 1);
+        BookPageRepeatStep(delta);
     }
     return true;
 }
@@ -183,6 +189,14 @@ bool BookScreen::OnVkKey(const char* key_name) {
                 return true;
             }
             BookLvAsync(LeaveReaderToLibraryAsync);
+            return true;
+        }
+        if (OpeningPageShown()) {  // Monoleaf: turned as soon as the book is there
+            if (std::strcmp(key_name, "vk_prev") == 0) {
+                OpeningPageRemember(BookTapZoneAction::kPrev);
+            } else if (std::strcmp(key_name, "vk_next") == 0) {
+                OpeningPageRemember(BookTapZoneAction::kNext);
+            }
             return true;
         }
         if (st.reader.opening.load()) {

@@ -37,6 +37,7 @@
 #include "txt_chapter.h"
 #include "monoleaf_glyph_memo.h"
 #include "monoleaf_kept_book.h"
+#include "monoleaf_last_page.h"
 #include "vertical_text.h"
 #include "hyphenation.h"
 
@@ -1424,6 +1425,18 @@ BookSession::ProgressPeek BookSession::PeekProgress(const char* book_path) {
     return out;
 }
 
+bool BookSession::PeekSavedPlace(const char* book_path, BookSourcePosition& place, uint64_t& size, int64_t& mtime) {
+    PosFileData saved;
+    if (!book_path || LoadPosFile(ProgressPath(book_path).c_str(), saved) != SdBookRecordStatus::Ok ||
+        !saved.has_source_anchor || saved.parser_version != kSourcePositionVersion) {
+        return false;
+    }
+    place = saved.source_anchor;
+    size = saved.file_size;
+    mtime = saved.mtime;
+    return true;
+}
+
 SdBookRecordStatus BookSession::PeekProgressRecord(const char* progress_path, ReadingSyncPeek& out, int64_t reported_at_ms) {
     out = {};
     PosFileData data;
@@ -1918,6 +1931,7 @@ bool BookSession::DeleteFile(const char* book) {
     }
     BookProgressCacheErase(book);
     BookHomeSnapshotRemoveBook(book);
+    RemoveLastPage(book);
     InvalidateBookLibraryCache();
     bool clean = false;
     int cleanup_error = EIO;
@@ -2031,6 +2045,9 @@ bool BookSession::SetFinished(const char* book, bool finished, int& previous_x10
     blob.checksum = ProgressChecksum(blob);
     if (!WriteFileAtomic(path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob))) {
         return false;
+    }
+    if (!finished || !anchored) {
+        ForgetLastPage(book);  // the book opens on its first page again
     }
     BookHomeSnapshotUpdateFinishedCount(previous_x10 >= 1000, finished);
     ProgressPeek snapshot;
