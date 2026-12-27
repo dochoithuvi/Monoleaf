@@ -150,7 +150,7 @@ bool ShowCard(const Lookup& lookup) {
         lv_obj_set_style_bg_color(bar, Book_State().reader.background_mode == 3 ? lv_color_black() : UiColorForeground(), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
         lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
-        top = std::min(top, line.below - lv_font_get_line_height(BookFont()));
+        top = std::min<int>(top, line.below - lv_font_get_line_height(BookFont()));
         bottom = std::max(bottom, line.bottom);
     }
 
