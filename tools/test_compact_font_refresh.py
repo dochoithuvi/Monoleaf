@@ -81,6 +81,16 @@ for _, name, length, digest in listed:
     assert len(data) == int(length) and hashlib.sha256(data).hexdigest() == digest, name
     assert (library / (name.rsplit("-", 1)[0] + "-OFL.txt")).is_file(), name
 assert {p.name for p in library.glob("*.ttf")} == {line[1] for line in listed}
+# The dictionaries that are offered: whole sets, each with its licence, also inside the set.
+sets = repo / "dictionaries/library"
+offered = [line.split("|") for line in (sets / "catalog.txt").read_text(encoding="utf-8").splitlines() if line.startswith("file|")]
+for _, name, length, digest in offered:
+    data = (sets / name).read_bytes()
+    assert len(data) == int(length) and hashlib.sha256(data).hexdigest() == digest, name
+stems = {name.split(".")[0] for _, name, _, _ in offered}
+assert {p.name for p in sets.iterdir()} == {line[1] for line in offered} | {f"{stem}-LICENSE.txt" for stem in stems} | {"catalog.txt"}
+for stem in stems:
+    assert (sets / f"{stem}-LICENSE.txt").read_bytes().rstrip() in (sets / f"{stem}.dict").read_bytes(), stem
 nav = (root / "ui/apps/book/book_nav.cc").read_text()
 assert "ScreenNavigateTo(MonoleafFontStore_Create, ResumeReadingSettings);" in nav
 assert "OpenReadingFontStore();" in sheet
@@ -207,6 +217,19 @@ static void Dictionaries(const std::string& served){
     assert(GetSet(next).ok&&Say("Big","w100")=="second 100"&&Sets("Big").installed[0]&&Words().find("part")==std::string::npos);
     std::cout<<"PASS Dictionaries: list, whole sets only, choice, own sets, offline, new edition\n";
 }
+// The published sets, read by the code of the device: common words of a book, and no more than a few reads for each.
+static void Published(const std::string& served){
+    sim::library=served;auto list=Sets("English-Vietnamese");assert(list.ok&&list.families.size()>=2&&list.used=="English-Vietnamese");
+    assert(list.families[0].set=="English-Vietnamese"&&list.families[1].set=="WordNet"&&list.installed[0]&&list.installed[1]);
+    for(const char* set:{"English-Vietnamese","WordNet"}){
+        StarDict d;d.Use(StarDict::Find(DictionaryFolder(),nullptr,set));DictionaryEntry e;
+        for(const char* w:{"house","Houses","went","better","children","running","happily","ephemeral","well-known","May","thought","women","told","leaves","sat","colour","ma'am"}){
+            assert(d.Lookup(w,e)==DictionaryResult::kFound&&!e.text.empty()&&e.text.size()<=StarDict::kMaxTextBytes+5&&d.IndexReads()<=24);}
+        assert(d.Lookup("went",e)==DictionaryResult::kFound&&e.word=="went"&&e.text.size()>1000);  // with the entry of go
+        assert(d.Lookup("xqzzt",e)==DictionaryResult::kNoEntry&&d.Lookup("00-database-info",e)==DictionaryResult::kFound);
+    }
+    std::cout<<"PASS the published dictionaries\n";
+}
 int main(int,char** argv){
     sim::library=argv[1];
     // What is not understood is skipped, with the whole family it belongs to; nothing can leave the font folder.
@@ -247,6 +270,9 @@ int main(int,char** argv){
     assert(Get(b).ok&&sim::requests==1);
     std::cout<<"PASS Get fonts: list, checks, cancel, resume and replace\n";
     Dictionaries(argv[2]);
+    // As if they had been downloaded: the same folder, only linked.
+    for(const auto& n:{"English-Vietnamese","WordNet"})for(const char* e:{".dict",".idx",".ifo"})assert(symlink((std::string(argv[3])+"/"+n+e).c_str(),(std::string(DictionaryFolder())+"/"+n+e).c_str())==0);
+    Published(argv[3]);
 }
 """
 
@@ -283,7 +309,7 @@ with tempfile.TemporaryDirectory() as temp:
                     "-Wall", "-Wextra", "-Werror", "-Wno-ignored-attributes", "-I", str(temp), "-I", str(root), str(temp / "store.cc"),
                     str(root / "business/reader/monoleaf_stardict.cc"),
                     "-o", str(temp / "store")], check=True)
-    subprocess.run([str(temp / "store"), str(library), str(temp / "served")], cwd=temp, check=True)
+    subprocess.run([str(temp / "store"), str(library), str(temp / "served"), str(sets)], cwd=temp, check=True)
 
 # One dictionary is in use: the choice is stored once, by the UI task, and a book that is open uses it at once.
 page = (root / "ui/home/monoleaf_font_store_ui.cc").read_text()

@@ -27,3 +27,10 @@ copied to the microSD card (`metalio/e-ink/hyphenation/`) by the user.
 
 ## Multilingual interface glyph bank (1.5.3)
 `fonts/fallback/NotoSans-UI-30.ef` is generated from Noto Sans Thai Regular and Noto Sans CJK JP Regular (SIL Open Font License 1.1). The distributed bitmap fragment is a derived font resource, not a bundled full TTC/TTF. Source attribution and license terms are in the accompanying `NotoSansThai-license.txt` and `NotoSansCJK-JP-license.txt`. Rebuild with `tools/build_ui_fallback.py`.
+
+## Dictionaries for download
+
+The files in `dictionaries/library/` are not part of the firmware; a device downloads them when its owner asks for them. They are built by `tools/build_dictionary_library.py`. The licence of a set is next to its files, and inside the set as the entry `00-database-info`.
+
+- **English–Vietnamese**: the English entries of the Vietnamese Wiktionary (https://vi.wiktionary.org) by its contributors, licensed under Creative Commons Attribution-ShareAlike 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Most of them were imported, with his permission, from the English-Vietnamese database of the Free Vietnamese Dictionary Project of Ho Ngoc Duc, © 1997-2003 The Free Vietnamese Dictionary Project (https://vi.wiktionary.org/wiki/Wiktionary:Nguồn_gốc/FVDP). Data read with Wiktextract (https://kaikki.org/viwiktionary/). The set is offered under the same licence.
+- **WordNet 3.1**, © 2011 by Princeton University, under the WordNet licence (`dictionaries/library/WordNet-LICENSE.txt`).
