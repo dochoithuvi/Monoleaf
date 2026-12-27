@@ -3,6 +3,7 @@
 #include <atomic>
 #include <functional>
 #include <lvgl.h>
+#include "monoleaf_word_hints.h"
 #include "reader_types.h"
 
 /**
@@ -10,6 +11,12 @@
  * @note 方格和完整灰点均分整页，间距取整误差不超过 1 像素；方格底线内收 1 像素。
  */
 uint8_t ReadingBackgroundPixel(int mode, int x, int y, int width, int height);
+
+/** @brief Monoleaf: what the short meanings above rare words are written with; style.hint_room is kept free for them. */
+struct PageHints {
+    const ml_hints::List* list = nullptr;
+    const lv_font_t* font = nullptr;
+};
 
 /**
  * @brief 将已分页的正文页画成 L8 位图（白 0xFF / 黑 0x00）
@@ -22,7 +29,7 @@ uint8_t ReadingBackgroundPixel(int mode, int x, int y, int width, int height);
 bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int page_w,
                         int page_h, int underline_mode, RasterImage& out, bool antialias = false,
                         std::vector<int>* image_tops = nullptr, const TextStyle& style = {},
-                        const std::atomic<bool>* cancelled = nullptr);
+                        const std::atomic<bool>* cancelled = nullptr, const PageHints& hints = {});
 
 /**
  * @brief 将竖排正文画成 L8 位图，按文字方向排列各列
@@ -39,14 +46,14 @@ bool RasterPageVerticalTextToL8(const Page& page, const lv_font_t* font, int spa
  * @return 返回已用高度；页面不适配当前布局或没有内容时返回 0
  */
 int EstimatePageTextHeight(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int max_h,
-                           int line_gap = -1);
+                           int line_gap = -1, int above = 0);
 
 /**
  * @brief Monoleaf: how many items, from the first one, start above `visible_h`.
  * @note The rows are those of RasterPageTextToL8 for the whole page, so these items alone give the same pixels there.
  */
 size_t PageItemsAbove(const Page& page, const lv_font_t* font, int spacing_percent, lv_coord_t para_gap, int page_h,
-                      int visible_h, int line_gap = -1);
+                      int visible_h, int line_gap = -1, int above = 0);
 
 /**
  * @brief Monoleaf: the word drawn at (x, y) of the picture that RasterPageTextToL8 makes from the same arguments.

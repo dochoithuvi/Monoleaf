@@ -3,11 +3,13 @@
 #include <esp_log.h>
 #include "ui/apps/book/reader/book_page_work.h"
 #include "business/reader/book_reader_prefs.h"
+#include "business/reader/monoleaf_word_hints.h"
 #include "ui/apps/book/book_font_runtime.h"
 #include "ui/apps/book/book_geom.h"
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
+#include "ui/common/drawing/font/fontpack_lvgl.h"
 
 static constexpr const char* kTag = "ReaderPageWork";
 static std::atomic<ReaderPageResult*> completed{nullptr};
@@ -37,6 +39,14 @@ bool StartReaderPageWork(std::unique_ptr<ReaderPageResult> result) {
     work->style.underline_offset = BookReaderPrefsTextValue(BookTextOption::UnderlineOffset);
     work->style.aa_strength = BookReaderPrefsTextValue(BookTextOption::AaStrength);
     work->style.weight = BookReaderPrefsTextValue(BookTextOption::Weight);
+    work->style.hints = BookReaderPrefsTextValue(BookTextOption::Hints);
+    work->style.hint_room = work->result->cursor->HintRoom();
+    if (work->style.hint_room > 0) {
+        // The letters of the interface, which are in the firmware: no file is read for them.
+        const auto size = static_cast<uint16_t>(ml_hints::HintSize(work->font->line_height));
+        work->hint_font = fontpack_lv_font_get(size, 2);
+        work->hint_list = BookReaderPrefsTextValue(BookTextOption::HintLanguage);
+    }
     work->width = st.reader.viewport_w;
     work->height = st.reader.viewport_h;
     work->vertical = st.reader.session->VerticalWriting();

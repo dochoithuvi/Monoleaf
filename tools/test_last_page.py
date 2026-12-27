@@ -185,6 +185,14 @@ static fs::path File(const std::string& path) {
     return name;
 }
 
+// A name whose page has another file than that of `other`: the folder of a test run is part of it, so by chance (1 of 128) two
+// books would have the same one.
+static std::string Apart(const std::string& name, const std::string& type, const std::string& other) {
+    std::string found = name + type;
+    for (int i = 0; Slot(fs::absolute(found).string()) == Slot(other); ++i) found = name + std::to_string(i) + type;
+    return found;
+}
+
 static std::string Book(const std::string& name, uint32_t block) {
     const std::string path = fs::absolute(name).string();
     std::ofstream(path) << name;
@@ -214,7 +222,7 @@ static void SamePage(const std::unique_ptr<LastPage>& page, const std::string& p
 static void TestStore() {
     fs::create_directory("cache");
     const Bytes first = Page(612, 1090, true), second = Page(612, 1000, false);
-    const std::string a = Book("Truyện Kiều.epub", 5), b = Book("b.txt", 9);
+    const std::string a = Book("Truyện Kiều.epub", 5), b = Book(Apart("b", ".txt", a), 9);
     assert(File(a) != File(b));
     assert(!FindLastPage(a, 2) && !LoadLastPage(a, 2) && !FindLastPage("", 2) && !LoadLastPage("", 2));
     KeepLastPage(nullptr);
@@ -327,7 +335,7 @@ static void TestStore() {
 
 static void TestMemory() {
     const Bytes first = Page(612, 700, true), second = Page(612, 710, true);
-    const std::string a = Book("d.epub", 5), b = Book("e.epub", 6);
+    const std::string a = Book("d.epub", 5), b = Book(Apart("e", ".epub", a), 6);
     // Home shows a book: its page comes into memory, unless the book was read on somewhere else.
     KeepLastPage(Closed(a, 2, first));
     SaveLastPage();
@@ -397,7 +405,7 @@ static void TestMemory() {
 
 static void TestTasks() {
     const Bytes first = Page(612, 300, true), second = Page(612, 310, true);
-    const std::string a = Book("f.epub", 5), b = Book("g.epub", 6);
+    const std::string a = Book("f.epub", 5), b = Book(Apart("g", ".epub", a), 6);
     std::vector<std::thread> tasks;
     std::atomic<int> found{0};
     for (int task = 0; task < 5; ++task) {

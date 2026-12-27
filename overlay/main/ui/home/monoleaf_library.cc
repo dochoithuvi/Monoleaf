@@ -152,6 +152,7 @@ struct LibraryUi {
     bool whole = true;                // nothing that the page shows, except covers, is still being read
     bool recheck = false;             // shown from the prepared list: the card is looked at when the page is on the panel
     int64_t built_us = 0;             // when its objects were made and its covers asked for
+    int64_t hold_us = 0;              // the wait for its first picture that it asked for
     bool timed = false;               // the time until its covers are seen is being taken
     int64_t asked_us = 0;             // when the Library or this page was asked for; 0 once its covers were seen
     lv_timer_t* timer = nullptr;
@@ -926,7 +927,7 @@ static void LoadVisibleCovers() {
     s_cover_control=std::make_shared<CoverControl>();
     job.control=s_cover_control;
     const bool waits=WaitsForCovers(job);
-    if(waits)frame_hold::Begin(kFirstPictureMs);
+    if(waits){frame_hold::Begin(kFirstPictureMs);s.hold_us=frame_hold::until_us.load();}
     job.drawn_first=!waits;
     job.frame=frame_hold::frames.load();
     s.built_us=esp_timer_get_time();
@@ -1871,6 +1872,7 @@ lv_obj_t* MonoleafLibrary_Create() {
             s.recheck = s.filter == 0;  // after the first picture
         } else if (s.filter == 0) {
             frame_hold::Begin(kFirstPictureMs);  // no picture of an empty page while the books are read
+            s.hold_us = frame_hold::until_us.load();
         }
     }
     // While the page is being built. A prepared list is compared with it.
@@ -1888,7 +1890,7 @@ lv_obj_t* MonoleafLibrary_Create() {
             if (lv_event_get_target(e) == s.screen) {
                 s_generation.fetch_add(1);
                 LeaveCoverPage();
-                frame_hold::End();
+                frame_hold::EndOwn(s.hold_us);  // a book that is opened waits for its page by now
                 if (s.screen == lv_screen_active()) frame_hold::SetWhole(false);  // else the mark is the next page's
                 if (s.timer != nullptr) {
                     lv_timer_delete(s.timer);

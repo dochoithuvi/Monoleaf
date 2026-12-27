@@ -38,6 +38,7 @@
 #include "monoleaf_glyph_memo.h"
 #include "monoleaf_kept_book.h"
 #include "monoleaf_last_page.h"
+#include "monoleaf_word_hints.h"
 #include "vertical_text.h"
 #include "hyphenation.h"
 
@@ -709,6 +710,7 @@ void BookSession::ClearTxtIndex() {
     live_preview_hist_.clear();
     txt_mode_ = false;
     txt_as_gb18030_ = false;
+    txt_english_ = false;
     txt_empty_ = false;
     ClearToc();
 }
@@ -1469,7 +1471,24 @@ lv_coord_t BookSession::LayoutLineHeight() const {
 }
 
 TextLineLayout BookSession::LineLayout() const {
-    return MakeTextLineLayout(font_, viewport_h_, line_spacing_percent_, vertical_writing_, text_style_.line_gap);
+    return MakeTextLineLayout(font_, viewport_h_, line_spacing_percent_, vertical_writing_, text_style_.line_gap, HintRoom());
+}
+
+bool BookSession::TakesHints() const {
+    if (vertical_writing_ || page_images_mode_) {
+        return false;
+    }
+    const auto* owner = this;
+    while (owner->navigation_source_) {
+        owner = owner->navigation_source_;
+    }
+    return owner->epub_    ? ml_hints::EnglishBook(owner->epub_->Language(), owner->epub_->Title())
+           : owner->ebook_ ? ml_hints::EnglishBook("", owner->ebook_->Title())
+                           : owner->txt_english_;
+}
+
+int BookSession::HintRoom() const {
+    return text_style_.hints > 0 && font_ != nullptr && TakesHints() ? ml_hints::HintRoom(font_->line_height) : 0;
 }
 
 lv_coord_t BookSession::LayoutGlyphWidth(uint32_t cp) const {
@@ -1544,6 +1563,10 @@ uint32_t BookSession::FontFingerprint() const {
             h = h * 131u + static_cast<uint8_t>(hyph.code[1]);
             h = h * 131u + static_cast<uint32_t>(hyph.size);
         }
+    }
+    if (const int room = HintRoom()) {
+        h = h * 131u + 0x484E5431u;  // Monoleaf: word hints
+        h = h * 131u + static_cast<uint32_t>(room);
     }
     h = h * 131u + static_cast<uint32_t>(viewport_w_);
     h = h * 131u + static_cast<uint32_t>(viewport_h_);
@@ -2350,6 +2373,8 @@ bool BookSession::OpenTxt(const char* path, size_t known_size, const PosFileData
     uint8_t peek[4096];
     const size_t npeek = std::fread(peek, 1, sizeof(peek), fp);
     txt_as_gb18030_ = !LooksLikeUtf8(peek, npeek);
+    txt_english_ = !txt_as_gb18030_ &&
+                   ml_hints::EnglishText(std::string_view(reinterpret_cast<const char*>(peek), npeek));
 
     ESP_LOGI(TAG, "txt encoding=%s bytes=%u", txt_as_gb18030_ ? "GB18030" : "UTF-8", static_cast<unsigned>(sz));
 

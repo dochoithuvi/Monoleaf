@@ -32,5 +32,13 @@ bool BookCoverLoader_LoadBookDetailCover(BookInfo& info, int max_w, int max_h, R
 bool BookCoverLoadSaved(const char* book_path, int max_w, int max_h, RasterImage& out, ThumbnailFit fit,
                         const std::atomic<bool>* abort = nullptr);
 
+/**
+ * @brief Monoleaf: whether a picture of this size can be the cover of a book. Some books name a thin line of their
+ *        decoration as their cover; that is no cover.
+ */
+constexpr bool BookCoverLooksReal(int width, int height) {
+    return width > 0 && height > 0 && width <= 5 * height && height <= 5 * width;
+}
+
 /** @brief Bring a decoded cover to the size of its frame: whole (Contain) or filling it, cropped evenly (Cover). */
 bool BookCoverFitImage(RasterImage& source, int max_w, int max_h, RasterImage& out, ThumbnailFit fit);

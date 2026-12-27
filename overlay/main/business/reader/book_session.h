@@ -110,6 +110,12 @@ public:
         return text_style_;
     }
 
+    /** @brief Monoleaf: pixels above each line for word hints; 0 when they are off or this is no English book. */
+    int HintRoom() const;
+
+    /** @brief Monoleaf: an English book with lines of text across the page. */
+    bool TakesHints() const;
+
     /** @brief 获取当前字体行框的相对疏密百分比 */
     int LineSpacingPercent() const {
         return line_spacing_percent_;
@@ -642,6 +648,7 @@ private:
     // TXT：无目录时流式阅读；旧索引仅用于旧进度的页码到字节位置转换。
     bool txt_mode_ = false; // 仅无目录 TXT 使用逐页流式模式
     bool txt_as_gb18030_ = false;
+    bool txt_english_ = false;  // Monoleaf: by the start of the file, for the word hints
     bool txt_empty_ = false;
     mutable FILE* txt_fp_ = nullptr;
     BookDiskArray<TxtLineRef> txt_lines_;  // SD 行索引，仅缓存固定窗口

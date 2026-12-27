@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 reader = root / "overlay/main/business/reader"
 
 text = (root / "tools/test_text_styles.py").read_text()
-stubs = {}
+stubs = {"reader": reader}
 exec(text[text.index("stubs = {"):text.index('program = r"""')], stubs)
 stubs = stubs["stubs"]
 

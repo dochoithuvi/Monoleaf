@@ -37,16 +37,7 @@ inline const void* lv_font_get_glyph_bitmap(lv_font_glyph_dsc_t* d,lv_draw_buf_t
 inline size_t Utf8Next(const uint8_t* p,size_t n,uint32_t* cp){if(!n)return 0;size_t k=*p<0x80?1:*p<0xE0?2:*p<0xF0?3:4;if(k>n)return 0;uint32_t c=k==1?*p:*p&(0x7F>>k);for(size_t i=1;i<k;++i)c=c<<6|(p[i]&63);*cp=c;return k;}
 """,
     "reader_page_render.h": "#pragma once\n#include \"lvgl.h\"\n#include \"reader_types.h\"\n#include \"text_spacing.h\"\ninline int ParaIndentPadPx(const lv_font_t*,int){return 0;}\n",
-    "page_text_raster.h": r"""#pragma once
-#include <atomic>
-#include "lvgl.h"
-#include "reader_types.h"
-uint8_t ReadingBackgroundPixel(int,int,int,int,int);
-bool RasterPageTextToL8(const Page&,const lv_font_t*,int,lv_coord_t,int,int,int,RasterImage&,bool=false,std::vector<int>* =nullptr,const TextStyle& ={},const std::atomic<bool>* =nullptr);
-bool RasterPageVerticalTextToL8(const Page&,const lv_font_t*,int,lv_coord_t,int,int,int,RasterImage&,bool=false,bool=false,const TextStyle& ={},const std::atomic<bool>* =nullptr);
-int EstimatePageTextHeight(const Page&,const lv_font_t*,int,lv_coord_t,int,int=-1);
-bool PageIsTextOnly(const Page&);
-""",
+    "page_text_raster.h": (reader / "page_text_raster.h").read_text(),
 }
 program = r"""
 #include "html_content.h"
@@ -137,7 +128,7 @@ with tempfile.TemporaryDirectory() as folder:
     for name, text in stubs.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    for name in ("html_content.h", "html_content.cc", "reader_types.h", "monoleaf_text_styles.h", "vertical_text.h",
+    for name in ("html_content.h", "html_content.cc", "reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h",
                  "text_spacing.h", "page_text_raster.cc"):
         shutil.copy(reader / name, folder / name)
     shutil.copy(main / "infra/mono_ink.h", folder / "infra/mono_ink.h")

@@ -83,7 +83,7 @@ static void RenderPreparedPage(ReaderPageJob& work) {
             !result.cursor->IsPageImagesMode()) {
             const size_t count = PageItemsAbove(*page, work.font, result.cursor->LineSpacingPercent(),
                                                 result.cursor->ParaGap(), work.height, work.visible_height,
-                                                work.style.line_gap);
+                                                work.style.line_gap, work.style.hint_room);
             if (count > 0 && count < page->items.size()) {
                 above.items.assign(page->items.begin(), page->items.begin() + static_cast<std::ptrdiff_t>(count));
                 drawn = &above;
@@ -100,6 +100,13 @@ static void RenderPreparedPage(ReaderPageJob& work) {
                                       ? work.width
                                       : PageTextColumnWidth(*page, work.font, work.width, result.cursor->Style());
             SetPreparationStage(ReaderPageStage::kRaster);
+            // Monoleaf: the first page with word hints reads their list; it stays in memory until they are turned off.
+            std::shared_ptr<const ml_hints::List> hint_list;
+            if (work.style.hint_room > 0) {
+                hint_list = ml_hints::UseList(work.hint_list);
+            } else if (work.style.hints == 0) {
+                ml_hints::DropList();
+            }
             const bool raster_ok =
                 work.vertical && PageIsTextOnly(*page)
                     ? RasterPageVerticalTextToL8(*page, work.font, result.cursor->LineSpacingPercent(),
@@ -109,7 +116,7 @@ static void RenderPreparedPage(ReaderPageJob& work) {
                     : RasterPageTextToL8(*drawn, work.font, result.cursor->LineSpacingPercent(),
                                          result.cursor->ParaGap(), result.column_width, work.height,
                                          work.underline, result.raster, work.antialias, &result.image_tops,
-                                         work.style, &cancelled);
+                                         work.style, &cancelled, PageHints{hint_list.get(), work.hint_font});
             if (!raster_ok) {
                 result.raster.Reset();
                 result.image_tops.clear();

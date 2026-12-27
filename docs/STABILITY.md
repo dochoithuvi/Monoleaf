@@ -349,3 +349,30 @@ To record on a device, from the log:
 - Free PSRAM and internal RAM as in 1.8.3, less 24 KB, less 8 KB for the serial port, and less one page picture after a book was left.
 
 Not reached by this: a cover that is seen for the first time has to be decoded (1.2 to 1.6 s in the Library), the first page of a book that was never opened, a page with pictures, and another font or size (1.1 to 1.4 s with the panel in the log of 1.8.2). Nothing above was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## Next version: word hints, and what the log of 1.8.4 showed
+
+**Word hints.** A short meaning in small letters above the rare words of an English book: Aa › Settings › More settings › Word hints, off at first, with Few, Medium or Many of them, in English or Vietnamese. They come from a list on the card (`Dictionaries/Word-Hints-English.hints`, 0.5 MB, 35,336 words; `Word-Hints-Vietnamese.hints`, 1 MB, 51,492 words) that is read once into PSRAM and stays there while hints are on. `tools/build_word_hints.py` makes the lists from WordNet, the Vietnamese Wiktionary and word frequencies.
+
+- With hints off, no line, page or saved place changes: `tools/test_word_hints.py` compares the pixels.
+- With hints on, a line gets room above it, so a page has fewer lines and the pages of a book are counted anew, as after another line spacing. Few, Medium, Many and the language only draw the page again.
+- One meaning for a word, the most common one, not the one that fits the sentence. No hint for names, titles, words in capitals, words that are cut at the end of a line, lines with letters of another language, and the second time on a page. A hint that has no room beside another is left out.
+- Not for vertical text, comics, or books whose language is not English. A book that names no language gets hints when its title (EPUB) or its text (TXT) looks English.
+
+**From the log of 1.8.4** (one device):
+
+- A book opened from the Library was drawn without its text first, because the Library ended the wait for the picture when it was closed. Each page now ends only the wait it asked for.
+- A cover of 194 × 2 points: a thin line was named as the cover of a book. A picture more than five times as long as wide is not taken as a cover any more; the next candidate is.
+- The Fonts sheet needed 1018 to 1218 ms from the tap to the picture, about 200 ms of it for drawing. Another font drew the whole page again, also where the sheet covers it, and with it the sheet. Now only what can be seen of the page is drawn (`tools/test_behind_sheet.py`), and the page behind the lower part of the sheet is left out.
+
+To record on a device, from the log:
+
+- `BookSheet: perf seen tab=1 … render=a/b`: a was 183 to 322 ms in 1.8.4. Ten fonts one after another, both slider ends, each tab, closing the sheet after each: nothing old stays above, beside or under the sheet, and the page is right when it is closed.
+- `BookLayout: perf open seen_ms` for ten books opened from the Library, five of them for the second time.
+- `WordHints: operation=read … ms=`: reading the list, once after the start; and the page turns with Many, compared with Off (`ReaderWork: page preparation … raster=`).
+- Hints with a serif and a sans font, at the smallest and the largest size, upright and in landscape, with Crisp text and with anti-aliasing. The letters are readable and touch neither the line above nor their word.
+- Turning hints on and off in the middle of a book: the same sentence is on the page, bookmarks and the place on a KOReader server too.
+- A long press on a word under a hint still opens the dictionary with that word.
+- Free PSRAM with a list in memory and a large book with pictures; the card taken out while a list is chosen.
+
+Not done: hints by how a word is used in its sentence, hiding single words, and several languages at once. Nothing above was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

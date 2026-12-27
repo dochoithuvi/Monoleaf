@@ -235,7 +235,10 @@ static HeroCache s_hero;
 static bool LoadSavedCover(const std::string& path, int max_w, int max_h, RasterImage& out) {
     char sidecar[SD_FILE_PATH_CAPACITY];
     if (!BookCoverSidecarPath(path.c_str(), sidecar, sizeof(sidecar)) || access(sidecar, R_OK) != 0) return false;
-    if (DecodeImageFileToL8(sidecar, max_w, max_h, out) && !out.empty()) return true;
+    if (DecodeImageFileToL8(sidecar, max_w, max_h, out) && !out.empty()) {
+        if (BookCoverLooksReal(out.width, out.height)) return true;
+        DeleteBookCoverSidecar(path.c_str());  // saved by a version that took a line for a cover
+    }
     out.Reset();
     return false;
 }

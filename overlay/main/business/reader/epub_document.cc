@@ -9,6 +9,7 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include "book_cover_sidecar.h"
 #include "epub_document.h"
 #include "infra/diagnostics/firmware_memory.h"
 
@@ -672,7 +673,37 @@ bool EpubDocument::DecodeCoverImageToL8(int max_w, int max_h, RasterImage& out, 
     if (cover_href_.empty()) {
         return false;
     }
-    return DecodeItemImageToL8(cover_href_.c_str(), max_w, max_h, out, abort);
+    if (!DecodeItemImageToL8(cover_href_.c_str(), max_w, max_h, out, abort)) {
+        return false;
+    }
+    if (BookCoverLooksReal(out.width, out.height)) {
+        return true;
+    }
+    // Monoleaf: the book names a thin line as its cover. Its largest picture that is called a cover, if there is one.
+    out.Reset();
+    std::string best;
+    size_t best_size = 0;
+    for (const auto& [id, href] : manifest_) {
+        const std::string name = text_styles::Lower(href.substr(href.rfind('/') + 1));
+        const auto ends = [&name](const char* end) {
+            const size_t n = std::strlen(end);
+            return name.size() > n && name.compare(name.size() - n, n, end) == 0;
+        };
+        size_t size = 0;
+        if (href != cover_href_ && (ends(".jpg") || ends(".jpeg") || ends(".png")) &&
+            (name.find("cover") != std::string::npos || text_styles::Lower(id).find("cover") != std::string::npos) &&
+            zip_.GetUncompressedSize(href.c_str(), &size) && size > best_size) {
+            best = href;
+            best_size = size;
+        }
+    }
+    cover_href_ = best;  // none: it is remembered as a book without a cover
+    if (!best.empty() && DecodeItemImageToL8(best.c_str(), max_w, max_h, out, abort) &&
+        BookCoverLooksReal(out.width, out.height)) {
+        return true;
+    }
+    out.Reset();
+    return false;
 }
 
 void EpubDocument::LoadSheets() {

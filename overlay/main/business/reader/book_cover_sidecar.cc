@@ -97,6 +97,9 @@ bool BookCoverSidecarAdequate(const char* book_path, int need_w, int need_h) {
     if (!PeekRasterFileSize(sidecar, &w, &h)) {
         return false;
     }
+    if (!BookCoverLooksReal(w, h)) {
+        return false;
+    }
     if (std::strstr(sidecar, ".a2i1")) {
         return !kGrayCover;
     }
@@ -178,7 +181,7 @@ bool SaveBookCoverSidecar(const char* book_path) {
 }
 
 bool SaveBookCoverSidecarFromL8(const char* book_path, const RasterImage& l8) {
-    if (book_path == nullptr || book_path[0] == '\0' || l8.empty()) {
+    if (book_path == nullptr || book_path[0] == '\0' || l8.empty() || !BookCoverLooksReal(l8.width, l8.height)) {
         return false;
     }
     if (!IsUnderBooksDir(book_path)) {
@@ -260,6 +263,7 @@ static bool LoadCoverFromDocument(BookInfo& info, RasterImage& auth_out, bool& u
         const bool ok = doc.DecodeCoverImageToL8(kCoverSidecarTargetW, kCoverSidecarTargetH, auth_out, abort);
         if (!ok) {
             auth_out.Reset();
+            unavailable = doc.CoverHref().empty();  // what it names is no cover
         }
         doc.Close();
         return ok;
@@ -280,7 +284,8 @@ static bool LoadCoverFromDocument(BookInfo& info, RasterImage& auth_out, bool& u
         const bool ok =
             doc.LoadCoverBytes(bytes) && !bytes.empty() && !(abort && abort->load()) &&
             DecodeImageToL8(bytes.data(), bytes.size(), kCoverSidecarTargetW, kCoverSidecarTargetH, auth_out,
-                            CoverLoadCancelled, const_cast<std::atomic<bool>*>(abort));
+                            CoverLoadCancelled, const_cast<std::atomic<bool>*>(abort)) &&
+            BookCoverLooksReal(auth_out.width, auth_out.height);
         if (!ok) {
             auth_out.Reset();
         }
@@ -412,7 +417,7 @@ bool BookCoverLoadSaved(const char* book_path, int max_w, int max_h, RasterImage
            BuildSidecarPath(book_path, sidecar, sizeof(sidecar), true) && access(sidecar, R_OK) == 0 &&
            DecodeImageFileToL8(sidecar, kCoverSidecarTargetW, kCoverSidecarTargetH, source, CoverLoadCancelled,
                                const_cast<std::atomic<bool>*>(abort)) &&
-           !source.empty() && SavedCoverIsEnough(source, max_w, max_h, fit) &&
+           !source.empty() && BookCoverLooksReal(source.width, source.height) && SavedCoverIsEnough(source, max_w, max_h, fit) &&
            FitBookCover(source, max_w, max_h, out, fit, abort) && !out.empty();
 }
 
@@ -442,7 +447,10 @@ bool BookCoverLoader_LoadBookDetailCover(BookInfo& info, int max_w, int max_h, R
         if (in_library && BuildSidecarPath(info.path.c_str(), sidecar, sizeof(sidecar), true) &&
             access(sidecar, R_OK) == 0 &&
             decode(sidecar, kCoverSidecarTargetW, kCoverSidecarTargetH, source)) {
-            if (SavedCoverIsEnough(source, max_w, max_h, fit)) {
+            if (!BookCoverLooksReal(source.width, source.height)) {
+                source.Reset();
+                DeleteBookCoverSidecar(info.path.c_str());  // saved by a version that took a line for a cover
+            } else if (SavedCoverIsEnough(source, max_w, max_h, fit)) {
                 return FitBookCover(source, max_w, max_h, out, fit, abort);
             }
         }

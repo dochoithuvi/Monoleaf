@@ -10,7 +10,7 @@
  *   file|<file name>|<bytes>|<SHA-256, 64 lower-case hex digits>
  *
  * A dictionary is one StarDict set: its .dict, .idx and .ifo, in this order. The .ifo comes last because a set without
- * it is not looked at, so half a download is never used.
+ * it is not looked at, so half a download is never used. A family of one .hints file is a list of word hints.
  * Lines with another first word are skipped, so that a later list can say more. Plain C++, tested on a host.
  */
 #include <cstdint>
@@ -40,6 +40,7 @@ struct Family {
     std::string note;
     std::vector<File> files;
     std::string set;  // dictionaries: where the set is on the card, below its folder and without the extension
+    bool hints = false;  // no dictionary but a list of word hints, without a set
 
     uint32_t Bytes() const {
         uint32_t total = 0;
@@ -58,7 +59,8 @@ inline bool SafeFileName(std::string_view name, Shelf shelf = Shelf::kFonts) {
     }
     const std::string_view extension = name.substr(dot);
     if (shelf == Shelf::kFonts ? extension != ".ttf" && extension != ".otf"
-                               : extension != ".dict" && extension != ".idx" && extension != ".ifo") {
+                               : extension != ".dict" && extension != ".idx" && extension != ".ifo" &&
+                                     extension != ".hints") {
         return false;
     }
     for (char c : name.substr(0, dot)) {
@@ -76,6 +78,13 @@ inline bool IsWholeSet(const std::vector<File>& files) {
     }
     const std::string stem = files[0].name.substr(0, files[0].name.find('.'));
     return files[0].name == stem + ".dict" && files[1].name == stem + ".idx" && files[2].name == stem + ".ifo";
+}
+
+/** @brief Whether this is a list of word hints. */
+inline bool IsHints(const std::vector<File>& files) {
+    constexpr std::string_view kEnd = ".hints";
+    return files.size() == 1 && files[0].name.size() > kEnd.size() &&
+           files[0].name.compare(files[0].name.size() - kEnd.size(), kEnd.size(), kEnd) == 0;
 }
 
 /** @brief Read a list. A family with a line that is not understood is left out whole. False: not a list of this shelf. */
@@ -102,8 +111,9 @@ inline bool ParseCatalog(std::string_view text, std::vector<Family>& out, Shelf 
     bool good = false;
     const auto finish = [&] {
         if (shelf == Shelf::kDictionaries && good) {
-            good = IsWholeSet(family.files);
-            family.set = good ? family.files[0].name.substr(0, family.files[0].name.find('.')) : std::string();
+            family.hints = IsHints(family.files);
+            good = family.hints || IsWholeSet(family.files);
+            family.set = good && !family.hints ? family.files[0].name.substr(0, family.files[0].name.find('.')) : std::string();
         }
         if (good && !family.files.empty() && out.size() < kMaxFamilies) {
             out.push_back(std::move(family));

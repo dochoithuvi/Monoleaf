@@ -32,8 +32,19 @@ inline void Begin(uint32_t ms) {
     if (until_us.load() <= now) until_us.store(now + static_cast<int64_t>(ms) * 1000);
 }
 
+/** @brief UI task: a new page waits at most `ms` from now, whatever the page before it was still waiting for. */
+inline void Restart(uint32_t ms) { until_us.store(esp_timer_get_time() + static_cast<int64_t>(ms) * 1000); }
+
 /** @brief UI task: draw at the next round. */
 inline void End() { until_us.store(0); }
+
+/**
+ * @brief UI task: a page that goes away ends the wait it asked for, `own` being until_us after its Begin(). The next page
+ *        is there before the old one is deleted, and its wait must stay.
+ */
+inline void EndOwn(int64_t own) {
+    if (own != 0) until_us.compare_exchange_strong(own, 0);
+}
 
 /**
  * @brief UI task: the next frame is complete. The panel then does not wait the 60 ms in which the status updates of a page

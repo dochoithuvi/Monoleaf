@@ -15,6 +15,7 @@
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/monoleaf_font_store.h"
 #include "business/reader/monoleaf_stardict.h"
+#include "business/reader/monoleaf_word_hints.h"
 #include "business/reader/page_text_raster.h"
 #include "infra/monoleaf_perf.h"
 #include "infra/monoleaf_status_prefs.h"
@@ -293,9 +294,11 @@ bool HoldWord(lv_point_t point) try {
     lv_area_t area;
     lv_obj_get_coords(reader.text_raster_image, &area);
     TextWordHit hit;
+    auto style = reader.session->Style();
+    style.hint_room = reader.session->HintRoom();
     if (!page || !TextWordAt(*page, BookFont(), reader.session->LineSpacingPercent(), reader.session->ParaGap(),
                              lv_area_get_width(&area), reader.viewport_h, point.x - area.x1, point.y - area.y1, hit,
-                             reader.session->Style(), CopyNeighbourPage)) {
+                             style, CopyNeighbourPage)) {
         return false;
     }
     auto lookup = std::make_unique<Lookup>();
@@ -369,6 +372,7 @@ void DictionaryLookForFiles() {
                 }
                 Dictionary().Use(std::move(files));
                 s_available.store(found);
+                ml_hints::LookForLists();
             } catch (const std::bad_alloc&) {
                 ESP_LOGW(kTag, "operation=find result=no_memory");
             }

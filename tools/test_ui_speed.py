@@ -159,7 +159,7 @@ assert fit.count("lv_text_get_size(") == 1
 
 # A book from the card and the list of fonts come in one picture, when they are quick enough.
 hold = read("ui/apps/book/reader/book_layout_debounce.cc")
-assert "frame_hold::Begin(kept ? kOpenPictureHoldMs : kReadPictureHoldMs);" in hold
+assert "frame_hold::Restart(kept ? kOpenPictureHoldMs : kReadPictureHoldMs);" in hold
 assert int(re.search(r"kReadPictureHoldMs = (\d+)", hold)[1]) <= 1000
 lists = read("ui/apps/book/settings/book_font_multi.cc")
 assert int(re.search(r"kFontListHoldMs = (\d+)", lists)[1]) <= 700

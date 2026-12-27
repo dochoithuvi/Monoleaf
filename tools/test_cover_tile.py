@@ -12,6 +12,7 @@ assert "MlCoverTileRemove(book_path);" in sidecar[sidecar.index("void DeleteBook
 
 TEST = r'''
 #include "business/reader/monoleaf_cover_tile.h"
+#include "business/reader/book_cover_sidecar.h"
 #include <cassert>
 #include <cstdio>
 #include <filesystem>
@@ -52,6 +53,11 @@ int main() {
     k = key(path); k.width = 69; k.height = 82; k.fit = ThumbnailFit::Contain;
     assert(MlCoverTileSave(k, small) && MlCoverTileLoad(k, out) && out.width == 50 && out.height == 82);
     Only(); assert(!MlCoverTileExists(key(path)));  // one for each book
+    // A line that a book names as its cover, saved by an earlier version, is not shown.
+    RasterImage line; line.width = 69; line.height = 2; line.pixels.assign(69 * 2, 0);
+    assert(MlCoverTileSave(k, line) && !MlCoverTileLoad(k, out) && !MlCoverTileExists(k) && MlCoverTileSave(k, small));
+    static_assert(!BookCoverLooksReal(194, 2) && !BookCoverLooksReal(2, 194) && !BookCoverLooksReal(0, 0) &&
+                  BookCoverLooksReal(404, 592) && BookCoverLooksReal(300, 300) && BookCoverLooksReal(600, 300));
     MlCoverTileRemove(path); assert(!MlCoverTileExists(k)); MlCoverTileRemove(path);
     assert(!MlCoverTileSave(k, RasterImage{}));
     std::puts("PASS cover tiles: read back as saved, outdated and damaged ones not used");
@@ -73,6 +79,9 @@ enum class ThumbnailFit : uint8_t { Contain, Cover };
     for name, text in stubs.items():
         (tmp / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp / name).write_text(text)
+    real = (ROOT / "business/reader/book_cover_sidecar.h").read_text()
+    (tmp / "business/reader/book_cover_sidecar.h").write_text(
+        "#pragma once\n" + real[real.index("constexpr bool BookCoverLooksReal("):].split("\n}\n")[0] + "\n}\n")
     for name in ("h", "cc"):
         (tmp / f"business/reader/monoleaf_cover_tile.{name}").write_text(
             (ROOT / f"business/reader/monoleaf_cover_tile.{name}").read_text())

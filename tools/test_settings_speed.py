@@ -20,7 +20,7 @@ sheet = (book / "settings/book_settings_sheet.cc").read_text()
 frame_hold = (main / "ui/common/drawing/adapter/monoleaf_frame_hold.h").read_text()
 
 styles_test = (Path(__file__).with_name("test_text_styles.py")).read_text()
-space = {}
+space = {"reader": Path(__file__).resolve().parents[1] / "overlay/main/business/reader"}
 exec(styles_test[styles_test.index("stubs = {"):styles_test.index('program = r"""')], space)
 stubs = space["stubs"]
 
@@ -173,6 +173,11 @@ int main(){
     assert(mlperf::taps.size()==2&&mlperf::taps[1]==std::make_pair(mlperf::Stat::TapText,int64_t{1070000}));
     // A book from the card may take longer than one from memory before "Opening" is drawn.
     HoldOpeningPicture(true);now_us+=701000;assert(!frame_hold::Active());
+    // From the Library: its own wait is replaced, and does not end the book's when the page is deleted afterwards.
+    frame_hold::Begin(500);const int64_t library=frame_hold::until_us.load();now_us+=100000;
+    HoldOpeningPicture(false);frame_hold::EndOwn(library);now_us+=990000;assert(frame_hold::Active());
+    frame_hold::End();frame_hold::Begin(500);frame_hold::EndOwn(0);assert(frame_hold::Active());
+    frame_hold::EndOwn(frame_hold::until_us.load());assert(!frame_hold::Active());ShowLayoutPicture("text");frame_hold::TakeWhole();
     HoldOpeningPicture(false);now_us+=999000;assert(frame_hold::Active());now_us+=2000;assert(!frame_hold::Active());ShowLayoutPicture("text");
     sheets=0;frame_hold::TakeWhole();
     (void)s_layout_delay_ms;(void)kLayoutTouchRetryMs;
@@ -202,7 +207,6 @@ above_program = r"""
 #include <cstring>
 #include <iostream>
 #include <random>
-size_t PageItemsAbove(const Page&,const lv_font_t*,int,lv_coord_t,int,int,int=-1);
 static lv_font_t font{24,6,[](const lv_font_t* f,lv_font_glyph_dsc_t* d,uint32_t c){*d={f,12,uint16_t(c==' '?0:8),uint16_t(c==' '?0:16+c%7),2,int16_t(c%5==0?-6:0),c};return true;},
     [](lv_font_glyph_dsc_t* d,lv_draw_buf_t* b)->const void*{for(int y=0;y<d->box_h;++y)std::memset(b->data+y*b->header.stride,60+(d->cp*37+y*11)%196,d->box_w);return b;},nullptr};
 int main(){
@@ -244,7 +248,7 @@ with tempfile.TemporaryDirectory(prefix="monoleaf-settings-") as directory:
     for name, text in stubs.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    for name in ("reader_types.h", "monoleaf_text_styles.h", "vertical_text.h", "text_spacing.h", "page_text_raster.cc"):
+    for name in ("reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "text_spacing.h", "page_text_raster.cc"):
         shutil.copy(reader / name, folder / name)
     shutil.copy(main / "infra/mono_ink.h", folder / "infra/mono_ink.h")
     with ThreadPoolExecutor(4) as pool:

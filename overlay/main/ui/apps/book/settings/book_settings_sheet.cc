@@ -71,6 +71,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "assets/lang_config.h"
 #include "business/reader/book_reader_prefs.h"
 #include "business/reader/hyphenation.h"
+#include "business/reader/monoleaf_word_hints.h"
 #include "business/reader/book_bookmark_jobs.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/page_lifecycle.h"
@@ -537,6 +538,7 @@ enum BookSettingsSheetSettingsPage {
     kSettingsSpacing,
     kSettingsUnderline,
     kSettingsTurning,
+    kSettingsHints,
     kSettingsFooterCustom,
     kAtelierAdvanced,
 };
@@ -645,9 +647,18 @@ static const char* SettingsPageTitle(int page) {
             return LangString_BOOK_UNDERLINE;
         case kSettingsTurning:
             return LangString_BOOK_TURN_TITLE;
+        case kSettingsHints:
+            return "Word hints";
         default:
             return LangString_BOOK_READING_SETTINGS;
     }
+}
+
+// The language the hints are in: the chosen one, or the one that is on the card.
+static int HintLanguage() {
+    const int chosen = BookReaderPrefsTextValue(BookTextOption::HintLanguage);
+    const unsigned lists = ml_hints::ListsOnCard();
+    return lists == 0 || (lists >> chosen & 1) != 0 ? chosen : 1 - chosen;
 }
 
 static int TextValue(BookTextOption option) {
@@ -1271,9 +1282,7 @@ static void AtelierFormatValue(char* buf,size_t len,int option,int value){
     else std::snprintf(buf,len,"%d",value);
 }
 // The lines stay where they are: only the page is drawn again, and of it only what is above the sheet for now.
-static void ApplyTextWeight(int value){
-    if(value==TextValue(BookTextOption::Weight))return;
-    BookReaderPrefsSetTextValue(BookTextOption::Weight,value);
+static void DrawTextAgain(){
     if(DeferComicTextSetting())return;
     auto& reader=Book_State().reader;
     CancelReaderPageWork();
@@ -1284,6 +1293,11 @@ static void ApplyTextWeight(int value){
     HoldLayoutPicture();  // the number and the text come in one picture
     reader.text_outdated=false;
     RequestRenderReaderPage();
+}
+static void ApplyTextWeight(int value){
+    if(value==TextValue(BookTextOption::Weight))return;
+    BookReaderPrefsSetTextValue(BookTextOption::Weight,value);
+    DrawTextAgain();
 }
 // Monoleaf: one commit path for the slider and its - / + buttons.
 static void AtelierApply(int option,int value){
@@ -1300,6 +1314,46 @@ static void AtelierApply(int option,int value){
         BookReaderPrefsSetTextValue(static_cast<BookTextOption>(option),value);
         ScheduleLayoutApply(false);
     }
+}
+// Monoleaf: short meanings above rare words. Turning them on or off gives each line another height; how many there are and
+// their language change only what is drawn.
+static const char* const* HintAmounts(){
+    static const char* names[]={nullptr,"Few","Medium","Many"};
+    static_assert(sizeof(names)/sizeof(names[0])==ml_hints::kMostHints+1);
+    names[0]=LangString_COMMON_OFF;
+    return names;
+}
+static void SheetHintAmount(lv_event_t* event){
+    lv_event_stop_bubbling(event);
+    const int amount=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    const int before=TextValue(BookTextOption::Hints);
+    if(amount==before)return;
+    if(amount>0&&ml_hints::ListsOnCard()==0){
+        ScreenShowToast("First get a list of word hints: Settings › Home & library › Get dictionaries.");
+        return;
+    }
+    BookReaderPrefsSetTextValue(BookTextOption::Hints,amount);
+    RequestSettingsSheetPaint();
+    const auto& session=Book_State().reader.session;
+    if(!session||!session->IsOpen())return;
+    if((amount==0)==(before==0)){
+        if(session->HintRoom()>0)DrawTextAgain();
+        return;
+    }
+    ScheduleLayoutApply(false);
+}
+static void SheetHintLanguage(lv_event_t* event){
+    lv_event_stop_bubbling(event);
+    const int language=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    if(language==HintLanguage())return;
+    if((ml_hints::ListsOnCard()>>language&1)==0){
+        ScreenShowToast("This list is not on the memory card: Settings › Home & library › Get dictionaries.");
+        return;
+    }
+    BookReaderPrefsSetTextValue(BookTextOption::HintLanguage,language);
+    RequestSettingsSheetPaint();
+    const auto& session=Book_State().reader.session;
+    if(session&&session->IsOpen()&&session->HintRoom()>0)DrawTextAgain();
 }
 static int AtelierValue(int option){
     return option==kAdjustFont?BookReaderPrefsFontSize():option==kAtelierMarginSlider?BookReaderPrefsMarginPreset()
@@ -1584,8 +1638,10 @@ static void BuildSheetSettings(lv_obj_t* body) {
         return;
     }
     if (page == kSettingsHome || page == kAtelierAdvanced) {
+        ConfigureSheetScroll(body);  // in landscape the last cards are below the edge
         const int pages[] = {kSettingsRotation, kSettingsFooter,  kSettingsTapZones,  kSettingsBackground,
-                             kSettingsWriting,  kSettingsSpacing, kSettingsUnderline, kSettingsTurning};
+                             kSettingsWriting,  kSettingsSpacing, kSettingsUnderline, kSettingsTurning,
+                             kSettingsHints};
         const char* bars[] = {"Minimal", LangString_COMMON_OFF, "Classic", "Full"};
         const int bar = ReadingPreset();
         const char* orientation =
@@ -1607,13 +1663,14 @@ static void BuildSheetSettings(lv_obj_t* body) {
             BookReaderPrefsUnderlineMode() == 0   ? LangString_BOOK_TAP_ZONE_NONE
             : BookReaderPrefsUnderlineMode() == 1 ? LangString_BOOK_UNDERLINE_SOLID
                                                   : LangString_BOOK_UNDERLINE_DASHED,
-            SheetTurnSummary()};
+            SheetTurnSummary(),
+            HintAmounts()[std::clamp(TextValue(BookTextOption::Hints), 0, ml_hints::kMostHints)]};
         // Two wide cards per row: full titles, large type, easy to hit.
         const int gap = UiSx(12), card_w = (width - gap) / 2;
         const int card_h = std::max<int>(UiSy(104), UiFont(UiFontRole::Emphasis)->line_height +
                                                         Book_ItemFont()->line_height + UiSy(36));
         lv_obj_set_layout(body, LV_LAYOUT_NONE);
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < static_cast<int>(sizeof(pages) / sizeof(pages[0])); ++i) {
             auto* card = SheetButton(body, "", card_w, card_h, SettingsNavigate, pages[i], false, UiSx(14));
             lv_obj_set_pos(card, (i % 2) * (card_w + gap), (i / 2) * (card_h + gap));
             auto* title = lv_obj_get_child(card, 0);
@@ -1748,6 +1805,19 @@ static void BuildSheetSettings(lv_obj_t* body) {
         AddSwitchRow(body, LangString_BOOK_AUTO_TURN, SheetAutoTurnToggle, column);
         AddNumericRow(body, LangString_BOOK_TURN_INTERVAL, kAdjustAutoTurn, BookReaderPrefsAutoTurnSeconds(),
                       BOARD_READER_AUTO_TURN_MIN_SECONDS, BOARD_READER_AUTO_TURN_MAX_SECONDS, 1, true, column);
+    } else if (page == kSettingsHints) {
+        const int amounts[] = {0, 1, 2, 3};
+        SettingsRow(body, "Hints on a page", 4, HintAmounts(), SheetHintAmount, amounts, TextValue(BookTextOption::Hints));
+        const char* languages[] = {"English", "Vietnamese"};
+        const int values[] = {0, 1};
+        SettingsRow(body, "Hints in", ml_hints::kLists, languages, SheetHintLanguage, values, HintLanguage());
+        const auto& session = Book_State().reader.session;
+        const bool other = session && session->IsOpen() && !session->TakesHints();
+        auto* note = SheetLabel(body, other ? "This book is not in English, or has no lines of text across the page: it gets no hints."
+                                            : "A short meaning above rare words of English books. The lines are further apart.",
+                                Book_ItemFont());
+        lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(note, width);
     }
 }
 
@@ -3300,11 +3370,12 @@ void ResizeReadingBottomSheet() {
     const int status_h = st.reader.status_h > 0 ? st.reader.status_h : 40;
     const int available = std::max<int>(1, LV_VER_RES - status_h);
     const int height = std::min<int>(desired, std::min(limit, available));
-    // Monoleaf: a sheet of the whole height reaches the edges of the screen, with the same room for what is on it, and has no
-    // round corners. LVGL then knows that nothing behind it can be seen; before, the page of the book was drawn first, in
-    // every picture of the sheet, and covered. Nothing on the sheet reaches into a corner, so none has to be cut off either.
+    // Monoleaf: the sheet reaches the edges of the screen, with the same room for what is on it, and has no round corners when
+    // it has the whole height. LVGL then knows that nothing behind it can be seen; before, the page of the book was drawn
+    // first, in every picture of the sheet, and covered. Nothing on the sheet reaches into a corner, so none has to be cut off
+    // either. The Fonts sheet lets the page be seen above it: there this holds below its corners.
     const bool covers = height == available;
-    const int side = covers ? kReadingCardSideInset : 0;
+    const int side = kReadingCardSideInset;
     if (lv_obj_get_style_pad_left(sheet, LV_PART_MAIN) != side || lv_obj_get_style_pad_right(sheet, LV_PART_MAIN) != side) {
         lv_obj_set_style_pad_hor(sheet, side, 0);
     }
@@ -3312,7 +3383,7 @@ void ResizeReadingBottomSheet() {
     if (lv_obj_get_style_radius(sheet, LV_PART_MAIN) != radius) {
         lv_obj_set_style_radius(sheet, radius, 0);
     }
-    const int width = std::max<int>(1, LV_HOR_RES - 2 * (kReadingCardSideInset - side));
+    const int width = LV_HOR_RES;
     if (lv_obj_get_style_width(sheet, LV_PART_MAIN) != width || lv_obj_get_style_height(sheet, LV_PART_MAIN) != height) {
         lv_obj_set_size(sheet, width, height);
     }
@@ -3614,6 +3685,10 @@ bool RefreshReadingSheetInPlace() {
             selected = static_cast<int>(s_margin_option);
         } else if (binding.event == TextChoice) {
             selected = TextValue(BookTextOption::Indent);
+        } else if (binding.event == SheetHintAmount) {
+            selected = TextValue(BookTextOption::Hints);
+        } else if (binding.event == SheetHintLanguage) {
+            selected = HintLanguage();
         } else {
             continue;
         }

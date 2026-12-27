@@ -46,6 +46,8 @@ struct ReaderPageJob {
     int text_left = 0, text_top = 0;                        // 正文屏幕坐标
     int screen_width = 0, screen_height = 0;                // 整页背景尺寸
     int visible_height = 0;  // Monoleaf: text above the open sheet; 0 draws the whole page
+    const lv_font_t* hint_font = nullptr;  // Monoleaf: built-in letters for word hints
+    int hint_list = 0;                     // Monoleaf: the language they are in, see ml_hints::UseList
     TextStyle style;                                        // 布局快照及本次绘制的装饰参数
     std::shared_ptr<RasterImage> background_image;          // 页面准备期间保持背景存活
     bool antialias = false, vertical = false, rtl = false;  // 抗锯齿、竖排和列方向

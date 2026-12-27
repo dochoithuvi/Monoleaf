@@ -23,6 +23,7 @@
 #include "business/reader/text_encoding.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
+#include "ui/common/drawing/adapter/monoleaf_quiet_build.h"
 #include "ui/common/drawing/display_orient.h"
 #include "ui/common/drawing/font/epdfont.h"
 #include "ui/apps/book/book_font_runtime.h"
@@ -481,6 +482,11 @@ void RenderReaderPage() {
         s_reader_first_paint = false;
         return;
     }
+    // Monoleaf: another font is seen above the sheet it was chosen on. The sheet itself is not drawn again for it.
+    QuietBehind behind(st.reader.read_scr, st.reader.read_chrome == BookUiState::ReadChrome::kSettings &&
+                                                   !s_reader_first_paint && st.reader.read_scr == lv_screen_active()
+                                               ? st.settings.settings_sheet
+                                               : nullptr);
     UpdateReadFooter();
     // Loading/errors/TOC stay binary; opt into text gray only when a page exists.
     // Monoleaf 1.5.0: with Sharp UI text on, the TOC and messages keep their grey edges too.
@@ -518,6 +524,7 @@ void RenderReaderPage() {
         !st.reader.opening.load() && !st.reader.layout_busy.load() && !chapter_relayout) {
         ESP_LOGW(TAG, "viewport mismatch session=%dx%d ui=%dx%d → relayout", static_cast<int>(vw), static_cast<int>(vh),
                  static_cast<int>(st.reader.viewport_w), static_cast<int>(st.reader.viewport_h));
+        behind.End();
         ApplyReaderLayoutLive(false);
         return;
     }
@@ -536,6 +543,7 @@ void RenderReaderPage() {
 
     auto prepared = TakeReaderPageResult();
     if (!prepared) {
+        behind.End();
         RequestReaderNavigation(BookSession::NavigationKind::kRefresh);
         return;
     }
@@ -548,20 +556,24 @@ void RenderReaderPage() {
 
     // Monoleaf: the picture that waited for this text can be shown, whichever way it is drawn below.
     struct LayoutPictureOnExit {
+        QuietBehind& behind;
         bool drawn = true;
         ~LayoutPictureOnExit() {
+            behind.End();  // what the sheet has to change comes now
             if (drawn) ShowLayoutPicture("text");
         }
-    } layout_picture;
+    } layout_picture{behind};
     ReaderPageDrawn(false);
     st.reader.text_outdated = prepared->partial;
     if (prepared->partial && st.reader.session->HasCurrentPagePreview()) {
         // The rest of the page is drawn now, behind the sheet, so that it is there when the sheet is closed.
-        RequestReaderNavigation(BookSession::NavigationKind::kRefresh);
+        behind.Openly([] { RequestReaderNavigation(BookSession::NavigationKind::kRefresh); });
     }
 
-    CancelPageImageLoad();
-    CloseDictionaryCard();  // Monoleaf: its word was on the page that goes away
+    behind.Openly([] {
+        CancelPageImageLoad();
+        CloseDictionaryCard();  // Monoleaf: its word was on the page that goes away
+    });
     const Page* page = st.reader.session->CurrentPageData();
     const bool reuse_raster =
         page && !page_images && prepared->background_mode == 0 && PageIsTextOnly(*page) &&
@@ -746,7 +758,8 @@ void RenderReaderPage() {
     Book_DisableScroll(col);
 
     const auto lines =
-        MakeTextLineLayout(book_font, content_h, spacing_percent, false, st.reader.session->Style().line_gap);
+        MakeTextLineLayout(book_font, content_h, spacing_percent, false, st.reader.session->Style().line_gap,
+                           st.reader.session->HintRoom());
     lv_obj_set_style_text_letter_space(col, st.reader.session->Style().letter_gap, 0);
     int row_index = 0;
     bool prev_chapter_title = false;

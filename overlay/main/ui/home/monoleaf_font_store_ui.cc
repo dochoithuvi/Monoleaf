@@ -50,6 +50,9 @@ const ShelfText& Text(Shelf shelf) {
     return shelf == Shelf::kFonts ? fonts : dictionaries;
 }
 
+constexpr const char* kHintsReady = " are ready. Turn them on in a book: Aa › Settings › More settings › Word hints.";
+constexpr const char* kHintsOnCard = "Turn them on in a book: Aa › Settings › More settings › Word hints.";
+
 struct RowUi {
     lv_obj_t* row = nullptr;
     lv_obj_t* title = nullptr;
@@ -95,7 +98,8 @@ bool Downloading(const ml_fonts::Family& family) {
 
 // The dictionary that words are looked up in.
 bool Used(int index) {
-    return s.shelf == Shelf::kDictionaries && s.list.installed[index] && s.list.families[index].set == s.list.used;
+    return s.shelf == Shelf::kDictionaries && s.list.installed[index] && !s.list.families[index].hints &&
+           s.list.families[index].set == s.list.used;
 }
 
 void SetEnabled(lv_obj_t* obj, bool enabled) {
@@ -108,7 +112,7 @@ void RenderRow(RowUi& row, int index) {
     const bool active = Downloading(family);
     const bool failed = !active && s.shelf == s_failed_shelf && family.name == s_failed_family;
     // A dictionary that is there and not used can be chosen; the check mark is on the one in use.
-    const bool choice = s.shelf == Shelf::kDictionaries && s.list.installed[index] && !Used(index);
+    const bool choice = s.shelf == Shelf::kDictionaries && s.list.installed[index] && !Used(index) && !family.hints;
     char meta[160];
     if (failed) {
         std::snprintf(meta, sizeof(meta), "Not saved: %s", s_failed_reason.c_str());
@@ -224,10 +228,13 @@ void ApplyInstall(void* data) {
         const auto& result = event->result;
         s_family.clear();
         if (result.ok) {
-            if (event->shelf == Shelf::kDictionaries) {
+            const bool hints = event->shelf == Shelf::kDictionaries && event->set.empty();
+            if (hints) {
+                DictionaryLookForFiles();  // finds the lists of word hints as well
+            } else if (event->shelf == Shelf::kDictionaries) {
                 UseDictionary(event->set);
             }
-            const std::string text = event->family + Text(event->shelf).ready;
+            const std::string text = event->family + (hints ? kHintsReady : Text(event->shelf).ready);
             ScreenShowToast(text.c_str());
         } else if (result.cancelled) {
             ScreenShowToast("Download cancelled");
@@ -306,7 +313,9 @@ void OnRow(lv_event_t* e) {
         return;
     }
     if (s.list.installed[index]) {
-        if (s.shelf == Shelf::kFonts) {
+        if (family.hints) {
+            ScreenShowToast(kHintsOnCard);
+        } else if (s.shelf == Shelf::kFonts) {
             ScreenShowToast(Text(s.shelf).on_card);
         } else if (!Used(index)) {
             UseDictionary(family.set);

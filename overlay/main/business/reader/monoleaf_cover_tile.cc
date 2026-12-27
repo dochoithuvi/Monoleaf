@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <esp_log.h>
+#include "business/reader/book_cover_sidecar.h"
 #include "infra/storage/sd_paths.h"
 
 namespace {
@@ -77,7 +78,7 @@ struct File {
 bool Matches(const Trailer& t, const MlCoverTileKey& key, uint64_t hash, size_t pixels) {
     return t.magic == kMagic && t.path_hash == hash && t.bytes == key.bytes && t.mtime == key.mtime &&
            t.box_w == key.width && t.box_h == key.height && t.fit == static_cast<uint32_t>(key.fit) && t.width > 0 &&
-           t.height > 0 && t.width <= key.width && t.height <= key.height && size_t(t.width) * t.height == pixels;
+           t.height > 0 && BookCoverLooksReal(t.width, t.height) && t.width <= key.width && t.height <= key.height && size_t(t.width) * t.height == pixels;
 }
 
 // The size of the picture in an open file; 0 when it cannot be one for this key.

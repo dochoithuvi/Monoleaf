@@ -540,7 +540,7 @@ int main(int, char** arguments) {
 '''
 
 SOURCES = ("monoleaf_kept_book.h", "book_session.h", "book_session.cc", "book_session_nav.cc", "book_disk_cache.h", "book_disk_cache.cc",
-           "html_content.h", "html_content.cc", "reader_types.h", "monoleaf_text_styles.h", "monoleaf_chapter_memo.h", "monoleaf_bookmark_notes.h",
+           "html_content.h", "html_content.cc", "reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "monoleaf_chapter_memo.h", "monoleaf_bookmark_notes.h",
            "monoleaf_glyph_memo.h", "vertical_text.h", "text_spacing.h", "hyphenation.h", "hyphenation_store.cc")
 
 with tempfile.TemporaryDirectory(prefix="monoleaf-page-first-") as directory:

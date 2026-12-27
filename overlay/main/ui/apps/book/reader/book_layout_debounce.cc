@@ -52,7 +52,7 @@ void HoldLayoutPicture() {
 void HoldOpeningPicture(bool kept) {
     s_picture_from_us = esp_timer_get_time();
     s_picture_of = "open";
-    frame_hold::Begin(kept ? kOpenPictureHoldMs : kReadPictureHoldMs);
+    frame_hold::Restart(kept ? kOpenPictureHoldMs : kReadPictureHoldMs);
 }
 
 static void LogTextSeen() {

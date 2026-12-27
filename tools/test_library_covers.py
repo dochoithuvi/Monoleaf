@@ -33,7 +33,9 @@ assert library.count("s_cover_epoch.fetch_add(1)") == 1, "a page is only left th
 create = library[library.index("lv_obj_t* MonoleafLibrary_Create() {"):]
 assert create.index("LeaveCoverPage();") < create.index("s = LibraryUi{};") < create.index("ReadyListUsable(recent)")
 assert create.index("frame_hold::Begin(kFirstPictureMs)") < create.index("if (!s.recheck) ScheduleScan(") < create.index("ScreenCreateStatusBar")
-assert create.index("LV_EVENT_DELETE") > create.index("frame_hold::End();"), "a page that is gone holds nothing"
+assert create.index("frame_hold::EndOwn(s.hold_us);") < create.index("LV_EVENT_DELETE") and "frame_hold::End();" not in create, \
+    "a page that is gone holds nothing, and the book that replaced it keeps its own wait"
+assert library.count("frame_hold::Begin(") == library.count("s.hold_us = frame_hold::until_us.load();") + library.count("s.hold_us=frame_hold::until_us.load();") == 2
 drawing = (ROOT / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
 timer = drawing[drawing.index("static void DisplayRefreshTimer("):]
 assert "frame_hold::Active()" in timer[:400] and drawing.count("frame_hold::Active") == 2, "only the periodic drawing waits"
@@ -250,7 +252,7 @@ namespace ml_library { struct Group { std::string cover_path; }; }
 struct Library {
     lv_obj_t* screen = nullptr; bool one = true, list = false; RowUi rows[kMaxRows]; ShownCover covers[kMaxRows];
     std::vector<Book*> books; std::vector<Book> all; std::vector<ml_library::Group> groups; int page = 0; bool names = false;
-    bool loaded = true; std::vector<Book*> all_books; int64_t built_us = 0;
+    bool loaded = true; std::vector<Book*> all_books; int64_t built_us = 0, hold_us = 0;
 } s;
 static int first_pictures = 0;
 static void EndFirstPictureWait() { frame_hold::End(); ++first_pictures; }
