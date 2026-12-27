@@ -31,6 +31,7 @@ LV_FONT_DECLARE(font_awesome_30_1);
 #include "business/reader/txt_chapter.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
+#include "ui/common/drawing/adapter/monoleaf_quiet_build.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/display_orient.h"
@@ -3035,8 +3036,6 @@ static void BuildReadingBottomSheet() {
         lv_obj_remove_style_all(sheet);
         lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(sheet, UiSx(12), 0);
-        lv_obj_set_style_clip_corner(sheet,true,0);
         lv_obj_set_style_border_width(sheet, kReadingCardBorderWidth, 0);
         lv_obj_set_style_border_color(sheet, UiColorForeground(), 0);
         lv_obj_set_style_border_post(sheet, true, 0);
@@ -3241,7 +3240,23 @@ void RebuildSettingsSheet() {
         return;
     }
     const int64_t started_us = esp_timer_get_time();
-    BuildReadingBottomSheet();
+    const auto& reader = Book_State().reader;
+    auto* sheet = Book_State().settings.settings_sheet;
+    if (sheet && lv_obj_is_valid(sheet)) {
+        // A sheet that stays where it was is drawn again itself; one that moves or brings the status bar uncovers the page.
+        const auto place = [&] {
+            lv_area_t area;
+            lv_obj_get_coords(sheet, &area);
+            const bool status = reader.status_overlay && lv_obj_is_visible(reader.status_overlay);
+            return std::array<int, 5>{static_cast<int>(area.x1), static_cast<int>(area.y1), static_cast<int>(area.x2),
+                                      static_cast<int>(area.y2), status};
+        };
+        const auto before = place();
+        QuietBuild quiet(sheet);
+        BuildReadingBottomSheet();
+        lv_obj_update_layout(sheet);
+        quiet.Changed(place() == before ? sheet : lv_obj_get_screen(sheet));
+    }
     const int64_t built_us = esp_timer_get_time();
     ESP_LOGI("BookSheet", "perf build tab=%d page=%d ms=%d", Book_State().settings.reader_tab,
              Book_State().settings.reader_settings_page, static_cast<int>((built_us - started_us) / 1000));
@@ -3285,11 +3300,23 @@ void ResizeReadingBottomSheet() {
     const int status_h = st.reader.status_h > 0 ? st.reader.status_h : 40;
     const int available = std::max<int>(1, LV_VER_RES - status_h);
     const int height = std::min<int>(desired, std::min(limit, available));
-    const int width = std::max<int>(1, LV_HOR_RES - 2 * kReadingCardSideInset);
+    // Monoleaf: a sheet of the whole height reaches the edges of the screen, with the same room for what is on it, and has no
+    // round corners. LVGL then knows that nothing behind it can be seen; before, the page of the book was drawn first, in
+    // every picture of the sheet, and covered. Nothing on the sheet reaches into a corner, so none has to be cut off either.
+    const bool covers = height == available;
+    const int side = covers ? kReadingCardSideInset : 0;
+    if (lv_obj_get_style_pad_left(sheet, LV_PART_MAIN) != side || lv_obj_get_style_pad_right(sheet, LV_PART_MAIN) != side) {
+        lv_obj_set_style_pad_hor(sheet, side, 0);
+    }
+    const int radius = covers ? 0 : UiSx(12);
+    if (lv_obj_get_style_radius(sheet, LV_PART_MAIN) != radius) {
+        lv_obj_set_style_radius(sheet, radius, 0);
+    }
+    const int width = std::max<int>(1, LV_HOR_RES - 2 * (kReadingCardSideInset - side));
     if (lv_obj_get_style_width(sheet, LV_PART_MAIN) != width || lv_obj_get_style_height(sheet, LV_PART_MAIN) != height) {
         lv_obj_set_size(sheet, width, height);
     }
-    const auto border = height == available ? LV_BORDER_SIDE_NONE : LV_BORDER_SIDE_TOP;
+    const auto border = covers ? LV_BORDER_SIDE_NONE : LV_BORDER_SIDE_TOP;
     if (lv_obj_get_style_border_side(sheet, LV_PART_MAIN) != border) {
         lv_obj_set_style_border_side(sheet, border, 0);
     }
@@ -3325,7 +3352,7 @@ void SelectReadingSheetTab(int tab) {
     if (tab == 1) {
         StartReadFontScan(true);
     } else {
-        CancelReadFontScan();
+        LeaveReadFontList();
     }
     if (tab == 0 || tab == 1) {
         Book_State().settings.reader_scroll[tab] = -1;

@@ -214,7 +214,7 @@ void ShowReadSettingsSheet(bool default_duration) {
     if (st.settings.reader_tab == 1) {
         StartReadFontScan(true);
     } else {
-        CancelReadFontScan();
+        LeaveReadFontList();
         PrepareReadFontList();
     }
     if (st.settings.reader_tab == 0 || st.settings.reader_tab == 1) {

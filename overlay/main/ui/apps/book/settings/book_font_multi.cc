@@ -383,6 +383,12 @@ void CancelReadFontScan() {
     Book_State().settings.font_scan_failed = false;
 }
 
+void LeaveReadFontList() {
+    if (!s_font_preparing || s_font_asked != CurrentFontPath()) {
+        CancelReadFontScan();
+    }
+}
+
 int CurrentFontIndex() {
     auto& st = Book_State();
     const char* cur = BookReaderPrefsFontFile();

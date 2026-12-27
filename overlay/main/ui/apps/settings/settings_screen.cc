@@ -8,6 +8,7 @@
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "infra/monoleaf_perf.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
+#include "ui/common/drawing/adapter/monoleaf_quiet_build.h"
 #include "infra/monoleaf_version.h"
 #include "ui/apps/settings/settings_kosync_tab.h"
 #include "business/reader/monoleaf_kosync.h"
@@ -347,6 +348,7 @@ static void ShowTab(int index) {
     }
 
     const int64_t started_us = esp_timer_get_time();
+    QuietBuild quiet(s_ui.content_page);
     // The landing/category pages are not active tabs: always clear their children too.
     TearDownActiveTab();
     lv_obj_clean(s_ui.content_page);
@@ -375,6 +377,7 @@ static void ShowTab(int index) {
         BluetoothScreen::OnActivated();
     }
     VkKey_SetScreenFactory(kScreenId, FactoryForTab(id));
+    quiet.Changed(lv_obj_get_screen(s_ui.content_page));
     PageBuilt("tab", started_us);
 }
 
@@ -741,6 +744,7 @@ static void BuildAtelierDisplay(lv_obj_t* page){
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=kUpdatePage)return;
     const int64_t started_us=esp_timer_get_time();
+    QuietBuild quiet(s_ui.content_page);
     TearDownActiveTab();lv_obj_clean(s_ui.content_page);
     SettingsSetPagedRange(s_ui.content_page,0,1);
     s_ui.active_tab=-1;s_ui.atelier_category=cat;
@@ -765,6 +769,7 @@ static void ShowAtelierCategory(int cat){
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId,kCategoryFactories[cat]);
+    quiet.Changed(lv_obj_get_screen(s_ui.content_page));
     PageBuilt(kAtelierCategories[cat],started_us);
 }
 // What the first page says about a page, so that the common questions need no tap.
@@ -800,6 +805,7 @@ static void RefreshAtelierValues(){
 static void ShowHome(){
 #if METALIO_MINIMAL_UI
     const int64_t started_us=esp_timer_get_time();
+    QuietBuild quiet(s_ui.content_page);
     TearDownActiveTab();lv_obj_clean(s_ui.content_page);
     s_ui.active_tab=-1;s_ui.atelier_category=-1;
     for(auto& live:s_ui.live)live.label=nullptr;
@@ -847,6 +853,7 @@ static void ShowHome(){
     }
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId,SettingsScreen::Create);
+    quiet.Changed(lv_obj_get_screen(s_ui.content_page));
     PageBuilt("Settings",started_us);
 #else
 

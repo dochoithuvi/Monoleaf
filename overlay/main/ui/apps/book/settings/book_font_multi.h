@@ -19,6 +19,9 @@ void ReadFontListShown();
 /** @brief 作废字体扫描并清理未发布结果，后台任务自行收尾。 */
 void CancelReadFontScan();
 
+/** @brief Monoleaf: another tab than the fonts is shown. A list that is still being read for the Fonts tab goes on. */
+void LeaveReadFontList();
+
 /** @brief 当前选中字体在列表中的下标 */
 int CurrentFontIndex();
 
