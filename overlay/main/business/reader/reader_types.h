@@ -174,9 +174,10 @@ inline TextLineLayout MakeTextLineLayout(const lv_font_t* font, lv_coord_t exten
                         ? line_gap
                         : static_cast<int>((static_cast<int64_t>(line_h) * std::max(0, spacing_percent) + 50) / 100);
     // Word hints use half of the gap between the lines, so that the setting for it still does something.
-    layout.above = static_cast<lv_coord_t>(std::max(0, above));
-    const int desired = std::max(frame + layout.above, line_h + gap + std::max(0, layout.above - gap / 2));
-    if (layout.extent >= frame + layout.above) {
+    const int room = std::max(0, above);
+    layout.above = static_cast<lv_coord_t>(room);
+    const int desired = std::max(frame + room, line_h + gap + std::max(0, room - gap / 2));
+    if (layout.extent >= frame + room) {
         layout.count = std::max(1, static_cast<int>(layout.extent) / std::max(1, desired));
     }
     return layout;
