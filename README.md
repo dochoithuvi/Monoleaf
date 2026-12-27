@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.8.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.3)**
+> **Updating to [Monoleaf 1.8.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.4)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -45,6 +45,7 @@ If you had already chosen a Home before 1.7.5, the page does not appear. Leaving
 | --- | --- |
 | Home | Cover, title, author, progress, reading time and streak, with shortcuts that line up with the device buttons. |
 | Reader | Adjustable fonts, spacing, margins, text weight, hyphenation, italic and bold words and reading information. |
+| Dictionary | Hold a word in a book to see what it means. Download English–Vietnamese or WordNet 3.1 in Settings → Home & library → Get dictionaries, or copy your own StarDict files to `Dictionaries` on the card. |
 | Library | Books and audiobooks with cover thumbnails, or books as a plain list of titles, authors and progress (Settings → Home & library → Library view). |
 | One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it at the first start or in Settings → Home & library. |
 | Audiobooks | Local MP3 files, one folder for each book (`Author/Book` works too), with the cover from the MP3 file or a picture in the folder, seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
@@ -119,11 +120,11 @@ Only the reading position is synced, not books or settings. With a CrossPoint Sy
 
 | Version | Highlights |
 | --- | --- |
+| [1.8.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.4) | Hold a word to look it up, with English–Vietnamese and WordNet dictionaries to download, a book opens with the page you left, and waking up shows your page first. |
 | [1.8.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.3) | Upload a whole folder over Wi-Fi, bookmarks are also a Markdown file on the card and can go to CrossPoint Sync, and the front light has − and + buttons and a warmth slider in Settings. |
 | [1.8.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.2) | Hold a book in the Library to mark it as read, books are shown by their real title with the author on the sleep screen, and the cover no longer turns into "EPUB" there. |
 | [1.8.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.1) | Choosing a font changes the open sheet instead of building it again, with the next fonts prepared first, and Settings > Display comes in one picture. |
 | [1.8.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.0) | Home and the audiobooks list keep their covers, also after sleep, and the firmware is about 10% smaller without the parts Monoleaf does not use. |
-| [1.7.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.7.9) | A Weight slider makes the letters of any font thicker, alignment and hyphenation are on the first page of the reading settings, and Settings has one place and one name for each setting. |
 
 The five latest versions. Older versions, full notes and downloads are on [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases).
 
