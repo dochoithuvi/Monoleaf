@@ -15,7 +15,6 @@
 #include "power_policy_priv.h"
 #include "sysmgmt/power/power_lifecycle.h"
 #include "sysmgmt/power/standby_presentation.h"
-#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 
 constexpr const char* TAG = "PowerPolicy";
@@ -414,7 +413,7 @@ static void StandbyLpTask(void* /*arg*/) {
             // while the panel shows that. The key counts as one for the processor too, which slept at its lowest speed.
             Frontlight::GetInstance().ResumeAfterForceLow();
             PowerPolicy::GetInstance().NotifyCpuActivity();
-            EpdShowWakeFrame(wake_key_us);
+            UiShowCoveredPage(wake_key_us);
             // Also covers wake during draining, before light_sleep_once was called.
             power_hw_sd_restore();
             PowerLifecycleResumeCellular();

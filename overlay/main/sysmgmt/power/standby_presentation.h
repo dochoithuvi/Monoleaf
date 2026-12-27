@@ -78,6 +78,10 @@ void UiFinishStandbyResume();
 /** @brief 进入待机前停止传输视图。 */
 void UiStopTransferForStandby();
 
+// Monoleaf 1.8.4: any task, once the panel has power again: it gets the page that standby covered. key_us: when the wake
+// key was handled, for the log.
+void UiShowCoveredPage(int64_t key_us);
+
 // Called under the display lock before storage transitions and on shutdown rollback.
 void UiPinPowerOffCover();
 void UiClearPowerOffCover();

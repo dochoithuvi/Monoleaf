@@ -7,6 +7,7 @@
 #include "assets/lang_config.h"
 #include "assets/lang_app_store.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
 #include "ui/apps/app_store/app_store_screen.h"
 #include "ui/apps/assistant/assistant_screen.h"
 #include "ui/apps/cloud/cloud_screen.h"
@@ -319,6 +320,10 @@ void UiPrepareStandbyOverlay() {
     if (auto* display = LVAdapterDisplay::Instance()) {
         display->PrepareWallpaperOverlay();
     }
+}
+
+void UiShowCoveredPage(int64_t key_us) {
+    EpdShowWakeFrame(key_us);
 }
 
 void UiPauseStandbyApplications() {

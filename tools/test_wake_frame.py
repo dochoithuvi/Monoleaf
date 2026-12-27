@@ -20,8 +20,8 @@ def part(text, start, stop):
 
 # Only on the way back to the page, never on the way to off, and never in place of the "off" picture.
 end = standby[standby.index("while (!shutting_down && power_hw_standby_rails_restore()"):]
-assert end.index("if (wake_exit && !shutting_down) {") < end.index("EpdShowWakeFrame(wake_key_us);") < end.index("power_hw_sd_restore();")
-assert standby.count("EpdShowWakeFrame(") == 1
+assert end.index("if (wake_exit && !shutting_down) {") < end.index("UiShowCoveredPage(wake_key_us);") < end.index("power_hw_sd_restore();")
+assert standby.count("UiShowCoveredPage(") == 1
 overlay = part(display, "void LvAdapterEpdiy::PrepareWallpaperOverlay() {", "\n}\n")
 assert overlay.index("if (!powering_off_) {\n        KeepWakeFrame();") < overlay.index("WallpaperFrame_HasBase()")
 keep = part(display, "static void KeepWakeFrame() {", "\n}\n")
