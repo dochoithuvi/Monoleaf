@@ -1,0 +1,9 @@
+monoleaf-dictionaries 1
+family|English–Vietnamese|Wiktionary, Ho Ngoc Duc
+file|English-Vietnamese.dict|10547964|edfb1173638d56dd2314b1f957b3d3686138aeb9a3629e878de8785c40ed646c
+file|English-Vietnamese.idx|2422802|db5cdefcd79ebe51e5bdc8fb672df403815f4c692bfb820b0eef48f4e8ff4289
+file|English-Vietnamese.ifo|229|04e457ebcb90ac8abba43c0c01751c3adcd258f162eba7273f900a32d2a16f33
+family|English (WordNet 3.1)|Definitions, synonyms
+file|WordNet.dict|14665172|0cc1c3c217724c7a23ac42c0b2d4fda3f1414823e0d2a50402bdc7df32ad1127
+file|WordNet.idx|1658228|de4a96dfa3747ce811e7874c45daeb76568b5b9e956b0b9523731f362b56a6bd
+file|WordNet.ifo|237|a95fe3db51ddc7815f5e500421433fcd7eac4959da793bbdf77043772131a988
