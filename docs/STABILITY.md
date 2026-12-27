@@ -286,7 +286,7 @@ Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tool
 
 Content the server refuses (403, code 2003) is sent once and then rests until the bookmarks of that book change; `operation=send_bookmarks result=refused` is in the log once. How CrossPoint Sync takes bookmarks was written from a description of its interface. In the logs of the trial builds a server answered a second upload after the position with 200, twice; what it shows of the bookmarks, and a removed one, were not checked. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## Next version — dictionary
+## 1.8.4 — dictionary
 
 Hold a word for 0.6 s: it is underlined and a small card shows its entry from a StarDict set in `/Dictionaries`. Host tests (`tools/test_dictionary.py`) only. The sets are not part of the firmware or of a release. To record on a device, with the `Dictionary` lines of the log (`operation=lookup … ms=`, from the end of the hold to the card):
 
@@ -311,7 +311,7 @@ Downloading (Settings › Home & library › Get dictionaries) uses the download
 
 Not in this step: looking up in several sets at once, removing a set on the device, `.dict.dz`, 64-bit offsets, vertical text, selecting and marking text. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## Next version — answers within a second
+## 1.8.4 — answers within a second
 
 Log of 1.8.2 from one device, from the tap to the finished picture, in milliseconds:
 
@@ -329,15 +329,23 @@ About 670 ms of each picture is the panel itself and stays as it is, so everythi
 - The list of fonts is read once after a book was opened, not when the menu is, and the Fonts tab waits up to 0.7 s (0.26 s before) for a list that is still being read.
 - The letters of the interface: where each one is in the font pack was looked for in flash every time a label was measured or drawn, about 13 steps through a list of 19,845. The last 1024 answers are kept (24 KB of PSRAM). For the text of one Settings page, asked for as often as a page does, 120 searches instead of 6690 (`tools/test_ui_speed.py`, on a computer). Its share of the time on the device is not known; the log now says it.
 - Labels that shrink to fit their button are measured once and not twice.
+- A book opens with the page it was left on. The picture of the page is kept when the book is left: in memory at once, and on the card about a second later (`book_cache/pages`, 128 files at most, one for each book, 512 KB at most each, without loss). It is shown before the book itself is open, and only when the book, the place, the font, every text setting, the margins, the screen and the version are the same; otherwise the book opens as before. When the book is ready its own page is drawn, and the panel is only written again when that page differs. A tap made meanwhile is carried out then. Not kept: pages over a background picture, pages of a book with a sheet open.
+- Asking a KOReader server for the position, preparing the cover for Home, writing the bookmarks and looking for dictionaries wait until the first page has been drawn, or 3 s.
+- Waking up: the page that standby covered is kept, and the panel gets it back as soon as it has power, before the card is mounted. What was drawn on top of it, such as the clock, follows in a small update, so an old time can be seen for a moment. Not when the screen was turned, when standby began over another picture, or after a power-off.
+- The serial port: every line of the log made its task wait for the port (115200 baud, about 10 ms for a line of 115 letters). Lines now go through a buffer of 8 KB and a task of low priority. The log on the card is as before. After a crash the last lines may be missing on the serial port.
+- The reading menu at full height covers the page, so the page behind it is not drawn any more. Settings redraws the part of the page that changed. The list of fonts goes on being read when another tab is chosen.
 
 To record on a device, from the log:
 
-- `MlPerf: tap to picture`, every five minutes: number, average, slowest and how many over 1 s, for `book`, `text`, `sheet`, `settings`, `library` and `word`. This now includes the panel for a book and for a change of the text.
+- `MlPerf: tap to picture`, every five minutes: number, average, slowest and how many over 1 s, for `book`, `text`, `sheet`, `settings`, `library`, `word` and `wake`. This now includes the panel for a book and for a change of the text.
 - `letters=a/b` on the lines of Settings, the reading menu and the Library: a letters were looked for in flash, b were asked for. A page that is opened a second time should have a near 0.
 - Opening from the Library: ten books that were not opened since the start, small and large, one of them for the first time ever. `perf open text … together=1` when the text came in the first picture. Does the tap still feel answered when a large book takes longer?
 - The first page turns right after opening, while the list of fonts is being read, compared with 1.8.3; the same with a hundred fonts on the card.
 - The Fonts tab as the first thing after opening a book, and after a font was copied by USB.
 - Another interface font from the card, back to the built-in one, the card taken out while it is in use, and sleep: letters never missing or from the wrong font.
-- Free PSRAM and internal RAM as in 1.8.3, less 24 KB.
+- Leaving a book and opening it again, ten times, also after a restart, after another font, size or margin, after the book was read further on another device (KOReader), and with a tap or a swipe while it opens. The page is the right one, it does not flash a second time, and no page is turned that was not asked for.
+- Waking up with the power key, twenty times: from a book, Home, Library and Settings, upright and in landscape, after a minute and after a night, with the card taken out while asleep. Nothing old stays on the glass, and the first touch is taken.
+- The reading menu: every tab, both heights, closing it, and turning the screen with it open. Nothing is missing around its edge.
+- Free PSRAM and internal RAM as in 1.8.3, less 24 KB, less 8 KB for the serial port, and less one page picture after a book was left.
 
-Not reached by this: a cover that is seen for the first time has to be decoded (1.2 to 1.6 s in the Library), and the first page of a book that was never opened. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+Not reached by this: a cover that is seen for the first time has to be decoded (1.2 to 1.6 s in the Library), the first page of a book that was never opened, a page with pictures, and another font or size (1.1 to 1.4 s with the panel in the log of 1.8.2). Nothing above was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
