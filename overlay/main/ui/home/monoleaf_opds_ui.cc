@@ -663,7 +663,10 @@ void OpenCatalog(int index) {
 
 void Back() {
     if (s.mode == Mode::Catalogs) {
-        MlOpenTab(MlTab::Transfer);
+        // Back to the page that opened it. Opening Import again would put this page behind it, and the two pages
+        // would lead to each other for ever.
+        OpdsCancel();
+        ScreenNavigateBack();
         return;
     }
     if (s.loading) {

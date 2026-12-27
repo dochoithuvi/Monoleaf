@@ -21,6 +21,8 @@ html = (ROOT / "ui/apps/cloud/ap/fileman.html").read_text()
 strings = (ROOT / "assets/lang_home.cc").read_text()
 for name in ("WEB_FILEMAN_UPLOAD_FOLDER", "WEB_FILEMAN_CHOOSE_FOLDER"):
     assert f"@@{name}@@" in html and name in strings
+sort = html[html.index("const CLASS_DIR = {"):html.index("function setAutoClass(on)")].replace("path", "openAt")
+assert "autoClass ? sortDest(f.name) : (uploadAt || path)" in html
 code = html[html.index("async function readFolder(dir)"):html.index("function splitName(name)")]
 parent = html[html.index("function parentOf("):].split("\n}\n", 1)[0] + "\n}\n"
 test = r'''
@@ -42,7 +44,15 @@ globalThis.fetch = async (url, options) => {
   return {ok: true, json: async () => ({items, truncated})};
 };
 const file = (rel) => ({name: rel.split("/").pop(), webkitRelativePath: rel});
+let openAt = "/";
+const sorted = (at, name) => { openAt = at; return sortDest(name); };
 (async () => {
+  const base = "/metalio/e-ink", nam = base + "/books/Nam Cao";
+  assert.equal(sorted("/", "a.epub"), base + "/books"); assert.equal(sorted(nam, "a.epub"), nam); assert.equal(sorted(nam + "/Tập 1", "a.TXT"), nam + "/Tập 1");
+  assert.equal(sorted(base + "/Books/X", "a.epub"), base + "/Books/X");  // the card does not tell capitals apart
+  assert.equal(sorted(nam, "a.ttf"), base + "/fonts_ttf"); assert.equal(sorted(nam, "a.png"), base + "/wallpaper");
+  assert.equal(sorted(base + "/wallpaper", "a.epub"), base + "/books"); assert.equal(sorted(base + "/books2", "a.epub"), base + "/books");
+  assert.equal(sorted(nam, "a.zip"), "");
   assert.deepEqual(folderPlace(file("S/Một/b.epub"), "/books"), {dest: "/books/S/Một", error: ""});
   assert.deepEqual(folderPlace(file("S/b.epub"), "/"), {dest: "/S", error: ""});
   for (const junk of ["S/.DS_Store", "S/.git/config", "S/Thumbs.db"]) assert.equal(folderPlace(file(junk), "/books"), null);
@@ -55,13 +65,13 @@ const file = (rel) => ({name: rel.split("/").pop(), webkitRelativePath: rel});
   assert.equal((await listBelow("/books", "/books/S", lists)).items.length, 2);
   knownFolders.clear(); truncated = true;  // a list that is cut off proves nothing: the folder itself is asked
   await makeFolders("/books", "/books/S/Một"); assert.equal(made.length, 3);
-  console.log("PASS folder upload: places, folders made once and outer first, junk left out, names that do not fit");
+  console.log("PASS upload: auto sort keeps the open folder; places, folders made once and outer first, junk left out, names that do not fit");
 })().catch(e => { console.error(e); process.exit(1); });
 '''
 print("PASS transfer screen: one way out for the button and every key")
 if shutil.which("node"):
     with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / "test.cjs").write_text(parent + code + test)
+        (Path(tmp) / "test.cjs").write_text(parent + sort + code + test)
         subprocess.run(["node", str(Path(tmp) / "test.cjs")], check=True)
 else:
     print("SKIP folder upload: node is not installed")

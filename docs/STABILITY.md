@@ -266,9 +266,9 @@ Host tests (`tools/test_library_marks.py`, `tools/test_external_move_and_shutdow
 
 The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## Next version — a way out of Transfer, whole folders, bookmarks as text
+## Next version — a way out of Transfer, whole folders, bookmarks as text, front light buttons, Ripple
 
-Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tools/test_kosync_reconnect.py`, `tools/test_page_first.py`) and the upload page in a desktop browser against a stand-in for the reader. To record on a device:
+Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tools/test_kosync_reconnect.py`, `tools/test_page_first.py`, `tools/test_front_light.py`, `tools/test_opds_wiring.py`, `tools/test_reader_shortcuts.py`) and the upload page in a desktop browser against a stand-in for the reader. To record on a device:
 
 - Settings > Import > USB-C, then the back button on the screen: Import, and once more: Settings. The same with the back key, and with Transfer opened from the Library and from Home.
 - Drop with the Wi-Fi panel open and with the password page open, back on the screen: Import at once, and no hotspot or Wi-Fi left running by it. Hotspot, then Wi-Fi, then USB, then back once: Import.
@@ -278,6 +278,10 @@ Host tests (`tools/test_transfer_page.py`, `tools/test_bookmark_notes.py`, `tool
 - Bookmarks: add three, remove one: `/Bookmarks/<book>.md` on the card has two, in the order of the book, and the list in the reader is the same after a restart. Remove the last one: the file is gone. Time from the tap to the saved bookmark compared with 1.8.2. A book with bookmarks from an older version: open it, and its file is written once; the reader is as quick as before while that happens. A card that is full, and one that is taken out: the bookmark's own message only.
 - Sync page: "Send bookmarks to CrossPoint Sync" is there only with an address that has "crosspoint" in it, and appears and goes away when the address is changed. Known limit: a server of one's own without that word in its address does not get the switch.
 - With it on: two bookmarks are on the server after the book was closed, a removed one disappears with the next sync, one added without Wi-Fi arrives after the next connection or the next time the book is opened. Another server, or the switch off: no request but those for the position, and the position is synced as before.
+- OPDS: Home > Import > OPDS, back: Import, back: Home. The same from the Library and from Settings, with the button and with the back key. Two feeds deep, back three times: the feed, the list of catalogs, Import. A download that runs goes on after leaving the page.
+- Auto-sort on, in the folder of an author: an EPUB stays there, a font still goes to the fonts. From the root: to the books. Auto-sort off: the chosen folder, as before.
+- Front light: every press of − and + in the quick panel is one step, holding goes on and stops at 0 and 100, the slider does not jump, a swipe up still closes the panel. The same values on the Front light page, after sleep and after a restart. "Warmth" is there with Dual only; moved to 0 or 100 it stays until the page is opened again or another light is chosen.
+- Ripple (Reading settings > Page turn), 50 turns each of Direct refresh, Wipe and Ripple with the same book, font and refresh profile, with Smooth and with Crisp text: time of a turn from the log, ghosting before the periodic cleaning, sharp text, landscape, both directions, quick turns one after another. Ripple is kept only when a turn takes at most about 0.4 s more than Direct refresh, nothing is left after the next ordinary turn and no page is skipped; else it is hidden and a saved Ripple is read as Direct refresh. In the source one of its steps is a whole refresh of the page, a grey one with Smooth text, so Smooth is the case to look at first.
 - Free internal RAM and PSRAM while bookmarks are sent; the time Wi-Fi stays on after a book was closed.
 
 Content the server refuses (403, code 2003) is sent once and then rests until the bookmarks of that book change; `operation=send_bookmarks result=refused` is in the log once. How CrossPoint Sync takes bookmarks was written from a description of its interface, not tried against a server yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

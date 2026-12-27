@@ -177,26 +177,49 @@ static void RefreshLightSwitch() {
     QuickIconColor(s_ui.light_icon,fg);
 }
 
-static void LightChanged(lv_event_t* event) {
+static void ApplyLight(lv_obj_t* slider) {
     auto& light = Frontlight::GetInstance();
+    const auto value = static_cast<uint8_t>(lv_slider_get_value(slider));
+    if (slider == s_ui.brightness) {
+        light.SetBrightness(value, false);
+        if (light.cct() == FrontlightCct::kOff) {
+            light.SetWarmth(light.warmth());
+        }
+    } else {
+        light.SetWarmth(value);
+        if (light.target_brightness() == 0) {
+            light.SetBrightness(kFrontlightDefaultBrightness, false);
+        }
+        lv_slider_set_value(s_ui.brightness, light.target_brightness(), LV_ANIM_OFF);
+    }
+    s_light_dirty = true;
+    RefreshLightSwitch();
+}
+
+static void LightChanged(lv_event_t* event) {
     const auto code = lv_event_get_code(event);
     if (code == LV_EVENT_VALUE_CHANGED) {
-        auto* slider = static_cast<lv_obj_t*>(lv_event_get_target(event));
-        const auto value = static_cast<uint8_t>(lv_slider_get_value(slider));
-        if (slider == s_ui.brightness) {
-            light.SetBrightness(value, false);
-            if (light.cct() == FrontlightCct::kOff) {
-                light.SetWarmth(light.warmth());
-            }
-        } else {
-            light.SetWarmth(value);
-            if (light.target_brightness() == 0) {
-                light.SetBrightness(kFrontlightDefaultBrightness, false);
-            }
-            lv_slider_set_value(s_ui.brightness, light.target_brightness(), LV_ANIM_OFF);
+        ApplyLight(static_cast<lv_obj_t*>(lv_event_get_target(event)));
+    } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        SaveLight();
+    }
+}
+
+// The buttons at both ends of a slider: one step for a press, more while held. ±1 is brightness, ±2 is warmth.
+static void LightStep(lv_event_t* event) {
+    const auto code = lv_event_get_code(event);
+    const int step = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    if (code == LV_EVENT_PRESSED || code == LV_EVENT_LONG_PRESSED_REPEAT) {
+        auto& light = Frontlight::GetInstance();
+        const bool warmth = step == 2 || step == -2;
+        auto* slider = warmth ? s_ui.warmth : s_ui.brightness;
+        const int current = warmth ? light.warmth() : light.target_brightness();
+        const int next = std::clamp(current + (step > 0 ? 1 : -1), 0, 100);
+        if (next == current && light.cct() != FrontlightCct::kOff) {
+            return;
         }
-        s_light_dirty = true;
-        RefreshLightSwitch();
+        lv_slider_set_value(slider, next, LV_ANIM_OFF);
+        ApplyLight(slider);
     } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
         SaveLight();
     }
@@ -332,6 +355,7 @@ static lv_obj_t* TileCaption(lv_obj_t* parent,const char* text,int w,int lane){
     return label;
 }
 
+static int StepSlack(){return std::max<int>(4,UiSx(5));}
 static int KnobPad(int track_h){return std::max(6,track_h*3/4);}
 static lv_obj_t* Slider(lv_obj_t* parent,int x,int y,int width,int height,int value,bool warmth) {
     auto* slider=lv_slider_create(parent);
@@ -363,6 +387,30 @@ static lv_obj_t* Slider(lv_obj_t* parent,int x,int y,int width,int height,int va
         lv_obj_add_event_cb(slider,LightChanged,code,nullptr);
     (void)warmth;
     return slider;
+}
+
+// "−" or "+", drawn as bars like the other quick controls: the same size whatever the font.
+static void StepButton(lv_obj_t* row,int x,int size,int step,int row_h) {
+    auto* button=Box(row,x,(row_h-size)/2,size,size);
+    lv_obj_set_style_bg_color(button,QuickTile(),0);
+    lv_obj_set_style_bg_opa(button,LV_OPA_COVER,0);
+    lv_obj_set_style_border_width(button,1,0);
+    lv_obj_set_style_border_color(button,QuickEdge(),0);
+    lv_obj_set_style_radius(button,LV_RADIUS_CIRCLE,0);
+    lv_obj_add_flag(button,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(button,LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_ext_click_area(button,StepSlack());
+    const int bar=std::max(9,size*2/5)|1, thick=3;
+    for(int i=0;i<(step>0?2:1);++i){
+        auto* line=Box(button,0,0,i?thick:bar,i?bar:thick);
+        lv_obj_set_style_bg_color(line,UiColorForeground(),0);
+        lv_obj_set_style_bg_opa(line,LV_OPA_COVER,0);
+        lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_center(line);
+    }
+    HapticAttachClick(button);
+    for(auto code:{LV_EVENT_PRESSED,LV_EVENT_LONG_PRESSED_REPEAT,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})
+        lv_obj_add_event_cb(button,LightStep,code,reinterpret_cast<void*>(static_cast<intptr_t>(step)));
 }
 
 static void QuickSettingsResolutionChanged(lv_event_t* event) {
@@ -479,7 +527,7 @@ void ScreenFrontlightShow() {
     QuickIcon(lock,Glyph::Lock,0,0,w,icon_lane,icon_px);
     TileCaption(lock,"Touch",w,caption_lane);
 
-    // Rows 2-3: brightness and warmth, icon | slider | value on one baseline.
+    // Rows 2-3: brightness and warmth, icon | − | slider | + | value on one baseline.
     int y=top+tile_h+gap;
     if(BOARD_HAS_FRONTLIGHT){
         auto& light=Frontlight::GetInstance();
@@ -487,9 +535,12 @@ void ScreenFrontlightShow() {
         const int icon_w=std::max<int>(40,UiSx(34));
         const int value_w=std::max<int>(64,UiSx(52));
         const int track_h=std::max<int>(10,UiSy(9));
-        // The knob reaches over both ends of the track: it keeps the same distance from the icon and the number.
-        const int slider_x=icon_w+gap+track_h/2+KnobPad(track_h);
-        const int slider_w=std::max(1,content_w-slider_x-value_w-gap-track_h/2-KnobPad(track_h));
+        const int step_w=std::min<int>(row_h,UiSx(34));
+        // The knob reaches over both ends of the track: it keeps the same distance from the two buttons.
+        const int step_x=icon_w+gap/2;
+        const int slider_x=step_x+step_w+gap+track_h/2+KnobPad(track_h);
+        const int plus_x=content_w-value_w-step_w;
+        const int slider_w=std::max(1,plus_x-slider_x-gap-track_h/2-KnobPad(track_h));
         for(int i=0;i<2;++i,y+=row_h+gap){
             auto* row=Box(panel,margin,y,content_w,row_h);
             lv_obj_clear_flag(row,LV_OBJ_FLAG_CLICKABLE);
@@ -498,6 +549,8 @@ void ScreenFrontlightShow() {
             auto* slider=Slider(row,slider_x,(row_h-track_h)/2,slider_w,track_h,
                                 i?light.warmth():light.target_brightness(),i!=0);
             if(i)s_ui.warmth=slider;else s_ui.brightness=slider;
+            StepButton(row,step_x,step_w,i?-2:-1,row_h);
+            StepButton(row,plus_x,step_w,i?2:1,row_h);
             s_ui.light_values[i]=Label(row,"0%");
             lv_obj_set_style_text_font(s_ui.light_values[i],UiFont(UiFontRole::Emphasis),0);
             lv_obj_set_width(s_ui.light_values[i],value_w);

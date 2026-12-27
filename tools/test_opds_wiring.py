@@ -38,6 +38,9 @@ assert "permille - last_permille >= 50" in ui
 assert "RenderEntryRow(s.rows[i], entries[index]);" in ui.split("void ApplyProgress", 1)[1].split("struct DownloadDone", 1)[0]
 # Results from an older request are ignored.
 assert "result->generation != s_generation.load()" in ui
+# Back from the list of catalogs is a step back: a new Import page would lead to this one again.
+back = ui.split("void Back() {", 1)[1].split("\n}\n", 1)[0].split("if (s.loading)", 1)[0]
+assert "ScreenNavigateBack();" in back and "MlOpenTab(" not in ui
 print("PASS OPDS wiring")
 
 # 1.2.1: no "|" cursor characters, password Show/Hide, saved books open on tap.

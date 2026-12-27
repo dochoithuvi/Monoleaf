@@ -24,6 +24,10 @@ struct SettingsFrontlightTabSettingsFrontlightUi {
     lv_obj_t* light_options[4] = {};        // 色温与关闭选项
     lv_obj_t* brightness_slider = nullptr;  // 亮度滑条
     lv_obj_t* brightness_label = nullptr;   // 目标亮度
+    lv_obj_t* warmth_section = nullptr;     // Monoleaf: only with the Dual light
+    lv_obj_t* warmth_slider = nullptr;
+    lv_obj_t* warmth_label = nullptr;
+    bool warmth_in_use = false;             // moved to 0 or 100 here: the row stays, so the way back stays too
     lv_obj_t* page_effects[2] = {};          // 普通应用切页效果
     lv_obj_t* depth_value = nullptr;        // 校准值，与标题同一行显示
     lv_obj_t* depth_group = nullptr;        // 有校准值时显示的信息外框
@@ -117,6 +121,12 @@ static void RefreshOptions() {
                       static_cast<int>(light.target_brightness()));
         lv_label_set_text(s_ui.brightness_label, text);
     }
+    if (s_ui.warmth_slider) {
+        lv_obj_set_flag(s_ui.warmth_section, LV_OBJ_FLAG_HIDDEN,
+                        light.cct() != FrontlightCct::kBoth && !s_ui.warmth_in_use);
+        lv_slider_set_value(s_ui.warmth_slider, light.warmth(), LV_ANIM_OFF);
+        lv_label_set_text_fmt(s_ui.warmth_label, "Warmth: %d", static_cast<int>(light.warmth()));
+    }
     #if CONFIG_DISPLAY_BACKEND_EPDIY
     const auto page_effect = EpdGetScreenEffect();
     for (int i = 0; i < 2; ++i) {
@@ -158,11 +168,23 @@ static void OnLightOptionClicked(lv_event_t* event) {
     }
     const int index = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
     light.SetCct(kLightModes[index]);
+    s_ui.warmth_in_use = false;
     if (kLightModes[index] != FrontlightCct::kOff && light.target_brightness() == 0) {
         light.SetBrightness(kFrontlightDefaultBrightness);
     }
     RefreshOptions();
     Frontlight::GetInstance().SavePreferences();
+}
+
+// 0 and 100 are the cool and the warm light alone, as in the quick panel.
+static void ApplyWarmth(int value) {
+    auto& light = Frontlight::GetInstance();
+    s_ui.warmth_in_use = true;
+    light.SetWarmth(static_cast<uint8_t>(std::clamp(value, 0, 100)));
+    if (light.target_brightness() == 0) {
+        light.SetBrightness(kFrontlightDefaultBrightness);
+    }
+    RefreshOptions();
 }
 
 static void OnBrightnessChanged(lv_event_t* event) {
@@ -171,7 +193,9 @@ static void OnBrightnessChanged(lv_event_t* event) {
         return;
     }
     const auto code = lv_event_get_code(event);
-    if (code == LV_EVENT_VALUE_CHANGED) {
+    if (code == LV_EVENT_VALUE_CHANGED && lv_event_get_target(event) == s_ui.warmth_slider) {
+        ApplyWarmth(lv_slider_get_value(s_ui.warmth_slider));
+    } else if (code == LV_EVENT_VALUE_CHANGED) {
         light.SetBrightness(static_cast<uint8_t>(lv_slider_get_value(s_ui.brightness_slider)));
         if (light.cct() == FrontlightCct::kOff) {
             light.SetWarmth(light.warmth());
@@ -190,6 +214,10 @@ static void OnBrightnessStep(lv_event_t* event) {
     const auto code = lv_event_get_code(event);
     if (code == LV_EVENT_PRESSED || code == LV_EVENT_LONG_PRESSED_REPEAT) {
         const int delta = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+        if (delta == 2 || delta == -2) {  // the warmth row
+            ApplyWarmth(light.warmth() + delta / 2);
+            return;
+        }
         light.SetBrightness(static_cast<uint8_t>(std::clamp<int>(light.target_brightness() + delta, 0, 100)));
         if (light.cct() == FrontlightCct::kOff) {
             light.SetWarmth(light.warmth());
@@ -197,6 +225,47 @@ static void OnBrightnessStep(lv_event_t* event) {
         RefreshOptions();
     } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
         Frontlight::GetInstance().SavePreferences();
+    }
+}
+
+// Text above, then − | slider | +. "step_size" is 1 for brightness and 2 for warmth.
+static void LightRow(lv_obj_t* section, lv_obj_t*& text, lv_obj_t*& slider, int step_size) {
+    text = lv_label_create(section);
+    lv_obj_set_width(text, LV_PCT(100));
+    lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(text, UiFont(), 0);
+    auto* row = OptionRow(section);
+    lv_obj_set_height(row, kSettingsBrightnessButtonH);
+    // Monoleaf: at 0 and 100 % half of the knob is outside the track and must not touch the buttons.
+    lv_obj_set_style_pad_column(row, kSettingsBrightnessSliderGap + kScreenProgressKnobSize / 2, 0);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    for (int delta : {-step_size, step_size}) {
+        auto* step = lv_button_create(row);
+        auto* label = lv_label_create(step);
+        SettingsStyleBrightnessButton(step);
+        lv_obj_set_size(step, kSettingsRoundButtonSize, kSettingsRoundButtonSize);
+        lv_obj_set_style_radius(step, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_ext_click_area(step, UiSx(6));
+        lv_obj_clear_flag(step, LV_OBJ_FLAG_SCROLLABLE);
+        HapticAttachClick(step);
+        for (auto code : {LV_EVENT_PRESSED, LV_EVENT_LONG_PRESSED_REPEAT, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) {
+            lv_obj_add_event_cb(step, OnBrightnessStep, code, reinterpret_cast<void*>(static_cast<intptr_t>(delta)));
+        }
+        lv_label_set_text(label, delta < 0 ? LangString_SETTINGS_FRONTLIGHT_BRIGHTNESS_DEC
+                                           : LangString_SETTINGS_FRONTLIGHT_BRIGHTNESS_INC);
+        lv_obj_center(label);
+        if (delta > 0) {
+            continue;
+        }
+        slider = lv_slider_create(row);
+        lv_obj_set_width(slider, 0);
+        lv_obj_set_flex_grow(slider, 1);
+        ScreenStyleProgressSlider(slider);
+        lv_obj_clear_flag(slider, LV_OBJ_FLAG_SCROLLABLE);
+        lv_slider_set_range(slider, 0, 100);
+        for (auto code : {LV_EVENT_VALUE_CHANGED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) {
+            lv_obj_add_event_cb(slider, OnBrightnessChanged, code, nullptr);
+        }
     }
 }
 
@@ -215,43 +284,9 @@ void SettingsFrontlightTab_Build(lv_obj_t* page) {
         s_ui.light_options[i] = SettingsCreateListRow(light_group, light_names[i], "", OnLightOptionClicked, i, false);
     }
     auto* brightness = SettingsCreateSection(page);
-    s_ui.brightness_label = lv_label_create(brightness);
-    lv_obj_set_width(s_ui.brightness_label, LV_PCT(100));
-    lv_label_set_long_mode(s_ui.brightness_label, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(s_ui.brightness_label, UiFont(), 0);
-    auto* brightness_row = OptionRow(brightness);
-    lv_obj_set_height(brightness_row, kSettingsBrightnessButtonH);
-    // Monoleaf: at 0 and 100 % half of the knob is outside the track and must not touch the buttons.
-    lv_obj_set_style_pad_column(brightness_row, kSettingsBrightnessSliderGap + kScreenProgressKnobSize / 2, 0);
-    lv_obj_set_flex_align(brightness_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    for (int delta : {-1, 1}) {
-        auto* step = lv_button_create(brightness_row);
-        auto* label = lv_label_create(step);
-        SettingsStyleBrightnessButton(step);
-        lv_obj_set_size(step, kSettingsRoundButtonSize, kSettingsRoundButtonSize);
-        lv_obj_set_style_radius(step, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_ext_click_area(step, UiSx(6));
-        lv_obj_clear_flag(step, LV_OBJ_FLAG_SCROLLABLE);
-        HapticAttachClick(step);
-        for (auto code : {LV_EVENT_PRESSED, LV_EVENT_LONG_PRESSED_REPEAT, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) {
-            lv_obj_add_event_cb(step, OnBrightnessStep, code, reinterpret_cast<void*>(static_cast<intptr_t>(delta)));
-        }
-        lv_label_set_text(label, delta < 0 ? LangString_SETTINGS_FRONTLIGHT_BRIGHTNESS_DEC
-                                           : LangString_SETTINGS_FRONTLIGHT_BRIGHTNESS_INC);
-        lv_obj_center(label);
-        if (delta > 0) {
-            continue;
-        }
-        s_ui.brightness_slider = lv_slider_create(brightness_row);
-        lv_obj_set_width(s_ui.brightness_slider, 0);
-        lv_obj_set_flex_grow(s_ui.brightness_slider, 1);
-        ScreenStyleProgressSlider(s_ui.brightness_slider);
-        lv_obj_clear_flag(s_ui.brightness_slider, LV_OBJ_FLAG_SCROLLABLE);
-        lv_slider_set_range(s_ui.brightness_slider, 0, 100);
-        for (auto code : {LV_EVENT_VALUE_CHANGED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) {
-            lv_obj_add_event_cb(s_ui.brightness_slider, OnBrightnessChanged, code, nullptr);
-        }
-    }
+    LightRow(brightness, s_ui.brightness_label, s_ui.brightness_slider, 1);
+    s_ui.warmth_section = SettingsCreateSection(page);
+    LightRow(s_ui.warmth_section, s_ui.warmth_label, s_ui.warmth_slider, 2);
     RefreshOptions();
 }
 
@@ -318,5 +353,6 @@ void SettingsFrontlightTab_Reset() {
 }
 
 void SettingsFrontlightTab_Refresh() {
+    s_ui.warmth_in_use = false;
     RefreshOptions();
 }

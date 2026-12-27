@@ -420,7 +420,7 @@ static bool ValidValue(const ConfigField& field, const cJSON* value) {
         return number == -1 || BookReaderPrefsValidFooterPositions(number);
     }
     if (HasKey(field, "page_turn")) {
-        return number == 0 || (BOARD_SUPPORTS_PAGE_WIPE && number == 2);
+        return number == 0 || (BOARD_SUPPORTS_PAGE_WIPE && (number == 1 || number == 2));
     }
     if (HasKey(field, "full_refresh_n")) {
         return std::find(std::begin(kFullRefreshOptions), std::end(kFullRefreshOptions), number) !=

@@ -111,7 +111,7 @@ for part in (enable, bounds):
 row = sheet.split("static void AtelierSlider(lv_obj_t* body", 1)[1].split("\n}\n", 1)[0]
 assert "const int inset=button_w+gap+track_h/2+knob_pad;" in row and "width-left-2*inset" in row
 assert re.search(r"left=stacked\?0:caption_w\+value_w\+gap;", row), "the buttons are one on each side of the track"
-assert "icon_w+gap+track_h/2+KnobPad(track_h)" in quick and "value_w-gap-track_h/2-KnobPad(track_h)" in quick
+assert "step_x+step_w+gap+track_h/2+KnobPad(track_h)" in quick and "plus_x-slider_x-gap-track_h/2-KnobPad(track_h)" in quick
 assert "kSettingsBrightnessSliderGap + kScreenProgressKnobSize / 2" in light
 for name in ("OnProfileClicked", "OnFullRefreshCountClicked", "EpdSetRefreshProfile", "EpdSetFullRefreshCount"):
     assert name not in light, "Refresh is on the Display page only"

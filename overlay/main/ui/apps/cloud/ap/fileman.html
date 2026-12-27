@@ -1134,6 +1134,11 @@ function classDest(name) {
   if (i <= 0 || i === name.length - 1) return "";
   return CLASS_DIR[name.slice(i + 1).toLowerCase()] || "";
 }
+// Auto sort leaves a file in the open folder when that is the place for its type, or a folder in it (an author, a series).
+function sortDest(name) {
+  const dest = classDest(name), root = dest.toLowerCase(), at = path.toLowerCase();
+  return dest && (at === root || at.startsWith(root + "/")) ? path : dest;
+}
 function setAutoClass(on) {
   autoClass = !!on;
   document.getElementById("autoclass").setAttribute("aria-checked", autoClass ? "true" : "false");
@@ -1156,7 +1161,7 @@ async function enqueue(files, folder) {
       (groups[place.dest] = groups[place.dest] || []).push(f);
     });
     else files.forEach(function (f) {
-      const dest = autoClass ? classDest(f.name) : (uploadAt || path);
+      const dest = autoClass ? sortDest(f.name) : (uploadAt || path);
       if (!dest) { skipped.push(f); return; }
       const error = nameError(f.name, dest);
       if (error) { invalid.push(f.name + "：" + error); return; }
