@@ -333,7 +333,7 @@ About 670 ms of each picture is the panel itself and stays as it is, so everythi
 - Asking a KOReader server for the position, preparing the cover for Home, writing the bookmarks and looking for dictionaries wait until the first page has been drawn, or 3 s.
 - Waking up: the page that standby covered is kept, and the panel gets it back as soon as it has power, before the card is mounted. What was drawn on top of it, such as the clock, follows in a small update, so an old time can be seen for a moment. Not when the screen was turned, when standby began over another picture, or after a power-off.
 - The serial port: every line of the log made its task wait for the port (115200 baud, about 10 ms for a line of 115 letters). Lines now go through a buffer of 8 KB and a task of low priority. The log on the card is as before. After a crash the last lines may be missing on the serial port.
-- The reading menu at full height covers the page, so the page behind it is not drawn any more. Settings redraws the part of the page that changed. The list of fonts goes on being read when another tab is chosen.
+- The reading menu at full height covers the page, so the page behind it is not drawn any more. Settings works out what to draw once for a page, not for every object on it. The list of fonts that is read ahead goes on when another tab is chosen; one asked for by the Fonts tab itself is still given up when that tab is left.
 
 To record on a device, from the log:
 
