@@ -49,6 +49,7 @@ bool UiSetDecorativeArtHidden(bool hidden) {
 
 // Shared native-pixel L8 artwork; no full-screen bitmap and no image assets in flash.
 void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
+    if (UiDecorativeArtHidden()) return;
     if (LV_HOR_RES >= LV_VER_RES || UiThemeIsDark()) return;
     static RasterImage art[2];
     auto& a = art[header ? 1 : 0];
@@ -96,6 +97,7 @@ void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
 // Firmware introduction: one right-aligned, compact illustration, fully contained
 // within the 86 du banner. The header itself is intentionally undecorated.
 void MlAtelierFirmwareArt(lv_obj_t* parent) {
+    if (UiDecorativeArtHidden()) return;
     if (LV_HOR_RES >= LV_VER_RES || UiThemeIsDark()) return;
     static RasterImage art;
     constexpr int w = 300, h = 163; // Native 684px panel; 86 du = 163 px.
@@ -141,6 +143,7 @@ void MlAtelierFirmwareArt(lv_obj_t* parent) {
 // Explicit L8 sun rather than LVGL background gradient: monochrome UI blend
 // otherwise thresholds it to white. Source is prequantized to panel grays.
 void MlAtelierSun(lv_obj_t* parent,int x,int y) {
+    if (UiDecorativeArtHidden()) return;
     if(UiThemeIsDark())return;
     static RasterImage sun;
     constexpr int side=380;
@@ -320,10 +323,8 @@ static lv_obj_t* CreateTransferLanding() {
     auto* root=MlBox(scr,false);
     lv_obj_set_pos(root,0,status.height);
     lv_obj_set_size(root,LV_HOR_RES,LV_VER_RES-status.height);
-    if (!UiDecorativeArtHidden()) {
-        MlAtelierArt(root,true,0);
-        MlAtelierArt(root,false,LV_VER_RES-status.height-260);
-    }
+    MlAtelierArt(root,true,0);
+    MlAtelierArt(root,false,LV_VER_RES-status.height-260);
     auto* col=MlColumn(root,16);
     lv_obj_set_pos(col,MlD(18),MlD(18));
     lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));

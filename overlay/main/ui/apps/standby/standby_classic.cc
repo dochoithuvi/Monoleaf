@@ -124,7 +124,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
     StandbyClassic_State().date_lbl = nullptr;  // không để luồng ngày gốc ghi đè
 
     // Atelier sleep: artwork, date, reading summary and one horizontal book card.
-    if (!UiDecorativeArtHidden()) MlAtelierArt(root, false, LV_VER_RES - MlD(132));
+    MlAtelierArt(root, false, LV_VER_RES - MlD(132));
     auto* col = MlColumn(root, 0);
     lv_obj_set_size(col, LV_HOR_RES, LV_VER_RES);
     lv_obj_set_style_pad_hor(col, MlD(20), 0);
@@ -139,7 +139,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
     auto* hero = MlBox(col, false);
     lv_obj_set_size(hero, LV_PCT(100), MlD(244));
     lv_obj_set_style_bg_opa(hero, LV_OPA_TRANSP, 0);
-    if (!UiDecorativeArtHidden()) MlAtelierArt(hero, true, MlD(65));
+    MlAtelierArt(hero, true, MlD(65));
 
     time_t now = time(nullptr);
     struct tm tm_info = {};

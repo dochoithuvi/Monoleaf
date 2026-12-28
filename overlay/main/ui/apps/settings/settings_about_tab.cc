@@ -328,7 +328,7 @@ void SettingsSoftwareUpdate_Build(lv_obj_t* page){
     auto* hero=MlBox(page,false);
     lv_obj_add_event_cb(hero,[](lv_event_t*){SettingsAboutTab_Reset();},LV_EVENT_DELETE,nullptr);
     lv_obj_set_size(hero,LV_PCT(100),MlD(108));
-    if (!UiDecorativeArtHidden()) MlAtelierArt(hero,true,0);
+    MlAtelierArt(hero,true,0);
     auto* brand=MlLabel(hero,kMlWordmark,MlText::Hero);
     lv_obj_set_pos(brand,MlD(12),MlD(12));
     // Releases are plain X.Y.Z; anything else is a build made for a test.

@@ -19,18 +19,11 @@ assert 'SettingsCreateToggle(images,"Decorative artwork",DisplayDecorativeArt)' 
 assert 'lv_obj_set_state(decorative,LV_STATE_CHECKED,!UiDecorativeArtHidden())' in settings
 assert 'UiSetDecorativeArtHidden(!enabled)' in settings
 
-for relative in (
-    "overlay/main/ui/apps/settings/settings_about_tab.cc",
-    "overlay/main/ui/apps/settings/settings_kosync_tab.cc",
-    "overlay/main/ui/apps/settings/settings_screen.cc",
-    "overlay/main/ui/apps/standby/standby_classic.cc",
-    "overlay/main/ui/home/monoleaf_library.cc",
-    "overlay/main/ui/home/monoleaf_opds_ui.cc",
-    "overlay/main/ui/home/monoleaf_ui.cc",
-):
-    assert "UiDecorativeArtHidden()" in (ROOT / relative).read_text(), relative
+assert ui_cc.count("if (UiDecorativeArtHidden()) return;") >= 3
+font_store = (ROOT / "overlay/main/ui/home/monoleaf_font_store_ui.cc").read_text()
+assert "MlAtelierArt(root, true, 0);" in font_store
 
 assert "return !UiDecorativeArtHidden() && Wallpaper_HasStandbySelection();" in standby_screen
-assert standby.count("UiDecorativeArtHidden()") >= 3
+assert "if (!UiDecorativeArtHidden()) {" in standby
 
 print("PASS decorative artwork toggle default, Settings wiring, load guards, and Standby fallback")
