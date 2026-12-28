@@ -28,7 +28,7 @@ label.choice small{display:block;margin-top:3px}input[type=radio],input[type=che
 details{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--muted)}
 details p{font-size:13px}.warn{border-left:3px solid #a84230;background:#fff3ee;padding:12px;border-radius:5px}
 progress{width:100%;height:9px;accent-color:var(--ink);margin-top:16px}#status,#fileStatus,#catalogStatus{overflow-wrap:anywhere}
-#status{font-weight:650;min-height:1.5em}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:12px;border-radius:8px;max-height:220px;overflow:auto;font-size:12px}
+#status{font-weight:650}#status:empty{display:none}.steps{margin:6px 0 12px;padding-left:20px}.steps li{margin:5px 0}.need{margin:0;font-size:13px;color:#7a4a08}.need:empty{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:12px;border-radius:8px;max-height:220px;overflow:auto;font-size:12px}
 .feedback{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#efeee9;border-color:transparent}.feedback h2{margin:0 0 4px}.feedback p{margin:0;font-size:13px;color:var(--muted)}.feedback .btn{background:var(--accent);border-color:transparent;white-space:nowrap}
 footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 :focus-visible{outline:3px solid #b66e14;outline-offset:3px}
@@ -57,7 +57,7 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 <header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">Web Installer · Metalio E-Ink 4 Plus</p></div><a class="badge" href="./mobile/">Mobile ↗</a></header>
 <div class="reader-preview demo-embed"><iframe src="./demo/?embed=1&amp;v=11" title="Monoleaf interface demo: try the reader's screens in your browser" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
 <div class="installer">
-<p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> Use Backup &amp; restore before installing. Keep the cable connected and screen awake while flashing.</p>
+<p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> <a href="#backupRestore">Back up first (step 4)</a>, then install. Keep the cable connected and screen awake while flashing.</p>
 <p id="compat" class="muted" role="status">Checking browser compatibility…</p>
 <section><h2><span>1</span> Firmware</h2>
 <div class="muted">Latest firmware: <strong id="latestInfo">checking…</strong></div><label class="muted" for="releases">Version to install (5 most recent)</label><select id="releases" class="latest-release" aria-live="polite"><option>Checking…</option></select>
@@ -73,8 +73,15 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 <details><summary>Clean install (advanced)</summary><label class="choice"><input type="radio" name="mode" value="clean"><span><strong>Clean Install</strong><small>Erase all 16 MiB of flash, verify the erase, then write the Full BIN.</small></span></label></details>
 <div id="cleanWarning" hidden><p class="warn"><strong>Warning: all flash data will be erased.</strong> Existing firmware, Wi-Fi credentials, settings, reading progress and other data stored in flash will be erased. The microSD card is not intentionally erased, but should still be backed up. If disconnected after erasing, you may need BOOT mode to recover.</p><label class="choice"><input id="cleanConfirm" type="checkbox"><span>I understand and agree to erase all flash before installation.</span></label></div>
 <label class="choice"><input id="confirm" type="checkbox"><span>I confirm the device model, have backed up my data and accept the selected installation mode.</span></label></section>
-<section><h2><span>3</span> Connect &amp; install</h2><p>Exit USB Transfer on the reader, connect a USB-C data cable and select the Espressif device when prompted.</p>
-<button id="install" class="primary" disabled>Install monoleaf.</button><progress id="progress" max="100" value="0" aria-label="Installation progress"></progress><p id="status" role="status">Not connected.</p>
+<section><h2><span>3</span> Connect &amp; install</h2><ol class="steps">
+<li>Turn the reader on, leave it on Home and close USB Transfer if it is open.</li>
+<li>Connect it with a USB-C <strong>data</strong> cable. Some charging cables carry no data.</li>
+<li id="macAllow" hidden><strong>On a Mac:</strong> if macOS asks to allow the accessory to connect, choose <strong>Allow</strong>.</li>
+<li>Press Install. In the small window of the browser choose <strong>USB JTAG/serial debug unit</strong>, then <strong>Connect</strong>.</li>
+</ol>
+<p id="need" class="need" role="status"></p>
+<button id="install" class="primary" disabled>Install monoleaf.</button><progress id="progress" max="100" value="0" aria-label="Installation progress"></progress><p id="status" role="status"></p>
+<p id="help" class="warn" role="alert" hidden></p>
 <details id="advanced"><summary>Advanced connection &amp; troubleshooting</summary><p>If the device is not detected, try another cable or hold the orange BOOT button while reconnecting. Android requires OTG support.</p>
 <label class="choice"><input type="radio" name="transport" value="webusb" ><span><strong>WebUSB CDC</strong><small>Recommended for Android · Espressif 303a:1001.</small></span></label>
 <label class="choice"><input type="radio" name="transport" value="serial" checked><span><strong>Web Serial</strong><small>Recommended for Chrome / Edge on desktop.</small></span></label>
@@ -98,5 +105,5 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 <p id="snapshotStatus" role="status" style="font-weight:650;overflow-wrap:anywhere">Not connected.</p>
 <small>Use the USB transport and BOOT options under <a href="#advanced">advanced connection</a>. A full backup can take several minutes. Keep the screen awake and cable connected.</small></section>
 <section class="feedback"><div><h2>Firmware feedback</h2><p>Report a bug, suggest a feature or share your experience. Include your firmware version and steps to reproduce any issue.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
-<footer><p>Stable firmware from version 1.4.0 on. Back up before installing, and do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="./mobile/">Mobile</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.6.9</p></footer>
-<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="./mobile/mobile.mjs?v=2.6.9"></script></body></html>
+<footer><p>Stable firmware from version 1.4.0 on. Back up before installing, and do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="./mobile/">Mobile</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.7.0</p></footer>
+<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="./mobile/mobile.mjs?v=2.7.0"></script></body></html>

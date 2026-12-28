@@ -16,6 +16,7 @@ async function restartReader(loader){
   })();
   await Promise.race([pulse,pause(5000).then(()=>{throw Error("Reset signal timed out");})]);
 }
+import { problem,missing,READER_USB } from "./guide.mjs?v=2.7.0";
 import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
 import { report } from "./analytics.mjs?v=4";
 // One version number from Monoleaf 1.1.0: tag vX.Y.Z (1.1.0 alone is tagged
@@ -28,10 +29,12 @@ const displayTag=tag=>{
   const m=/^v(\d+\.\d+\.\d+)(?:-atelier-test)?$/.exec(tag);
   return m?m[1]:tag;
 };
+const VERSION="2.7.0";
 const $=s=>document.querySelector(s);
 let firmware=null,snapshot=null,backupUrl=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
 const webusb=window.isSecureContext && typeof navigator.usb?.requestDevice==="function";
+const mac=/Mac/.test(navigator.userAgentData?.platform||navigator.platform||"")&&!(navigator.maxTouchPoints>1);
 const log=s=>{const el=$("#log");el.textContent+=String(s)+"\n";el.scrollTop=el.scrollHeight;};
 const status=s=>$("#status").textContent=s;
 const mode=()=>document.querySelector("input[name=mode]:checked").value;
@@ -53,6 +56,8 @@ function refresh(){
   $("#cleanWarning").hidden=mode()!=="clean";
   $("#install").textContent=mode()==="clean"?"Erase all flash & install monoleaf.":"Install monoleaf.";
   $("#install").disabled=busy||!available()||!firmware||!$("#confirm").checked||!cleanApproved()||(!firmware.release&&!$("#unofficial").checked);
+  // Why the button cannot be pressed yet: nothing on the page said so before.
+  $("#need").textContent=busy?"":missing({usb:available(),firmware:!!firmware,release:!!firmware?.release,unofficial:$("#unofficial").checked,confirm:$("#confirm").checked,clean:cleanApproved()});
   $("#backup").disabled=busy||!available();
   $("#restorePick").disabled=busy;
   $("#restoreFile").disabled=busy;
@@ -233,7 +238,7 @@ async function scan(kind){
   if(busy||(kind==="serial"?!native:!webusb))return;
   busy=true;refresh();$("#log").textContent="";
   try{
-    log("monoleaf. Installer 2.5.1 | "+navigator.userAgent);
+    log("monoleaf. Installer "+VERSION+" | "+navigator.userAgent);
     log("Secure context: "+window.isSecureContext+"; Serial: "+native+"; WebUSB: "+webusb);
     if(kind==="serial"){
       status("Select a serial port…");
@@ -267,7 +272,7 @@ async function run(action){
     (restore&&(!snapshot||!$("#restoreConfirm").checked)))return;
   const opStatus=s=>snapshotMode?$("#snapshotStatus").textContent=s:status(s);
   const progress=$(snapshotMode?"#snapshotProgress":"#progress");
-  busy=true;refresh();progress.value=0;$("#log").textContent="";
+  busy=true;refresh();progress.value=0;$("#log").textContent="";$("#help").hidden=true;
   if(snapshotMode){
     $("#confirm").checked=false;$("#cleanConfirm").checked=false;
     if(backup){$("#restoreConfirm").checked=false;}
@@ -282,13 +287,13 @@ async function run(action){
     opStatus("Select a USB port…");
     // Request from the original user click, before any asynchronous preflight.
     const useUsb=channel()==="webusb";
-    log("monoleaf. Installer 2.5.1 | "+navigator.userAgent);
+    log("monoleaf. Installer "+VERSION+" | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
     let port;
     if(useUsb){
-      const device=await navigator.usb.requestDevice({filters:[{vendorId:0x303a,productId:0x1001}]});
+      const device=await navigator.usb.requestDevice({filters:[{vendorId:READER_USB,productId:0x1001}]});
       usbPort=new EspUsbCdcPort(device,log);port=usbPort;
-    }else port=await navigator.serial.requestPort();
+    }else port=await navigator.serial.requestPort({filters:[{usbVendorId:READER_USB}]}); // else a Mac lists Bluetooth ports too
     const info=port.getInfo();log("VID="+hex(info.usbVendorId)+" PID="+hex(info.usbProductId));
     if(navigator.wakeLock)try{wake=await navigator.wakeLock.request("screen");}catch(e){log("Could not acquire wake lock; keep the screen awake.");}
     const terminal={clean(){},writeLine:log,write:s=>log(s)};
@@ -361,6 +366,11 @@ async function run(action){
     if(attempted&&!verified&&operationId)report("failed",releaseTag,selectedMode,operationId);
     log(e.stack||e);
     $("#technical").open=true;
+    const advice=wrote||verified?"":problem(e,{mac,manualBoot:$("#manualBoot").checked});
+    if(advice){
+      $("#help").textContent=advice;$("#help").hidden=false;
+      (snapshotMode?$("#snapshotStatus"):$("#status")).after($("#help"));
+    }
     if(backup)opStatus(verified?"Backup verified and ready to save, but restart failed. Restart the reader manually.":"Backup failed; no new verified backup created. No flash written: "+(e.message||e));
     else if(restore)opStatus(verified?"Restore verified, but restart failed. Restart the reader manually.":wrote?"Restore incomplete or verification failed. Enter BOOT mode and retry using the original backup.":"Restore stopped. No flash written: "+(e.message||e));
     else opStatus(verified?"Flash verified successfully, but automatic restart failed. Unplug the USB cable. If the reader does not start by itself, press and hold the Power button for 20–25 seconds.":wrote?"Erase/write incomplete or verification failed. Installation is not successful. Keep connected, enter BOOT mode and reinstall a Full BIN using a computer if needed.":"No flash written: "+(e.message||e));
@@ -369,7 +379,8 @@ async function run(action){
     // For WebUSB close the device directly to cancel outstanding transfers.
     try{if(usbPort)await usbPort.close();else if(transport)await transport.disconnect();}catch(e){log("Disconnect: "+e.message);}
     try{if(wake)await wake.release();}catch(_){}
-    if(!probe){$("#confirm").checked=false;$("#cleanConfirm").checked=false;}
+    // Nothing was written and nothing was chosen anew: another try does not need the confirmation again.
+    if(!probe&&(snapshotMode||wrote||verified)){$("#confirm").checked=false;$("#cleanConfirm").checked=false;}
     if(restore)$("#restoreConfirm").checked=false;
     busy=false;refresh();
   }
@@ -398,5 +409,6 @@ $("#restoreFile").onchange=async e=>{
 };
 $("#copy").onclick=async()=>{try{await navigator.clipboard.writeText($("#log").textContent);$("#copy").textContent="Copied";}catch(e){$("#copy").textContent="Select and copy the log manually";}};
 window.addEventListener("beforeunload",e=>{if(busy){e.preventDefault();e.returnValue="";}});
+$("#macAllow").hidden=!mac;
 if(!available()){if(native)document.querySelector('input[name=transport][value=serial]').checked=true;else if(webusb)document.querySelector('input[name=transport][value=webusb]').checked=true;}
 compat();refresh();

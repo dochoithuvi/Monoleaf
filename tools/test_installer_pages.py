@@ -2,6 +2,7 @@
 from html.parser import HTMLParser
 from pathlib import Path
 import re
+import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 js = (ROOT / "docs/mobile/mobile.mjs").read_text()
 required = set(re.findall(r'\$\("#([\w-]+)"\)', js))
@@ -39,7 +40,8 @@ for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<strong id="latestInfo">' in page
     assert '<select id="releases" class="latest-release"' in page
-    assert 'mobile.mjs?v=2.6.9' in page
+    assert 'mobile.mjs?v=2.7.0' in page
+    assert '<p id="need"' in page and '<p id="help"' in page and 'id="macAllow" hidden' in page
 print('PASS latest version and five-release picker on desktop and mobile')
 
 # Automatic download: CORS-capable mirrors only, with progress and a clear
@@ -50,3 +52,7 @@ assert 'Automatic download failed. Open Choose a Full BIN manually' not in js
 wf=(ROOT/'.github/workflows/mobile-firmware-cache.yml').read_text()
 assert 'workflow_run:' in wf and "Monoleaf (Metalio E-Ink 4 Plus)" in wf
 print('PASS automatic download mirrors and release-triggered caching')
+
+# The list of ports holds the reader only, and a failed start says what to do next.
+assert 'serial.requestPort({filters:[{usbVendorId:READER_USB}]})' in js
+subprocess.run(["node", str(ROOT / "tools/test_installer_guide.mjs")], check=True)
