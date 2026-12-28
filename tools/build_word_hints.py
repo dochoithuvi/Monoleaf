@@ -494,7 +494,8 @@ CREDITS = {
           "(https://creativecommons.org/licenses/by-sa/4.0/), without any warranty.\n\n"
           "Meanings, shortened: the English entries of the Vietnamese Wiktionary (https://vi.wiktionary.org) by its "
           "contributors; most of them come from the Free Vietnamese Dictionary Project of Ho Ngoc Duc, Copyright (C) "
-          "1997-2003 The Free Vietnamese Dictionary Project.\n\n",
+          "1997-2003 The Free Vietnamese Dictionary Project. A few are from the English Wiktionary (https://en.wiktionary.org) by its "
+          "contributors, or were written for Monoleaf with the help of a language model.\n\n",
     "en": "English word hints for Monoleaf, made with tools/build_word_hints.py of "
           "https://github.com/dochoithuvi/Monoleaf. Licence: Creative Commons Attribution-ShareAlike 4.0 International "
           "(https://creativecommons.org/licenses/by-sa/4.0/), without any warranty; for the meanings also the licence of "

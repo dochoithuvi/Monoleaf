@@ -1,8 +1,8 @@
 monoleaf-dictionaries 1
 family|English–Vietnamese|Wiktionary, Ho Ngoc Duc
-file|English-Vietnamese.dict|10547964|edfb1173638d56dd2314b1f957b3d3686138aeb9a3629e878de8785c40ed646c
-file|English-Vietnamese.idx|2422802|db5cdefcd79ebe51e5bdc8fb672df403815f4c692bfb820b0eef48f4e8ff4289
-file|English-Vietnamese.ifo|229|04e457ebcb90ac8abba43c0c01751c3adcd258f162eba7273f900a32d2a16f33
+file|English-Vietnamese.dict|10603882|cdcc949bd3e7e771b7630836b52a622ec875be6b81146b98d33029df6e6f63fc
+file|English-Vietnamese.idx|2448269|6ddb1b292efb7d86e775e6e606aa37462f8c5c4d9aba7d507d9d8d2ce5df9e7a
+file|English-Vietnamese.ifo|229|2669ead1121c5b6afca1635eb0ae19629af585244e225f7778775be6ce5ce4af
 family|English–Spanish|FreeDict, WikDict, WordNet
 file|English-Spanish.dict|9533179|09074da181179a0241a7a1126e4083e2cdac03a587687fca6c1edacf9025f787
 file|English-Spanish.idx|1606300|ea5cb3b776027aa27fd29f7bf208762eb7ad82a269e840a00f14a5219edfc126
@@ -13,7 +13,7 @@ file|WordNet.idx|1658228|de4a96dfa3747ce811e7874c45daeb76568b5b9e956b0b9523731f3
 file|WordNet.ifo|237|a95fe3db51ddc7815f5e500421433fcd7eac4959da793bbdf77043772131a988
 family|Word hints in English|Short meanings above rare words, 52,058 words
 file|Word-Hints-English.hints|887338|33722eff22aa55c2fde23bd019131bcd7dc12a5bc56054643ed9371da3c00dc1
-family|Word hints in Vietnamese|Short meanings above rare words, 62,143 words
-file|Word-Hints-Vietnamese.hints|1107681|f27ad94b9546559f81eae18d9b4de4c3deacceb11cf81e0b49970928db602aca
+family|Word hints in Vietnamese|Short meanings above rare words, 63,834 words
+file|Word-Hints-Vietnamese.hints|1136946|2cb3a4a7eefbde9e0bca5a8fe6dde6e4c967b4ba5b03c38952eab7585fa669b6
 family|Word hints in Spanish|Short meanings above rare words, 61,929 words
 file|Word-Hints-Spanish.hints|932248|8ec236f7caf9c7c45b67bb3c9b860633f6c0a00c6e67d6179a31191f11fe43d8

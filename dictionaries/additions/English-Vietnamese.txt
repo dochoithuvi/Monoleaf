@@ -1,0 +1,1254 @@
+# Words that the English entries of the Vietnamese Wiktionary lack, for tools/build_dictionary_library.py.
+# word, who has it, part of speech, meanings between " | ", and so on for each part of speech, with tabs between them.
+#   W: from the translations of the English Wiktionary (https://en.wiktionary.org) and pages of the Vietnamese Wiktionary
+#      (https://vi.wiktionary.org) in December 2026, by their contributors, CC BY-SA 4.0. The history of a page names them.
+#   M: written for Monoleaf with the help of a language model, CC BY-SA 4.0. Not checked by a translator.
+#   >: leads to the entry of another word: another spelling, a short form.
+ab	W	n	múi, múi cơ, cơ bụng
+absentmindedly	>	absent-mindedly
+accreditation	M	n	sự công nhận chính thức, sự kiểm định | sự uỷ nhiệm
+adaption	>	adaptation
+adaptor	>	adapter
+adenosine	W	n	ađênôzin
+adrenaline	W	n	adrenalin, thượng thận tố
+agar	W	n	xu xoa, xu xa, su sa, thạch, rau câu, đông sương | thạch, a-ga
+airfare	M	n	giá vé máy bay
+airflow	M	n	luồng không khí
+airframe	M	n	khung máy bay
+airhead	M	n	kẻ đầu óc rỗng tuếch
+airspeed	M	n	tốc độ bay
+airstream	M	n	luồng gió
+alkene	W	n	anken
+alkyl	M	n	gốc ankyl
+aloha	M	i	xin chào, tạm biệt (Ha-oai)
+amino	M	a	(hoá học) amin
+ammonium	W	n	amoni
+ammunition	W	n	đạn dược
+amp	>	ampere
+amphitheater	>	amphitheatre
+anchorman	M	n	người dẫn chương trình thời sự
+anesthesiologist	M	n	bác sĩ gây mê
+anesthesiology	M	n	khoa gây mê
+aneurin	>	aneurine
+anorexic	M	a	mắc chứng biếng ăn	n	người mắc chứng biếng ăn
+antebellum	W	a	tiền chiến
+antibacterial	M	a	kháng khuẩn
+antioxidant	M	n	chất chống ô-xy hoá
+antisemitic	>	anti-semitic
+antisemitism	>	anti-semitism
+aphid	W	n	rệp vừng
+applesauce	M	n	xốt táo | chuyện vớ vẩn
+archeological	M	a	(thuộc) khảo cổ học
+archeologist	>	archaeologist
+archeology	>	archaeology
+archival	M	a	(thuộc) văn thư lưu trữ
+arrowhead	W	n	đầu mũi tên
+ascites	W	n	báng
+ashram	W	n	tu viện
+atheneum	>	athenaeum
+attache	>	attaché
+audiotape	W	n	băng ghi âm, băng thu âm	v	ghi âm, thu âm
+automaker	M	n	hãng sản xuất ô tô
+baby	M	n	em bé, trẻ sơ sinh | con (thú) mới đẻ | em yêu, cưng	a	nhỏ, con
+babysitter	W	n	người giữ trẻ
+bachelorette	M	n	cô gái độc thân
+backbench	M	n	hàng ghế sau (nghị viện)
+backbencher	M	n	nghị sĩ thường (không giữ chức vụ)
+backdoor	M	n	cửa sau	a	lén lút, đi cửa sau
+backhoe	M	n	máy xúc gầu ngược
+backroom	M	n	phòng phía sau	a	bí mật, trong hậu trường
+backseat	M	n	ghế sau
+baklava	W	n	baklava
+ballgame	M	n	trận bóng (chày) | tình thế
+ballplayer	M	n	cầu thủ bóng chày
+bannister	>	banister
+banzai	W	i	vạn tuế, muôn năm
+barbeque	>	barbecue
+barbershop	W	n	hiệu cắt tóc
+barracuda	W	n	cá nhồng
+barrio	M	n	khu dân cư nói tiếng Tây Ban Nha
+bassist	M	n	người chơi đàn bass
+battlefront	M	n	mặt trận
+beachfront	M	n	khu mặt biển
+beanbag	M	n	túi đậu; ghế lười
+beanie	W	n	nón len, mũ len
+beanstalk	M	n	thân cây đậu
+beautification	M	n	sự làm đẹp
+bedbug	W	n	rệp
+bedchamber	M	n	phòng ngủ
+bedrock	M	n	tầng đá gốc | nền tảng
+beekeeper	M	n	người nuôi ong
+beekeeping	W	n	nuôi ong
+beeline	M	n	đường thẳng, lối đi thẳng nhất
+behavioral	M	a	(thuộc) hành vi, cách ứng xử
+behaviorism	W	n	chủ nghĩa hành vi
+beluga	M	n	cá voi trắng | cá tầm trắng
+bendable	M	a	có thể uốn cong
+berm	M	n	gờ đất, bờ đất
+bestseller	W	n	hàng bán chạy nhất
+betwixt	M	p	ở giữa
+biddy	M	n	bà già lắm điều
+biker	M	n	người đi mô tô, người đi xe đạp
+bilingualism	M	n	khả năng nói hai thứ tiếng
+bimbo	M	n	cô gái đẹp mà ngờ nghệch
+biohazard	M	n	mối nguy sinh học
+biotech	>	biotechnology
+birdcage	M	n	lồng chim
+birdhouse	M	n	nhà cho chim
+birdwatch	M	v	ngắm chim
+birthrate	M	n	tỉ lệ sinh
+blackwater	W	n	nước đen, nước bẩn
+blaster	M	n	súng bắn, máy phun
+blender	W	n	máy xay sinh tố, máy xay
+blindside	M	v	đánh bất ngờ, làm choáng váng
+blocky	M	a	vuông vức, thô
+blogger	M	n	người viết blog
+bloodletting	M	n	sự trích máu | sự đổ máu
+bloodlust	M	n	sự khát máu
+bloodstained	M	a	vấy máu
+bloodstone	W	n	đá máu
+blowfish	W	n	cá bóng, cá nóc
+blowout	M	n	sự nổ lốp | bữa tiệc lớn | trận thắng đậm
+blowup	>	blow-up
+boatload	M	n	một thuyền đầy | rất nhiều
+bodybuilder	M	n	người tập thể hình
+bologna	M	n	xúc xích hun khói Bologna
+boneless	M	a	không xương, đã rút xương
+bonk	M	v	đập, cụng	n	cú đập
+bonobo	W	n	tinh tinh lùn
+booger	W	n	cứt mũi, gỉ mũi
+boogeyman	>	bogeyman
+boogie	M	n	điệu nhạc bu-gi	v	nhảy theo nhạc nhanh
+bookend	M	n	cái chặn sách
+bookkeeper	M	n	kế toán viên, người giữ sổ sách
+bootie	>	bootee
+bot	M	n	chương trình chạy tự động, rô bốt mạng
+bougainvillea	W	n	hoa giấy
+boxcar	M	n	toa hàng kín
+boxy	M	a	vuông như cái hộp
+brainiac	M	n	người cực thông minh
+brainstem	M	n	thân não
+brassiere	>	bra
+bratty	M	a	hỗn láo, hư đốn
+brazil	M	pn	nước Bra-xin
+breadcrumb	W	n	bột chiên xù, vụn bánh mì
+breadstick	W	n	bánh mì que
+breakout	M	n	cuộc vượt ngục, sự phá vây | sự bùng phát
+breastfeed	M	v	cho con bú, bú mẹ
+breaststroke	M	n	bơi ếch
+brokenhearted	M	a	đau khổ, tan nát cõi lòng
+broomstick	M	n	cán chổi
+bubonic	M	a	(thuộc) dịch hạch
+buckaroo	M	n	cao bồi
+budgie	M	n	vẹt yến phụng
+bullpen	M	n	khu khởi động của người ném bóng (bóng chày) | phòng làm việc chung
+bumblebee	W	n	ong nghệ
+bungee	M	n	dây thun nhảy (từ trên cao)
+burger	>	hamburger
+burqa	M	n	áo choàng trùm kín người (phụ nữ Hồi giáo)
+burrito	M	n	bánh cuốn nhân thịt, đậu (Mê-hi-cô)
+businesslike	M	a	nghiêm túc, hiệu quả
+businessmen	>	businessman
+businesspeople	M	n	giới kinh doanh, doanh nhân
+butchery	M	n	nghề hàng thịt | sự tàn sát
+butternut	M	n	cây óc chó trắng | bí hồ lô
+buyout	M	n	sự mua lại (công ty)
+bylaw	M	n	luật địa phương, nội quy
+byproduct	>	by-product
+calamari	M	n	món mực
+caliper	>	calipers
+caliphate	W	n	vương triều Hồi giáo
+callback	M	n	cuộc gọi lại
+camo	>	camouflage
+campground	M	n	khu cắm trại
+campy	M	a	cường điệu một cách hài hước
+cannonball	M	n	đạn đại bác
+capitol	M	n	toà nhà quốc hội, nghị viện (Mỹ)
+capstone	M	n	đá đỉnh | đỉnh cao, phần hoàn tất
+caramelise	>	caramelize
+caregiver	M	n	người chăm sóc (trẻ em, người bệnh, người già)
+carjacking	M	n	vụ cướp xe ô tô
+carrell	>	carrel
+cartwheel	M	n	động tác nhào lộn nghiêng | bánh xe bò
+cassino	>	casino
+catalog	M	n	danh mục, tập danh mục hàng hoá	v	lập danh mục
+catalyze	W	v	xúc tác
+categorisation	>	categorization
+cd	M	n	đĩa CD
+cellphone	M	n	điện thoại di động
+centerline	M	n	đường tim, đường giữa
+cerebrovascular	M	a	(thuộc) mạch máu não
+cesarean	M	n	phẫu thuật lấy thai
+chainsaw	W	n	cưa máy, máy cưa xích
+chairlift	M	n	ghế cáp treo
+chaise	M	n	ghế dài | xe ngựa nhẹ
+chamomile	M	n	cúc La Mã
+changeover	M	n	sự chuyển đổi
+chaperone	M	n	người đi kèm (trông nom)	v	đi kèm để trông nom
+characterisation	>	characterization
+chatroom	M	n	phòng trò chuyện trên mạng
+checkbook	M	n	tập séc
+checkout	W	n	quầy tính tiền, quầy thu tiền
+checkup	M	n	sự khám sức khoẻ tổng quát
+cheekbone	M	n	xương gò má
+chi	W	n	khí
+chickadee	W	n	bạc má
+chickenpox	M	n	bệnh thuỷ đậu
+chickpea	W	n	đậu gà
+chopstick	W	n	đũa, đũa cả
+cityscape	M	n	cảnh thành phố
+citywide	M	a	toàn thành phố
+clamor	M	n	tiếng la ó, tiếng ồn ào | sự đòi hỏi ầm ĩ	v	la ó, đòi hỏi ầm ĩ
+cliche	M	n	lời nói sáo, câu sáo
+clit	>	clitoris
+closeup	>	close-up
+clothesline	M	n	dây phơi quần áo
+clunky	M	a	nặng nề, vụng về
+cm	M	n	xentimét
+coalfield	M	n	vùng mỏ than
+cobblestone	M	n	đá cuội lát đường
+cockfighting	W	n	chọi gà, đá gà
+coffeehouse	M	n	quán cà phê
+cofounder	M	n	người đồng sáng lập
+coldness	M	n	sự lạnh lẽo, sự lạnh nhạt
+collagen	M	n	collagen, chất tạo keo
+collarbone	M	n	xương đòn
+collectible	M	n	đồ sưu tầm	a	đáng sưu tầm
+collegial	M	a	thân thiện như đồng nghiệp
+colonoscopy	W	n	nội soi đại tràng
+colorize	M	v	tô màu
+colorless	M	a	không màu | nhạt nhẽo
+comeback	M	n	sự trở lại (với danh tiếng, vị trí cũ) | lời đáp trả sắc sảo
+commercialisation	>	commercialization
+commonsense	M	a	theo lẽ thường
+communique	>	communiqué
+competency	M	n	năng lực, khả năng
+conceptualize	M	v	khái niệm hoá, hình dung
+confectionary	>	confectionery
+congee	W	n	cháo
+congregant	M	n	giáo dân dự lễ
+contrarian	M	n	người thích đi ngược số đông
+coordination	M	n	sự phối hợp | khả năng phối hợp các cử động
+copilot	M	n	phi công phụ
+copywriter	M	n	người viết quảng cáo
+cornbread	M	n	bánh mì ngô
+cornfield	M	n	ruộng ngô
+cornmeal	M	n	bột ngô
+cosign	M	v	cùng ký tên
+cottonwood	M	n	cây dương lá to
+counterattack	>	counter-attack
+counterculture	M	n	văn hoá phản kháng
+counterintelligence	M	n	hoạt động phản gián
+counterintuitive	M	a	trái với trực giác
+counteroffensive	>	counter-offensive
+counterproductive	M	a	phản tác dụng
+counterterrorism	M	n	hoạt động chống khủng bố
+countertop	M	n	mặt quầy, mặt bếp
+countrywide	W	r	toàn quốc, khắp nước
+coupe	M	n	xe hai cửa
+coursework	M	n	bài tập trong khoá học
+courthouse	W	n	toà án
+courtroom	M	n	phòng xử án
+crankcase	M	n	hộp trục khuỷu
+crappie	M	n	cá thái dương nước ngọt
+crasher	M	n	khách không mời
+crewman	M	n	thành viên tổ lái, thuỷ thủ
+criminalize	M	v	coi là tội phạm, hình sự hoá
+crisscross	M	v	đi ngang đi dọc, đan chéo	n	đường đan chéo
+criticality	M	n	tính nghiêm trọng, trạng thái tới hạn
+critter	M	n	con vật, sinh vật
+crossbar	M	n	thanh ngang, xà ngang
+crossbones	M	n	xương chéo (biểu tượng đầu lâu)
+crossbreed	M	v	lai giống	n	con lai, giống lai
+crosscheck	M	v	kiểm tra chéo
+crossfire	M	n	làn đạn bắn chéo nhau
+cufflink	M	n	khuy măng sét
+curbside	M	n	lề đường
+cutoff	M	n	giới hạn, thời điểm chấm dứt
+cutout	M	n	hình cắt rời | bộ ngắt điện
+cyclopedia	>	cyclopaedia
+cytochrome	W	n	sắc tố tế bào
+cytoskeleton	W	n	bộ xương tế bào
+czarist	>	tsarist
+daikon	W	n	củ cải trắng
+dateline	M	n	dòng ghi ngày và nơi (bài báo) | đường đổi ngày
+daycare	M	n	nhà trẻ, việc trông trẻ ban ngày
+daydream	W	n	sự mơ màng	v	mơ mộng
+daydreaming	M	n	sự mơ màng
+deadbeat	M	n	kẻ lười nhác, kẻ quỵt nợ
+deadpan	M	a	tỉnh bơ, mặt không biểu lộ cảm xúc
+deadwood	M	n	cành khô | người, vật vô dụng
+dealership	M	n	đại lý bán hàng (nhất là ô tô)
+decaf	>	decaffeinated
+decarboxylase	W	n	đêcacboxilaza
+decentralisation	>	decentralization
+deconstruct	M	v	phân tích, giải cấu trúc
+decor	M	n	cách bài trí, đồ trang trí
+decriminalization	W	n	phi hình sự hóa
+deliverable	M	n	sản phẩm phải giao
+demonetisation	>	demonetization
+descendent	M	n	con cháu, hậu duệ
+desertification	M	n	sự sa mạc hoá
+destabilise	M	v	làm mất ổn định
+detox	M	n	sự cai nghiện, sự thải độc	v	thải độc, cai nghiện
+diam	>	diameter
+dickie	M	n	yếm giả áo sơ mi
+diehard	M	n	người ngoan cố, người trung thành đến cùng	a	cuồng nhiệt, ngoan cố
+differentiable	W	a	có đạo hàm | khả vi
+digitalization	>	digitization
+diminutive	M	a	nhỏ xíu | (ngôn ngữ) giảm nhẹ	n	từ giảm nhẹ
+dinero	M	n	tiền
+dinnertime	M	n	giờ ăn tối
+discernable	>	discernible
+discipleship	M	n	tư cách môn đồ
+dishwashing	M	n	việc rửa bát
+diss	>	disrespect
+distinctiveness	M	n	tính đặc biệt, nét riêng
+district	M	n	quận, huyện, khu vực | vùng
+djinn	M	n	thần, linh hồn (truyện Ả Rập)
+doghouse	M	n	chuồng chó
+dogmatically	M	r	một cách giáo điều
+dollhouse	M	n	nhà búp bê
+doofus	M	n	kẻ ngốc nghếch
+dopamine	M	n	dopamin (chất dẫn truyền thần kinh)
+dork	M	n	kẻ ngớ ngẩn, vụng về
+doubleheader	>	double-header
+downplay	M	v	làm giảm nhẹ tầm quan trọng của
+downside	M	n	mặt trái, điểm bất lợi
+downsize	M	v	thu nhỏ quy mô, giảm biên chế
+downsizing	M	n	sự thu nhỏ quy mô, sự giảm biên chế
+dreamland	M	n	cõi mộng, xứ sở thần tiên
+droopy	M	a	rũ xuống, ủ rũ
+drunken	M	a	say rượu, do say rượu
+drywall	M	n	tấm thạch cao, vách thạch cao
+dumbass	M	n	đồ ngu
+dumbbell	W	n	quả tạ
+dysfunctional	M	a	hoạt động không bình thường | (gia đình) không hoà thuận, có vấn đề
+dystopian	W	a	phản địa đàng
+earthbound	M	a	gắn với mặt đất | tầm thường, thiếu tưởng tượng | đang hướng về trái đất
+earwax	W	n	ráy, ráy tai, cứt ráy
+eat	M	v	ăn, dùng bữa | ăn mòn, làm hao
+ejaculation	W	n	xuất tinh, phóng tinh
+electronically	M	r	bằng điện tử
+elitist	M	a	coi trọng tầng lớp tinh hoa	n	người theo tư tưởng thượng lưu
+elysian	M	a	như chốn thiên đường
+emote	M	v	bộc lộ cảm xúc quá mức
+empathic	M	a	đồng cảm
+empathise	M	v	đồng cảm, thấu cảm
+empathize	W	v	đồng cảm, thấu cảm
+endgame	M	n	cờ tàn, tàn cuộc | giai đoạn cuối
+endpoint	W	n	đầu mút, mút
+entree	>	entrée
+epidemiological	M	a	(thuộc) dịch tễ học
+eq	>	equation
+equalisation	>	equalization
+ern	>	erne
+estrogen	M	n	oestrogen, hoóc-môn nữ
+estrus	>	oestrus
+ethicist	M	n	nhà đạo đức học
+expat	M	n	người sống ở nước ngoài
+extraordinaire	M	a	xuất chúng (đứng sau danh từ)
+extraversion	>	extroversion
+eyeliner	W	n	bút kẻ mắt
+eyeshadow	M	n	phấn mắt
+facelift	M	n	phẫu thuật căng da mặt | sự tân trang
+facilitator	M	n	người hỗ trợ, người điều phối
+factoid	M	n	thông tin vặt; điều tưởng là thật
+fairytale	M	n	truyện cổ tích	a	như cổ tích
+fandom	W	n	cộng đồng người hâm mộ, văn hóa người hâm mộ
+fantastical	M	a	kỳ ảo, hoang đường
+faraway	M	a	xa xôi | (vẻ mặt) mơ màng, xa vắng
+farfetched	>	far-fetched
+farmhouse	M	n	nhà ở trong trang trại
+fastball	M	n	cú ném nhanh (bóng chày)
+fatwa	M	n	sắc lệnh Hồi giáo
+faux	M	a	giả, nhân tạo
+favorably	M	r	một cách thuận lợi, có thiện cảm
+fella	M	n	anh chàng, gã
+fertilisation	>	fertilization
+fertiliser	>	fertilizer
+fiance	>	fiancé
+fiancee	M	n	vợ chưa cưới
+fieldwork	M	n	công việc thực địa
+figurehead	M	n	bù nhìn, người đứng đầu trên danh nghĩa | hình chạm ở mũi thuyền
+filename	W	n	tên tệp, tên tập tin
+filmmaker	M	n	nhà làm phim
+fireball	M	n	quả cầu lửa
+firebomb	M	n	bom cháy	v	ném bom cháy
+firebrand	M	n	người gây kích động | khúc củi cháy
+firehouse	M	n	trạm cứu hoả
+fireplace	W	n	lò sưởi
+firepower	M	n	hoả lực
+firestorm	M	n	bão lửa | làn sóng phản đối dữ dội
+firewall	W	n	tường lửa
+firstborn	M	n	con đầu lòng	a	đầu lòng
+fisheye	M	n	ống kính mắt cá
+fishnet	M	n	lưới đánh cá | vải lưới
+fistfight	M	n	cuộc ẩu đả bằng tay
+fixate	M	v	dán mắt vào, ám ảnh về
+flagpole	W	n	cột cờ
+flakey	>	flaky
+flamethrower	W	n	súng phun lửa
+flashcard	M	n	thẻ ghi nhớ
+flashlight	W	n	đèn pin
+flashpoint	M	n	điểm bùng phát, điểm nóng
+flatbed	M	n	xe tải sàn phẳng
+flatiron	M	n	bàn là
+flatmate	M	n	bạn ở chung căn hộ
+flavorful	M	a	đậm đà, thơm ngon
+flavorless	M	a	nhạt nhẽo, không mùi vị
+floodgate	M	n	cửa cống, cửa xả lũ
+floodplain	W	n	bãi bồi
+floorboard	M	n	ván sàn
+flyover	M	n	cầu vượt | cuộc bay diễu
+followup	>	follow-up
+footbridge	M	n	cầu cho người đi bộ
+foothill	M	n	đồi thấp ở chân núi
+footloose	M	a	tự do, không ràng buộc
+footpath	W	n	đường mòn
+forklift	W	n	xe nâng hạ
+freehand	M	a	vẽ bằng tay không (không dùng dụng cụ)
+freestanding	M	a	đứng độc lập, không tựa vào đâu
+freshman	M	n	sinh viên năm thứ nhất, học sinh năm đầu cấp
+frilly	M	a	có diềm xếp nếp
+frizz	M	v	uốn, xoăn tít	n	tóc xoăn tít
+frostbite	M	n	chứng tê cóng, bỏng lạnh
+fruitcake	M	n	bánh trái cây | kẻ gàn dở
+fulfillment	M	n	sự thực hiện, sự hoàn thành | sự mãn nguyện
+fullback	M	n	hậu vệ biên
+fundraise	M	v	gây quỹ, quyên tiền
+fur	M	n	bộ lông thú, lông mao | áo lông thú | cáu, cặn
+furor	M	n	sự náo động, sự phẫn nộ
+futon	M	n	nệm trải sàn kiểu Nhật
+gadolinium	W	n	gađolini
+gallstone	W	n	sỏi mật
+gamecock	W	n	gà chọi
+gangsta	>	gangster
+ganja	W	n	cần sa
+gastroenterology	W	n	khoa tiêu hóa
+gastropod	M	n	động vật chân bụng (ốc, sên)
+gatekeeper	M	n	người gác cổng | người kiểm soát việc tiếp cận
+gatherer	M	n	người thu lượm, người hái lượm
+gator	>	alligator
+gazillion	M	n	vô số, nhiều không đếm xuể
+generalist	M	n	người hiểu biết nhiều lĩnh vực
+generational	M	a	(thuộc) thế hệ
+genome	W	n	bộ gen
+geodesic	M	a	trắc địa
+geordie	M	n	người vùng Newcastle (nước Anh)
+getup	M	n	bộ quần áo (kỳ cục)
+ghostwriter	M	n	người viết thuê (cho người khác đứng tên)
+ghrelin	W	n	ghrelin
+giveaway	M	n	quà tặng, vật cho không | điều vô tình để lộ
+gizmo	M	n	đồ dùng nhỏ, món máy lạ
+glittery	M	a	lấp lánh, óng ánh
+glob	>	globule
+globetrotter	M	n	người đi khắp thế giới
+glute	>	gluteus
+glycerin	>	glycerine
+goalpost	M	n	cột khung thành
+goaltender	M	n	thủ môn (khúc côn cầu)
+gobsmacked	M	a	sửng sốt, há hốc mồm
+goldfield	M	n	vùng mỏ vàng
+goldmine	M	n	mỏ vàng | nguồn lợi lớn
+golem	M	n	người đất sét biết cử động (truyền thuyết Do Thái)
+gonzo	M	a	kỳ quặc, phóng túng
+goosebump	M	n	(thường số nhiều) nổi da gà, sởn gai ốc
+granddaddy	M	n	ông | bậc tiền bối
+grandmaster	M	n	đại kiện tướng (cờ)
+grandparent	M	n	ông, bà (nội, ngoại)
+granola	M	n	ngũ cốc nướng với hạt và mật ong
+grapevine	M	n	cây nho | tin truyền miệng
+grayish	M	a	hơi xám
+grifter	M	n	kẻ lừa đảo vặt
+grimoire	M	n	sách phép thuật
+groundhog	M	n	con mác-mốt
+grownup	>	grown-up
+guacamole	M	n	món bơ nghiền (Mê-hi-cô)
+guardrail	M	n	lan can, rào chắn bên đường
+guesswork	M	n	sự phỏng đoán
+guidebook	M	n	sách hướng dẫn du lịch
+gulag	M	n	trại cải tạo lao động (Liên Xô cũ)
+gunk	M	n	chất nhớp nháp
+gunslinger	M	n	tay súng (miền Tây nước Mỹ)
+gurney	M	n	giường cáng có bánh xe
+gynecologist	M	n	bác sĩ phụ khoa
+haircut	M	n	sự cắt tóc | kiểu tóc
+hairdo	M	n	kiểu tóc
+hairline	M	n	đường chân tóc	a	rất mảnh (vết nứt)
+hairstyle	W	n	kiểu tóc, kiểu đầu
+hairstylist	W	n	nhà tạo mẫu tóc
+hajj	M	n	cuộc hành hương đến Mecca
+hammerhead	W	n	cá mập đầu búa
+handheld	M	a	cầm tay	n	thiết bị cầm tay
+handlebar	W	n	tay lái
+handyman	M	n	người thợ làm việc vặt trong nhà
+harbor	W	n	hải cảng, cảng
+hardcore	M	a	cứng rắn, cực đoan; cuồng nhiệt | (phim ảnh) khiêu dâm lộ liễu
+hardcover	M	n	sách bìa cứng
+hardline	M	a	cứng rắn, không nhượng bộ
+hardliner	>	hard-liner
+hardtop	M	n	ô tô mui cứng
+hardworking	W	a	chăm chỉ
+harken	>	hearken
+hauler	M	n	người, xe chuyên chở
+headbutt	M	v	húc đầu	n	cú húc đầu
+headcount	M	n	sự đếm người; số người
+headdress	M	n	khăn, đồ trang sức đội đầu
+headfirst	M	r	đâm đầu xuống trước | một cách hấp tấp
+headquarter	M	v	đặt trụ sở chính ở
+headrest	M	n	chỗ tựa đầu
+headshot	M	n	ảnh chân dung | phát bắn trúng đầu
+headwater	M	n	(thường số nhiều) thượng nguồn
+healthcare	M	n	việc chăm sóc sức khoẻ, y tế
+hearsay	M	n	tin đồn, lời nghe người khác nói lại
+heartbreak	M	n	nỗi đau lòng
+heartbreaker	M	n	kẻ làm tan nát trái tim người khác
+heartbreaking	W	a	đau lòng
+heartstrings	M	n	tình cảm sâu xa nhất
+heartthrob	M	n	thần tượng (của các cô gái)
+heartwarming	>	heart-warming
+heatstroke	M	n	chứng say nắng
+hellfire	M	n	lửa địa ngục
+helpdesk	M	n	bộ phận hỗ trợ
+hemorrhoid	W	n	trĩ, bệnh trĩ
+herder	M	n	người chăn gia súc
+herringbone	M	n	hoa văn xương cá
+heterozygous	W	a	dị hợp tử
+hideaway	M	n	nơi ẩn dật, chỗ trốn
+hideout	M	n	nơi ẩn náu
+hijab	M	n	khăn trùm đầu của phụ nữ Hồi giáo
+hitman	M	n	kẻ giết thuê
+hitter	M	n	người đánh bóng, người đấm mạnh
+hobbyist	M	n	người chơi theo sở thích
+hodgepodge	M	n	mớ hỗn tạp
+hogwash	M	n	chuyện nhảm nhí
+hokey	M	a	sướt mướt, giả tạo
+holidaymaker	M	n	người đi nghỉ
+holla	>	hollo
+homeboy	M	n	bạn cùng quê, bạn cùng khu
+homecoming	M	n	sự trở về nhà | ngày hội cựu học sinh
+homegrown	M	a	nhà trồng, trong nước làm ra
+homemade	M	a	nhà làm, tự làm
+homemaker	M	n	người nội trợ
+homeostasis	W	n	cân bằng nội môi, hằng tính nội môi
+homeowner	M	n	chủ nhà, người có nhà riêng
+hometown	W	n	quê hương, cố hương
+homophobe	M	n	người ghét người đồng tính
+homophobia	M	n	sự ghét người đồng tính
+homophobic	M	a	ghét người đồng tính
+honcho	M	n	ông trùm, sếp
+honeybee	M	n	ong mật
+honeymooner	M	n	người đi tuần trăng mật
+honeypot	M	n	hũ mật | cái bẫy ngọt ngào
+honoree	M	n	người được vinh danh
+hookup	M	n	sự kết nối | cuộc tình chóng vánh
+horseradish	W	n	cây cải ngựa | cải ngựa
+hotdog	M	n	bánh mì kẹp xúc xích
+hotspot	M	n	điểm nóng | điểm truy cập Wi-Fi
+housemate	M	n	bạn ở chung nhà
+hr	M	n	giờ (= hour)
+hummingbird	W	n	chim ruồi, chim ong
+humongous	M	a	khổng lồ
+humourous	>	humorous
+hypertrophy	W	n	sự nở to
+hyperventilate	M	v	thở quá nhanh
+ibuprofen	W	n	ibuprofen
+icebox	M	n	tủ đá, tủ lạnh
+icebreaker	W	n	tàu phá băng
+icehouse	M	n	nhà chứa nước đá
+immunohistochemistry	W	n	hoá mô miễn dịch
+indie	M	a	độc lập, không thuộc hãng lớn (nhạc, phim)	n	hãng độc lập, nghệ sĩ độc lập
+infomercial	M	n	phim quảng cáo dài
+inkwell	W	n	lọ mực, bình mực
+instalment	>	installment
+intranet	W	n	mạng nội bộ
+intrust	>	entrust
+invitation	M	n	lời mời, sự mời | giấy mời, thiếp mời
+invitational	M	n	giải đấu chỉ dành cho người được mời
+jailhouse	M	n	nhà tù
+jawbone	M	n	xương hàm
+jeweler	M	n	thợ kim hoàn, người bán nữ trang
+jihadi	M	n	chiến binh thánh chiến Hồi giáo
+jitter	M	n	(thường số nhiều) sự bồn chồn	v	bồn chồn, run rẩy
+jodhpur	>	jodhpurs
+joyride	M	n	cuộc chạy xe chơi (thường bằng xe ăn cắp)
+judgmental	M	a	hay phán xét
+jujitsu	W	n	nhu thuật
+jukebox	M	n	máy hát tự động bỏ xu
+jumpstart	>	jump-start
+jumpsuit	M	n	bộ áo liền quần
+junkyard	M	n	bãi phế liệu
+kaki	W	n	hồng
+kb	M	n	kilôbai
+khadi	>	khaddar
+kickoff	>	kick-off
+kiddie	M	n	trẻ con
+kilo	>	kilogram
+kinda	M	r	hơi hơi, đại loại là (= kind of)
+km	M	n	kilômét
+knockoff	W	n	hàng nhái, hàng giả, hàng giả hiệu
+kudzu	W	n	sắn dây | bột, sắn dây
+laborer	M	n	người lao động chân tay
+lakefront	M	n	khu mặt hồ
+lakeshore	W	n	bờ hồ
+lakeside	M	n	ven hồ
+lanceolate	M	a	(lá) hình mũi mác
+lander	M	n	tàu đổ bộ (xuống hành tinh)
+landfill	M	n	bãi chôn rác | sự chôn rác
+landline	M	n	điện thoại cố định
+landlocked	M	a	không giáp biển, có đất bao quanh
+lasagna	M	n	mì ống dẹt nướng nhiều lớp (Ý)
+layover	M	n	sự dừng chân giữa chuyến đi
+lcm	W	n	BCNN
+leapfrog	W	v	nhảy cừu | nhảy cóc
+lector	W	n	người đọc kinh, thầy đọc kinh, thầy đọc sách, thừa tác viên Lời Chúa
+leishmaniasis	W	n	bệnh do leishmania
+lense	>	lens
+lifeblood	M	n	máu | huyết mạch, điều sống còn
+lifeguard	M	n	nhân viên cứu hộ (ở bãi biển, bể bơi)
+lifeline	M	n	dây cứu sinh | phương tiện sống còn
+lifesaver	M	n	người cứu mạng, vật cứu mạng
+lifesaving	>	life-saving
+lifespan	M	n	tuổi thọ
+lifestyle	M	n	lối sống, phong cách sống
+liftoff	M	n	sự phóng lên, sự rời mặt đất
+ligand	W	n	phối tử
+lightbulb	M	n	bóng đèn
+lightheaded	>	light-headed
+lighthearted	M	a	vui vẻ, vô tư
+limbic	M	a	(thuộc) hệ viền của não
+limo	>	limousine
+linebacker	M	n	hậu vệ (bóng bầu dục Mỹ)
+linemen	>	lineman
+lineup	M	n	đội hình, danh sách người tham gia | hàng người đứng để nhận diện nghi phạm
+linguistically	M	r	về mặt ngôn ngữ
+lite	M	a	nhẹ, ít calo; bản rút gọn
+lockup	M	n	nhà tạm giam
+logbook	W	n	nhật trình
+loincloth	W	n	khố
+longshot	M	n	việc ít có khả năng thành công
+longstanding	>	long-standing
+longtime	M	a	lâu năm, từ lâu
+lookout	M	n	sự canh chừng | người canh gác | chòi canh, chỗ nhìn ra xa
+looney	>	loony
+loonie	>	loony
+lopsided	M	a	lệch, nghiêng về một bên | không cân sức
+lovemaking	M	n	sự ân ái, sự làm tình
+lowercase	M	n	chữ thường	a	viết thường
+lowlife	M	n	kẻ hèn hạ, kẻ bất lương
+lymphoma	M	n	u bạch huyết
+lynchpin	>	linchpin
+lysosome	W	n	tiêu thể
+macadamia	W	n	mắc ca
+machine	M	n	máy, máy móc | bộ máy (tổ chức)
+macroeconomic	M	a	(thuộc) kinh tế vĩ mô
+maglev	W	n	tàu đệm từ
+maharajah	>	maharaja
+makeover	M	n	sự thay đổi diện mạo, sự tân trang
+makeup	M	n	đồ trang điểm, sự trang điểm | cấu tạo, thành phần | bản tính
+malnourishment	M	n	sự suy dinh dưỡng
+malware	W	n	mã độc, phần mềm độc hại, phần mềm ác ý, phần mềm ác tính, phần mềm gây hại
+manga	W	n	manga, mạn họa, truyện tranh Nhật Bản, truyện tranh Nhật
+marcher	M	n	người tuần hành
+margarita	W	n	margarita
+marginalization	M	n	sự gạt ra ngoài lề
+mariachi	M	n	ban nhạc dân gian Mê-hi-cô
+marinara	M	n	xốt cà chua (Ý)
+marketer	M	n	người làm tiếp thị
+masjid	M	n	nhà thờ Hồi giáo
+matchbox	M	n	bao diêm
+matchup	M	n	cặp đấu, trận đấu | sự ghép đôi, sự so sánh
+matt	>	matte
+maven	M	n	chuyên gia, người sành
+mayo	>	mayonnaise
+measurably	M	r	một cách đáng kể, đo được
+meatloaf	M	n	thịt xay nướng khuôn
+meerkat	W	n	cầy vằn bụng đỏ
+meg	>	megabyte
+melatonin	M	n	melatonin, hoóc-môn điều hoà giấc ngủ
+meld	M	v	hoà lẫn, kết hợp
+melee	M	n	cuộc hỗn chiến, đám đông hỗn loạn
+menage	>	ménage
+mensch	M	n	người đáng kính, tử tế
+metacognition	M	n	siêu nhận thức, sự suy nghĩ về cách mình suy nghĩ
+meth	M	n	ma tuý đá
+micronutrient	W	n	nguyên tố vi lượng, vi lượng tố
+midair	M	n	lưng chừng trời
+midbrain	W	n	não giữa
+midi	M	a	(váy) dài đến bắp chân
+midsection	M	n	phần giữa; bụng
+milkshake	M	n	sữa lắc
+milligram	W	n	miligam
+milliliter	M	n	mililít
+millimeter	M	n	milimét
+min	>	minute
+mindset	W	n	quan niệm, tâm niệm, lối suy nghĩ
+miniaturize	M	v	thu nhỏ
+minimalism	M	n	chủ nghĩa tối giản
+minimisation	>	minimization
+miniscule	>	minuscule
+minivan	W	n	minivan
+misalign	M	v	đặt lệch
+misidentify	M	v	nhận dạng nhầm
+misogynistic	M	a	ghét phụ nữ
+ml	M	n	mililít
+mm	M	n	milimét
+mockingbird	W	n	chim nhại
+modernisation	>	modernization
+moisturise	>	moisturize
+mojo	M	n	bùa may, sức hút kỳ lạ
+mol	>	mole
+molding	>	mold
+moldy	M	a	mốc, bị mốc
+moneylender	M	n	người cho vay lãi
+moneymaking	>	money-making
+mono	M	a	đơn âm, một kênh (âm thanh)
+monoxide	M	n	monoxit
+moolah	M	n	tiền, xiền
+moonwalk	W	n	moonwalk
+moray	M	n	cá lịch biển
+mothball	W	n	băng phiến, long não
+motivational	M	a	để thúc đẩy, tạo động lực
+motivator	M	n	người, điều thúc đẩy
+motorboat	W	n	thuyền máy
+motorcar	M	n	xe ô tô
+mph	M	n	dặm một giờ
+mugshot	M	n	ảnh chụp nghi phạm
+multiculturalism	W	n	chủ nghĩa đa văn hóa
+multifaceted	M	a	nhiều mặt, đa dạng
+multiplex	M	n	cụm rạp chiếu phim	a	đa hợp, nhiều phần
+multiracial	M	a	đa chủng tộc
+muon	W	n	muon
+musicality	M	n	khiếu nhạc, tính nhạc
+muskrat	W	n	chuột xạ hương
+nameplate	M	n	biển tên
+nanna	M	n	bà
+nanotechnology	W	n	công nghệ nano
+narc	>	narcotic
+nationalisation	W	n	quốc hữu hoá
+nationalistic	M	a	(thuộc) chủ nghĩa dân tộc
+naturalisation	>	naturalization
+navigational	M	a	(thuộc) hàng hải, dẫn đường
+naysayer	M	n	người hay phản đối, bi quan
+nearsighted	>	near-sighted
+neem	W	n	sầu đâu, thầu đâu
+neoliberalism	W	n	chủ nghĩa tự do mới, chủ nghĩa tân tự do
+neonatal	M	a	(thuộc) trẻ sơ sinh
+nerd	M	n	mọt sách, người chỉ mê học hay máy tính, vụng giao tiếp
+netherworld	M	n	âm phủ, thế giới ngầm
+nett	>	net
+neurologic	>	neurological
+neuron	W	n	tế bào thần kinh, nơ-ron
+neuroscientist	M	n	nhà khoa học thần kinh
+new	M	a	mới | lạ, chưa quen	r	mới
+newsagent	M	n	người bán báo; quầy báo
+newsboy	M	n	cậu bé bán báo
+newsroom	W	n	toà soạn báo
+newsstand	M	n	quầy bán báo
+nightclub	W	n	câu lạc bộ giải trí, câu lạc bộ đêm, hộp đêm
+nightgown	M	n	váy ngủ
+nighthawk	M	n	người hay thức khuya | cú muỗi
+nightie	M	n	váy ngủ
+nightlife	M	n	cuộc sống về đêm, các thú vui ban đêm
+nighttime	M	n	ban đêm
+ninja	W	n	ninja, nhẫn giả
+ninjutsu	W	n	nhẫn thuật
+nitpick	W	v	câu chấp
+nitride	M	n	nitrua
+nitrocellulose	W	n	nitroxeluloza
+noma	W	n	cam tẩu mã
+non	M	x	(tiền tố) không, phi
+noncommercial	M	a	phi thương mại
+noncompliance	M	n	sự không tuân thủ
+nonexistent	M	a	không tồn tại, không có
+nonfiction	M	n	sách không hư cấu (người thật, việc thật)
+noninvasive	M	a	không xâm lấn
+nonpartisan	M	a	không đảng phái
+nonsmoker	>	non-smoker
+nonspecific	M	a	không đặc hiệu, chung chung
+nonstandard	M	a	không chuẩn
+nontraditional	M	a	không theo truyền thống
+nonverbal	>	non-verbal
+northeasterly	M	a	về phía đông bắc, từ đông bắc
+northeastern	M	a	(thuộc) đông bắc
+northwestern	M	a	(thuộc) tây bắc
+numeric	>	numerical
+numerology	W	n	thần số học
+nutcase	M	n	kẻ điên rồ
+oceanfront	M	n	khu mặt biển
+off	M	r	đi khỏi, rời ra | tắt, ngừng (máy, đèn) | hết, xong; bị huỷ | nghỉ (làm, học)	p	khỏi, rời khỏi, ở ngoài	a	tắt | ôi, hỏng (thức ăn) | bị huỷ | nghỉ
+offbeat	M	a	khác thường, độc đáo
+offload	M	v	dỡ (hàng) xuống | trút bỏ, đẩy cho người khác
+ok	M	a	được, ổn, tốt	i	được, đồng ý, vâng	n	sự đồng ý	v	đồng ý, chấp thuận
+onetime	>	one-time
+opera	M	n	nhạc kịch, ca kịch, ô-pê-ra | nhà hát lớn
+optimisation	>	optimization
+orangutan	W	n	đười ươi
+oregano	M	n	rau kinh giới ô
+organisation	>	organization
+organisational	>	organizational
+organiser	>	organizer
+otherworldly	M	a	như thuộc thế giới khác, siêu phàm
+ounce	M	n	aoxơ (đơn vị khối lượng, 28,35 g) | một chút, một tí
+outspoken	M	a	nói thẳng, bộc trực
+outtake	M	n	cảnh quay bị cắt bỏ
+overactive	M	a	hoạt động quá mức
+overestimation	M	n	sự đánh giá quá cao
+overpayment	M	n	sự trả quá mức
+overpriced	M	a	quá đắt, định giá quá cao
+painkiller	W	n	thuốc giảm đau
+paintball	M	n	trò bắn súng sơn
+pajama	>	pajamas
+panelist	M	n	thành viên nhóm thảo luận
+panty	M	n	(thường số nhiều) quần lót phụ nữ
+paperclip	M	n	cái kẹp giấy
+papillon	W	n	chó bướm
+paralegal	M	n	trợ lý luật sư
+paraplegic	M	n	người liệt hai chân
+participatory	M	a	có sự tham gia của mọi người
+partizan	>	partisan
+passerby	M	n	khách qua đường
+pathogenic	M	a	gây bệnh
+paycheck	M	n	tấm séc lương; tiền lương
+payday	M	n	ngày lĩnh lương
+payoff	>	pay-off
+pct	>	percent
+pedophile	M	n	kẻ ấu dâm
+pedophilia	M	n	chứng ấu dâm
+penne	W	n	mì ống, mì hình ống
+percentile	M	n	bách phân vị
+personhood	M	n	tư cách làm người
+pesto	M	n	xốt húng quế (Ý)
+pharma	>	pharmaceutical
+pheromone	M	n	pheromon, chất dẫn dụ
+phosphatase	W	n	photphataza
+photojournalist	M	n	phóng viên ảnh
+pika	W	n	thỏ cộc
+pileup	>	pile-up
+pinecone	W	n	nón thông
+pinhead	M	n	đầu đinh ghim | kẻ đần độn
+pinhole	M	n	lỗ kim
+pinstripe	M	n	sọc nhỏ (vải)
+pinwheel	W	n	chong chóng
+pizzeria	M	n	tiệm bánh pizza
+playoff	M	n	trận đấu loại trực tiếp, vòng đấu loại trực tiếp
+playpen	W	n	cũi
+playroom	M	n	phòng chơi của trẻ
+pocketbook	M	n	ví, túi xách nhỏ | sách bỏ túi
+podcast	M	n	chương trình âm thanh phát trên mạng
+polestar	M	n	sao Bắc Cực | điều dẫn lối
+policyholder	M	n	người có hợp đồng bảo hiểm
+ponytail	M	n	tóc đuôi ngựa
+postdoctoral	M	a	sau tiến sĩ
+postmodern	M	a	hậu hiện đại
+postmodernism	W	n	trường phái hậu hiện đại
+postmortem	M	n	sự khám nghiệm tử thi | sự mổ xẻ rút kinh nghiệm
+postoperative	W	a	hậu phẫu
+postpartum	M	a	sau khi sinh
+potbelly	W	n	bụng phệ
+pothead	M	n	người nghiện cần sa
+pothole	W	n	ổ gà, ổ voi
+potluck	M	n	bữa ăn mỗi người góp một món
+potpourri	M	n	hỗn hợp hoa khô thơm | mớ hỗn hợp
+powerhouse	M	n	thế lực mạnh; người, đội rất mạnh | nhà máy điện
+preeclampsia	W	n	tiền sản giật
+preempt	M	v	ngăn trước, ra tay trước
+preseason	M	n	giai đoạn trước mùa giải
+preset	M	a	đặt trước	v	đặt trước, cài đặt sẵn
+printmaking	M	n	nghề in tranh khắc
+prioritise	M	v	ưu tiên, xếp theo thứ tự ưu tiên
+probiotic	M	n	lợi khuẩn
+problem	M	n	vấn đề, điều khó giải quyết | bài toán
+protege	>	protégé
+provocateur	M	n	kẻ khiêu khích
+pseudoscience	W	n	ngụy khoa học, giả khoa học
+publically	>	publicly
+pushup	>	push-up
+pussycat	M	n	mèo con | người hiền lành
+pyjama	>	pyjamas
+raceway	M	n	đường đua
+railcar	M	n	toa xe lửa
+rainforest	W	n	rừng mưa
+rainstorm	M	n	cơn mưa bão
+rainwater	W	n	nước mưa
+rancor	M	n	sự thù oán, sự hiềm thù
+rapper	M	n	ca sĩ hát rap
+rationalisation	>	rationalization
+readability	M	n	tính dễ đọc
+readout	M	n	số liệu hiện ra
+realisation	>	realization
+realistically	M	r	một cách thực tế
+reassessment	M	n	sự đánh giá lại
+reassign	M	v	phân công lại, chuyển sang việc khác
+reassignment	M	n	sự phân công lại
+rebelliousness	M	n	tính nổi loạn
+reboot	M	v	khởi động lại (máy tính)	n	sự khởi động lại | bản làm mới (phim, truyện)
+rebound	M	v	nảy lại, bật lại | hồi phục	n	sự nảy lại, sự hồi phục
+recalculate	M	v	tính lại
+reclamation	M	n	sự cải tạo, sự khai hoang | sự đòi lại
+recyclable	M	a	có thể tái chế
+redefinition	M	n	sự định nghĩa lại
+rediscovery	M	n	sự tìm lại được, sự khám phá lại
+redshift	W	n	dịch chuyển đỏ
+reenact	M	v	diễn lại, dựng lại
+reenactment	M	n	sự diễn lại, sự dựng lại
+reevaluate	M	v	đánh giá lại
+referral	M	n	sự giới thiệu, sự chuyển đến (chuyên gia, nơi khác) | người được giới thiệu
+refinance	M	v	tái cấp vốn, vay lại
+refinish	M	v	đánh bóng lại, sơn lại
+refocus	M	v	tập trung lại, chuyển hướng chú ý
+refurbishment	M	n	sự tân trang, sự nâng cấp
+regrow	M	v	mọc lại
+regulatory	M	a	(thuộc) điều tiết, quản lý; để kiểm soát theo quy định
+reignite	M	v	nhóm lại, khơi lại
+reinterpret	M	v	diễn giải lại
+reinterpretation	M	n	sự diễn giải lại
+reintroduction	M	n	sự đưa trở lại
+reinvent	M	v	làm mới hoàn toàn | phát minh lại
+reinvigorate	M	v	tiếp thêm sinh lực
+relearn	M	v	học lại
+remediation	M	n	sự khắc phục, sự cải tạo
+repellant	>	repellent
+reposition	M	v	đặt lại vị trí
+reschedule	M	v	dời lịch, xếp lại lịch
+responder	M	n	người ứng cứu, người trả lời
+restroom	M	n	nhà vệ sinh
+retiree	W	n	người về hưu
+retrain	M	v	đào tạo lại
+retraining	M	n	sự đào tạo lại
+revelatory	M	a	làm lộ ra điều chưa biết
+rework	M	v	làm lại, sửa lại
+riband	>	ribbon
+ribosome	W	n	ribôxôm
+ridgeline	M	n	đường sống núi
+risque	>	risqué
+riverbed	M	n	lòng sông
+roadblock	W	n	rào chắn
+roadhouse	M	n	quán ăn, quán trọ ven đường
+roadkill	M	n	xác thú bị xe cán
+rollback	M	n	sự hạ (giá) trở lại | sự quay về trạng thái trước
+rollover	M	n	sự lật xe | sự chuyển kỳ hạn
+romantically	M	r	một cách lãng mạn; về mặt tình cảm
+rooftop	M	n	mái nhà, nóc nhà, sân thượng
+roomie	M	n	bạn cùng phòng
+rosehip	M	n	quả tầm xuân
+roselle	W	n	cây quế mầu, cây bụp giấm, cây bụt giấm
+roundtable	M	n	hội nghị bàn tròn
+rowboat	M	n	thuyền chèo
+rundown	M	a	xuống cấp, tồi tàn | kiệt sức	n	bản tóm tắt
+runoff	M	n	nước chảy tràn trên mặt đất | cuộc bầu cử vòng quyết định
+safekeeping	M	n	sự giữ gìn an toàn
+sagebrush	M	n	cây ngải bụi
+salsa	M	n	điệu nhảy xan-xa | nước xốt cay (Mỹ La-tinh)
+saltwater	M	n	nước mặn	a	(sống ở) nước mặn
+sandalwood	M	n	gỗ đàn hương
+sandbar	M	n	doi cát, bãi cát ngầm
+sandbox	W	n	hộp cát
+satori	W	n	ngộ
+saute	>	sauté
+sayonara	M	i	tạm biệt (tiếng Nhật)
+scammer	M	n	kẻ lừa đảo
+schoolteacher	M	n	giáo viên
+schoolwork	M	n	bài vở ở trường
+schoolyard	M	n	sân trường
+scoreboard	M	n	bảng tỉ số
+scorecard	M	n	phiếu ghi điểm
+scrapbook	M	n	tập dán ảnh, bài cắt báo
+scriptwriter	M	n	người viết kịch bản
+seabird	M	n	chim biển
+seacoast	M	n	bờ biển
+seafront	M	n	khu mặt biển
+seagrass	W	n	cỏ biển
+seagull	M	n	chim mòng biển
+seance	>	séance
+seashell	W	n	vỏ sò
+seatbelt	M	n	dây an toàn
+seawall	M	n	đê biển, kè biển
+seawater	W	n	nước biển
+sebum	W	n	bã nhờn
+segue	M	v	chuyển tiếp mượt mà
+sellout	M	n	buổi diễn bán hết vé | kẻ phản bội vì tiền
+semiautomatic	M	a	bán tự động
+serendipitous	M	a	tình cờ may mắn
+serotonin	M	n	serotonin (chất dẫn truyền thần kinh)
+shakeup	M	n	sự cải tổ lớn
+sharia	M	n	luật Hồi giáo
+sheepdog	W	n	chó chăn cừu
+shiitake	W	n	nấm hương, nấm đông cô
+shipboard	M	a	trên tàu
+shoebox	M	n	hộp đựng giày
+shoelace	W	n	dây giày
+shootout	M	n	cuộc đấu súng | loạt sút luân lưu
+shoreline	M	n	đường bờ biển, bờ hồ
+shortlist	M	n	danh sách rút gọn	v	đưa vào danh sách rút gọn
+shortsighted	M	a	cận thị | thiển cận
+showcase	M	n	tủ kính trưng bày | dịp phô diễn	v	giới thiệu, phô diễn
+showdown	M	n	cuộc đối đầu quyết định | sự ngả bài
+showerhead	W	n	vòi hoa sen, vòi sen
+showpiece	M	n	vật trưng bày, mẫu mực
+showstopper	M	n	tiết mục được vỗ tay không dứt
+showtime	M	n	giờ chiếu, giờ diễn
+shutdown	M	n	sự đóng cửa, sự ngừng hoạt động
+shutout	M	n	trận giữ sạch lưới
+sidearm	M	n	súng, kiếm đeo bên hông
+sidecar	M	n	thùng bên của xe máy
+sideshow	M	n	trò diễn phụ | việc phụ
+sidestep	M	v	bước né sang bên | lảng tránh
+sidetrack	M	v	làm lạc hướng, làm sao nhãng
+sidewall	M	n	thành bên (của lốp xe)
+sidewinder	M	n	rắn đuôi chuông sừng | cú đấm ngang
+signage	M	n	hệ thống biển báo
+sika	W	n	hươu sao
+silverfish	W	n	bọ bạc, nhậy, mọt sách
+single	M	a	đơn, chỉ một | độc thân | dành cho một người (giường, phòng)	n	đĩa đơn, bài hát lẻ | vé một chiều | (số nhiều) trận đánh đơn	v	(~ out) chọn riêng ra
+sketchbook	M	n	sổ phác thảo
+skincare	M	n	việc chăm sóc da
+skydive	M	v	nhảy dù (thể thao)
+skydiver	M	n	người nhảy dù
+skydiving	M	n	môn nhảy dù
+slaughterhouse	M	n	lò mổ
+slaveholder	W	n	chủ nô
+slaying	M	n	vụ giết người
+sledgehammer	W	n	búa tạ
+sleepover	M	n	buổi ngủ lại nhà bạn
+sleepwalking	M	n	chứng mộng du
+smidge	>	smidgen
+smokehouse	M	n	nhà hun khói
+smokescreen	W	n	hoả mù
+smokestack	M	n	ống khói (nhà máy, tàu)
+snarky	M	a	châm chọc, cay độc
+snobby	M	a	hợm hĩnh, trưởng giả
+snowboard	M	n	ván trượt tuyết	v	trượt ván trên tuyết
+snowboarding	M	n	môn trượt ván trên tuyết
+snowflake	W	n	bông tuyết, hoa tuyết
+snowmobile	M	n	xe trượt tuyết có máy
+snowshoe	M	n	giày đi tuyết
+soapbox	M	n	bục diễn thuyết ngoài phố
+socialisation	>	socialization
+sociopath	M	n	người có nhân cách chống xã hội
+sociopathic	M	a	có nhân cách chống xã hội
+soiree	M	n	dạ hội
+songbird	M	n	chim hót
+songbook	M	n	tập bài hát
+sonography	>	ultrasonography
+soph	>	sophomore
+soundproof	W	a	cách âm
+soundtrack	M	n	nhạc phim; phần âm thanh của phim
+southbound	M	a	đi về phía nam
+southeast	W	n	phía đông nam, hướng đông nam, đông nam
+southeastern	M	a	(thuộc) đông nam
+southwestern	M	a	(thuộc) tây nam
+soybean	W	n	đậu nành
+spaceflight	M	n	chuyến bay vào vũ trụ
+spacesuit	M	n	bộ đồ phi hành gia
+spandex	M	n	vải co giãn
+speakeasy	M	n	quán rượu lậu
+speakerphone	M	n	điện thoại có loa ngoài
+speechwriter	M	n	người viết diễn văn
+speedboat	M	n	xuồng cao tốc
+sportswriter	M	n	phóng viên thể thao
+springboard	M	n	ván nhún, bàn đạp
+spritz	M	v	phun, xịt nhẹ
+spyware	W	n	phần mềm gián điệp
+stagecoach	>	stage-coach
+standoff	M	n	thế giằng co, sự bế tắc
+stardust	M	n	bụi sao | vẻ huyền ảo, mơ mộng
+starship	M	n	phi thuyền giữa các vì sao
+steakhouse	M	n	nhà hàng bít tết
+steamroller	M	n	xe lu	v	đè bẹp, ép buộc
+stevia	W	n	cúc ngọt
+stingray	W	n	cá đuối ó
+stinky	W	a	hôi, thối, thúi
+stomp	M	v	giậm chân, bước nặng nề; giẫm mạnh lên
+stoner	M	n	người hay hút cần sa
+stopwatch	M	n	đồng hồ bấm giờ
+storybook	M	n	sách truyện thiếu nhi	a	đẹp như cổ tích
+storyline	W	n	cốt truyện
+storyteller	M	n	người kể chuyện
+streetlight	W	n	đèn đường
+streetwise	M	a	khôn ngoan kiểu đường phố
+strongman	M	n	lực sĩ | nhà lãnh đạo độc đoán
+subunit	M	n	tiểu đơn vị
+subwoofer	M	n	loa siêu trầm
+sudoku	W	n	sudoku
+sugarcoat	M	v	bọc đường, làm cho dễ nghe
+sugarloaf	>	sugar-loaf
+sulfate	M	n	sunphat
+sunglass	>	sunglasses
+sunroof	M	n	cửa sổ trời (ô tô)
+sunroom	M	n	phòng nhiều kính đón nắng
+sunscreen	W	n	kem chống nắng
+supermodel	W	n	siêu mẫu
+supersymmetry	W	n	siêu đối xứng
+surfer	M	n	người lướt sóng
+survivalist	M	n	người chuẩn bị để sống sót
+sushi	W	n	sushi
+suspenseful	M	a	hồi hộp, gay cấn
+sustainability	M	n	tính bền vững
+sweatpants	M	n	quần thể thao, quần nỉ
+sweatshirt	M	n	áo nỉ chui đầu
+sweatshop	M	n	xưởng bóc lột sức lao động
+swimwear	M	n	quần áo bơi
+switchblade	M	n	dao bấm
+synchronicity	M	n	sự trùng hợp có ý nghĩa
+tablature	M	n	bản nhạc ghi theo dây đàn
+table	M	n	bàn | bảng, biểu	v	đưa ra thảo luận (Anh); hoãn lại (Mỹ)
+tablecloth	W	n	khăn trải bàn
+tablespoon	M	n	thìa canh, muỗng canh
+tabletop	M	n	mặt bàn
+tach	>	tachometer
+taekwondo	W	n	đài quyền đạo
+tailgate	M	v	chạy xe bám sát đuôi	n	cửa sau xe
+taillight	W	n	đèn hậu
+tailspin	M	n	sự xoáy lao xuống; sự suy sụp
+takeaway	M	n	món ăn mang về; cửa hàng bán đồ ăn mang về | điểm chính cần nhớ
+takeoff	M	n	sự cất cánh | sự nhại lại
+takeout	M	n	món ăn mang về
+tarn	M	n	hồ nhỏ trên núi
+taxicab	M	n	xe tắc xi
+teahouse	W	n	phòng trà, quán trà
+teammate	M	n	đồng đội
+teamwork	M	n	sự làm việc theo nhóm, tinh thần đồng đội
+teardrop	W	n	giọt nước mắt, giọt lệ
+teary	M	a	đẫm lệ, rưng rưng
+teaspoon	M	n	thìa cà phê, muỗng cà phê
+teatime	M	n	giờ uống trà
+techno	W	n	techno
+teddy	M	n	gấu bông
+teen	M	n	thiếu niên (13 đến 19 tuổi)	a	(thuộc) tuổi thiếu niên
+teenage	M	a	ở tuổi thiếu niên (13 đến 19 tuổi)
+telecom	>	telecommunication
+teleport	W	v	dịch chuyển tức thời
+teleportation	W	n	dịch chuyển tức thời
+temporarily	M	r	tạm thời, nhất thời
+terminator	M	n	kẻ huỷ diệt | đường phân chia sáng tối (thiên văn)
+texture	M	n	kết cấu, độ mịn thô của bề mặt | cách dệt (vải)
+thalamus	W	n	đồi não, đồi thị
+thematically	M	r	theo chủ đề
+throwback	M	n	sự gợi lại thời trước
+thruway	>	throughway
+thymus	W	n	tuyến ức
+tiebreaker	M	n	loạt đấu phân thắng bại
+timekeeping	M	n	sự tính giờ, sự đúng giờ
+tipi	>	teepee
+toilette	M	n	sự trang điểm, sự ăn mặc
+toon	M	n	phim hoạt hình; nhân vật hoạt hình
+tortoiseshell	M	n	đồi mồi, mai rùa
+touchdown	M	n	sự chạm đất, sự hạ cánh | bàn chạm đích (bóng bầu dục Mỹ)
+touchline	M	n	đường biên dọc
+touchscreen	M	n	màn hình cảm ứng
+townie	M	n	dân thành phố
+tradeoff	M	n	sự đánh đổi
+trailhead	M	n	đầu đường mòn
+transgender	W	a	chuyển giới, hoán giới, đổi tính
+treetop	M	n	ngọn cây
+tryout	M	n	buổi thử (vai, tuyển chọn)
+turboprop	W	n	động cơ tuabin cánh quạt
+turnout	M	n	số người đến dự, số người đi bầu
+typecast	M	v	giao mãi một kiểu vai
+ulama	>	ulema
+uncharacteristically	M	r	một cách khác thường
+uncool	M	a	không hợp thời, quê mùa
+uncoordinated	M	a	vụng về, không phối hợp
+underage	M	a	chưa đến tuổi (theo luật), vị thành niên
+undetectable	M	a	không thể phát hiện được
+unfavorable	>	unfavourable
+unfavorably	M	r	một cách bất lợi, không thiện cảm
+unimaginably	M	r	không thể tưởng tượng nổi
+uninspired	M	a	thiếu cảm hứng, tẻ nhạt
+uninspiring	M	a	không gây hứng thú
+unlikeable	>	unlikable
+unreleased	M	a	chưa phát hành
+unsavory	M	a	khó chịu, đáng ngờ về đạo đức
+unvaccinated	M	a	chưa tiêm chủng
+upfront	M	a	thẳng thắn, cởi mở | trả trước	r	trước, ứng trước
+upmarket	M	a	cao cấp, đắt tiền
+uppercase	M	n	chữ hoa	a	viết hoa
+upscale	M	a	cao cấp, dành cho người khá giả
+uptick	M	n	sự tăng nhẹ
+uptight	M	a	căng thẳng, khó chịu | cứng nhắc
+urethane	>	polyurethane
+useable	>	usable
+utility	M	n	sự có ích, tính hữu dụng | dịch vụ công cộng (điện, nước, ga...)	a	đa dụng, thiết thực
+vacay	>	vacation
+vasodilation	W	n	giãn mạch
+veggie	M	n	rau | người ăn chay	a	chay
+vibe	M	n	cảm giác, bầu không khí (do người hay nơi nào gây ra)
+viewfinder	M	n	kính ngắm (máy ảnh)
+visa	W	n	thị thực, giấy xuất cảnh, chiếu khán
+voicemail	M	n	hộp thư thoại, tin nhắn thoại
+walkout	M	n	cuộc bỏ việc, sự bỏ họp để phản đối
+wannabe	M	n	kẻ học đòi, người muốn được như ai
+warlord	M	n	lãnh chúa, tư lệnh cát cứ
+warpath	M	n	(on the ~) đang hăng máu gây sự
+warplane	M	n	máy bay chiến đấu
+warthog	W	n	lợn bướu
+wartime	M	n	thời chiến
+wasabi	W	n	wasabi, cải ngựa Nhật Bản
+washcloth	M	n	khăn mặt
+washout	M	n	sự thất bại, người thất bại | sự xói lở
+washroom	M	n	phòng rửa mặt, nhà vệ sinh
+wastewater	M	n	nước thải
+watchmaker	M	n	thợ đồng hồ
+watchtower	W	n	tháp canh
+watercolor	M	n	màu nước | tranh màu nước
+watercolour	W	n	màu nước
+watercraft	M	n	thuyền bè
+waterfront	M	n	khu ven sông, ven hồ, ven biển
+waterline	M	n	mớn nước
+wavelength	W	n	bước sóng
+weaponize	M	v	biến thành vũ khí
+webpage	M	n	trang web
+wedgie	M	n	trò kéo quần lót lên cao
+weeklong	M	a	kéo dài một tuần
+weeknight	M	n	tối ngày thường
+weightlifter	M	n	vận động viên cử tạ
+weightlifting	M	n	môn cử tạ
+wellbeing	>	well-being
+wellness	M	n	sự khoẻ mạnh, tình trạng sức khoẻ tốt
+whacky	>	wacky
+whammy	M	n	đòn choáng váng, vận rủi
+wheal	>	wale
+wheelhouse	M	n	buồng lái tàu | sở trường
+whistleblower	M	n	người tố giác sai phạm trong tổ chức
+white	M	a	trắng | da trắng | tái mét, nhợt nhạt	n	màu trắng | người da trắng | lòng trắng (trứng, mắt)
+whiz	M	n	người rất giỏi, tay cừ	v	bay vèo vèo
+whoosh	M	n	tiếng rít vụt qua	v	lao vụt qua
+wiener	M	n	xúc xích
+wildflower	M	n	hoa dại
+wimpy	M	a	nhút nhát, yếu đuối
+windowpane	W	n	kính cửa sổ
+windswept	W	a	lộng gió
+windup	>	wind-up
+winemaker	M	n	người làm rượu vang
+winemaking	M	n	nghề làm rượu vang
+wingspan	M	n	sải cánh
+winless	M	a	chưa thắng trận nào
+wipeout	M	n	sự thất bại hoàn toàn | cú ngã khi lướt sóng
+wiretap	M	v	nghe trộm điện thoại	n	thiết bị nghe trộm điện thoại
+wittily	M	r	một cách dí dỏm
+wiz	>	wizard
+wolfman	M	n	người sói
+woolen	M	a	bằng len	n	(thường số nhiều) đồ len
+wooly	>	woolly
+wordplay	W	n	chơi chữ
+workbench	W	n	bàn thợ
+workflow	M	n	quy trình công việc
+workload	M	n	khối lượng công việc
+workplace	M	n	nơi làm việc
+workweek	M	n	tuần làm việc
+worldwide	W	a	toàn thế giới, toàn cục	r	trên toàn thế giới, toàn cục
+wormhole	W	n	lỗ sâu, lỗ giun
+wristwatch	W	n	đồng hồ đeo tay
+writ	M	n	lệnh, trát của toà án
+yesteryear	W	n	xưa, thời xưa, ngày xưa
+yr	M	n	năm (= year)
+yurt	M	n	lều tròn của dân du mục
+zag	M	v	quặt sang hướng khác
+zakat	W	n	zakat
+zesty	M	a	thơm cay, đậm đà
+zilch	M	n	con số không, chẳng có gì
+zit	M	n	mụn (trên da)
+zoonotic	>	zoonosis
+zucchini	M	n	bí ngòi

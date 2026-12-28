@@ -387,6 +387,7 @@ Not done: hints by how a word is used in its sentence, hiding single words, and 
 - "Most": also words with a Zipf frequency up to 4.5 (3.75 with Many). The lists have a fourth level; 1.8.5 reads them and leaves that level out.
 - English: a short definition where there was only "kind of ...".
 - Spanish: `English-Spanish` (FreeDict+WikDict, and the Spanish WordNet for words it lacks) in Get dictionaries, and `Word-Hints-Spanish.hints`. WikDict lists the meanings of a word by the alphabet; `tools/build_spanish_dictionary.py` puts the usual ones first. Without the chosen list on the card, the first of the others is used, and shown as chosen.
+- English–Vietnamese: about 1,250 common words that the Vietnamese Wiktionary, or the data read from it, lacks ("new", "white", "table", "eat", "problem"). A fifth of them are from the English Wiktionary; most were written with the help of a language model, are marked [Monoleaf] in the dictionary, and have not been checked by a translator. The entries from before are unchanged.
 - 1.8.5 can download the Spanish list but cannot use it: the lists on `main` change together with the release that knows them. The dictionary works from 1.8.4 on.
 - A dictionary and one list are used at a time. Another language on the card costs neither memory nor time.
 

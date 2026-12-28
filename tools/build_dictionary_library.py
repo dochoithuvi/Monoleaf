@@ -4,6 +4,7 @@ Usage: build_dictionary_library.py <raw-wiktextract-data.jsonl.gz of kaikki.org/
 
 - English-Vietnamese: the English entries of the Vietnamese Wiktionary (CC BY-SA 4.0). Most of them come from the Free
   Vietnamese Dictionary Project of Ho Ngoc Duc, who allowed it: vi.wiktionary.org/wiki/Wiktionary:Nguồn_gốc/FVDP
+  Common words that are missing there ("new", "problem") are in dictionaries/additions/English-Vietnamese.txt.
 - WordNet 3.1 of Princeton University (WordNet licence).
 
 The licence goes next to the files, and into the set itself as the entry 00-database-info. An inflected form leads to
@@ -18,6 +19,8 @@ import re
 import struct
 import sys
 import tarfile
+
+from build_word_hints import catalog
 
 OUT = Path(__file__).resolve().parents[1] / "dictionaries/library"
 SPACE = re.compile(r"\s+")
@@ -126,6 +129,30 @@ def vietnamese(source: Path) -> Book:
     return book
 
 
+def additions(book: Book, source: Path) -> int:
+    """Words that the set does not have. What it has stays as it is."""
+    titles = {"n": "Danh từ", "v": "Động từ", "a": "Tính từ", "r": "Phó từ", "i": "Thán từ", "p": "Giới từ", "pn": "Danh từ riêng",
+              "x": ""}
+    count = 0
+    for line in source.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            continue
+        word, who, *parts = line.split("\t")
+        assert shown(word) and who in ("W", "M", ">"), line
+        if word in book.texts:
+            continue
+        if who == ">":
+            assert parts[0] in book.texts, line
+            book.lead(word, parts[0])
+        else:
+            assert parts and len(parts) % 2 == 0, line
+            mark = " [Monoleaf]" if who == "M" else ""
+            book.texts[word] = "\n".join("\n".join(x for x in ((titles[kind] + mark).strip(), *numbered(meanings.split(" | "))) if x)
+                                        for kind, meanings in zip(parts[::2], parts[1::2]))
+        count += 1
+    return count
+
+
 def wordnet(source: Path):
     kinds = (("noun", "noun"), ("verb", "verb"), ("adj", "adjective"), ("adv", "adverb"))
     book, parts = Book(), defaultdict(list)
@@ -177,8 +204,8 @@ def build(wiktionary: Path, princeton: Path):
         for word in words:
             if not re.search(r"(s|ed|ing|er|est)$", form):
                 english.lead(form, word)
-    lines = ["monoleaf-dictionaries 1"]
-    lines += viet.save(
+    print("added:", additions(viet, OUT.parent / "additions/English-Vietnamese.txt"))
+    catalog(OUT / "catalog.txt", viet.save(
         "English-Vietnamese", "English–Vietnamese", "Wiktionary, Ho Ngoc Duc",
         "English entries of the Vietnamese Wiktionary, CC BY-SA 4.0. See the entry 00-database-info.",
         "English–Vietnamese dictionary for Monoleaf.\n\n"
@@ -190,15 +217,17 @@ def build(wiktionary: Path, princeton: Path):
         "Copyright (C) 1997-2003 The Free Vietnamese Dictionary Project: "
         "https://vi.wiktionary.org/wiki/Wiktionary:Nguồn_gốc/FVDP\n\n"
         "Read with the data of https://kaikki.org/viwiktionary/ (Wiktextract).\n\n"
+        "Words that were missing there: from the translations of the English Wiktionary (https://en.wiktionary.org) by its "
+        "contributors, under the same licence. Entries marked [Monoleaf] were written for this set with the help of a "
+        "language model and were not checked by a translator.\n\n"
         "Changes: single words only, at most three examples for a meaning, no links, sounds or histories of words; "
         "inflected forms lead to their word, irregular ones with the lists of WordNet 3.1, "
         "Copyright 2011 by Princeton University. This set is offered under the same licence, CC BY-SA 4.0, "
-        "without any warranty.")
-    lines += english.save(
+        "without any warranty."))
+    catalog(OUT / "catalog.txt", english.save(
         "WordNet", "English (WordNet 3.1)", "Definitions, synonyms",
         "WordNet 3.1 Copyright 2011 by Princeton University. See the entry 00-database-info for the licence.",
-        licence + "\n\nChanges for Monoleaf: single words only, turned into one entry for each word.")
-    (OUT / "catalog.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        licence + "\n\nChanges for Monoleaf: single words only, turned into one entry for each word."))
 
 
 if __name__ == "__main__":

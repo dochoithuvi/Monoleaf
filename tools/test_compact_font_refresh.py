@@ -228,7 +228,7 @@ static void Published(const std::string& served){
     for(int i=0;i<3;++i)assert(list.families[i].set==sets[i]&&list.installed[i]);
     for(const char* set:sets){
         StarDict d;d.Use(StarDict::Find(DictionaryFolder(),nullptr,set));DictionaryEntry e;
-        for(const char* w:{"house","Houses","went","better","children","running","happily","ephemeral","well-known","May","thought","women","told","leaves","sat","colour","ma'am"}){
+        for(const char* w:{"house","Houses","went","better","children","running","happily","ephemeral","well-known","May","thought","women","told","leaves","sat","colour","ma'am","new","white","table","eat","problem","off","machines"}){
             assert(d.Lookup(w,e)==DictionaryResult::kFound&&!e.text.empty()&&e.text.size()<=StarDict::kMaxTextBytes+5&&d.IndexReads()<=24);}
         assert(d.Lookup("went",e)==DictionaryResult::kFound&&e.word=="went"&&e.text.size()>300);  // with the entry of go
         assert(d.Lookup("xqzzt",e)==DictionaryResult::kNoEntry&&d.Lookup("00-database-info",e)==DictionaryResult::kFound);

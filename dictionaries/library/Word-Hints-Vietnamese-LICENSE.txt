@@ -1,6 +1,6 @@
 English-Vietnamese word hints for Monoleaf, made with tools/build_word_hints.py of https://github.com/dochoithuvi/Monoleaf. Licence: Creative Commons Attribution-ShareAlike 4.0 International (https://creativecommons.org/licenses/by-sa/4.0/), without any warranty.
 
-Meanings, shortened: the English entries of the Vietnamese Wiktionary (https://vi.wiktionary.org) by its contributors; most of them come from the Free Vietnamese Dictionary Project of Ho Ngoc Duc, Copyright (C) 1997-2003 The Free Vietnamese Dictionary Project.
+Meanings, shortened: the English entries of the Vietnamese Wiktionary (https://vi.wiktionary.org) by its contributors; most of them come from the Free Vietnamese Dictionary Project of Ho Ngoc Duc, Copyright (C) 1997-2003 The Free Vietnamese Dictionary Project. A few are from the English Wiktionary (https://en.wiktionary.org) by its contributors, or were written for Monoleaf with the help of a language model.
 
 Forms, parts of speech and the usual meaning of a word: WordNet 3.1, Copyright 2011 by Princeton University (https://wordnet.princeton.edu/license-and-commercial-use).
 
