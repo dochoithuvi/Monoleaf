@@ -291,3 +291,60 @@ assert "!DictionaryCardActive()" in (main / "ui/apps/book/reader/book_auto_turn.
 for call in re.findall(r"ESP_LOG\w\(.*?\);", card, re.S):
     assert "word" not in call and ".text" not in call.replace("entry.text.size()", ""), call
 print("PASS dictionary wiring: hold, late answers, closing, log")
+
+# The page is laid out again from inside its own click (the tap that closes the Fonts sheet). LVGL 9.5 then only marks the
+# handlers that are taken off, finds them again at every further call, and clears them when the click is over.
+events = r"""
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+struct lv_event_t{int code;struct lv_obj_t* on;};
+using lv_event_cb_t=void(*)(lv_event_t*);
+enum{LV_EVENT_PRESSED=1,LV_EVENT_LONG_PRESSED,LV_EVENT_LONG_PRESSED_REPEAT,LV_EVENT_CLICKED};
+#define LV_OBJ_FLAG_CLICKABLE 2
+struct Handler{lv_event_cb_t cb;int code;bool gone;};
+struct lv_obj_t{std::vector<Handler> list;bool walking=false;};
+static int removals=0;
+static void Clear(lv_obj_t* o){if(o->walking)return;std::vector<Handler> kept;for(auto& h:o->list)if(!h.gone)kept.push_back(h);o->list=kept;}
+static uint32_t lv_obj_remove_event_cb(lv_obj_t* o,lv_event_cb_t cb){
+    if(++removals>100){std::puts("the handlers are taken off without end");std::exit(1);}
+    uint32_t n=0;for(auto& h:o->list)if(h.cb==cb){h.gone=true;++n;}Clear(o);return n;}
+static void lv_obj_add_event_cb(lv_obj_t* o,lv_event_cb_t cb,int code,void*){o->list.push_back({cb,code,false});}
+static void lv_obj_add_flag(lv_obj_t*,int){}
+static void Send(lv_obj_t* o,int code){
+    const bool outer=!o->walking;o->walking=true;const size_t n=o->list.size();lv_event_t e{code,o};
+    for(size_t i=0;i<n;++i){const auto h=o->list[i];if(!h.gone&&h.code==code)h.cb(&e);}
+    if(outer){o->walking=false;Clear(o);}}
+static void HapticAttachClick(lv_obj_t*){}
+static void HapticDetachClick(lv_obj_t*){}
+static struct{bool down;} s_hold;
+static int held=0,clicks=0,again=0;
+static void OnHold(lv_event_t*){++held;}
+static void OnReadContentClicked(lv_event_t*);
+@FUNCTIONS@
+static void OnReadContentClicked(lv_event_t* e){++clicks;if(again==1)AttachReadBodyInput(e->on);if(again==2){AttachReadBodyInput(e->on);AttachReadBodyInput(e->on);}if(again==3)DetachReadBodyInput(e->on);}
+int main(){
+    lv_obj_t page;
+    for(int i=0;i<3;++i){AttachReadBodyInput(&page);assert(page.list.size()==4);}
+    for(again=0;again<3;++again)for(int i=1;i<=20;++i){
+        clicks=held=removals=0;Send(&page,LV_EVENT_PRESSED);Send(&page,LV_EVENT_LONG_PRESSED);Send(&page,LV_EVENT_LONG_PRESSED_REPEAT);Send(&page,LV_EVENT_CLICKED);
+        assert(held==3&&clicks==1&&page.list.size()==4);}
+    clicks=0;Send(&page,LV_EVENT_CLICKED);assert(clicks==1&&page.list.empty());  // the contents list: no touch of the page
+    Send(&page,LV_EVENT_CLICKED);assert(clicks==1);
+}
+"""
+def function(source, head):
+    return head + source.split(head, 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    (folder / "hold.cc").write_text(events.replace("@FUNCTIONS@", "".join([
+        function(card, "void DictionaryAttachHold("), function(card, "void DictionaryDetachHold("),
+        function(nav, "void DetachReadBodyInput("), function(nav, "void AttachReadBodyInput(")])))
+    subprocess.run([*flags, "-Wno-missing-field-initializers", str(folder / "hold.cc"), "-o", str(folder / "hold")], check=True)
+    subprocess.run([str(folder / "hold")], check=True)
+# The same must not come back anywhere else.
+for path in [*main.rglob("*.cc"), *main.rglob("*.h")]:
+    assert not re.search(r"(while|for)\s*\([^{;]*remove_event", path.read_text(errors="replace")), path
+print("PASS the page is laid out again from its own click: the handlers are changed once, without a loop")

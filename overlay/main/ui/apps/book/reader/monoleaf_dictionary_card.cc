@@ -389,8 +389,9 @@ void DictionaryAttachHold(lv_obj_t* content) {
 }
 
 void DictionaryDetachHold(lv_obj_t* content) {
-    while (lv_obj_remove_event_cb(content, OnHold)) {
-    }
+    // One call takes all of them. Never repeat it until nothing is found: while a touch of this object is being handled,
+    // LVGL only marks them and finds them again each time, so that the loop never ended and the device froze.
+    lv_obj_remove_event_cb(content, OnHold);
 }
 
 bool DictionaryTookTouch() {

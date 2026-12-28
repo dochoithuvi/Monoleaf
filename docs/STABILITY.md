@@ -375,4 +375,8 @@ To record on a device, from the log:
 - A long press on a word under a hint still opens the dictionary with that word.
 - Free PSRAM with a list in memory and a large book with pictures; the card taken out while a list is chosen.
 
+**The device froze after another font, another style or word hints** (log of the trial build: one core fully busy from a tap until the device was switched off 14 minutes later, no crash, no message). The tap that closes the sheet, or turns the page, can lay the page out again. That happens inside the click of the page, and there the dictionary took its own touch handlers off in a loop, "until none is found". During a click LVGL only marks handlers and removes them afterwards, so it found them again without end. The loop came with the dictionary in 1.8.4; no dictionary has to be on the card for it. Now they are taken off with one call. `tools/test_dictionary.py` runs the functions of the firmware against the order LVGL works in, and refuses such a loop anywhere in the overlay.
+
+- To record: with the Fonts sheet and with Settings open, change the font, the style (regular, bold, italic), the size and word hints, 20 times each, and close the sheet each time with a tap on the page, half of the times at once, before the new text is there. Then turn pages by tapping, open the contents and hold a word.
+
 Not done: hints by how a word is used in its sentence, hiding single words, and several languages at once. Nothing above was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
