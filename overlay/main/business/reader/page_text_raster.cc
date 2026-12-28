@@ -632,8 +632,9 @@ public:
         // moves down on them rather than up into the row before.
         const int letters_top = row.line_y + InkTop(font, 'd');
         const int mark = letters_top - 3;
-        const int top = std::max(mark - kPeak - 1 - Baseline(hints_.font) - hints_.font->line_height / 16,
-                                 static_cast<int>(row.top) - InkTop(hints_.font, 0x1EA4));
+        const int hint_height = hints_.font->line_height;
+        const int top = std::max(mark - kPeak - 1 - Baseline(hints_.font) - hint_height / 16,
+                                 row.top - InkTop(hints_.font, 0x1EA4));
         int free_x = INT32_MIN / 2;  // where the next hint of this row may begin
         for (size_t i = 0; i < spots.size();) {
             if (!HitWordPart(spots, i)) {

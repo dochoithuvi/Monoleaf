@@ -19,7 +19,7 @@ using lv_coord_t=int32_t;
 struct lv_font_t;
 struct lv_font_glyph_dsc_t{const lv_font_t* resolved_font=nullptr;uint16_t adv_w=0,box_w=0,box_h=0;int16_t ofs_x=0,ofs_y=0;uint32_t cp=0;};
 struct lv_draw_buf_t{struct{uint32_t w,h,stride;int cf;}header;uint32_t data_size;uint8_t* data;};
-struct lv_font_t{int line_height,base_line;bool(*dsc)(const lv_font_t*,lv_font_glyph_dsc_t*,uint32_t);const void*(*bitmap)(lv_font_glyph_dsc_t*,lv_draw_buf_t*);void(*release_glyph)(const lv_font_t*,lv_font_glyph_dsc_t*);};
+struct lv_font_t{long line_height,base_line;bool(*dsc)(const lv_font_t*,lv_font_glyph_dsc_t*,uint32_t);const void*(*bitmap)(lv_font_glyph_dsc_t*,lv_draw_buf_t*);void(*release_glyph)(const lv_font_t*,lv_font_glyph_dsc_t*);};
 constexpr int LV_COLOR_FORMAT_A8=1;
 inline void lv_draw_buf_init(lv_draw_buf_t* b,uint32_t w,uint32_t h,int cf,uint32_t s,void* d,uint32_t n){*b={{w,h,s,cf},n,static_cast<uint8_t*>(d)};}
 inline uint32_t lv_draw_buf_width_to_stride(uint32_t w,int){return (w+3)&~3u;}
