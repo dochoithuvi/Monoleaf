@@ -6,6 +6,7 @@
 #include <freertos/task.h>
 #include "infra/tasks/task_create.h"
 #include "infra/diagnostics/firmware_memory.h"
+#include "infra/diagnostics/monoleaf_alloc_failure.h"
 #include "system_monitor.h"
 #include "boards/common/power/battery_gauge/battery_gauge.h"
 #include "boards/common/bus/flash_access.h"
@@ -51,9 +52,12 @@ void SystemMonitor_Start() {
                 uint32_t alloc_failures_now = 0;
                 if (alloc_counter && FirmwareReadAllocationFailures(alloc_failures_now) &&
                     alloc_failures_now != alloc_failures_seen) {
-                    ESP_LOGW("系统监控", "@@@ALLOC | 分配失败 +%lu (总 %lu) | DMA 剩余 %u KB",
+                    ESP_LOGW("系统监控", "@@@ALLOC | 分配失败 +%lu (总 %lu) last=%lu caps=0x%lx psram=%u KB | DMA 剩余 %u KB",
                              static_cast<unsigned long>(alloc_failures_now - alloc_failures_seen),
                              static_cast<unsigned long>(alloc_failures_now),
+                             static_cast<unsigned long>(alloc_failure::bytes.load(std::memory_order_relaxed)),
+                             static_cast<unsigned long>(alloc_failure::caps.load(std::memory_order_relaxed)),
+                             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
                              static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT |
                                                                            MALLOC_CAP_DMA) / 1024));
                     alloc_failures_seen = alloc_failures_now;

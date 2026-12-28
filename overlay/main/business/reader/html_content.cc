@@ -137,6 +137,9 @@ bool HtmlBlockParser::Feed(const uint8_t* data, size_t size) {
             continue;
         }
         if (in_head_ || in_script_ || in_style_ || in_ruby_text_) {
+            if (in_style_ && sheets_ && css_.size() < 64 * 1024) {
+                css_.push_back(c);
+            }
             continue;
         }
         if (c == '&') {
@@ -179,6 +182,13 @@ bool HtmlBlockParser::Emit(bool more) {
             split = text_.size();
         }
     }
+    std::vector<TextStyleRun> tail_runs;
+    if (split < text_.size() && !runs_.empty()) {
+        tail_runs = text_styles::Cut(runs_, split, text_.size() - split);
+    }
+    block.styles.swap(runs_);
+    runs_.swap(tail_runs);
+    run_style_ = runs_.empty() ? 0 : runs_.back().style;
     if (split == text_.size()) {
         block.text.swap(text_);
     } else {
@@ -214,6 +224,10 @@ bool HtmlBlockParser::Append(char c) {
     }
     if (text_.size() >= 8192 && (static_cast<uint8_t>(c) & 0xC0) != 0x80 && !Emit(true)) {
         return false;
+    }
+    if (styles_.style() != run_style_) {
+        run_style_ = styles_.style();
+        runs_.push_back({static_cast<uint32_t>(text_.size()), run_style_});
     }
     text_.push_back(c);
     last_space_ = c == ' ' || c == '\n';
@@ -254,6 +268,9 @@ bool HtmlBlockParser::Tag() {
     }
     const size_t last = tag_.find_last_not_of(" \t\r\n");
     const bool self_closing = last != std::string::npos && tag_[last] == '/';
+    if (sheets_) {
+        TrackStyle(name, begin, end, closing, self_closing);
+    }
     if (name == "head") {
         in_head_ = !closing && !self_closing;
     } else if (name == "script") {
@@ -317,6 +334,33 @@ bool HtmlBlockParser::Tag() {
         }
     }
     return true;
+}
+
+void HtmlBlockParser::TrackStyle(const std::string& name, const char* begin, const char* end, bool closing,
+                                 bool self_closing) {
+    if (name == "style") {
+        if (closing && !css_.empty()) {
+            own_sheet_.Parse(css_);
+            css_.clear();
+            styles_.Use(&own_sheet_);
+        }
+        return;
+    }
+    if (name == "link" && !closing) {
+        const auto sheet = sheets_->find(NormalizeZipPath(base_, DecodeHtmlEntities(ReadAttrValue(begin, end, "href"))));
+        if (sheet != sheets_->end()) {
+            styles_.Use(&sheet->second);
+        }
+        return;
+    }
+    if (in_head_ || in_script_ || in_style_ || self_closing || name == "head" || name == "script") {
+        return;
+    }
+    if (closing) {
+        styles_.Close(name);
+    } else {
+        styles_.Open(name, ReadAttrValue(begin, end, "class"), ReadAttrValue(begin, end, "style"));
+    }
 }
 
 void HtmlBlockParser::Anchor(const char* begin, const char* end) {

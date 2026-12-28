@@ -55,10 +55,9 @@ assert 'ESP_LOGW("PanelVcomDiag", "timeout cmd=%s' in storage
 assert "CopyCommandName(command_name, sizeof(command_name), command);" in storage
 assert "CopyCommandName(s_last_other, sizeof(s_last_other), s_line);" in storage, "long lines: command name only"
 vcom = read("business/diagnostics/panel_vcom.cc")
-diag = vcom[vcom.index("Monoleaf diagnostic (log only)"):vcom.index("char input[384]")]
-assert "PanelCalibrationStorageRead()" in diag
-assert "apply" not in diag.replace("not applied", ""), "the diagnostic reread must not apply the value"
-assert "PanelCalibrationStorageWrite" not in diag
+worker = vcom[vcom.index("static void Worker("):vcom.index("void PanelVcomInit(")]
+assert worker.count("Execute(boot)") == 1 and "PanelCalibrationStorage" not in worker, "one boot read, no second one"
+assert "usb_serial_jtag_is_connected();" in worker and "host ? 0 : pdMS_TO_TICKS(1000)" in worker, "no serial polling without a computer"
 
 # The counters themselves, compiled and run on the host.
 STUBS = {
@@ -91,11 +90,16 @@ int main() {
     // The first call opens the window; nothing is printed before 5 minutes have passed.
     mlperf::ReportIfDue(false);
     mlperf::Record(Stat::PageTotal, 300000);
+    // 1.7.8: the slowest page of the window, whichever came first.
+    mlperf::RecordPage({g_now_us, 200000, 1000, 2000, 3000, 0, 0, 0, 0, "none"});
+    mlperf::RecordPage({g_now_us, 3559000, 3100000, 250000, 209000, 12000, 2, 3, 4, "layout"});
+    mlperf::RecordPage({g_now_us, 300000, 1000, 2000, 3000, 0, 0, 0, 0, "none"});
     g_now_us += 100'000'000;
     mlperf::ReportIfDue(false);
     g_now_us += 205'000'000;
     mlperf::ReportIfDue(true);   // due, but the panel is scanning: nothing is printed
     mlperf::ReportIfDue(false);
+    assert(mlperf::g_slowest_page.total_us == 0);  // and the next window begins anew
     return 0;
 }
 '''
@@ -110,9 +114,11 @@ with tempfile.TemporaryDirectory() as work:
                     "-o", str(work / "perf")], check=True)
     output = subprocess.run([str(work / "perf")], check=True, capture_output=True, text=True).stdout
     lines = output.splitlines()
-    assert len(lines) == 3, output  # window line, page line, mem line; printed once, after 5 minutes
+    assert len(lines) == 4, output  # window line, page lines, mem line; printed once, after 5 minutes
     assert "window=305s" in lines[0], output
     assert lines[1].endswith("page total=1/300/300/0"), output
+    assert lines[2].endswith("slowest page total=3559ms kind=2 queue=3100 navigation=250 raster=209 fonts=4/12 wait=layout "
+                             "stage=3 ago=305s"), output
 print("trace diagnostics ok")
 
 # Patch 2: at book open, the first page job starts in AsyncOpenDone and the cover prewarm waits for that page.
@@ -120,11 +126,21 @@ worker = read("ui/apps/book/reader/book_open_worker.cc")
 done = worker[worker.index("static void AsyncOpenDone(void* user_data) {"):worker.index("void BookRunPostOpenWork() {")]
 assert done.index("RenderReaderPage();") < done.index("PollReaderPageWork();") < done.index("ShowReadSettingsSheet(false);")
 assert "s_post_open.pending = true;" in done
-assert "lv_timer_set_repeat_count(s_post_open.fallback, 1);" in done, "the deferred work runs within 3 s anyway"
+assert "s_post_open.fallback = lv_timer_create(OnPostOpenTimer, 3000, nullptr);" in done
 assert "MonoleafKosyncOnBookOpened();" in done, "KOReader sync keeps its place (its revision guard)"
-post = worker[worker.index("void BookRunPostOpenWork() {"):worker.index("static void ApplyOpenCompletion(")]
-assert "s_post_open.token != st.reader.open_token.load()" in post, "a stale open never prewarms"
-assert "HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);" in post
+assert "MonoleafKosyncAskForPosition" not in done, "asking the server took part of the first page's time"
+# The timer comes first after 3 s, page or not. A published page is only waited for until it is drawn.
+look = worker[worker.index("static void OnPostOpenTimer(lv_timer_t*) {"):worker.index("static UiModal s_window_modal;")]
+assert "s_reader_paint.seq.load() != s_reader_paint.done.load() || TextPictureUnderWay()" in look
+assert "if (!Book_State().reader.standby_paused && !(s_post_open.published && drawing)) {\n        RunPostOpenWork();" in look
+published = worker[worker.index("void BookRunPostOpenWork() {"):worker.index("static void RunPostOpenWork() {")]
+assert "if (!s_post_open.pending || s_post_open.published) {\n        return;" in published, "once for each book"
+assert "lv_timer_set_period(s_post_open.fallback, kPostOpenLookMs);" in published
+post = worker[worker.index("static void RunPostOpenWork() {"):worker.index("static void ApplyOpenCompletion(")]
+assert post.index("lv_timer_delete(s_post_open.fallback);") < post.index("s_post_open.token != st.reader.open_token.load()")
+assert "s_post_open.token != st.reader.open_token.load() || !st.reader.session" in post, "a stale open never prewarms"
+assert post.index("HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);") < post.index(
+    "MonoleafKosyncAskForPosition();")
 publish = nav[nav.index("static void PublishReaderPage("):nav.index("void PollReaderPageWork() {")]
 assert "BookRunPostOpenWork();" in publish
 print("open first page ok")

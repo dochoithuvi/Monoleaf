@@ -3,6 +3,7 @@
  * @brief Monoleaf: KOReader progress sync client.
  */
 #include "business/reader/monoleaf_kosync.h"
+#include "business/reader/monoleaf_clippings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,12 +17,16 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <vector>
 #include <cJSON.h>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <mbedtls/md.h>
 #include "boards/common/board/board.h"
 #include "boards/common/storage/sd_access.h"
+#include "infra/storage/sd_file_commit.h"
+#include "infra/storage/sd_paths.h"
 #include "infra/storage/settings.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/tasks/task_executor.h"
@@ -145,7 +150,19 @@ std::string KosyncMd5Hex(const std::string& text) {
 
 /* ---------- Configuration ---------- */
 
+namespace {
+std::mutex s_config_mutex;
+std::optional<KosyncConfig> s_config;  // what NVS holds; empty until read, and after a save that failed
+}  // namespace
+
+bool KosyncConfigLoaded() {
+    std::lock_guard<std::mutex> lock(s_config_mutex);
+    return s_config.has_value();
+}
+
 KosyncConfig KosyncLoadConfig() {
+    std::lock_guard<std::mutex> lock(s_config_mutex);
+    if (s_config) return *s_config;
     KosyncConfig config;
     Settings settings(kNamespace, false);
     config.enabled = settings.GetBool("enabled", false);
@@ -153,21 +170,34 @@ KosyncConfig KosyncLoadConfig() {
     config.username = settings.GetString("user", "");
     config.userkey = settings.GetString("key", "");
     config.match_filename = settings.GetBool("match_fn", false);
+    config.send_bookmarks = settings.GetBool("send_bmk", false);
+    if (!settings.ReadFailed()) s_config = config;
     return config;
 }
 
 bool KosyncSaveConfig(const KosyncConfig& config) {
+    std::lock_guard<std::mutex> lock(s_config_mutex);
+    s_config.reset();
     Settings settings(kNamespace, true);
     bool ok = settings.SetBool("enabled", config.enabled);
     ok = settings.SetString("server", config.server) && ok;
     ok = settings.SetString("user", config.username) && ok;
     ok = settings.SetString("key", config.userkey) && ok;
     ok = settings.SetBool("match_fn", config.match_filename) && ok;
-    return settings.Commit() && ok;
+    ok = settings.SetBool("send_bmk", config.send_bookmarks) && ok;
+    if (!settings.Commit() || !ok) return false;
+    s_config = config;
+    return true;
 }
 
 bool KosyncReady(const KosyncConfig& config) {
     return config.enabled && !config.server.empty() && !config.username.empty() && !config.userkey.empty();
+}
+
+bool KosyncServerTakesBookmarks(const std::string& server) { return clippings::IsCrossPoint(server); }
+
+bool KosyncSendsBookmarks(const KosyncConfig& config) {
+    return config.send_bookmarks && KosyncReady(config) && KosyncServerTakesBookmarks(config.server);
 }
 
 /* ---------- Book identity: KOReader "binary" partial MD5 ---------- */
@@ -242,6 +272,22 @@ std::string KosyncDocumentId(const KosyncConfig& config, const std::string& book
 }
 
 /* ---------- HTTP ---------- */
+
+std::string clippings::Sha256Hex(const std::string& data) {
+    unsigned char digest[32];
+    const auto* algorithm = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+    if (algorithm == nullptr ||
+        mbedtls_md(algorithm, reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest) != 0) {
+        return {};
+    }
+    std::string hex;
+    for (const unsigned char byte : digest) {
+        char text[3];
+        std::snprintf(text, sizeof(text), "%02x", byte);
+        hex += text;
+    }
+    return hex;
+}
 
 static std::string TrimServer(std::string server) {
     while (!server.empty() && (server.back() == '/' || server.back() == ' ')) {
@@ -432,7 +478,8 @@ void KosyncNotePosition(const std::string& book_path, int permille, int highest)
 
 // The network worker has room for only a few jobs and is shared, while a request on a bad connection takes many
 // seconds. So sync never has more than one job there: it carries the latest pull and, per book, the latest position
-// to upload. An upload that failed for want of a connection stays here (RAM only) and goes out with the next one.
+// to upload. An upload that failed for want of a connection stays here and goes out with the next one; s_unsent
+// has it for the time after a restart.
 namespace {
 struct PullJob {
     uint32_t generation = 0;
@@ -446,8 +493,14 @@ struct PushJob {
     bool match_filename = false;  // how the document id was made
     bool only_if_connected = false;
     bool waiting = false;         // failed: not again before RetryWaiting()
+    bool ask_first = false;       // kept for a while: another device may have read on since
     std::function<void(bool)> done;  // called once, at the first outcome
 };
+
+/** The hash is the same for two copies of a book and is all that is known of an upload kept from before a restart. */
+bool SameBook(const std::string& path, const std::string& hash, const PushJob& push) {
+    return push.path == path || (!hash.empty() && push.hash == hash);
+}
 // All guarded by s_lane_mutex.
 std::unique_ptr<PullJob> s_pull;
 std::vector<PushJob> s_pushes;
@@ -456,6 +509,119 @@ int64_t s_retry_at_us = 0;
 int64_t s_retry_gap_us = kRetryGapUs;
 std::string s_push_path;
 int64_t s_push_time = 0;
+
+/** The bookmarks of a book, for CrossPoint Sync. What of them is new to the server is found out when they are sent. */
+struct NotesJob {
+    std::shared_ptr<const BookNotes> book;
+    bool waiting = false;  // no connection: not again before RetryWaiting()
+};
+constexpr size_t kMaxWaitingNotes = 3;
+std::vector<NotesJob> s_notes;  // guarded by s_lane_mutex
+
+// The same uploads in flash (NVS), so that switching the device off does not lose them: the server would still answer
+// an older position of another device then, and the next open went back to it.
+std::mutex s_unsent_mutex;
+std::vector<PushJob> s_unsent;  // oldest first
+bool s_unsent_loaded = false;
+
+/** Storage worker only (NVS). Call with s_unsent_mutex held. */
+bool WriteUnsent() {
+    std::string text;
+    for (const auto& item : s_unsent) {
+        text += item.hash + ":" + std::to_string(item.permille) + ":" + std::to_string(item.chapter) + ":" +
+                std::to_string(item.time) + ":" + (item.match_filename ? "1" : "0") + ";";
+    }
+    Settings settings(kNamespace, true);
+    const bool ok = settings.SetString("unsent", text) && settings.Commit();
+    if (!ok) ESP_LOGW(kTag, "operation=save_unsent result=failed");
+    return ok;
+}
+
+/** Storage worker only (NVS). Uploads kept from before a restart wait for the next connection, like all others. */
+bool LoadUnsent() {
+    std::lock_guard<std::mutex> lock(s_unsent_mutex);
+    if (s_unsent_loaded) return true;
+    Settings settings(kNamespace, false);
+    const std::string saved = settings.GetString("unsent", "");
+    if (settings.ReadFailed()) return false;  // never overwrite what could not be read
+    s_unsent_loaded = true;
+    for (size_t at = 0; at < saved.size() && s_unsent.size() < kMaxWaitingPushes;) {
+        const size_t end = std::min(saved.find(';', at), saved.size());
+        const std::string entry = saved.substr(at, end - at);
+        at = end + 1;
+        // hash:permille:chapter:time:filename
+        constexpr size_t kHash = 32;
+        if (entry.size() <= kHash || entry.find_first_not_of("0123456789abcdef") != kHash) continue;
+        long long fields[4] = {-1, -1, -1, -1};
+        const char* from = entry.c_str() + kHash;
+        for (auto& field : fields) {
+            if (*from != ':') break;
+            char* rest = nullptr;
+            field = std::strtoll(from + 1, &rest, 10);
+            from = rest;
+        }
+        if (*from != '\0' || fields[0] < 0 || fields[0] > 1000 || fields[1] < -1 || fields[1] > INT32_MAX ||
+            fields[2] <= 0 || fields[3] < 0 || fields[3] > 1) {
+            continue;
+        }
+        PushJob push;
+        push.hash = entry.substr(0, kHash);
+        push.permille = static_cast<int>(fields[0]);
+        push.chapter = static_cast<int>(fields[1]);
+        push.time = fields[2];
+        push.match_filename = fields[3] == 1;
+        push.waiting = push.ask_first = true;
+        s_unsent.push_back(push);
+        std::lock_guard<std::mutex> lane(s_lane_mutex);
+        if (s_pushes.size() < kMaxWaitingPushes &&
+            std::none_of(s_pushes.begin(), s_pushes.end(), [&push](const auto& item) { return item.hash == push.hash; })) {
+            s_pushes.push_back(std::move(push));
+        }
+    }
+    if (!s_unsent.empty()) ESP_LOGI(kTag, "operation=load_unsent count=%u", static_cast<unsigned>(s_unsent.size()));
+    return true;
+}
+
+/** Storage worker only (NVS). */
+void KeepUnsent(const PushJob& push) {
+    if (push.hash.empty() || !LoadUnsent()) return;
+    std::lock_guard<std::mutex> lock(s_unsent_mutex);
+    const auto it = std::find_if(s_unsent.begin(), s_unsent.end(),
+                                 [&push](const auto& item) { return item.hash == push.hash; });
+    if (it != s_unsent.end()) {
+        if (it->time > push.time || (it->time == push.time && it->permille == push.permille)) return;
+        s_unsent.erase(it);
+    } else if (s_unsent.size() >= kMaxWaitingPushes) {
+        s_unsent.erase(s_unsent.begin());
+    }
+    PushJob kept;
+    kept.hash = push.hash;
+    kept.permille = push.permille;
+    kept.chapter = push.chapter;
+    kept.time = push.time;
+    kept.match_filename = push.match_filename;
+    s_unsent.push_back(std::move(kept));
+    WriteUnsent();
+}
+
+/** The server has this position, or a newer one, or will never take it. Any worker; writes only when it was kept. */
+void DropUnsent(const std::string& hash, int64_t time) {
+    {
+        std::lock_guard<std::mutex> lock(s_unsent_mutex);
+        if (std::none_of(s_unsent.begin(), s_unsent.end(),
+                         [&](const auto& item) { return item.hash == hash && item.time <= time; })) {
+            return;
+        }
+    }
+    TaskExecutor::Schedule([hash, time] {
+        std::lock_guard<std::mutex> lock(s_unsent_mutex);
+        const auto it = std::find_if(s_unsent.begin(), s_unsent.end(),
+                                     [&](const auto& item) { return item.hash == hash && item.time <= time; });
+        if (it == s_unsent.end()) return;
+        s_unsent.erase(it);
+        WriteUnsent();
+    }, TaskDomain::Storage);
+}
 
 void Finish(std::function<void(bool)>& done, bool ok) {
     if (!done) return;
@@ -475,16 +641,17 @@ void RetryWaiting() {
             push.only_if_connected = true;
         }
     }
+    for (auto& notes : s_notes) notes.waiting = false;
 }
 
-void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
-    KosyncRemote remote;
+/** What the server has for a document. @return the HTTP status, 0 or less when it could not be asked. */
+int AskServer(const KosyncConfig& config, const std::string& hash, KosyncRemote& remote, int64_t& remote_time,
+              bool only_if_connected, uint32_t pull_generation) {
     std::string body;
-    const int status = Request(config, "GET", "/syncs/progress/" + pull->hash, "", &body, &remote.network_unavailable,
-                               false, pull->generation);
-    bool ok = status == 200;
-    int64_t remote_time = 0;
-    if (ok) {
+    remote_time = 0;
+    const int status = Request(config, "GET", "/syncs/progress/" + hash, "", &body, &remote.network_unavailable,
+                               only_if_connected, pull_generation);
+    if (status == 200) {
         cJSON* root = cJSON_Parse(body.c_str());
         const cJSON* pct = root ? cJSON_GetObjectItemCaseSensitive(root, "percentage") : nullptr;
         if (cJSON_IsNumber(pct) && std::isfinite(pct->valuedouble) &&
@@ -505,6 +672,16 @@ void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
         }
         cJSON_Delete(root);
     }
+    return status;
+}
+
+void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
+    KosyncRemote remote;
+    int64_t remote_time = 0;
+    const int status = AskServer(config, pull->hash, remote, remote_time, false, pull->generation);
+    bool ok = status == 200;
+    std::string dropped;
+    int64_t dropped_time = 0;
     if (remote.found) {
         const int left = LeftPermille(pull->hash);
         remote.outdated = left == remote.permille;
@@ -515,16 +692,26 @@ void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
         }
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         const auto it = std::find_if(s_pushes.begin(), s_pushes.end(),
-                                     [&pull](const auto& push) { return push.path == pull->path; });
+                                     [&pull](const auto& push) { return SameBook(pull->path, pull->hash, push); });
         // Only a kept upload: one not tried yet goes before the pull, or belongs to a book closed meanwhile.
         if (it != s_pushes.end() && it->waiting && !remote.same_device && !remote.outdated) {
             if (it->time > kValidTime && remote_time > 0 && it->time > remote_time) {
                 remote.outdated = true;  // read here later than there: the upload that follows is the newer one
             } else {
-                s_pushes.erase(it);      // must not replace the newer position of another device
+                dropped = it->hash;      // must not replace the newer position of another device
+                dropped_time = it->time;
+                s_pushes.erase(it);
             }
         }
     }
+    if (ok) {
+        // Asked just now: what still waits for this book goes out as it is.
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        for (auto& push : s_pushes) {
+            if (SameBook(pull->path, pull->hash, push)) push.ask_first = false;
+        }
+    }
+    if (!dropped.empty()) DropUnsent(dropped, dropped_time);
     {
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         if (pull->generation != s_pull_generation) ok = false;
@@ -536,7 +723,21 @@ void RunPull(const KosyncConfig& config, const std::unique_ptr<PullJob>& pull) {
 /** @return false when there is no usable connection: leave the rest for later. */
 bool RunPush(const KosyncConfig& config, PushJob push) {
     int status = -1;
-    cJSON* root = cJSON_CreateObject();
+    if (push.ask_first) {
+        // Read here some time ago: what another device saved since is newer and stays.
+        KosyncRemote remote;
+        int64_t remote_time = 0;
+        status = AskServer(config, push.hash, remote, remote_time, push.only_if_connected, 0);
+        if (remote.found && !remote.same_device && push.time > kValidTime && remote_time > push.time) {
+            ESP_LOGI(kTag, "operation=push result=dropped reason=newer_elsewhere");
+            DropUnsent(push.hash, push.time);
+            Finish(push.done, false);
+            return true;
+        }
+    }
+    const bool reachable = !push.ask_first || status > 0;
+    status = -1;
+    cJSON* root = reachable ? cJSON_CreateObject() : nullptr;
     char* json = nullptr;
     if (root != nullptr) {
         char progress[64];
@@ -562,6 +763,11 @@ bool RunPush(const KosyncConfig& config, PushJob push) {
     const bool later = status <= 0 || status == 429 || status >= 500;  // another answer will not change by itself
     auto done = std::move(push.done);
     push.done = nullptr;
+    if (!later) {
+        DropUnsent(push.hash, push.time);
+    } else {
+        TaskExecutor::Schedule([push] { KeepUnsent(push); }, TaskDomain::Storage);
+    }
     {
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         if (ok) {
@@ -573,9 +779,9 @@ bool RunPush(const KosyncConfig& config, PushJob push) {
             s_retry_at_us = esp_timer_get_time() + s_retry_gap_us;
             s_retry_gap_us = std::min(s_retry_gap_us * 2, kMaxRetryGapUs);
             const bool newer = std::any_of(s_pushes.begin(), s_pushes.end(),
-                                           [&push](const auto& item) { return item.path == push.path; });
+                                           [&push](const auto& item) { return SameBook(push.path, push.hash, item); });
             if (!newer && s_pushes.size() < kMaxWaitingPushes) {
-                push.waiting = true;
+                push.waiting = push.ask_first = true;
                 s_pushes.push_back(std::move(push));
             }
         }
@@ -584,13 +790,137 @@ bool RunPush(const KosyncConfig& config, PushJob push) {
     return status > 0;
 }
 
+/* The list of what CrossPoint Sync got, one small file per book. It is read and written on the lane only, so a list is
+ * never planned from an older state than the last request left behind. */
+
+constexpr const char* kSentFolder = SD_PATH_SETTINGS "/crosspoint";
+
+std::vector<clippings::Row> LoadSent(const std::string& path, const std::string& account) {
+    std::string text;
+    if (FILE* file = std::fopen(path.c_str(), "rb")) {
+        char part[256];
+        while (const size_t n = std::fread(part, 1, sizeof(part), file)) {
+            text.append(part, n);
+            if (text.size() > 128 * 1024) break;
+        }
+        std::fclose(file);
+    }
+    return clippings::Read(text, account);
+}
+
+bool SaveSent(const std::string& path, const std::string& account, const std::vector<clippings::Row>& rows) {
+    SdAccessTransaction transaction;
+    if (!transaction || !SdEnsureDir(SD_PATH_SETTINGS) || !SdEnsureDir(kSentFolder)) return false;
+    const std::string temporary = path + ".tmp";
+    FILE* file = std::fopen(temporary.c_str(), "wb");
+    if (file == nullptr) return false;
+    const std::string text = clippings::Write(rows, account);
+    bool ok = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    ok = std::fclose(file) == 0 && ok;
+    ok = ok && SdCommitFile(temporary, path, true) == SdCommitResult::Ok;
+    if (!ok) std::remove(temporary.c_str());
+    return ok;
+}
+
+/** The server has no place for bookmarks: do not ask again. */
+void StopSendingBookmarks(const std::string& server) {
+    TaskExecutor::Schedule([server] {
+        KosyncConfig config = KosyncLoadConfig();
+        if (!config.send_bookmarks || config.server != server) return;
+        config.send_bookmarks = false;
+        KosyncSaveConfig(config);
+    }, TaskDomain::Storage);
+}
+
+/** The answer of the server to content it does not accept: the same content will never do. */
+bool ContentRefused(int status, const std::string& answer) {
+    if (status != 403) return false;
+    cJSON* root = cJSON_Parse(answer.c_str());
+    if (root == nullptr) return false;
+    const cJSON* code = cJSON_GetObjectItemCaseSensitive(root, "code");
+    const bool refused = cJSON_IsNumber(code) && code->valuedouble == 2003;
+    cJSON_Delete(root);
+    return refused;
+}
+
+/** @return false when there is no usable connection: keep the job for later. */
+bool RunNotes(const KosyncConfig& config, const BookNotes& book) {
+    if (!KosyncNetworkConnected()) return false;
+    const std::string hash = KosyncDocumentId(config, book.path);
+    if (hash.empty()) return true;
+    const std::string account = KosyncMd5Hex(TrimServer(config.server) + "\n" + config.username);
+    const std::string path = std::string(kSentFolder) + "/" + hash + ".txt";
+    std::vector<clippings::Row> rows;
+    {
+        SdAccessTransaction transaction;
+        if (!transaction) return true;  // without the list nothing is known of what was sent; the next open asks again
+        rows = LoadSent(path, account);
+    }
+    if (!clippings::Plan(book, rows, static_cast<int64_t>(std::time(nullptr)))) return true;
+    // Written down before the first request: if the power goes in the middle of it, the removal of a bookmark still knows
+    // what the server may have, and a bookmark from a time without a clock keeps its name.
+    bool fresh = false;
+    for (auto& row : rows) {
+        if (row.state != clippings::State::New) continue;
+        row.state = clippings::State::Tried;
+        fresh = true;
+    }
+    if (fresh && !SaveSent(path, account, rows)) {
+        ESP_LOGW(kTag, "operation=save_sent result=failed");
+        return true;
+    }
+    bool reachable = true, changed = false;
+    size_t from = 0;
+    std::vector<size_t> sent;
+    for (;;) {
+        std::string body = clippings::Batch(book, rows, from, sent);
+        if (body.empty()) break;
+        from = sent.back() + 1;
+        std::string answer;
+        const int status = Request(config, "PUT", "/api/v1/clippings/" + hash, std::move(body), &answer, nullptr, true);
+        if (status == 404) {
+            ESP_LOGI(kTag, "operation=send_bookmarks result=not_supported");
+            StopSendingBookmarks(config.server);
+            break;
+        }
+        if (ContentRefused(status, answer)) {
+            ESP_LOGW(kTag, "operation=send_bookmarks result=refused count=%u", static_cast<unsigned>(sent.size()));
+            for (const size_t at : sent) {
+                rows[at].state = rows[at].state == clippings::State::Removed ? clippings::State::RefusedRemoval
+                                                                             : clippings::State::Refused;
+            }
+            changed = true;
+            continue;  // the others may be fine
+        }
+        const bool ok = status >= 200 && status < 300;
+        const bool later = status <= 0 || status == 429 || status >= 500;
+        for (const size_t at : sent) {
+            if (!ok) break;
+            rows[at].state = rows[at].state == clippings::State::Removed ? clippings::State::New  // told: forget it
+                                                                         : clippings::State::Sent;
+            changed = true;
+        }
+        if (!ok) {
+            ESP_LOGW(kTag, "operation=send_bookmarks result=failed status=%d", status);
+            reachable = !later;  // another answer will not change by itself: the next open of the book tries again
+            break;
+        }
+    }
+    if (changed) {
+        rows.erase(std::remove_if(rows.begin(), rows.end(), [](const auto& row) { return row.state == clippings::State::New; }),
+                   rows.end());
+        if (!SaveSent(path, account, rows)) ESP_LOGW(kTag, "operation=save_sent result=failed");
+    }
+    return reachable;
+}
+
 /** Every upload not tried yet waits for the next connection. */
 void PostponePushes() {
     std::vector<std::function<void(bool)>> failed;
     {
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         for (auto& push : s_pushes) {
-            push.waiting = true;
+            push.waiting = push.ask_first = true;
             if (push.done) failed.push_back(std::move(push.done));
             push.done = nullptr;
         }
@@ -611,11 +941,12 @@ void RunLane() {
     for (;;) {
         std::unique_ptr<PullJob> pull;
         PushJob push;
+        NotesJob notes;
         {
             std::lock_guard<std::mutex> lock(s_lane_mutex);
             // First an untried upload of the book to pull: the answer must already know it.
             auto it = !s_pull ? s_pushes.end() : std::find_if(s_pushes.begin(), s_pushes.end(), [](const auto& item) {
-                return !item.waiting && item.path == s_pull->path;
+                return !item.waiting && SameBook(s_pull->path, s_pull->hash, item);
             });
             if (it == s_pushes.end()) pull = std::move(s_pull);
             if (!pull) {
@@ -625,18 +956,40 @@ void RunLane() {
                         return !item.waiting && item.only_if_connected == (pass == 1);
                     });
                 }
-                if (it == s_pushes.end()) {
-                    s_lane_scheduled = false;
-                    release.armed = false;
-                    return;
+                if (it != s_pushes.end()) {
+                    push = std::move(*it);
+                    s_pushes.erase(it);
+                } else {
+                    // Last the bookmarks: the uploads before them have shown whether there is a connection.
+                    const auto next = std::find_if(s_notes.begin(), s_notes.end(),
+                                                   [](const auto& item) { return !item.waiting; });
+                    if (next == s_notes.end()) {
+                        s_lane_scheduled = false;
+                        release.armed = false;
+                        return;
+                    }
+                    notes = std::move(*next);
+                    s_notes.erase(next);
                 }
-                push = std::move(*it);
-                s_pushes.erase(it);
             }
         }
         const KosyncConfig config = KosyncLoadConfig();
         const bool ready = KosyncReady(config);
-        if (pull) {
+        if (notes.book) {
+            bool done = true;
+            try {
+                done = !KosyncSendsBookmarks(config) || RunNotes(config, *notes.book);
+            } catch (const std::bad_alloc&) {
+                ESP_LOGE(kTag, "operation=send_bookmarks result=no_memory");
+            }
+            if (!done) {
+                std::lock_guard<std::mutex> lock(s_lane_mutex);
+                const auto newer = std::any_of(s_notes.begin(), s_notes.end(), [&notes](const auto& item) {
+                    return item.book->path == notes.book->path;
+                });
+                if (!newer && s_notes.size() < kMaxWaitingNotes) s_notes.push_back({std::move(notes.book), true});
+            }
+        } else if (pull) {
             bool ran = false;
             try {
                 if (ready) {
@@ -648,6 +1001,7 @@ void RunLane() {
             }
             if (!ran) Finish(pull, false, KosyncRemote{});
         } else if (!ready || push.match_filename != config.match_filename) {
+            DropUnsent(push.hash, push.time);
             Finish(push.done, false);  // sync was turned off or set up differently since
         } else if (!RunPush(config, std::move(push))) {
             PostponePushes();
@@ -714,6 +1068,7 @@ bool KosyncRequestPull(const std::string& book_path, std::function<void(bool, co
             std::lock_guard<std::mutex> lock(s_left_mutex);
             LoadLeft();
         }
+        LoadUnsent();  // before the answer: it may be older than what was read here
         {
             std::lock_guard<std::mutex> lock(s_lane_mutex);
             if (!pull->hash.empty() && current()) s_pull = std::move(pull);
@@ -741,7 +1096,7 @@ int64_t KosyncLastPushTime(const std::string& path) {
 }
 
 bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_index,
-                       std::function<void(bool)> done, bool only_if_connected) {
+                       std::function<void(bool)> done, bool only_if_connected, bool power_off) {
     const KosyncConfig config = KosyncLoadConfig();
     if (!KosyncReady(config) || book_path.empty()) return false;
     PushJob push;
@@ -752,17 +1107,19 @@ bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_i
     push.match_filename = config.match_filename;
     push.only_if_connected = only_if_connected;
     push.done = std::move(done);
-    return TaskExecutor::Schedule([config, push]() mutable {
+    return TaskExecutor::Schedule([config, push, power_off]() mutable {
         push.hash = KosyncDocumentId(config, push.path);
         if (push.hash.empty()) {
             Finish(push.done, false);
             return;
         }
+        // The upload has to wait for Wi-Fi, or may not end before the power does.
+        if (power_off || !KosyncNetworkConnected()) KeepUnsent(push);
         std::function<void(bool)> replaced;
         {
             std::lock_guard<std::mutex> lock(s_lane_mutex);
             auto it = std::find_if(s_pushes.begin(), s_pushes.end(),
-                                   [&push](const auto& item) { return item.path == push.path; });
+                                   [&push](const auto& item) { return SameBook(push.path, push.hash, item); });
             if (it == s_pushes.end() && s_pushes.size() >= kMaxWaitingPushes) it = s_pushes.begin();
             if (it != s_pushes.end()) {
                 replaced = std::move(it->done);
@@ -775,11 +1132,33 @@ bool KosyncRequestPush(const std::string& book_path, int permille, int chapter_i
     }, TaskDomain::Storage);
 }
 
+void KosyncSendBookmarks(BookNotes book) {
+    if (book.path.empty() || !KosyncSendsBookmarks(KosyncLoadConfig())) return;
+    try {
+        NotesJob job{std::make_shared<const BookNotes>(std::move(book)), false};
+        std::lock_guard<std::mutex> lock(s_lane_mutex);
+        const auto same = std::find_if(s_notes.begin(), s_notes.end(),
+                                       [&job](const auto& item) { return item.book->path == job.book->path; });
+        if (same != s_notes.end()) {
+            s_notes.erase(same);
+        } else if (s_notes.size() >= kMaxWaitingNotes) {
+            s_notes.erase(s_notes.begin());
+        }
+        s_notes.push_back(std::move(job));
+    } catch (const std::bad_alloc&) {
+        ESP_LOGW(kTag, "operation=send_bookmarks result=no_memory");
+        return;
+    }
+    KickLane();
+}
+
 void KosyncRetryPushes() {
+    const auto waits = [](const auto& item) { return item.waiting; };
     {
         std::lock_guard<std::mutex> lock(s_lane_mutex);
         if (s_lane_scheduled || esp_timer_get_time() < s_retry_at_us ||
-            std::none_of(s_pushes.begin(), s_pushes.end(), [](const auto& push) { return push.waiting; })) {
+            (std::none_of(s_pushes.begin(), s_pushes.end(), waits) &&
+             std::none_of(s_notes.begin(), s_notes.end(), waits))) {
             return;
         }
         RetryWaiting();

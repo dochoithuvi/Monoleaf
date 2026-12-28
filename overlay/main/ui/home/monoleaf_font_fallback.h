@@ -24,9 +24,11 @@ extern const size_t kMlThaiFallbackFontSize;
  *        reader. Reads only the font tables it needs from the card; results are kept per file until it changes.
  * @param font         reading font from TtfRuntimeOpen
  * @param primary_path full path of that font file
+ * @param spare        1.7.7: a font made ready next to the reading font: a new choice is saved, but the fonts on the card
+ *                     are not looked through again for it a few seconds later
  * @return number of fallback fonts added
  */
-int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path);
+int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path, bool spare = false);
 
 /**
  * @brief Monoleaf 1.5.8: choose the fallbacks for a reading font on the storage worker and keep the choice in
@@ -35,3 +37,18 @@ int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path);
  * @param primary_path full path of the reading font file
  */
 void MlPrewarmReaderFallbacks(const char* primary_path);
+
+/** @brief Monoleaf 1.7.6: fonts were added to or deleted from the card: list them again when they are needed next. */
+void MlForgetFontListing();
+
+/** @brief Monoleaf 1.7.8: changes when a font that is opened now may get other fallbacks than one that is kept. */
+unsigned MlReaderFallbackChoice();
+
+/**
+ * @brief Monoleaf 1.7.8: a reading font is used again without being opened: looks after its fallbacks in the way
+ *        MlAttachReaderFallbacks does after a book was opened.
+ */
+void MlCheckReaderFallbacks(const char* primary_path);
+
+/** @brief Monoleaf 1.7.8: the card is mounted again after sleep: MlPrewarmReaderFallbacks need not look through it again. */
+void MlCardBackAfterSleep();

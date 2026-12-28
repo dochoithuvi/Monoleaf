@@ -3,16 +3,23 @@
  * 寄存器与策略对齐 397 / MTK 参考；含欠压 BATFET 保护与再充 kick。
  */
 
+#include <algorithm>
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "cx25601n.h"
+#include "power_trace.h"
+#include "boards/common/power/power_hw.h"
+#include "infra/monoleaf_perf.h"
 #include "infra/tasks/task_create.h"
+#include "boards/common/display/frontlight.h"
 #include "boards/common/power/battery_gauge/battery_gauge.h"
+#include "wifi_station.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/power/power_lifecycle.h"
 
@@ -42,7 +49,6 @@ static constexpr uint8_t REG_UNLOCK = 0x70;
 
 static constexpr int I2C_TIMEOUT_MS = 100;
 static constexpr int OTG_ENTRY_DELAY_MS = 30;
-static constexpr int32_t kUvBatfetShutdownMv = 3100;  // 无适配器且 ≤3.1V → BATFET Shutdown
 
 static power_i2c_t s_bus{};
 static bool s_bus_valid = false;
@@ -109,11 +115,6 @@ static esp_err_t set_vreg_hw_mv(uint32_t mv) {
     return err;
 }
 
-static int32_t ibat_to_ma(int32_t ibat_scaled) {
-    int32_t ma = ibat_scaled / 1000;
-    return ma > 0 ? ma : 0;
-}
-
 static void apply_vreg_fixed(uint32_t mv) {
     if (mv < CX25601N_VREG_MIN_MV) {
         mv = CX25601N_VREG_MIN_MV;
@@ -161,6 +162,55 @@ static void kick_recharge(int32_t vbat, uint32_t vreg_target) {
              ok ? cx25601n_chrg_stat_str(stat) : "read fail");
 }
 
+/**
+ * Monoleaf: what the battery gauge measures while running on battery, one line every 5 minutes awake and one for each
+ * light sleep. Log only; it is the baseline that power changes are compared with. Current is a sample every 10 s, so
+ * short panel refreshes are missed; the change of remaining between lines includes them.
+ */
+static void trace_power(bool on_battery, int16_t ma) {
+    static power_trace::Trace trace;
+    auto& gauge = BatteryGauge::GetInstance();
+    int level = 0;
+    bool charging = false, discharging = false;
+    BatteryGauge::Sample sample;
+    // The gauge no longer waits for the system monitor, which reads it once a second for a few milliseconds.
+    bool have_sample = false;
+    for (int i = 0; on_battery && !have_sample && i < 3; ++i) {
+        if (i > 0) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+        have_sample = gauge.GetBatteryLevel(level, charging, discharging, &sample);
+    }
+    if (!have_sample) {
+        trace.Reset();
+        mlperf::g_refreshes.store(0, std::memory_order_relaxed);
+        return;
+    }
+    // The gauge counts charging as positive.
+    const auto out = trace.Add(esp_timer_get_time(), pdTICKS_TO_MS(static_cast<int64_t>(xTaskGetTickCount())) * 1000,
+                               -static_cast<int32_t>(ma), sample.remaining_mah, power_hw_cpu_freq_get() > 100);
+    if (const auto& awake = out.awake; awake.samples != 0) {
+        ESP_LOGI("MlPower", "state=awake window=%us n=%u avg=%ldmA min=%ldmA max=%ldmA vbat=%umV remaining=%umAh wifi=%d "
+                 "light=%u fast_cpu=%u/%u idle=%ds refreshes=%u gauge=%s",
+                 static_cast<unsigned>((awake.until_us - awake.since_us) / 1000000), static_cast<unsigned>(awake.samples),
+                 static_cast<long>(awake.sum_ma / awake.samples), static_cast<long>(awake.lowest_ma),
+                 static_cast<long>(awake.highest_ma), static_cast<unsigned>(sample.mv),
+                 static_cast<unsigned>(awake.remaining_mah), WifiStation::GetInstance().IsConnected() ? 1 : 0,
+                 static_cast<unsigned>(Frontlight::GetInstance().target_brightness()),
+                 static_cast<unsigned>(awake.fast_cpu), static_cast<unsigned>(awake.samples),
+                 PowerPolicy::GetInstance().GetIdleSec(),
+                 static_cast<unsigned>(mlperf::g_refreshes.exchange(0, std::memory_order_relaxed)),
+                 gauge.GetModelName() ? gauge.GetModelName() : "unknown");
+    }
+    if (const auto& sleep = out.sleep; sleep.slept_us != 0) {
+        // Whole mAh only: a short sleep often reads as 0.
+        ESP_LOGI("MlPower", "state=asleep time=%us used=%dmAh remaining=%umAh",
+                 static_cast<unsigned>(sleep.slept_us / 1000000),
+                 static_cast<int>(sleep.before_mah) - static_cast<int>(sleep.after_mah),
+                 static_cast<unsigned>(sleep.after_mah));
+    }
+}
+
 static void charger_vreg_task(void* arg) {
     (void)arg;
 
@@ -168,34 +218,44 @@ static void charger_vreg_task(void* arg) {
     // always below VREG, so the stock loop woke every 2 s and kicked the charger (I2C writes and 700 ms of waits)
     // about every 3 s for nothing. Battery protection below still runs on every pass.
     int last_input = -1;  // -1 unknown, 0 no input, 1 charger attached
+    auto& gauge = BatteryGauge::GetInstance();
+    uint32_t interval_ms = 2000;
     while (true) {
+        vTaskDelay(pdMS_TO_TICKS(interval_ms));
         const uint32_t vreg_target = s_vreg_vol_mv;
-        const int32_t vbat_peek = battery_get_bat_voltage();
-        const bool below_cutoff = (vreg_target >= CX25601N_VREG_MIN_MV && vreg_target <= CX25601N_VREG_MAX_MV &&
-                                   vbat_peek >= 2500 && static_cast<uint32_t>(vbat_peek) < vreg_target);
-        // Every 2 s with a charger (as stock) and near the protection voltage; otherwise every 10 s.
-        const bool near_cutoff = vbat_peek >= 2500 && vbat_peek <= kUvBatfetShutdownMv + 200;
-        vTaskDelay(pdMS_TO_TICKS((below_cutoff && last_input != 0) || near_cutoff ? 2000 : 10000));
-
         if (vreg_target < CX25601N_VREG_MIN_MV || vreg_target > CX25601N_VREG_MAX_MV) {
             continue;
         }
 
         apply_vreg_fixed(vreg_target);
 
-        const int32_t vbat = battery_get_bat_voltage();
-        const int32_t ima = ibat_to_ma(battery_get_bat_current() / 10);
+        // Voltage and current of one moment. The gauge is being set up or read by someone else: ask again soon, so that
+        // the protection below starts as early as it can. Without a gauge there is nothing to ask for.
+        uint16_t vbat_mv = 0;
+        int16_t ibat_ma = 0;
+        if (!gauge.ReadVoltageAndCurrent(vbat_mv, ibat_ma)) {
+            const bool soon = gauge.IsReady() || gauge.IsInitializing();
+            interval_ms = soon ? 500 : 10000;
+            if (!soon) {
+                xSemaphoreTake(s_lock, portMAX_DELAY);
+                set_en_term(true);  // as before: the charger ends the charge by itself
+                xSemaphoreGive(s_lock);
+            }
+            continue;
+        }
+        const int32_t vbat = vbat_mv;
+        const int32_t ima = std::max<int32_t>(ibat_ma, 0);
         uint8_t stat = 0;
         const bool have_stat = (cx25601n_get_chrg_stat(&stat) == ESP_OK);
         const bool idle = have_stat && (stat == CX25601N_CHG_STAT_NOT);
-        const bool vbat_below = (vbat >= 2500 && static_cast<uint32_t>(vbat) < vreg_target);
+        const bool vbat_below = static_cast<uint32_t>(vbat) < vreg_target;
 
         int level = -1;
         bool charging = false;
         bool discharging = false;
-        const bool have_level = BatteryGauge::GetInstance().GetCachedBatteryLevel(level, charging, discharging);
+        const bool have_level = gauge.GetCachedBatteryLevel(level, charging, discharging);
         const bool empty = have_level && level == 0;
-        const bool low_voltage = vbat >= 2500 && vbat <= kUvBatfetShutdownMv;
+        const bool low_voltage = vbat <= CX25601N_UV_SHUTDOWN_MV;
 
         // 无外部输入时，低电压或有效显示电量为 0% 均提示后断电；低电压提示优先。
         if (!s_battery_shutdown_done && (low_voltage || empty)) {
@@ -217,7 +277,7 @@ static void charger_vreg_task(void* arg) {
                     }
                 }
             }
-        } else if (s_battery_shutdown_done && !empty && vbat > kUvBatfetShutdownMv + 100) {
+        } else if (s_battery_shutdown_done && !empty && vbat > CX25601N_UV_SHUTDOWN_MV + 100) {
             s_battery_shutdown_done = false;
         }
 
@@ -233,6 +293,10 @@ static void charger_vreg_task(void* arg) {
                      static_cast<unsigned>(input), static_cast<long>(vbat));
         }
         last_input = input_now;
+        // Every 2 s with a charger (as stock) and near the protection voltage; otherwise every 10 s.
+        const bool near_cutoff = vbat <= CX25601N_UV_SHUTDOWN_MV + 200;
+        interval_ms = (vbat_below && last_input != 0) || near_cutoff ? 2000 : 10000;
+        trace_power(input_now == 0, ibat_ma);
         if (input_now == 1 && idle && ima < 5 && vbat_below) {
             kick_recharge(vbat, vreg_target);
         }
@@ -397,7 +461,7 @@ esp_err_t cx25601n_init(const power_i2c_t* bus) {
     }
 
     s_ready = true;
-    if (FirmwareCreateTask(charger_vreg_task, "cx25601n_vreg", 3072, nullptr, 5, &s_vreg_task, tskNO_AFFINITY, 0) != pdPASS) {
+    if (FirmwareCreateTask(charger_vreg_task, "cx25601n_vreg", 4096, nullptr, 5, &s_vreg_task, tskNO_AFFINITY, 0) != pdPASS) {
         s_ready = false;
         return ESP_ERR_NO_MEM;
     }

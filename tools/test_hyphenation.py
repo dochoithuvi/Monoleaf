@@ -89,6 +89,10 @@ int main(int argc, char** argv) {
 
     assert(Code("it") == "it" && Code("it-IT") == "it" && Code("ITA") == "it" && Code("pt_BR") == "pt");
     assert(Code("fre") == "fr" && Code("ger") == "de" && Code("nb") == "no" && Code("en-GB") == "en");
+    // Russian and Ukrainian use external SD-card tries, but their language tags must map to those files.
+    assert(Code("ru") == "ru" && Code("RU") == "ru" && Code("rus") == "ru");
+    assert(Code("uk") == "uk" && Code("UK") == "uk" && Code("ukr") == "uk");
+    assert(!ReaderBuiltinHyphPatterns("ru").valid() && !ReaderBuiltinHyphPatterns("uk").valid());
     assert(Code("ja") == "" && Code("th") == "" && Code("zh-Hans") == "" && Code("") == "" && Code("x") == "");
     assert(!ReaderBuiltinHyphPatterns("de").valid());  // German is an SD-card file, not built in
 
@@ -177,7 +181,7 @@ session = (reader / "book_session.cc").read_text()
 assert "TextZeroAdvanceMark(cp, gdsc.adv_w)" in raster and "mark_x" in raster
 assert "if (TextZeroAdvanceMark(cp, glyph.adv_w))" in spacing
 assert "TextZeroAdvanceMark(cp, static_cast<int>(lv_font_get_glyph_width(font_, cp, 0)))" in session
-assert "0x42524B35u" in session and "kTxtIdxVersion = 26" in session  # stale layouts are rebuilt
+assert "0x42524B36u" in session and "kTxtIdxVersion = 27" in session  # stale layouts are rebuilt
 print("PASS zero-width marks wired into layout/raster, ruby text skipped, layout caches versioned")
 
 # 1.5.1: the display defaults go into the microSD settings file (imported over NVS at every mount), not only NVS.

@@ -25,20 +25,28 @@
 #include "boards/common/storage/sd_access.h"
 #include "infra/storage/sd_paths.h"
 #include "business/reader/book_cover_sidecar.h"
+#include "business/reader/monoleaf_epub_jobs.h"
+#include "business/reader/monoleaf_kept_book.h"
+#include "sysmgmt/tasks/task_executor.h"
 #include "business/reader/reader.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/apps/book/book_font_runtime.h"
 #include "ui/apps/book/book_geom.h"
 #include "ui/apps/book/book_nav.h"
+#include "ui/apps/book/reader/monoleaf_bookmark_export.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/home/home_minimal.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/book_text_util.h"
 #include "ui/apps/book/reader/book_auto_turn.h"
+#include "ui/apps/book/reader/book_layout_debounce.h"
 #include "ui/apps/book/reader/book_layout_worker.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
+#include "ui/apps/book/settings/book_font_multi.h"
 #include "business/reader/book_tap_zones.h"
 #include "ui/apps/book/shelf/book_bookshelf.h"
 #include "ui/apps/book/shelf/book_home.h"
@@ -57,6 +65,7 @@ struct OpenWorkerArg : ScreenUiCompletion {
     uint32_t token = 0;
     bool ok = false;
     BookInfo info; // 接纳时拷贝，后台结束后释放字符串再交付结果
+    OpeningPageRequest last_page;  // Monoleaf: shown before the book is there
 };
 
 static std::unique_ptr<OpenWorkerArg> s_deferred_open; // 仅在UI任务持有，待机后恢复呈现
@@ -66,14 +75,26 @@ static void AsyncOpenDone(void* user_data);
 // Monoleaf 1.5.8: at book open the first page goes before background work. The page job starts in the same UI
 // callback (it used to wait for the next UI poll), and the Home cover prewarm, which reads the card and decodes an
 // image, waits until that page is published (or 3 s at most).
+// 1.8.4: ... and is on its way to the panel. KOReader sync waits as well: asking for the position took up to 0.25 s of the
+// UI task in the logs, and its connection had a share of both cores while the first page was made.
 static constexpr bool kOpenFastFirstPage = true;
+static constexpr uint32_t kPostOpenLookMs = 20;
 struct PostOpenWork {
     bool pending = false;
+    bool published = false;
     uint32_t token = 0;
     std::string path, title, author;
     lv_timer_t* fallback = nullptr;
 };
 static PostOpenWork s_post_open;  // UI task only
+static void RunPostOpenWork();
+
+static void OnPostOpenTimer(lv_timer_t*) {
+    const bool drawing = s_reader_paint.seq.load() != s_reader_paint.done.load() || TextPictureUnderWay();
+    if (!Book_State().reader.standby_paused && !(s_post_open.published && drawing)) {
+        RunPostOpenWork();
+    }
+}
 
 static UiModal s_window_modal;
 
@@ -113,6 +134,7 @@ static void AsyncOpenDone(void* user_data) {
     if (!msg->ok || !st.reader.session || !st.reader.session->IsOpen()) {
         EndReadingTimeTracking();
         ReleaseBookFont();
+        ShowLayoutPicture("failed");
         const auto error = st.reader.session ? st.reader.session->Error() : BookReadError::kInvalidData;
         const char* message = LangString_BOOK_OPEN_FAILED_DATA;
         switch (error) {
@@ -153,6 +175,9 @@ static void AsyncOpenDone(void* user_data) {
     const bool show_settings = st.reader.settings_resume_after_open;
     st.reader.settings_resume_after_open = false;
     st.reader.read_chrome = BookUiState::ReadChrome::kReading;
+    if (st.reader.session) {
+        st.reader.session->SetFont(BookLayoutFont(), BookFont());
+    }
     RenderReaderPage();
     if (kOpenFastFirstPage) {
         // Create the first page job now instead of on the next UI poll; gates inside still apply.
@@ -164,18 +189,16 @@ static void AsyncOpenDone(void* user_data) {
     BeginReadingTimeTracking();
     if (kOpenFastFirstPage) {
         s_post_open.pending = true;
+        s_post_open.published = false;
         s_post_open.token = st.reader.open_token.load();
         s_post_open.path = st.reader.session->Info().path;
         s_post_open.title = st.reader.session->Title();
         s_post_open.author = st.reader.session->Author();
         if (s_post_open.fallback == nullptr) {
-            s_post_open.fallback = lv_timer_create([](lv_timer_t*) {
-                s_post_open.fallback = nullptr;  // one-shot: LVGL deletes it after this run
-                BookRunPostOpenWork();
-            }, 3000, nullptr);
-            if (s_post_open.fallback) {
-                lv_timer_set_repeat_count(s_post_open.fallback, 1);
-            }
+            s_post_open.fallback = lv_timer_create(OnPostOpenTimer, 3000, nullptr);
+        } else {
+            lv_timer_set_period(s_post_open.fallback, 3000);
+            lv_timer_reset(s_post_open.fallback);
         }
     } else {
         HomeMinimal_PrewarmCover(st.reader.session->Info().path,st.reader.session->Title(),st.reader.session->Author());
@@ -184,9 +207,18 @@ static void AsyncOpenDone(void* user_data) {
 }
 
 void BookRunPostOpenWork() {
-    if (!s_post_open.pending) {
+    if (!s_post_open.pending || s_post_open.published) {
         return;
     }
+    s_post_open.published = true;
+    if (s_post_open.fallback) {
+        lv_timer_set_period(s_post_open.fallback, kPostOpenLookMs);  // the page is drawn first
+    } else {
+        RunPostOpenWork();
+    }
+}
+
+static void RunPostOpenWork() {
     s_post_open.pending = false;
     if (s_post_open.fallback) {
         lv_timer_delete(s_post_open.fallback);
@@ -197,6 +229,10 @@ void BookRunPostOpenWork() {
         return;
     }
     HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);
+    MonoleafKosyncAskForPosition();
+    MonoleafExportBookmarks();
+    DictionaryLookForFiles();
+    PrepareReadFontList();  // once for each card; the Fonts sheet then opens with it
 }
 
 static void ApplyOpenCompletion(ScreenUiCompletion* completion) {
@@ -232,6 +268,7 @@ void OpenBookWorker(void* arg) {
                          static_cast<unsigned>(token_now));
             } else {
                 SdAccessPermit permit;
+                OpeningPageLoad(ctx->last_page);
                 st.reader.session->SetOpenProgress(OnOpenProgress, reinterpret_cast<void*>(static_cast<uintptr_t>(ctx->token)));
                 ok = st.reader.session->Open(ctx->info);
                 st.reader.session->SetOpenProgress(nullptr, nullptr);
@@ -240,7 +277,15 @@ void OpenBookWorker(void* arg) {
                     (ctx->info.format == BookFormat::kEbook || ctx->info.format == BookFormat::kEpub)) {
                     char sidecar[SD_FILE_PATH_CAPACITY];
                     if (BookCoverSidecarPath(ctx->info.path.c_str(), sidecar, sizeof(sidecar)) && access(sidecar, R_OK) != 0) {
-                        SaveBookCoverSidecar(ctx->info.path.c_str());
+                        const std::string book_path = ctx->info.path;
+                        const bool epub = ctx->info.format == BookFormat::kEpub;
+                        TaskExecutor::Schedule([book_path, epub] {
+                            if (epub) {
+                                MonoleafSaveEpubCoverSidecar(book_path.c_str());
+                            } else {
+                                SaveBookCoverSidecar(book_path.c_str());
+                            }
+                        }, TaskDomain::Storage);
                     }
                 }
             }
@@ -341,7 +386,7 @@ void OnOpenShelfClicked(lv_event_t* /*e*/) {
 void ShowOpenProgress(int percent) {
     (void)percent;
     auto& st = Book_State();
-    if (st.reader.content == nullptr) {
+    if (st.reader.content == nullptr || OpeningPageShown()) {
         return;
     }
     if (st.reader.open_pct_lbl != nullptr && lv_obj_is_valid(st.reader.open_pct_lbl)) {
@@ -399,6 +444,7 @@ void StartOpenWorker(int book_index) try {
     ctx->apply = ApplyOpenCompletion;
     ctx->token = token;
     ctx->info = st.shelf.books[static_cast<size_t>(book_index)];
+    ctx->last_page = OpeningPageTakeRequest();
     ESP_LOGI(TAG, "StartOpenWorker token=%u fmt=%d ", static_cast<unsigned>(token), static_cast<int>(ctx->info.format));
     BaseType_t created =
         FirmwareCreateTask(OpenBookWorker, "book_open", kOpenWorkerStack, ctx.get(), tskIDLE_PRIORITY + 2,
@@ -417,6 +463,40 @@ void StartOpenWorker(int book_index) try {
     Book_State().reader.opening.store(false);
     ESP_LOGE(TAG, "operation=open_book stage=submit result=no_memory");
     Book_ShowMessage(Book_State().reader.content, LangString_BOOK_OPEN_FAILED_TASK);
+}
+
+static bool s_open_queued = false;  // UI task: a new reader page still waits for its book
+
+void QueueReaderOpen() {
+    const auto& shelf = Book_State().shelf;
+    const bool known = shelf.selected >= 0 && shelf.selected < static_cast<int>(shelf.books.size());
+    const std::string path = known ? shelf.books[static_cast<size_t>(shelf.selected)].path : std::string();
+    HoldOpeningPicture(IsKeptBook(path));
+    OpeningPageBegin(path);
+    s_open_queued = true;
+    StartOpenWorkerWhenFontReady();
+    if (s_open_queued) {
+        OpeningPageLoadNow();  // the book has to wait for its font, its last page does not
+    }
+}
+
+void ResumeQueuedReaderOpen() {
+    const auto& reader = Book_State().reader;
+    if (s_open_queued && reader.content && reader.session && !reader.deferred_cleanup) {
+        EnsureBookFont();
+        StartOpenWorkerWhenFontReady();
+    }
+}
+
+void StartOpenWorkerWhenFontReady() {
+    auto& st = Book_State();
+    if (!s_open_queued || !st.reader.content || !st.reader.session || st.reader.session->IsOpen() || st.reader.opening.load() ||
+        st.reader.deferred_cleanup || st.reader.standby_paused || BookFontReloadBusy()) {
+        return;
+    }
+    s_open_queued = false;
+    st.reader.session->SetFont(BookLayoutFont(), BookFont());
+    StartOpenWorker(st.shelf.selected);
 }
 
 void StartReadAsync(void* user_data) {
@@ -452,6 +532,10 @@ void DispatchTapZoneAction(BookTapZoneAction action) {
         ReaderAutoTurnManualInput();
     }
     auto& st = Book_State();
+    if (OpeningPageShown()) {
+        OpeningPageRemember(action);  // Monoleaf: the page is there, its book in a moment
+        return;
+    }
     if (st.reader.opening.load() || !st.reader.session || !st.reader.session->IsOpen()) {
         return;
     }

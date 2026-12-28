@@ -35,6 +35,10 @@
 #include "text_encoding.h"
 #include "text_spacing.h"
 #include "txt_chapter.h"
+#include "monoleaf_glyph_memo.h"
+#include "monoleaf_kept_book.h"
+#include "monoleaf_last_page.h"
+#include "monoleaf_word_hints.h"
 #include "vertical_text.h"
 #include "hyphenation.h"
 
@@ -43,7 +47,7 @@ static constexpr const char* TAG = "BookSession";
 static constexpr size_t kMaxTxtBytes = static_cast<size_t>(INT32_MAX) - 1;  // 源偏移和 fseek 的表示边界
 static constexpr size_t kTxtReadChunk = 1024;
 static constexpr uint32_t kMaxLineSourceBytes = 512;
-static constexpr uint32_t kTxtIdxVersion = 26;  // Monoleaf: overflow space no longer opens a line;  // 中英文标题与副标题样式写入行索引
+static constexpr uint32_t kTxtIdxVersion = 27;  // Monoleaf: overflow space no longer opens a line, word spaces keep two thirds;  // 中英文标题与副标题样式写入行索引
 static constexpr uint16_t kTxtLineParaStart = 0x8000u;
 // 单章解压合计上限：与 tools/ebook/epdbook/format.py DEVICE_CHAPTER_MAX_UNCOMP 一致。
 // 超限拒绝加载；分页 OOM 软失败。转换默认拆到 DEFAULT_CHAPTER_MAX_BYTES(256KB)。
@@ -71,6 +75,35 @@ struct BookSessionTxtIdxLineDisk {
 };
 
 #pragma pack(pop)
+
+chapter_memo::Memory ChapterMemoMemory() {
+    return {[](size_t bytes) -> void* {
+                // Leaves twice the usual reserve: this text can always be read again.
+                std::lock_guard<std::mutex> lock(firmware_psram_budget_mutex);
+                return FirmwarePsramCanAllocate(bytes, kFirmwarePsramReserveBytes)
+                           ? heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+            },
+            [](void* memory) { heap_caps_free(memory); }};
+}
+
+/** @brief Monoleaf: holds the kept chapter text while a chapter is laid out; a wish to drop it is met around that. */
+struct ChapterMemoUse {
+    ChapterMemoUse(std::mutex& mutex, std::atomic<bool>& drop, chapter_memo::Memos& memos)
+        : lock_(mutex), drop_(drop), memos_(memos) {
+        DropIfAsked();
+    }
+    ~ChapterMemoUse() { DropIfAsked(); }
+    ChapterMemoUse(const ChapterMemoUse&) = delete;
+    ChapterMemoUse& operator=(const ChapterMemoUse&) = delete;
+
+private:
+    void DropIfAsked() {
+        if (drop_.exchange(false)) memos_.Clear();
+    }
+    std::lock_guard<std::mutex> lock_;
+    std::atomic<bool>& drop_;
+    chapter_memo::Memos& memos_;
+};
 
 static lv_coord_t FontLineHeight(const lv_font_t* font) {
     return font != nullptr ? font->line_height : 28;
@@ -133,7 +166,8 @@ static bool FlushLineToPage(std::string& line, BookPageStore& pages, Page& cur, 
                             bool chapter_title = false, bool para_gap_before = false,
                             uint32_t source_block = UINT32_MAX, uint32_t source_begin = 0, uint32_t source_end = 0,
                             bool justify = false, bool hyphenated = false, bool centered = false,
-                            uint32_t source_chapter = 0, uint64_t source_progress = 0) {
+                            uint32_t source_chapter = 0, uint64_t source_progress = 0,
+                            const std::vector<TextStyleRun>* styles = nullptr) {
     if (line.empty()) {
         return true;
     }
@@ -165,6 +199,10 @@ static bool FlushLineToPage(std::string& line, BookPageStore& pages, Page& cur, 
         item.justify = justify && !chapter_title && !centered;
         item.hyphenated = hyphenated;
         item.centered = centered;
+        if (styles && !styles->empty()) {
+            // The bytes of a line are those of the source from source_begin on; an added hyphen keeps the last style.
+            item.styles = text_styles::Cut(*styles, source_begin, line.size());
+        }
         item.text = std::move(line);
         line.clear();
         cur.items.push_back(std::move(item));
@@ -672,6 +710,7 @@ void BookSession::ClearTxtIndex() {
     live_preview_hist_.clear();
     txt_mode_ = false;
     txt_as_gb18030_ = false;
+    txt_english_ = false;
     txt_empty_ = false;
     ClearToc();
 }
@@ -850,11 +889,26 @@ static void LogProgressFailure(const char* stage) {
     }
 }
 
+static void LogSlowProgressTiming(const char* stage, int64_t duration_us) {
+    if (duration_us < 100000) return;
+    static std::atomic<int64_t> last_us{0};
+    static std::atomic<unsigned> suppressed{0};
+    const int64_t now = esp_timer_get_time();
+    auto previous = last_us.load();
+    if ((previous == 0 || now - previous >= 5000000) && last_us.compare_exchange_strong(previous, now)) {
+        ESP_LOGW(TAG, "operation=save_progress stage=%s result=slow duration_ms=%lld suppressed=%u", stage,
+                 static_cast<long long>(duration_us / 1000), suppressed.exchange(0));
+    } else {
+        ++suppressed;
+    }
+}
+
 struct BookSessionProgressWrite {
     SdAccessDeferredTransaction access;  // 排队期间阻止卸卡
     std::string path;                    // 进度记录路径
     std::string book;                    // 对应书籍路径
     BookSessionProgressBlob blob{};          // 排队时捕获的完整快照
+    int64_t queued_us = 0;                   // 排队时间，用于定位存储延迟
 };
 
 static std::mutex book_file_mu;
@@ -900,6 +954,10 @@ static bool HasRecoverableProgressWrite(const BookSessionProgressWrite& job, con
 }
 
 static void PersistProgressWrite(BookSessionProgressWrite& job) {
+    struct TimingGuard {
+        int64_t started_us = esp_timer_get_time();
+        ~TimingGuard() { LogSlowProgressTiming("total", esp_timer_get_time() - started_us); }
+    } timing_guard;
     SdAccessTransaction transaction(job.access);
     if (!transaction) {
         errno = EBUSY;
@@ -926,8 +984,11 @@ static void PersistProgressWrite(BookSessionProgressWrite& job) {
                 stage = "prepare";
                 temporary_path = job.path + ".tmp";
                 stage = "write";
+                const int64_t write_started_us = esp_timer_get_time();
                 const bool committed =
                     WriteFileAtomic(job.path.c_str(), reinterpret_cast<const uint8_t*>(&job.blob), sizeof(job.blob));
+                const int64_t write_duration_us = esp_timer_get_time() - write_started_us;
+                LogSlowProgressTiming("write", write_duration_us);
                 if (!committed && !HasRecoverableProgressWrite(job, temporary_path.c_str())) {
                     return;
                 }
@@ -982,7 +1043,10 @@ static void DrainProgressWrites() {
             progress_inflight = job.get();
         }
         BookSessionProgressInFlightGuard inflight_guard;
+        const int64_t lock_started_us = esp_timer_get_time();
+        LogSlowProgressTiming("queue", lock_started_us - job->queued_us);
         std::lock_guard<std::mutex> file_lock(book_file_mu);
+        LogSlowProgressTiming("file_lock", esp_timer_get_time() - lock_started_us);
         PersistProgressWrite(*job);
     }
 }
@@ -996,7 +1060,12 @@ static bool QueueProgressWrite(const std::string& path, const std::string& book,
     job->path = path;
     job->book = book;
     job->blob = blob;
+    job->queued_us = esp_timer_get_time();
     std::lock_guard<std::mutex> lock(progress_write_mu);
+    if (progress_inflight && progress_inflight->path == path &&
+        std::memcmp(&progress_inflight->blob, &blob, sizeof(blob)) == 0) {
+        return true;
+    }
     bool merged = false;
     for (auto& queued : progress_writes) {
         if (queued->path == path) {
@@ -1358,6 +1427,18 @@ BookSession::ProgressPeek BookSession::PeekProgress(const char* book_path) {
     return out;
 }
 
+bool BookSession::PeekSavedPlace(const char* book_path, BookSourcePosition& place, uint64_t& size, int64_t& mtime) {
+    PosFileData saved;
+    if (!book_path || LoadPosFile(ProgressPath(book_path).c_str(), saved) != SdBookRecordStatus::Ok ||
+        !saved.has_source_anchor || saved.parser_version != kSourcePositionVersion) {
+        return false;
+    }
+    place = saved.source_anchor;
+    size = saved.file_size;
+    mtime = saved.mtime;
+    return true;
+}
+
 SdBookRecordStatus BookSession::PeekProgressRecord(const char* progress_path, ReadingSyncPeek& out, int64_t reported_at_ms) {
     out = {};
     PosFileData data;
@@ -1390,7 +1471,24 @@ lv_coord_t BookSession::LayoutLineHeight() const {
 }
 
 TextLineLayout BookSession::LineLayout() const {
-    return MakeTextLineLayout(font_, viewport_h_, line_spacing_percent_, vertical_writing_, text_style_.line_gap);
+    return MakeTextLineLayout(font_, viewport_h_, line_spacing_percent_, vertical_writing_, text_style_.line_gap, HintRoom());
+}
+
+bool BookSession::TakesHints() const {
+    if (vertical_writing_ || page_images_mode_) {
+        return false;
+    }
+    const auto* owner = this;
+    while (owner->navigation_source_) {
+        owner = owner->navigation_source_;
+    }
+    return owner->epub_    ? ml_hints::EnglishBook(owner->epub_->Language(), owner->epub_->Title())
+           : owner->ebook_ ? ml_hints::EnglishBook("", owner->ebook_->Title())
+                           : owner->txt_english_;
+}
+
+int BookSession::HintRoom() const {
+    return text_style_.hints > 0 && font_ != nullptr && TakesHints() ? ml_hints::HintRoom(font_->line_height) : 0;
 }
 
 lv_coord_t BookSession::LayoutGlyphWidth(uint32_t cp) const {
@@ -1450,7 +1548,7 @@ uint32_t BookSession::FontFingerprint() const {
             h = h * 131u + static_cast<unsigned char>(*p);
         }
     }
-    h = h * 131u + 0x42524B35u;  // Monoleaf BRK5: zero-width combining marks, Thai cluster breaks, kinsoku
+    h = h * 131u + 0x42524B36u;  // Monoleaf BRK6: zero-width combining marks, Thai cluster breaks, kinsoku, word spaces kept
     // Legacy horizontal caches are valid only with the old (enabled) behavior.
     // Keep vertical layout and enabled-mode fingerprints unchanged.
     h = ReaderHyphenationFingerprint(h, vertical_writing_, text_style_.hyphenation);
@@ -1465,6 +1563,10 @@ uint32_t BookSession::FontFingerprint() const {
             h = h * 131u + static_cast<uint8_t>(hyph.code[1]);
             h = h * 131u + static_cast<uint32_t>(hyph.size);
         }
+    }
+    if (const int room = HintRoom()) {
+        h = h * 131u + 0x484E5431u;  // Monoleaf: word hints
+        h = h * 131u + static_cast<uint32_t>(room);
     }
     h = h * 131u + static_cast<uint32_t>(viewport_w_);
     h = h * 131u + static_cast<uint32_t>(viewport_h_);
@@ -1602,6 +1704,7 @@ bool BookSession::CloseSdHandles() {
 
 void BookSession::DetachSdHandles() {
     ClearPageImageCache();
+    DropChapterMemos();  // the card may come back with another file
     sd_handles_detached_ = true;
     CloseSdHandles();
     if (epub_) {
@@ -1635,6 +1738,23 @@ bool BookSession::ReattachSdHandles() {
     return ok;
 }
 
+// Monoleaf: this book is the one that is opened next more often than any other.
+void BookSession::KeepForReopening() {
+    auto book = std::unique_ptr<KeptBook>(new (std::nothrow) KeptBook);
+    if (!book) {
+        return;
+    }
+    book->path.swap(info_.path);  // of no more use here, and does not ask for memory
+    book->size = info_.file_size;
+    book->mtime = info_.mtime;
+    if (!sd_handles_detached_) {
+        const ChapterMemoUse use{chapter_memo_mu_, chapter_memo_drop_, chapter_memos_};
+        book->text.Swap(chapter_memos_);
+    }
+    book->epub = std::move(epub_);
+    KeepBook(std::move(book));
+}
+
 bool BookSession::PrepareClose() {
     if (close_progress_queued_) {
         return true;
@@ -1659,6 +1779,10 @@ void BookSession::Close() {
     last_read_at_ms_ = 0;
     reading_day_id_ = 0;
     page_image_epub_.reset();
+    if (open_ && epub_) {
+        KeepForReopening();
+    }
+    DropChapterMemos();
     if (epub_) {
         epub_->Close();
         epub_.reset();
@@ -1683,6 +1807,8 @@ void BookSession::Close() {
     chapter_preview_pending_ = false;
     chapter_layout_generation_ = 0;
     pending_structure_.reset();
+    structure_sizes_ready_.store(false);
+    structure_sizes_only_.store(false);
     txt_structure_scan_.reset();
     structure_scan_sizes_.clear();
     structure_scan_toc_content_.clear();
@@ -1828,6 +1954,7 @@ bool BookSession::DeleteFile(const char* book) {
     }
     BookProgressCacheErase(book);
     BookHomeSnapshotRemoveBook(book);
+    RemoveLastPage(book);
     InvalidateBookLibraryCache();
     bool clean = false;
     int cleanup_error = EIO;
@@ -1842,6 +1969,118 @@ bool BookSession::DeleteFile(const char* book) {
         errno = cleanup_error;
     }
     return clean;
+}
+
+// Monoleaf: "Mark as read" and "Mark as unread" in the Library. Only the share that was read changes when a book is marked
+// as read: the place in the book, the reading time and the bookmarks stay. Unread also means the start of the book.
+bool BookSession::SetFinished(const char* book, bool finished, int& previous_x10) try {
+    previous_x10 = -1;
+    const auto format = book ? DetectFormatByPath(book) : BookFormat::kUnknown;
+    if (format == BookFormat::kUnknown) {
+        errno = EINVAL;
+        return false;
+    }
+    std::lock_guard<std::mutex> file_lock(book_file_mu);
+    {
+        std::lock_guard<std::mutex> lock(progress_write_mu);
+        const bool open = std::any_of(open_books.begin(), open_books.end(),
+                                      [&](const auto& item) { return item.second == book; });
+        if (open || FindPendingProgressWrite(book, &BookSessionProgressWrite::book)) {
+            errno = EBUSY;
+            return false;
+        }
+    }
+    SdAccessTransaction transaction;
+    struct stat st{};
+    if (!transaction) {
+        errno = EBUSY;
+        return false;
+    }
+    if (stat(book, &st) != 0) {
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        errno = EINVAL;
+        return false;
+    }
+    const uint64_t size = static_cast<uint64_t>(st.st_size);
+    std::string path = ProgressPath(book);
+    BookSessionProgressBlob blob{};
+    size_t bytes = 0;
+    auto status = ReadSavedProgress(path.c_str(), blob, bytes, true);
+    std::string moved_from;
+    if (status == SdBookRecordStatus::Missing && SdDataRecoverMovedBookRecord(book, moved_from, true)) {
+        // Moved or renamed on a computer: a new record here would hide the place that was reached under the old name.
+        NoteRecoveredBookPath(moved_from, book);
+        path = ProgressPath(book);
+        status = ReadSavedProgress(path.c_str(), blob, bytes, true);
+    }
+    bool same_content = false;
+    if (status == SdBookRecordStatus::Ok && blob.magic[3] >= '4' && (blob.file_size != size || blob.mtime != st.st_mtime)) {
+        // As when the book is opened: either the same book with a new date, or another one, which gets a record of its own.
+        if (!SdDataPrepareBookRecord(book, size, false, false, same_content)) {
+            return false;
+        }
+        path = ProgressPath(book);
+        status = ReadSavedProgress(path.c_str(), blob, bytes, true);
+    }
+    if (path.empty() || status == SdBookRecordStatus::Invalid) {
+        errno = EIO;  // never write over a record that cannot be read
+        return false;
+    }
+    const bool known = status == SdBookRecordStatus::Ok;
+    const bool anchored = known && blob.magic[3] >= '4';
+    if (anchored && (blob.file_size != size || (!same_content && blob.mtime != st.st_mtime) ||
+                     blob.format != static_cast<uint32_t>(format) || blob.parser_version != kSourcePositionVersion)) {
+        errno = EIO;
+        return false;
+    }
+    if (known && !anchored && finished) {
+        errno = ENOTSUP;  // a record of the first versions: its percentage may be the only trace of the place
+        return false;
+    }
+    previous_x10 = !known || bytes < offsetof(BookSessionProgressBlob, reading_seconds)
+                       ? -1 : static_cast<int>(std::min<uint32_t>(1000, blob.pct_x10));
+    if (!known) {
+        blob = {};
+    }
+    if (!finished || !anchored) {
+        blob.chapter = blob.page = 0;
+        blob.source = {};
+        blob.anchor_magic = format == BookFormat::kTxt ? 0x31585442 : 0;
+        blob.txt_anchor = 0;
+        blob.txt_para = format == BookFormat::kTxt ? 1 : 0;
+    }
+    if (known && !anchored) {  // the fields that a shorter record of an older version did not have
+        if (bytes < offsetof(BookSessionProgressBlob, day_id) || !MagicHasLifetime(blob.magic)) blob.reading_seconds = 0;
+        if (bytes < offsetof(BookSessionProgressBlob, anchor_magic) || !MagicHasDaily(blob.magic)) {
+            blob.day_id = blob.daily_seconds = 0;
+        }
+        blob.last_read_at_ms = 0;
+        blob.beijing_day = blob.beijing_seconds = 0;
+    }
+    std::memcpy(blob.magic, "POS5", 4);
+    blob.pct_x10 = finished ? 1000 : 0;
+    blob.file_size = size;
+    blob.mtime = st.st_mtime;
+    blob.format = static_cast<uint32_t>(format);
+    blob.parser_version = kSourcePositionVersion;
+    blob.checksum = ProgressChecksum(blob);
+    if (!WriteFileAtomic(path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob))) {
+        return false;
+    }
+    if (!finished || !anchored) {
+        ForgetLastPage(book);  // the book opens on its first page again
+    }
+    BookHomeSnapshotUpdateFinishedCount(previous_x10 >= 1000, finished);
+    ProgressPeek snapshot;
+    snapshot.progress_x10 = static_cast<int>(blob.pct_x10);
+    snapshot.reading_seconds = blob.reading_seconds;
+    BookProgressCacheUpsert(book, snapshot);
+    return true;
+} catch (const std::bad_alloc&) {
+    errno = ENOMEM;
+    return false;
 }
 
 bool BookSession::Open(const BookInfo& info) {
@@ -1954,6 +2193,11 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         anchor.source_para_start = true;
         if (has_position && position.has_source_anchor) {
             anchor.source_chapter = position.source_anchor.chapter;
+            // Monoleaf: the start as SetFinished writes it, without knowing the first chapter of this book.
+            if (ebook_ && position.source_anchor.chapter == 0 && position.source_anchor.block == 0 &&
+                position.source_anchor.offset == 0) {
+                anchor.source_chapter = ebook_spine_.front();
+            }
             anchor.source_block = position.source_anchor.block;
             anchor.source_offset = position.source_anchor.offset;
             anchor.source_para_start = position.source_anchor.offset == 0;
@@ -2004,6 +2248,52 @@ bool BookSession::OpenImpl(const BookInfo& info) {
     ReportOpenProgress(100);
     return true;
 }
+
+namespace {
+
+// Monoleaf: the first page for which reached() is above 0, or the number of pages. Pages are read from the card, so not
+// every one of them is looked at. A page that cannot tell (below 0) ends the shortcut: then they are read in order.
+template <typename Reached>
+size_t FirstPageThat(const BookPageStore& pages, const Reached& reached) {
+    size_t low = 0, high = pages.size();
+    while (low < high && pages.Good()) {
+        const size_t middle = low + (high - low) / 2;
+        const int answer = reached(pages[middle]);
+        if (answer < 0) {
+            while (low < high && pages.Good() && reached(pages[low]) <= 0) {
+                ++low;
+            }
+            return low;
+        }
+        if (answer > 0) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    return low;
+}
+
+// The first page with text after this position.
+size_t PageOfPosition(const BookPageStore& pages, const BookSourcePosition& position,
+                      const std::function<bool()>& interrupted) {
+    bool stopped = false;
+    const size_t page = FirstPageThat(pages, [&](const Page& candidate) {
+        if (stopped || interrupted()) {
+            stopped = true;
+            return 1;  // the caller asks again
+        }
+        for (auto item = candidate.items.rbegin(); item != candidate.items.rend(); ++item) {
+            if (item->source_block != UINT32_MAX) {
+                return SourceBefore(position, {item->source_chapter, item->source_block, item->source_end}) ? 1 : 0;
+            }
+        }
+        return -1;
+    });
+    return stopped ? pages.size() : page;
+}
+
+}  // namespace
 
 int BookSession::PageCount() const {
     return txt_mode_ ? 1 : static_cast<int>(pages_.size());
@@ -2083,6 +2373,8 @@ bool BookSession::OpenTxt(const char* path, size_t known_size, const PosFileData
     uint8_t peek[4096];
     const size_t npeek = std::fread(peek, 1, sizeof(peek), fp);
     txt_as_gb18030_ = !LooksLikeUtf8(peek, npeek);
+    txt_english_ = !txt_as_gb18030_ &&
+                   ml_hints::EnglishText(std::string_view(reinterpret_cast<const char*>(peek), npeek));
 
     ESP_LOGI(TAG, "txt encoding=%s bytes=%u", txt_as_gb18030_ ? "GB18030" : "UTF-8", static_cast<unsigned>(sz));
 
@@ -2140,11 +2432,17 @@ bool BookSession::OpenTxt(const char* path, size_t known_size, const PosFileData
 
 bool BookSession::OpenEpub(const char* path) {
     ReportOpenProgress(10);
-    epub_ = std::make_unique<EpubDocument>();
-    if (!epub_->Open(path)) {
-        error_ = epub_->Error();
-        epub_.reset();
-        return false;
+    if (auto kept = TakeKeptBook(path, info_.file_size, info_.mtime)) {  // Monoleaf
+        epub_ = std::move(kept->epub);
+        const ChapterMemoUse use{chapter_memo_mu_, chapter_memo_drop_, chapter_memos_};
+        chapter_memos_.Swap(kept->text);
+    } else {
+        epub_ = std::make_unique<EpubDocument>();
+        if (!epub_->Open(path)) {
+            error_ = epub_->Error();
+            epub_.reset();
+            return false;
+        }
     }
     ReportOpenProgress(40);
     if (!epub_->Title().empty()) {
@@ -2260,7 +2558,7 @@ bool BookSession::PrepareSourcePreview(const LayoutAnchor& requested) {
     for (; source < source_chapter_count_; ++source) {
         BookPageStore preview;
         bool more = false;
-        if (!preview.Open(info_.path) ||
+        if (!preview.OpenFirstPage() ||
             !PaginateSourceChapter(source, preview, owner->chapter_layout_generation_.load(), &anchor,
                                    navigation_cancelled_, nullptr, &more) || !preview.Finish()) {
             if (!preview.Good()) {
@@ -2400,6 +2698,101 @@ bool BookSession::ResolveTocPreview(int index) {
         return false;
     }
     preview_toc_index_ = index;
+    source_preview_history_.clear();
+    return true;
+}
+
+// Monoleaf: go to a percentage before the first full layout is published. Counts the text like
+// BuildReadingChapters and numbers the blocks like PaginateSourceChapter, then lays out one page.
+bool BookSession::ResolveProgressPreview(int progress_x10) {
+    const auto* owner = navigation_source_ ? navigation_source_ : this;
+    if (!source_sizes_ || source_sizes_->size() != static_cast<size_t>(source_chapter_count_) + 1) {
+        return false;
+    }
+    if (navigation_loading_chapter_) {
+        navigation_loading_chapter_->store(true);
+    }
+    const auto& sizes = *source_sizes_;
+    const uint64_t total = sizes.back();
+    const uint64_t target = (total ? total - 1 : 0) * std::clamp(progress_x10, 0, 1000) / 1000;
+    const int source = static_cast<int>(std::clamp<ptrdiff_t>(
+        std::upper_bound(sizes.begin(), sizes.end(), target) - sizes.begin() - 1, 0, source_chapter_count_ - 1));
+    const uint64_t wanted = target - std::min(target, sizes[source]);
+    auto* epub = owner->epub_.get();
+    auto* ebook = owner->ebook_.get();
+    if (!epub && !ebook) {
+        return false;
+    }
+    LayoutAnchor anchor;
+    anchor.valid = true;
+    anchor.source_chapter = ebook ? ebook_spine_[source] : source;
+    anchor.source_block = 0;
+    {
+        std::lock_guard<std::mutex> lock(owner->chapter_io_mu_);
+        const auto stopped = [&] {
+            return (navigation_cancelled_ && navigation_cancelled_->load()) || owner->background_paused_.load();
+        };
+        bool first = true, found = false;
+        uint32_t block_index = UINT32_MAX, block_offset = 0;
+        uint64_t bytes = 0;
+        const auto locate = [&](const ContentBlock& block) {
+            if (!block.continuation) {
+                ++block_index;
+                block_offset = 0;
+            }
+            const uint32_t length = block.kind == ContentKind::kImage ? 1 : block.text.size();
+            anchor.source_block = block_index;
+            anchor.source_offset = 0;
+            anchor.source_para_start = true;
+            if (wanted < bytes + length) {
+                found = true;
+                const size_t at = ReaderProgressOffset(block.text, static_cast<size_t>(wanted - bytes), block_offset);
+                if (block.kind == ContentKind::kText && at != SIZE_MAX) {
+                    anchor.source_offset = block_offset + static_cast<uint32_t>(at);
+                    anchor.source_para_start = false;
+                }
+            }
+            bytes += length;
+            block_offset += length;
+            return !found && !stopped();
+        };
+        const auto sink = [&](ContentBlock&& block) {
+            if (!first || page_images_mode_) {
+                return locate(block);
+            }
+            first = false;
+            bool inserted = false;
+            std::vector<ContentBlock> initial;
+            initial.push_back(std::move(block));
+            EnsureChapterTitleInBlocks(ebook ? ebook->ChapterTitle(ebook_spine_[source]) :
+                                       FormatChapterOrdinalTitle(source + 1), source + 1, initial, &inserted);
+            for (size_t i = 0; i < initial.size(); ++i) {
+                if (epub && inserted && i == 0) {
+                    ++block_index;  // numbered, but not part of the book's text
+                    continue;
+                }
+                if (!locate(initial[i])) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        const bool ok = epub ? epub->StreamChapterBlocks(source, sink, {}, navigation_cancelled_) :
+                               ebook->StreamChapterBlocks(ebook_spine_[source], sink);
+        if (stopped()) {
+            error_ = BookReadError::kCancelled;
+            return false;
+        }
+        if (!ok && !found) {
+            error_ = epub ? epub->Error() : ebook->Error();
+            return false;
+        }
+    }
+    if (!PrepareSourcePreview(anchor)) {
+        return false;
+    }
+    restored_progress_x10_ = std::clamp(progress_x10, 0, 1000);
+    preview_toc_index_ = -1;
     source_preview_history_.clear();
     return true;
 }
@@ -2814,7 +3207,7 @@ bool BookSession::BuildReadingChapters(uint32_t generation) {
 }
 
 bool BookSession::PaginateChapter(int chapter, BookPageStore& built, uint32_t generation, const LayoutAnchor* preview,
-                                  const std::atomic<bool>* cancelled) const {
+                                  const std::atomic<bool>* cancelled, const ChapterStart* start) const {
     if (!reading_chapters_ || chapter < 0 || chapter >= static_cast<int>(reading_chapters_->size())) {
         return false;
     }
@@ -2856,7 +3249,7 @@ bool BookSession::PaginateChapter(int chapter, BookPageStore& built, uint32_t ge
                 error_ = built.Error();
                 return false;
             }
-            if (preview || !reader.live_preview_has_next_ || end >= range.end.offset) {
+            if (preview || built.Complete() || !reader.live_preview_has_next_ || end >= range.end.offset) {
                 break;
             }
             if (end <= offset) {
@@ -2874,14 +3267,66 @@ bool BookSession::PaginateChapter(int chapter, BookPageStore& built, uint32_t ge
             (raw == range.end.chapter && range.end.block == 0 && range.end.offset == 0)) {
             continue;
         }
-        if (!PaginateSourceChapter(source, built, generation, preview, cancelled, &range)) {
+        if (start && (start->by_block ? raw < start->block.chapter : (*source_sizes_)[source + 1] <= start->content)) {
+            continue;
+        }
+        if (!PaginateSourceChapter(source, built, generation, preview, cancelled, &range, nullptr, SIZE_MAX, start)) {
             return false;
         }
-        if (preview && !built.empty()) {
+        if ((preview && !built.empty()) || built.Complete()) {
             break;
         }
     }
     return !built.empty();
+}
+
+// Monoleaf: one page of a chapter, before all of its pages are counted. Laid out from the start of the chapter it is the
+// page it will be when the background layout has counted the rest. With `start` the text before that paragraph is only
+// passed over, which is quicker the further it is into the chapter; its lines may then move once they are counted.
+bool BookSession::ShowChapterPage(int chapter, BookPageStore::Locate locate, const ChapterStart* start) {
+    if (!navigation_source_) {
+        return false;
+    }
+    if (navigation_loading_chapter_) {
+        navigation_loading_chapter_->store(true);
+    }
+    const auto* source = navigation_source_;
+    std::lock_guard<std::mutex> lock(source->chapter_io_mu_);
+    BookPageStore built;
+    if (!built.OpenPageAt(std::move(locate)) ||
+        !source->PaginateChapter(chapter, built, source->chapter_layout_generation_.load(), nullptr, navigation_cancelled_,
+                                 start) ||
+        !built.Finish() || built.empty()) {
+        error_ = built.Good() ? source->Error() : built.Error();
+        return false;
+    }
+    Page page = built[built.KeptPage()];
+    int number = static_cast<int>(built.KeptPage());
+    if (start && !page.items.empty()) {
+        // Only a guess until the pages are counted. It is never the first page of the chapter.
+        const uint64_t begin = (*reading_chapters_)[chapter].content_begin;
+        const uint64_t first = page.items.front().source_progress, last = page.items.back().source_progress;
+        number = static_cast<int>(std::clamp<uint64_t>((std::max(first, begin) - begin) / std::max<uint64_t>(200, last - first),
+                                                       1, 9999));
+    }
+    ClearLivePreview();
+    live_preview_page_ = std::move(page);
+    live_preview_active_ = true;
+    navigation_preview_ = navigation_uncounted_ = true;
+    navigation_anchor_ = {};
+    page_index_ = number;
+    chapter_index_ = chapter;
+    error_ = BookReadError::kNone;
+    return true;
+}
+
+// Monoleaf: counting the pages of this chapter takes long enough to show the wanted page first. A short chapter is counted
+// at once, which spares a second layout.
+bool BookSession::ShowsPageFirst(int chapter) const {
+    constexpr uint64_t kCountedAtOnceBytes = 12 * 1024;
+    return navigation_page_first_ && reading_chapters_ && chapter >= 0 &&
+           chapter < static_cast<int>(reading_chapters_->size()) &&
+           (*reading_chapters_)[chapter].content_end - (*reading_chapters_)[chapter].content_begin > kCountedAtOnceBytes;
 }
 
 bool BookSession::LoadChapter(int chapter) {
@@ -2889,6 +3334,9 @@ bool BookSession::LoadChapter(int chapter) {
         page_index_ = 0;
         navigation_anchor_ = {};
         return true;
+    }
+    if (ShowsPageFirst(chapter)) {
+        return ShowChapterPage(chapter, [](const Page&) { return 0; });
     }
     if (navigation_loading_chapter_) {
         navigation_loading_chapter_->store(true);
@@ -2915,7 +3363,8 @@ bool BookSession::LoadChapter(int chapter) {
 }
 
 bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint32_t generation, const LayoutAnchor* preview,
-                                  const std::atomic<bool>* cancelled, const ReadingChapter* range, bool* preview_has_more, size_t page_limit) const {
+                                  const std::atomic<bool>* cancelled, const ReadingChapter* range, bool* preview_has_more, size_t page_limit,
+                                  const ChapterStart* start) const {
     const auto* owner = navigation_source_ ? navigation_source_ : this;
     auto* epub = owner->epub_.get();
     auto* ebook = owner->ebook_.get();
@@ -2943,8 +3392,27 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     bool first_line = true;
     bool illustration_placeholder = false;
     size_t glyphs = 0;
+    int64_t laid_out_from_us = 0;  // Monoleaf: for the log, when the text before the wanted place was passed
     bool page_limit_reached = false;
+    const auto enough = [&] {
+        return (preview && !built.empty()) || built.size() >= page_limit || built.Complete();
+    };
+    std::vector<TextStyleRun> styles;  // Monoleaf: italic and bold of the current block, by source offset
     ZipReader image_source;
+    // Monoleaf: every character needs its letter several times. A vertical line only needs steps, which are computed.
+    const std::unique_ptr<GlyphMemo> letters(vertical_writing_ ? nullptr : new (std::nothrow) GlyphMemo);
+    const auto step_of = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
+    const auto letter_width = [&](uint32_t letter) -> lv_coord_t {
+        const auto* known = letters ? letters->Get(glyph_font_, letter, step_of) : nullptr;
+        return known ? known->width : step_of(letter);
+    };
+    const auto observe = [&](TextSpacingState& state, uint32_t letter) {
+        if (const auto* known = letters ? letters->Get(glyph_font_, letter, step_of) : nullptr) {
+            ObserveTextGlyph(state, glyph_font_, letter, known->glyph, true, text_style_.letter_gap);
+        } else {
+            ObserveTextGlyph(state, glyph_font_, letter, text_style_.letter_gap);
+        }
+    };
     auto flush_line = [&](bool title, bool justify = false, bool hyphenated = false) {
         if (line.empty()) {
             return true;
@@ -2965,8 +3433,9 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         const lv_coord_t gap = first_line ? ReaderParagraphGap(para_gap_, previous_title) : 0;
         const bool ok = FlushLineToPage(line, built, cur, y, layout, row, gap, indent, title, first_line, block_index,
                                         illustration_placeholder ? 0 : line_begin, illustration_placeholder ? 1 : offset,
-                                        justify, hyphenated, illustration_placeholder, raw_chapter, block_content_offset + line_begin);
-        if ((preview && !built.empty()) || built.size() >= page_limit) {
+                                        justify, hyphenated, illustration_placeholder, raw_chapter, block_content_offset + line_begin,
+                                        illustration_placeholder ? nullptr : &styles);
+        if (enough()) {
             page_limit_reached = true;
         }
         first_line = false;
@@ -2981,6 +3450,38 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
             return true;
         }
         return false;
+    };
+    // Ends the line at an allowed break; what stood after it opens the next line.
+    auto cut_line = [&](const VerticalBreakState& at, bool title) {
+        const uint32_t cut = at.offset;
+        std::string tail = line.substr(at.text_size);
+        line.resize(at.text_size);
+        const uint32_t end = offset;
+        offset = cut;
+        size_t lead = 0;
+        while (!vertical_writing_ && lead < tail.size() && (tail[lead] == ' ' || tail[lead] == '\t')) {
+            ++lead;
+        }
+        if (!flush_line(title, true))
+            return false;
+        line = tail.substr(lead);
+        line_begin = cut + static_cast<uint32_t>(lead);
+        offset = end;
+        for (size_t j = 0; j < line.size();) {
+            if (interrupted())
+                return false;
+            uint32_t tail_cp = 0;
+            const size_t count =
+                Utf8Next(reinterpret_cast<const uint8_t*>(line.data()) + j, line.size() - j, &tail_cp);
+            if (!count)
+                return false;
+            if (!vertical_writing_)
+                observe(spacing, tail_cp);
+            breaks.Observe(tail_cp, line_begin + j, j, !vertical_writing_);
+            line_w += letter_width(tail_cp);
+            j += count;
+        }
+        return true;
     };
     bool first = true, inserted = false, removed = false;
     std::string raw_first, displayed_first;
@@ -3024,7 +3525,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
             if (!built.Push(std::move(cur))) {
                 return false;
             }
-            if (preview || built.size() >= page_limit) {
+            if (enough()) {
                 page_limit_reached = true;
                 return false;
             }
@@ -3043,8 +3544,15 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
             offset = 0;
             first_line = true;
             line_w = 0;
+            styles.clear();
         }
         const uint32_t chunk_offset = offset;
+        if (!styles.empty() && styles.back().style != 0 && (block.styles.empty() || block.styles.front().begin != 0)) {
+            styles.push_back({chunk_offset, 0});  // each part of a long paragraph starts plain
+        }
+        for (const auto& run : block.styles) {
+            styles.push_back({chunk_offset + run.begin, run.style});
+        }
         block_content_offset = content_offset - chunk_offset;
         content_offset += block.kind == ContentKind::kImage ? 1 : block.text.size();
         if (range) {
@@ -3089,6 +3597,21 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                 return true;
             }
         }
+        if (start) {
+            const uint32_t length = block.kind == ContentKind::kImage ? 1 : block.text.size();
+            const bool before = start->by_block
+                ? SourceBefore({raw_chapter, block_index, 0}, {start->block.chapter, start->block.block, 0})
+                : block_content_offset + offset + length <= start->content;
+            if (before) {
+                offset += length;
+                return true;
+            }
+            first_line = offset == 0;
+            start = nullptr;
+        }
+        if (laid_out_from_us == 0) {
+            laid_out_from_us = esp_timer_get_time();
+        }
         illustration_placeholder = block.kind == ContentKind::kImage && !text_style_.inline_images;
         if (illustration_placeholder) {
             block.kind = ContentKind::kText;
@@ -3100,7 +3623,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                 if (!built.Push(std::move(cur))) {
                     return false;
                 }
-                if (preview || built.size() >= page_limit) {
+                if (enough()) {
                     page_limit_reached = true;
                     return false;
                 }
@@ -3163,9 +3686,11 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     }
                     const int used = line.empty() && first_line && !block.chapter_title ? LayoutIndentWidth() : line_w;
                     const std::string_view word = std::string_view(block.text).substr(i, english_end - i);
-                    const auto glyph_width = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
+                    VerticalBreakState at_word = breaks;
+                    at_word.Observe(cp, offset, line.size(), true);
+                    const bool opens_line = ReaderWordOpensLine(line, at_word);
                     auto plan = ReaderPlanEnglishBreak(word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                                       line.empty(), glyph_width, text_style_.hyphenation);
+                                                       opens_line, letter_width, text_style_.hyphenation);
                     if (hyph.valid() && (plan.move_word || plan.prefix < word.size())) {
                         // The word does not fit: look up its Liang points once, then plan again with them.
                         if (!hyph_ready) {
@@ -3176,11 +3701,13 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                         if (hyph_points.count != 0) {
                             const ReaderBreakPoints points{hyph_points.at, hyph_points.count, i - hyph_begin};
                             plan = ReaderPlanEnglishBreak(word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                                          line.empty(), glyph_width, text_style_.hyphenation, &points);
+                                                          opens_line, letter_width, text_style_.hyphenation, &points);
                         }
                     }
                     if (plan.move_word) {
-                        if (!flush_line(block.chapter_title, true)) {
+                        // An opening quote or bracket goes with its word: end the line at the last allowed break.
+                        if (!(at_word.valid && at_word.offset < offset ? cut_line(at_word, block.chapter_title)
+                                                                       : flush_line(block.chapter_title, true))) {
                             return false;
                         }
                         english_end = i;
@@ -3188,12 +3715,12 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     }
                     english_split = plan.hyphen ? i + plan.prefix : SIZE_MAX;
                 }
-                lv_coord_t width = LayoutGlyphWidth(cp);
+                lv_coord_t width = letter_width(cp);
                 if ((cp == 0x20 || cp == 0xA0) && width <= 0)
                     width = std::max<lv_coord_t>(1, line_h / 3);
                 TextSpacingState candidate_spacing = spacing;
                 if (!vertical_writing_ && line_w + width > viewport_w_)
-                    ObserveTextGlyph(candidate_spacing, glyph_font_, cp, text_style_.letter_gap);
+                    observe(candidate_spacing, cp);
                 VerticalBreakState candidate = breaks;
                 candidate.Observe(cp, offset, line.size(), !vertical_writing_);
                 if (!line.empty() && ((line_w + width > viewport_w_ &&
@@ -3201,34 +3728,8 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                                                                                         candidate_spacing))) ||
                                       line.size() + n > kMaxLineSourceBytes)) {
                     if (candidate.valid && candidate.offset < offset) {
-                        const uint32_t cut = candidate.offset;
-                        std::string tail = line.substr(candidate.text_size);
-                        line.resize(candidate.text_size);
-                        const uint32_t end = offset;
-                        offset = cut;
-                        size_t lead = 0;
-                        while (!vertical_writing_ && lead < tail.size() && (tail[lead] == ' ' || tail[lead] == '\t')) {
-                            ++lead;
-                        }
-                        if (!flush_line(block.chapter_title, true))
+                        if (!cut_line(candidate, block.chapter_title))
                             return false;
-                        line = tail.substr(lead);
-                        line_begin = cut + static_cast<uint32_t>(lead);
-                        offset = end;
-                        for (size_t j = 0; j < line.size();) {
-                            if (interrupted())
-                                return false;
-                            uint32_t tail_cp = 0;
-                            const size_t count =
-                                Utf8Next(reinterpret_cast<const uint8_t*>(line.data()) + j, line.size() - j, &tail_cp);
-                            if (!count)
-                                return false;
-                            if (!vertical_writing_)
-                                ObserveTextGlyph(spacing, glyph_font_, tail_cp, text_style_.letter_gap);
-                            breaks.Observe(tail_cp, line_begin + j, j, !vertical_writing_);
-                            line_w += LayoutGlyphWidth(tail_cp);
-                            j += count;
-                        }
                     } else if (!flush_line(block.chapter_title, true))
                         return false;
                 }
@@ -3244,7 +3745,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     line_w = first_line && !block.chapter_title ? LayoutIndentWidth() : 0;
                 }
                 if (!vertical_writing_)
-                    ObserveTextGlyph(spacing, glyph_font_, cp, text_style_.letter_gap);
+                    observe(spacing, cp);
                 breaks.Observe(cp, offset, line.size(), !vertical_writing_);
                 line.append(block.text.data() + i, n);
                 line_w += width;
@@ -3262,7 +3763,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                 if (!built.Push(std::move(cur))) {
                     return false;
                 }
-                if (preview || built.size() >= page_limit) {
+                if (enough()) {
                     page_limit_reached = true;
                     return false;
                 }
@@ -3299,7 +3800,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         if (!cur.items.empty() && (full_image || y + img_h > viewport_h_)) {
             if (!built.Push(std::move(cur)))
                 return false;
-            if (preview || built.size() >= page_limit) {
+            if (enough()) {
                 page_limit_reached = true;
                 return false;
             }
@@ -3322,7 +3823,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         if (full_image) {
             if (!built.Push(std::move(cur)))
                 return false;
-            if (preview || built.size() >= page_limit) {
+            if (enough()) {
                 page_limit_reached = true;
                 return false;
             }
@@ -3380,7 +3881,13 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         EnsureChapterTitleInBlocks(title, chapter + 1, initial, &inserted);
         removed = initial.size() == (inserted ? 1u : 0u);
         if (epub && !removed) {
-            displayed_first = initial[inserted ? 1 : 0].text;
+            auto& shown = initial[inserted ? 1 : 0];
+            displayed_first = shown.text;
+            if (displayed_first != raw_first) {
+                for (auto& run : shown.styles) {
+                    run.begin = EpubFirstSourceOffset(raw_first, displayed_first, run.begin);
+                }
+            }
         }
         for (size_t i = 0; i < initial.size(); ++i) {
             // 旧逻辑兼容：保留生成标题所占的块编号，既有 EPUB 书签仍指向原文。
@@ -3396,11 +3903,30 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     };
     error_ = BookReadError::kInvalidData;
     bool ok = false;
+    bool from_file = true;
+    const int64_t started_us = esp_timer_get_time();
     try {
         if (ebook) {
             ok = ebook->StreamChapterBlocks(ebook_spine_[chapter], sink);
+        } else if (epub && page_images_mode_) {
+            ok = epub->StreamChapterBlocks(chapter, sink, anchors, cancelled, true);
         } else if (epub) {
-            ok = epub->StreamChapterBlocks(chapter, sink, anchors, cancelled);
+            const ChapterMemoUse use{owner->chapter_memo_mu_, owner->chapter_memo_drop_, owner->chapter_memos_};
+            int64_t yielded_us = started_us;
+            const auto paced = [&](ContentBlock&& block) {
+                // Reading the file lets other tasks run now and then; text from memory has to do it here.
+                if (!from_file && esp_timer_get_time() - yielded_us >= 50000) {
+                    vTaskDelay(1);
+                    yielded_us = esp_timer_get_time();
+                }
+                return sink(std::move(block));
+            };
+            ok = owner->chapter_memos_.For(chapter, static_cast<bool>(anchors)).Stream(
+                chapter, paced, anchors,
+                [&](const ContentBlockSink& blocks, const HtmlAnchorSink& names) {
+                    return epub->StreamChapterBlocks(chapter, blocks, names, cancelled, true);
+                },
+                [&] { return !interrupted(); }, from_file);
         }
         if ((page_limit_reached || range_complete) && !interrupted()) {
             ok = true;
@@ -3421,7 +3947,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     }
     if (!built.Good()) {
         error_ = built.Error();
-    } else if (!ok && error_ == BookReadError::kInvalidData) {
+    } else if (!ok && from_file && error_ == BookReadError::kInvalidData) {
         const auto doc_error = ebook ? ebook->Error() : epub->Error();
         if (doc_error != BookReadError::kNone) {
             error_ = doc_error;
@@ -3433,11 +3959,26 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     if (preview_has_more) {
         *preview_has_more = page_limit_reached;
     }
+    if (const int ms = static_cast<int>((esp_timer_get_time() - started_us) / 1000); ms >= (preview ? 80 : 200)) {
+        ESP_LOGI(TAG, "perf chapter text=%s %s ms=%d skip_ms=%d letters=%u", from_file ? "file" : "memory",
+                 preview ? "page" : "pages", ms,
+                 laid_out_from_us ? static_cast<int>((laid_out_from_us - started_us) / 1000) : ms,
+                 static_cast<unsigned>(glyphs));
+    }
     return ok;
+}
+
+void BookSession::DropChapterMemos() const {
+    chapter_memo_drop_.store(true);
+    std::unique_lock<std::mutex> lock(chapter_memo_mu_, std::try_to_lock);
+    if (lock.owns_lock() && chapter_memo_drop_.exchange(false)) {
+        chapter_memos_.Clear();
+    }
 }
 
 void BookSession::ReclaimOptionalMemory(void* context) {
     auto& session = *static_cast<BookSession*>(context);
+    session.DropChapterMemos();
     session.page_image_reclaim_pending_.store(true);
     std::unique_lock<std::mutex> lock(session.page_image_cache_mu_, std::try_to_lock);
     if (lock.owns_lock()) {
@@ -3606,6 +4147,22 @@ const Page* BookSession::CurrentPageData() const try {
     return nullptr;
 }
 
+bool BookSession::CopyNearbyPage(int delta, Page& out) const try {
+    const int page = page_index_ + delta;
+    if (live_preview_active_ || page_index_ < 0 || page < 0 || page >= PageCount()) {
+        return false;
+    }
+    // Through a store of its own: a read that fails here must not spoil the pages that are being read.
+    BookPageStore pages;
+    if (!pages_.CloneReadOnly(pages)) {
+        return false;
+    }
+    out = pages[static_cast<size_t>(page)];
+    return pages.Good();
+} catch (const std::bad_alloc&) {
+    return false;
+}
+
 bool BookSession::GoToPage(int page) {
     navigation_anchor_ = {};
     if (live_preview_active_) {
@@ -3643,6 +4200,9 @@ uint32_t BookSession::AbortChapterLayout() {
 }
 
 bool BookSession::HasNextPage() const {
+    if (HasCurrentPagePreview()) {
+        return true;  // Monoleaf: known once the pages are counted. The turn waits for that.
+    }
     if (live_preview_active_) {
         return live_preview_has_next_;
     }
@@ -3653,6 +4213,9 @@ bool BookSession::HasNextPage() const {
 }
 
 bool BookSession::HasPrevPage() const {
+    if (HasCurrentPagePreview()) {
+        return page_index_ > 0 || (IsChapteredBook() && chapter_index_ > 0);
+    }
     if (live_preview_active_) {
         return structure_pending_ && !txt_mode_ ? !source_preview_history_.empty() : !live_preview_hist_.empty();
     }
@@ -4006,6 +4569,21 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
         return 1;
     };
 
+    // Ends the line after text_size bytes and reads on from their source offset; returns as flush_line.
+    auto cut_line = [&](size_t text_size, uint32_t source) -> int {
+        line.resize(text_size);
+        const int fr = flush_line(true);
+        if (fr > 0 && !stream.Seek(source)) {
+            ESP_LOGE(TAG, "operation=line_wrap stage=rewind errno=%d", errno);
+            error_ = BookReadError::kFileIo;
+            return -1;
+        }
+        english_remaining = 0;
+        english_prefix = SIZE_MAX;
+        hyph_split = false;
+        return fr;
+    };
+
     uint32_t cp = 0;
     uint32_t goff = 0;
     uint16_t glen = 0;
@@ -4088,8 +4666,11 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 hyph_ready = false;
             }
             const auto glyph_width = [&](uint32_t letter) { return LayoutGlyphWidth(letter); };
+            VerticalBreakState at_word = breaks;
+            at_word.Observe(cp, goff, line.size(), true);
+            const bool opens_line = ReaderWordOpensLine(line, at_word);
             auto plan = ReaderPlanEnglishBreak(english_word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                               line.empty(), glyph_width, text_style_.hyphenation);
+                                               opens_line, glyph_width, text_style_.hyphenation);
             if (hyph.valid() && (plan.move_word || plan.prefix < english_word.size())) {
                 if (!hyph_ready) {
                     hyph_points = ReaderHyphenateWord(hyph, hyph_word);
@@ -4098,7 +4679,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 if (hyph_points.count != 0) {
                     const ReaderBreakPoints points{hyph_points.at, hyph_points.count, hyph_base};
                     plan = ReaderPlanEnglishBreak(english_word, viewport_w_ - used, kMaxLineSourceBytes - line.size(),
-                                                  line.empty(), glyph_width, text_style_.hyphenation, &points);
+                                                  opens_line, glyph_width, text_style_.hyphenation, &points);
                 }
             }
             if (!plan.move_word && plan.prefix < english_word.size()) {
@@ -4106,16 +4687,13 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 hyph_split = true;
             }
             if (plan.move_word) {
-                const int fr = flush_line(true);
+                // An opening quote or bracket goes with its word: end the line at the last allowed break.
+                const bool earlier = at_word.valid && at_word.offset < goff;
+                const int fr = cut_line(earlier ? at_word.text_size : line.size(), earlier ? at_word.offset : goff);
                 if (fr == 0) {
                     break;
                 }
                 if (fr < 0) {
-                    return false;
-                }
-                if (!stream.Seek(goff)) {
-                    ESP_LOGE(TAG, "operation=english_wrap stage=rewind errno=%d", errno);
-                    error_ = BookReadError::kFileIo;
                     return false;
                 }
                 continue;
@@ -4141,11 +4719,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
               (vertical_writing_ || !CanFitTrailingPunctuation(cp, line_w + cw, viewport_w_, candidate_spacing))) ||
              line.size() + utf8_bytes > kMaxLineSourceBytes)) {
             const bool rewind = candidate.valid && candidate.offset < goff;
-            const uint32_t cut = rewind ? candidate.offset : goff;
-            if (rewind) {
-                line.resize(candidate.text_size);
-            }
-            const int fr = flush_line(true);
+            const int fr = rewind ? cut_line(candidate.text_size, candidate.offset) : flush_line(true);
             if (fr == 0) {
                 break;
             }
@@ -4153,12 +4727,6 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
                 return false;
             }
             if (rewind) {
-                if (!stream.Seek(cut)) {
-                    error_ = BookReadError::kFileIo;
-                    return false;
-                }
-                english_remaining = 0;
-                english_prefix = SIZE_MAX;
                 continue;
             }
             if (!vertical_writing_ && (cp == ' ' || cp == '\t')) {
@@ -4256,6 +4824,7 @@ bool BookSession::BeginLiveRelayout(LayoutAnchor* anchor_inout) {
     if (IsChapteredBook()) {
         ClearLivePreview();
         chapter_relayout_pending_ = true;
+        chapter_layout_failed_ = false;
         chapter_preview_anchor_ = anchor;
         chapter_preview_pending_ = !page_images_mode_ && anchor.source_block != UINT32_MAX;
         live_preview_active_ = chapter_preview_pending_;
@@ -4324,6 +4893,12 @@ bool BookSession::FinishStructureLayout(const LayoutAnchor& anchor, uint32_t gen
             }
         }
     }
+    // Monoleaf: publish the sizes first, then look for a waiting jump (RequestChapterSizes does the reverse).
+    structure_sizes_ready_.store(info_.format != BookFormat::kTxt);
+    if (structure_sizes_only_.exchange(false)) {
+        error_ = BookReadError::kCancelled;
+        return false;
+    }
     if (StructureScanInterrupted(generation)) {
         return false;
     }
@@ -4349,17 +4924,13 @@ bool BookSession::FinishStructureLayout(const LayoutAnchor& anchor, uint32_t gen
     }
     staged.chapter_index_ = chapter;
     pending_chapter_anchor_page_ = 0;
-    for (size_t page = 0; page < pending_pages_.size(); ++page) {
-        if (StructureScanInterrupted(generation)) {
-            return false;
-        }
-        for (const auto& item : pending_pages_[page].items) {
-            if (item.source_block != UINT32_MAX &&
-                SourceBefore(position, {item.source_chapter, item.source_block, item.source_end})) {
-                pending_chapter_anchor_page_ = static_cast<int>(page);
-                return pending_pages_.Good();
-            }
-        }
+    const size_t page = PageOfPosition(pending_pages_, position, [&] { return StructureScanInterrupted(generation); });
+    if (StructureScanInterrupted(generation)) {
+        return false;
+    }
+    if (page < pending_pages_.size()) {
+        pending_chapter_anchor_page_ = static_cast<int>(page);
+        return pending_pages_.Good();
     }
     error_ = pending_pages_.Good() ? BookReadError::kInvalidData : pending_pages_.Error();
     return false;
@@ -4391,22 +4962,15 @@ bool BookSession::FinishLiveRelayout(const LayoutAnchor& anchor, uint32_t genera
                                             std::max(1, anchor.page_count)),
                            0, std::max(0, static_cast<int>(pending_pages_.size()) - 1));
             if (anchor.source_block != UINT32_MAX) {
-                bool found = false;
-                for (size_t p = 0; p < pending_pages_.size() && !found; ++p) {
-                    if (StructureScanInterrupted(generation)) {
-                        return false;
-                    }
-                    for (const auto& item : pending_pages_[p].items) {
-                        if (item.source_block == UINT32_MAX) {
-                            continue;
-                        }
-                        if (SourceBefore({anchor.source_chapter, anchor.source_block, anchor.source_offset},
-                                         {item.source_chapter, item.source_block, item.source_end})) {
-                            pending_chapter_anchor_page_ = p;
-                            found = true;
-                            break;
-                        }
-                    }
+                const size_t p = PageOfPosition(
+                    pending_pages_, {anchor.source_chapter, anchor.source_block, anchor.source_offset},
+                    [&] { return StructureScanInterrupted(generation); });
+                if (StructureScanInterrupted(generation)) {
+                    return false;
+                }
+                if (p < pending_pages_.size()) {
+                    pending_chapter_anchor_page_ = static_cast<int>(p);
+                    pending_pages_[p];  // read here: the UI task compares and shows it
                 }
                 if (!pending_pages_.Good()) {
                     error_ = pending_pages_.Error();
@@ -4437,6 +5001,23 @@ bool BookSession::FinishLiveRelayout(const LayoutAnchor& anchor, uint32_t genera
     return false;
 }
 
+bool BookSession::PreviewIsCountedPage() const {
+    if (!HasCurrentPagePreview() || !chapter_relayout_pending_ || pending_chapter_anchor_page_ < 0 ||
+        static_cast<size_t>(pending_chapter_anchor_page_) >= pending_pages_.size()) {
+        return false;
+    }
+    const auto& counted = pending_pages_[pending_chapter_anchor_page_].items;
+    const auto& shown = live_preview_page_.items;
+    return pending_pages_.Good() && counted.size() == shown.size() &&
+           std::equal(counted.begin(), counted.end(), shown.begin(), [](const PageItem& a, const PageItem& b) {
+               return a.kind == b.kind && a.source_chapter == b.source_chapter && a.source_block == b.source_block &&
+                      a.source_begin == b.source_begin && a.source_end == b.source_end && a.text == b.text &&
+                      a.para_indent == b.para_indent && a.para_gap_before == b.para_gap_before &&
+                      a.justify == b.justify && a.hyphenated == b.hyphenated && a.image_w == b.image_w &&
+                      a.image_h == b.image_h;
+           });
+}
+
 void BookSession::CommitLiveRelayout(const LayoutAnchor& anchor) {
     navigation_anchor_ = {};
     if (structure_pending_ && pending_structure_ && pending_structure_->source_sizes_) {
@@ -4457,6 +5038,8 @@ void BookSession::CommitLiveRelayout(const LayoutAnchor& anchor) {
             page_index_ = pending_chapter_anchor_page_;
         }
         pending_structure_.reset();
+        structure_sizes_ready_.store(false);
+        structure_sizes_only_.store(false);
         error_ = BookReadError::kNone;
         return;
     }
@@ -4697,6 +5280,32 @@ bool BookSession::CaptureCurrentPageBookmark(BookBookmark& entry, std::string& e
     }
 }
 
+BookNotes BookSession::DescribeBookmarks(const std::vector<BookBookmark>& entries) const {
+    BookNotes book{info_.path, display_title_, display_author_, {}};
+    if (book.title.empty()) {
+        book.title = TitleFromPath(info_.path.c_str());
+    }
+    std::vector<const BookBookmark*> ordered;
+    ordered.reserve(entries.size());
+    for (const auto& entry : entries) {
+        ordered.push_back(&entry);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const BookBookmark* a, const BookBookmark* b) {
+        return SourceBefore(a->start, b->start) || (!SourceBefore(b->start, a->start) && a->id < b->id);
+    });
+    book.notes.reserve(ordered.size());
+    for (const auto* entry : ordered) {
+        BookNote note{entry->id, entry->start.chapter, entry->page, entry->added_at, {}, entry->excerpt};
+        const int chapter = ReadingChapterForPosition(entry->start);
+        const auto* toc = chapter >= 0 ? TocAt((*reading_chapters_)[chapter].toc_index) : nullptr;
+        if (toc != nullptr) {
+            note.chapter_title = toc->title;
+        }
+        book.notes.push_back(std::move(note));
+    }
+    return book;
+}
+
 bool BookSession::GoToBookmarkPosition(const BookSourcePosition& position) {
     if (!open_) {
         return false;
@@ -4741,6 +5350,43 @@ bool BookSession::GoToBookmarkPosition(const BookSourcePosition& position) {
     const int chapter = ReadingChapterForPosition(position);
     if (chapter < 0 || chapter >= chapter_count_) {
         return false;
+    }
+    if ((chapter != chapter_index_ || pages_.empty()) && ShowsPageFirst(chapter)) {
+        constexpr uint32_t kLaidOutFromStartBlocks = 20;
+        const auto& first_block = (*reading_chapters_)[chapter].first;
+        ChapterStart start;
+        start.by_block = true;
+        start.block = position;
+        const bool far = info_.format != BookFormat::kTxt &&
+                         (position.chapter != first_block.chapter ||
+                          position.block > first_block.block + kLaidOutFromStartBlocks);
+        bool found = false;
+        const bool shown = ShowChapterPage(chapter, [&](const Page& page) {
+            const PageItem *first = nullptr, *last = nullptr;
+            for (const auto& item : page.items) {
+                if (item.source_block != UINT32_MAX) {
+                    first = first ? first : &item;
+                    last = &item;
+                }
+            }
+            const int place = !first ? 1
+                : SourceBefore(position, {first->source_chapter, first->source_block, first->source_begin}) ? -1
+                : SourceBefore(position, {last->source_chapter, last->source_block, last->source_end}) ? 0 : 1;
+            found = place <= 0;
+            return place;
+        }, far ? &start : nullptr);
+        if (shown && found) {
+            return true;
+        }
+        if (error_ == BookReadError::kCancelled) {
+            return false;
+        }
+        // Not among the lines: the search through all pages decides, as before.
+        navigation_page_first_ = false;
+        ClearLivePreview();
+        navigation_preview_ = navigation_uncounted_ = false;
+        chapter_index_ = -1;
+        page_index_ = 0;
     }
     const int original_chapter = chapter_index_, original_page = page_index_;
     const bool change_chapter = chapter != chapter_index_ || pages_.empty();
@@ -4821,9 +5467,15 @@ bool BookSession::GoToReadingProgress(int progress_x10) {
             target.valid = true;
             target.source_chapter = info_.format == BookFormat::kEbook ? ebook_spine_.front() : 0;
             target.source_block = 0;
-            return PrepareSourcePreview(target);
+            if (!PrepareSourcePreview(target)) {
+                return false;
+            }
+            restored_progress_x10_ = 0;
+            preview_toc_index_ = -1;
+            source_preview_history_.clear();
+            return true;
         }
-        return false;
+        return ResolveProgressPreview(progress_x10);
     }
     if (!open_ || !source_sizes_ || source_sizes_->empty()) {
         return false;
@@ -4843,20 +5495,27 @@ bool BookSession::GoToReadingProgress(int progress_x10) {
             break;
         }
     }
+    if ((chapter != chapter_index_ || pages_.empty()) && ShowsPageFirst(chapter)) {
+        constexpr uint64_t kLaidOutFromStartBytes = 10 * 1024;
+        ChapterStart start;
+        start.content = target;
+        const bool far = info_.format != BookFormat::kTxt &&
+                         target > (*reading_chapters_)[chapter].content_begin + kLaidOutFromStartBytes;
+        return ShowChapterPage(chapter, [target](const Page& page) {
+            if (page.items.empty()) {
+                return 1;
+            }
+            return page.items.front().source_progress > target ? -1 : page.items.back().source_progress > target ? 0 : 1;
+        }, far ? &start : nullptr);
+    }
     if (chapter < 0 || !LoadChapter(chapter)) {
         return false;
     }
-    int page = 0;
-    for (size_t i = 0; i < pages_.size(); ++i) {
-        for (const auto& item : pages_[i].items) {
-            if (item.source_progress <= target) {
-                page = static_cast<int>(i);
-            } else {
-                return pages_.Good() && GoToPage(page);
-            }
-        }
-    }
-    return pages_.Good() && GoToPage(page);
+    // The last page that starts at the wanted place or before it.
+    const size_t after = FirstPageThat(pages_, [target](const Page& page) {
+        return page.items.empty() ? -1 : page.items.front().source_progress > target ? 1 : 0;
+    });
+    return pages_.Good() && GoToPage(after > 0 ? static_cast<int>(after) - 1 : 0);
 }
 
 int BookSession::ReadingProgressX10() const {
@@ -4874,7 +5533,8 @@ int BookSession::ReadingProgressX10() const {
         return !live_preview_has_next_ ? 1000 : static_cast<int>(
             std::min<uint64_t>(999, static_cast<uint64_t>(live_preview_byte_off_) * 1000 / source_sizes_->back()));
     }
-    if (chapter_index_ + 1 == chapter_count_ && page_index_ + 1 == PageCount()) {
+    // Monoleaf: while the pages are being counted, PageCount() is not the one of this chapter.
+    if (!live_preview_active_ && chapter_index_ + 1 == chapter_count_ && page_index_ + 1 == PageCount()) {
         return 1000;
     }
     const auto* page = CurrentPageData();

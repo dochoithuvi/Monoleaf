@@ -32,11 +32,19 @@ constexpr lv_coord_t kCoverSpineInset = UiSx(6);  // 书脊竖线相对左边框
 constexpr lv_coord_t kRowBorderW = UiSx(2);
 constexpr lv_coord_t kRowRadius = UiSx(8);
 constexpr lv_coord_t kReadPadTop = kListPad;        // 与左右边距一致
-constexpr int kReadFontPageSize = 24;               // Compact font chooser, bounded directory batch
+// Files read at once. A family has up to four files and is grouped inside one batch, so the batch must be large
+// enough for the usual collection: a family cut in two shows up twice, each time with some styles missing.
+constexpr int kReadFontPageSize = 64;
 constexpr int kFontListPageSize = 6;                // 设置卡字体列表每页固定行数
 constexpr uint32_t kLayoutDebounceMs = 300;         // 抬起且停顿后再排版（定时器内仍会等手指）
 constexpr uint32_t kLayoutHintTickMs = 2000;        // 分阶段编排结果发布与提示到期检查
 constexpr int64_t kLayoutHintDoneUs = 1500 * 1000;  // 「完成」显示时长
+
+// A new reader page asks for its book once; the book-open worker starts when the initial font request has finished.
+void QueueReaderOpen();
+void StartOpenWorkerWhenFontReady();
+// Standby came before the book was opened: load the font now and open it.
+void ResumeQueuedReaderOpen();
 
 struct ReadFontEntry {
     std::string file;
@@ -148,6 +156,9 @@ struct BookUiState {
         std::atomic<uint32_t> layout_token{0};
         bool layout_again = false;
         bool layout_reload_font = false;
+        // Monoleaf: the text behind the open Fonts sheet is not the page as it is laid out now (its rows below the sheet's
+        // edge are missing, or the pages were counted again). It is drawn again when the sheet no longer covers it.
+        bool text_outdated = false;
         BookSession::LayoutAnchor layout_anchor{};
         // 字体和排版设置合并刷新；正文等待触摸结束及短暂停顿后重排当前章节。
         lv_timer_t* layout_debounce_timer = nullptr;

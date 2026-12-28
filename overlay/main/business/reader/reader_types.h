@@ -9,6 +9,7 @@
 #include "book_read_error.h"
 #include "infra/image/image_decode.h"
 #include "config.h"
+#include "monoleaf_text_styles.h"
 
 enum class BookFormat : uint8_t {
     kUnknown = 0,
@@ -40,6 +41,7 @@ struct ContentBlock {
     bool chapter_title = false;             // 章名段：分页后加粗居中；可含「第N章」换行接章节名
     bool continuation = false;              // 同一段正文的后续片段
     bool continues = false;                 // 此片段之后同一段正文还有内容
+    std::vector<TextStyleRun> styles;       // Monoleaf: italic and bold, by byte of `text`; none before the first run
 };
 
 using ContentBlockSink = std::function<bool(ContentBlock&&)>;  // 同步消费正文，返回 false 停止读取
@@ -64,11 +66,26 @@ struct PageItem {
     bool justify = false;  // 容量折行的正文续行或续列，允许按对齐设置拉伸；段末和章名不拉伸
     bool hyphenated = false; // 行末包含排版添加的连字符，不属于源正文
     bool centered = false; // 居中显示正文占位文字，不使用章名样式
+    std::vector<TextStyleRun> styles; // Monoleaf: italic and bold, by byte of `text`; empty for plain text
 };
 
 struct Page {
     std::vector<PageItem> items;
 };
+
+// Monoleaf: a word found on a page, without the punctuation around it and whole when a line cuts it.
+struct TextWordHit {
+    struct Line {
+        int x0 = 0, x1 = 0;          // the part of the word in one line, [x0, x1)
+        int below = 0, bottom = 0;   // first row under its letters, and the end of the line's cell
+    };
+    std::string word;
+    uint32_t source_chapter = 0, source_block = UINT32_MAX;
+    uint32_t source_begin = 0, source_end = 0;  // as in PageItem: bytes of the block, for text that has them
+    std::vector<Line> lines;                    // one, or one more for each line the word goes over
+};
+
+inline constexpr int kReaderWeightMax = 6;  // Monoleaf: steps of the Weight setting
 
 struct TextStyle {
     bool inline_images = true; // 显示书籍内图片，关闭时在源位置显示插图占位文字
@@ -78,8 +95,11 @@ struct TextStyle {
     int indent_chars = 2;                                // 首行缩进字数
     int underline_offset = 0;                            // 装饰线相对默认位置的像素偏移
     int aa_strength = BOARD_READER_AA_STRENGTH_DEFAULT;  // 抗锯齿强度：0 弱、1 中、2 强
+    int weight = 0;  // Monoleaf: how much thicker the letters are drawn, 0..kReaderWeightMax; no effect on the layout
     bool hyphenation = false; // Liang hyphenation by language; legacy split for words longer than a line.
     char hyphenation_code[3] = {0, 0, 0}; // Monoleaf: forced pattern language ("" = the book's language)
+    int hints = 0;      // Monoleaf: how many rare words get their meaning above them, 0..ml_hints::kMostHints
+    int hint_room = 0;  // Monoleaf: pixels kept free for it above each line; from BookSession::HintRoom, never a setting
 };
 
 // 阅读排版默认值（与 BookReaderPrefs 标准档一致；经 BookSession::SetLineSpacing 注入）
@@ -123,6 +143,7 @@ struct TextLineLayout {
     lv_coord_t extent = 0;       // 完整阅读视口沿换行方向的长度
     lv_coord_t line_height = 0;  // 包含下划线的字形行框
     int count = 0;               // 同一视口最多容纳的行或列数
+    lv_coord_t above = 0;        // Monoleaf: room for word hints above the letters, part of each row
 
     /** @brief 获取指定行或列均分视口后占用的长度，序号无效时返回零 */
     lv_coord_t CellHeight(int row) const {
@@ -135,13 +156,13 @@ struct TextLineLayout {
 
     /** @brief 计算字形行框在当前行单元内居中所需的起始偏移 */
     lv_coord_t TextOffset(int row) const {
-        return std::max<lv_coord_t>(0, (CellHeight(row) - line_height) / 2);
+        return above + std::max<lv_coord_t>(0, (CellHeight(row) - above - line_height) / 2);
     }
 };
 
 /** @brief 按字体行框、相对疏密及完整视口生成均分余量的行布局。 */
 inline TextLineLayout MakeTextLineLayout(const lv_font_t* font, lv_coord_t extent, int spacing_percent,
-                                         bool vertical = false, int line_gap = -1) {
+                                         bool vertical = false, int line_gap = -1, int above = 0) {
     TextLineLayout layout;
     layout.extent = std::max<lv_coord_t>(0, extent);
     const int line_h = font && font->line_height > 0 ? font->line_height : 24;
@@ -152,8 +173,11 @@ inline TextLineLayout MakeTextLineLayout(const lv_font_t* font, lv_coord_t exten
     const int gap = line_gap >= 0
                         ? line_gap
                         : static_cast<int>((static_cast<int64_t>(line_h) * std::max(0, spacing_percent) + 50) / 100);
-    const int desired = std::max(frame, line_h + gap);
-    if (layout.extent >= frame) {
+    // Word hints use half of the gap between the lines, so that the setting for it still does something.
+    const int room = std::max(0, above);
+    layout.above = static_cast<lv_coord_t>(room);
+    const int desired = std::max(frame + room, line_h + gap + std::max(0, room - gap / 2));
+    if (layout.extent >= frame + room) {
         layout.count = std::max(1, static_cast<int>(layout.extent) / std::max(1, desired));
     }
     return layout;

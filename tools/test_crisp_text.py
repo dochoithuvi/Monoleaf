@@ -17,16 +17,19 @@ settings = (root / "ui/apps/settings/settings_screen.cc").read_text()
 sheet = (root / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
 
 # Info bars: black/white exactly when the text is, and only touched when that changes (setting a role redraws them).
-assert "const bool mono_info = !BookReaderPrefsAntialias() && background != 3;" in body
-assert "for (auto* host : {st.reader.info_header, st.reader.footer_host})" in body
-assert "host && mono_info != EpdHasContentRole(host)" in body
-assert "EpdSetContentRole(host, EpdContentRole::UiMonochrome) : EpdClearContentRole(host)" in body
+roles = body.split("static void SetPageRoles(EpdContentRole content_role, bool mono_info) {", 1)[1].split("\n}\n", 1)[0]
+assert body.count("SetPageRoles(") == 3
+assert "SetPageRoles(content_role, !BookReaderPrefsAntialias() && background != 3);" in body
+assert "SetPageRoles(TextContentRole(), !BookReaderPrefsAntialias());" in body  # the page a book opens with
+assert "for (auto* host : {reader.info_header, reader.footer_host})" in roles
+assert "host && mono_info != EpdHasContentRole(host)" in roles
+assert "EpdSetContentRole(host, EpdContentRole::UiMonochrome) : EpdClearContentRole(host)" in roles
 track = footer[footer.index("static void DrawAtelierProgress"):footer.index("void CreateBookInformationLabels")]
 assert "line.color = mono ? UiColorForeground() : lv_color_hex(0xaaaaaa);" in track
 assert "line.round_start = line.round_end = !mono;" in track
 
 # One ink rule for reading text and black/white labels.
-assert raster.count("MonoInk(") == 2 and not re.search(r">=\s*128", raster)
+assert raster.count("MonoInk(") == 3 and not re.search(r">=\s*128", raster)
 assert "TYPE_LABEL ? kMonoInkCoverage - 1 : 127" in policy
 
 # Both choosers offer Crisp next to the three smooth strengths; nothing turns anti-aliasing back on by itself.

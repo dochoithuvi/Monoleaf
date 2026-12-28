@@ -21,6 +21,7 @@
 #include "business/reader/monoleaf_kosync.h"
 #include "ui/apps/settings/settings_common.h"
 #include "ui/common/drawing/font/ui_fonts.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_keyboard.h"
@@ -45,6 +46,7 @@ struct KosyncTabUi {
     KosyncField field = KosyncField::kServer;
     std::string text;              // text being edited
     lv_obj_t* match_row = nullptr;
+    lv_obj_t* bookmarks = nullptr;  // only shown for a CrossPoint Sync server
     bool show_password = false;    // Show/Hide while typing the password
 };
 
@@ -85,6 +87,10 @@ void Refresh() {
     SetRowValue(s_ui.user_row, config.username.empty() ? "Not set" : config.username.c_str());
     SetRowValue(s_ui.password_row, config.userkey.empty() ? "Not set" : "Saved");
     SetRowValue(s_ui.match_row, config.match_filename ? "File name" : "File content");
+    if (s_ui.bookmarks != nullptr) {
+        lv_obj_set_state(s_ui.bookmarks, LV_STATE_CHECKED, config.send_bookmarks);
+        lv_obj_set_flag(lv_obj_get_parent(s_ui.bookmarks), LV_OBJ_FLAG_HIDDEN, !KosyncServerTakesBookmarks(config.server));
+    }
 }
 
 // Same two choices as KOReader: Progress sync -> Document matching method.
@@ -256,6 +262,7 @@ void OpenEditor(lv_obj_t* anchor, KosyncField field) {
     lv_obj_set_style_pad_all(box, UiSx(10), 0);
     lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     s_ui.edit_label = lv_label_create(box);
+    EpdSetContentRole(s_ui.edit_label, EpdContentRole::FastMonochrome);  // typed text must not need the slow grey update
     lv_obj_set_width(s_ui.edit_label, LV_PCT(100));
     lv_label_set_long_mode(s_ui.edit_label, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(s_ui.edit_label, UiFont(), 0);
@@ -297,6 +304,18 @@ void OnToggle(lv_event_t* e) {
     } else {
         SetStatus(config.enabled ? "Sync enabled." : "Sync disabled.");
     }
+}
+
+void OnBookmarksToggle(lv_event_t* e) {
+    KosyncConfig config = KosyncLoadConfig();
+    config.send_bookmarks = lv_obj_has_state(lv_event_get_current_target_obj(e), LV_STATE_CHECKED);
+    if (!KosyncSaveConfig(config)) {
+        SetStatus("Could not save the setting.");
+        Refresh();
+        return;
+    }
+    SetStatus(config.send_bookmarks ? "Bookmarks go to CrossPoint Sync with the reading position, with the first words of the page."
+                                    : "Bookmarks stay on this reader.");
 }
 
 void OnFieldClicked(lv_event_t* e) {
@@ -426,6 +445,7 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     auto* group = SettingsCreateListGroup(account);
     s_ui.server_row = SettingsCreateListRow(group, "Server", "...", OnFieldClicked,
                                             static_cast<intptr_t>(KosyncField::kServer));
+    s_ui.bookmarks = SettingsCreateToggle(group, "Send bookmarks to CrossPoint Sync", OnBookmarksToggle);
     s_ui.user_row =
         SettingsCreateListRow(group, "Username", "...", OnFieldClicked, static_cast<intptr_t>(KosyncField::kUser));
     s_ui.password_row = SettingsCreateListRow(group, "Password", "...", OnFieldClicked,

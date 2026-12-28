@@ -9,6 +9,7 @@
 #if CONFIG_DISPLAY_BACKEND_EPDIY || CONFIG_DISPLAY_BACKEND_SSD1677
 #endif
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstdarg>
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <ctime>
 #include <mutex>
+#include <esp_attr.h>
 #include <esp_core_dump.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
@@ -27,10 +29,13 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-static constexpr size_t kRingCap = 4 * 1024;
+// Monoleaf: in PSRAM and large enough for a whole start-up, which overflowed the 4 KB of internal RAM used before the
+// card was ready. The hook below is itself in flash, so it never runs while the cache is off.
+static constexpr size_t kRingCap = 32 * 1024;
+static constexpr size_t kFlushBatch = 4 * 1024;  // a panel refresh waits for the file lock: never write more in one go
 static constexpr size_t kMaxFile = 256 * 1024;
-static char s_ring[kRingCap];
-static size_t s_head = 0, s_tail = 0, s_used = 0;
+EXT_RAM_BSS_ATTR static char s_ring[kRingCap];
+static size_t s_tail = 0, s_used = 0;
 static portMUX_TYPE s_ring_mux = portMUX_INITIALIZER_UNLOCKED;
 static std::mutex s_file_mu;
 static bool s_crash_checked = false;
@@ -38,17 +43,73 @@ static bool s_crash_erase_pending = false;  // 当前 SD 副本已持久化，�
 static size_t s_write_pos = 0;
 static bool s_position_known = false;  // write position found at the first mount since power-on
 static bool s_ready = false;  // all file operations/mount transitions share s_file_mu
-static std::atomic<bool> s_enabled{true};
+static std::atomic<bool> s_enabled{true};  // until SdLogWriter_Start() reads the setting
 static std::atomic<bool> s_persist{false};
 static std::atomic<bool> s_started{false};
 static std::atomic<bool> s_clearing{false};
 static std::atomic<unsigned> s_dropped{0};
 static vprintf_like_t s_previous = nullptr;
+static std::atomic<bool> s_capturing{false};
+
+// Monoleaf: the text on its way to the serial port. The port takes 115200 baud, 9 ms for a line of 100 letters, and the task
+// that wrote the line waited for it: after every tap, while a book was opened, and for half a second of every start. A task
+// of the lowest priority hands it to the port now, never more than fits there. The card gets the same lines as before.
+static constexpr size_t kPortCap = 8 * 1024;
+static constexpr size_t kPortChunk = 96;  // what the port sends in one tick of 10 ms; it holds 128
+EXT_RAM_BSS_ATTR static char s_port_ring[kPortCap];
+static size_t s_port_tail = 0, s_port_used = 0;  // with s_ring_mux, like the ring for the card
+static std::atomic<TaskHandle_t> s_port_task{nullptr};  // none: every task writes to the port itself, as before
+
+// Caller holds s_ring_mux. What does not fit takes the place of the oldest text; returns how much of that is gone.
+static size_t RingPut(char* ring, size_t cap, size_t& tail, size_t& used, const char* text, size_t len) {
+    const size_t drop = len > cap - used ? len - (cap - used) : 0;
+    tail = (tail + drop) % cap;
+    used -= drop;
+    const size_t head = (tail + used) % cap;
+    const size_t first = std::min(len, cap - head);
+    memcpy(ring + head, text, first);
+    memcpy(ring, text + first, len - first);
+    used += len;
+    return drop;
+}
+
+// Caller holds s_ring_mux.
+static size_t RingTake(const char* ring, size_t cap, size_t& tail, size_t& used, char* out, size_t len) {
+    len = std::min(len, used);
+    const size_t first = std::min(len, cap - tail);
+    memcpy(out, ring + tail, first);
+    memcpy(out + first, ring, len - first);
+    tail = (tail + len) % cap;
+    used -= len;
+    return len;
+}
+
+static size_t TakeForPort(char* out) {
+    portENTER_CRITICAL(&s_ring_mux);
+    const size_t n = RingTake(s_port_ring, kPortCap, s_port_tail, s_port_used, out, kPortChunk);
+    portEXIT_CRITICAL(&s_ring_mux);
+    return n;
+}
+
+static void PortWriter(void*) {
+    char chunk[kPortChunk];
+    for (;;) {
+        const size_t n = TakeForPort(chunk);
+        if (n == 0) {
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            continue;
+        }
+        fwrite(chunk, 1, n, stdout);
+        fflush(stdout);
+        vTaskDelay(1);
+    }
+}
 
 // No logging, allocations, filesystem access, or blocking mutex in this hook.
 static int CaptureLog(const char* fmt, va_list args) {
-    if (s_enabled.load(std::memory_order_relaxed) && !s_clearing.load(std::memory_order_relaxed) &&
-        !xPortInIsrContext()) {
+    const TaskHandle_t port = s_port_task.load(std::memory_order_acquire);
+    const bool keep = s_enabled.load(std::memory_order_relaxed) && !s_clearing.load(std::memory_order_relaxed);
+    if ((keep || port) && !xPortInIsrContext()) {
         char line[256];
         timeval tv{};
         gettimeofday(&tv, nullptr);
@@ -62,28 +123,33 @@ static int CaptureLog(const char* fmt, va_list args) {
             va_copy(copy, args);
             int n = vsnprintf(line + prefix, sizeof(line) - prefix, fmt, copy);
             va_end(copy);
+            bool wake = false;
             if (n > 0) {
                 size_t len = strnlen(line, sizeof(line) - 2);
-                if (!len || line[len - 1] != '\n') {
+                // The card gets a line for every call. The port gets only what was said, because a line may take several
+                // calls; one that was too long here ends here too.
+                size_t said = len == static_cast<size_t>(prefix) + n ? len : 0;
+                if (line[len - 1] != '\n') {
                     line[len++] = '\n';
                 }
+                said = (said ? said : len) - prefix;
                 portENTER_CRITICAL(&s_ring_mux);
-                if (s_clearing.load(std::memory_order_relaxed)) {
-                    portEXIT_CRITICAL(&s_ring_mux);
-                    return s_previous ? s_previous(fmt, args) : vprintf(fmt, args);
+                if (keep && !s_clearing.load(std::memory_order_relaxed)) {
+                    if (const size_t lost = RingPut(s_ring, kRingCap, s_tail, s_used, line, len)) {
+                        s_dropped.fetch_add(lost, std::memory_order_relaxed);
+                    }
                 }
-                if (len > kRingCap - s_used) {
-                    size_t drop = len - (kRingCap - s_used);
-                    s_tail = (s_tail + drop) % kRingCap;
-                    s_used -= drop;
-                    s_dropped.fetch_add(drop, std::memory_order_relaxed);
+                if (port) {
+                    wake = s_port_used == 0;
+                    RingPut(s_port_ring, kPortCap, s_port_tail, s_port_used, line + prefix, said);
                 }
-                for (size_t i = 0; i < len; ++i) {
-                    s_ring[s_head] = line[i];
-                    s_head = (s_head + 1) % kRingCap;
-                }
-                s_used += len;
                 portEXIT_CRITICAL(&s_ring_mux);
+            }
+            if (port) {
+                if (wake) {
+                    xTaskNotifyGive(port);
+                }
+                return n;
             }
         }
     }
@@ -91,12 +157,12 @@ static int CaptureLog(const char* fmt, va_list args) {
 }
 
 // Caller holds s_file_mu across ring drain and the entire fopen/write/close.
-static bool FlushLocked() {
+static bool FlushLocked(size_t limit = kRingCap) {
     if (!s_ready) {
         return false;
     }
     portENTER_CRITICAL(&s_ring_mux);
-    size_t remaining = s_used;  // bounded batch; concurrent producers cannot prolong it
+    size_t remaining = s_used < limit ? s_used : limit;  // concurrent producers cannot prolong it
     portEXIT_CRITICAL(&s_ring_mux);
     if (!remaining) {
         return true;
@@ -117,15 +183,7 @@ static bool FlushLocked() {
     char chunk[512];
     while (remaining) {
         portENTER_CRITICAL(&s_ring_mux);
-        size_t n = s_used < sizeof(chunk) ? s_used : sizeof(chunk);
-        if (n > remaining) {
-            n = remaining;
-        }
-        for (size_t i = 0; i < n; ++i) {
-            chunk[i] = s_ring[s_tail];
-            s_tail = (s_tail + 1) % kRingCap;
-        }
-        s_used -= n;
+        const size_t n = RingTake(s_ring, kRingCap, s_tail, s_used, chunk, std::min(sizeof(chunk), remaining));
         portEXIT_CRITICAL(&s_ring_mux);
         if (!n) {
             break;
@@ -290,7 +348,9 @@ static void EraseExportedCrash() {
 }
 
 static void Writer(void*) {
+    bool start_reported = false;
     for (;;) {
+        bool flushed = false;
         // NVS takes the Flash gate; acquire it before entering the file lock domain.
         if (s_persist.exchange(false)) {
             Settings settings("display", true);
@@ -300,13 +360,32 @@ static void Writer(void*) {
         {
             std::lock_guard<std::mutex> lock(s_file_mu);
             if (s_enabled.load()) {
-                FlushLocked();
+                flushed = FlushLocked(kFlushBatch);
             }
+        }
+        // Monoleaf: the ring overflows before the card is ready; say how much of the start is missing.
+        if (flushed && !start_reported) {
+            start_reported = true;
+            if (const unsigned lost = s_dropped.load()) ESP_LOGW("SdLog", "start of log lost bytes=%u", lost);
         }
         if (erase_crash) {
             EraseExportedCrash();
         }
-        vTaskDelay(pdMS_TO_TICKS(500));
+        portENTER_CRITICAL(&s_ring_mux);
+        const bool behind = flushed && s_used >= kFlushBatch;
+        portEXIT_CRITICAL(&s_ring_mux);
+        vTaskDelay(pdMS_TO_TICKS(behind ? 50 : 500));
+    }
+}
+
+void SdLogWriter_BeginCapture() {
+    if (!s_capturing.exchange(true)) {
+        TaskHandle_t port = nullptr;
+        if (FirmwareCreateTask(PortWriter, "log_port", 3072, nullptr, tskIDLE_PRIORITY + 1, &port, 0,
+                               MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS) {
+            s_port_task.store(port, std::memory_order_release);
+        }
+        s_previous = esp_log_set_vprintf(CaptureLog);
     }
 }
 
@@ -319,6 +398,12 @@ void SdLogWriter_Start() {
         Settings settings("display", false);
         s_enabled.store(settings.GetBool("sd_log", true));
     }
+    if (!s_enabled.load()) {
+        // Switched off: the lines kept since power-on are not written later either.
+        portENTER_CRITICAL(&s_ring_mux);
+        s_tail = s_used = 0;
+        portEXIT_CRITICAL(&s_ring_mux);
+    }
     // 日志任务优先级高于缩略图解码，避免持有 s_file_mu 时延迟刷屏。
     if (FirmwareCreateTask(Writer, "sd_log", 4096, nullptr, 6, nullptr, 0,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) != pdPASS) {
@@ -326,7 +411,7 @@ void SdLogWriter_Start() {
         ESP_LOGE("SdLog", "writer task allocation failed");
         return;
     }
-    s_previous = esp_log_set_vprintf(CaptureLog);
+    SdLogWriter_BeginCapture();
 }
 
 void SdLogWriter_LockForDisplayRefresh() {
@@ -383,7 +468,7 @@ bool SdLogWriter_Clear() {
     s_crash_erase_pending = false;
     s_clearing.store(true);
     portENTER_CRITICAL(&s_ring_mux);
-    s_head = s_tail = s_used = 0;
+    s_tail = s_used = 0;
     portEXIT_CRITICAL(&s_ring_mux);
 
     bool ok = SdEnsureDirectory(SD_VENDOR_ROOT) && SdEnsureDirectory(SD_APP_ROOT) && SdEnsureDirectory(SD_PATH_LOGS);

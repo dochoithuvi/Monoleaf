@@ -156,6 +156,14 @@ static inline __attribute__((always_inline)) unsigned EpdL8Gray(uint8_t pixel, u
     return (value * 15 + 127) / 255;
 }
 
+static_assert(BOARD_DISPLAY_GRAY_GAMMA > 0);  // white stays white: kEpdL8Level[255] is 15
+static inline __attribute__((always_inline)) bool EpdWhite16(const uint8_t* pixels) {
+    if (reinterpret_cast<uintptr_t>(pixels) & 3) return false;
+    typedef uint32_t AliasWord __attribute__((may_alias));
+    const auto* word = reinterpret_cast<const AliasWord*>(pixels);
+    return (word[0] & word[1] & word[2] & word[3]) == 0xffffffffu;
+}
+
 // 通用回退共用像素内核，常用横竖屏路径保留成对写入。
 [[maybe_unused]] static MONOLEAF_EPD_NOINLINE_NOCLONE_OS void EpdBlitScalar(
     uint8_t* fb, const uint8_t* pixels, int stride, int origin_x, int origin_y, int x1, int y1, int x2, int y2,
@@ -210,6 +218,15 @@ static inline __attribute__((always_inline)) unsigned EpdL8Gray(uint8_t pixel, u
                     const auto* next = pair ? row + stride : row;
                     const int offset = (pair && neighbour < px ? neighbour : px) / 2;
                     int py = base_py + (tx - x1) * dx_py;
+                    // Monoleaf: most of a page is white. White pixels need no lookup.
+                    if (pair && ex - tx == 15 && EpdWhite16(row + tx - origin_x) && EpdWhite16(next + tx - origin_x) &&
+                        unsigned(py) < unsigned(panel_h) && unsigned(py + 15 * dx_py) < unsigned(panel_h)) {
+                        auto* dst = fb + size_t(py) * (panel_w / 2) + offset;
+                        const ptrdiff_t down = ptrdiff_t(dx_py) * (panel_w / 2);
+                        for (int i = 0; i < 16; ++i) dst[i * down] = 0xff;
+                        y += 2;
+                        continue;
+                    }
                     for (int x = tx; x <= ex; ++x, py += dx_py) {
                         if (unsigned(py) >= unsigned(panel_h)) {
                             continue;

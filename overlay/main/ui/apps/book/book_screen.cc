@@ -15,6 +15,7 @@
 #include "boards/common/storage/sd_access.h"
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
+#include "business/reader/monoleaf_last_page.h"
 #include "business/reader/reader.h"
 #include "infra/storage/settings.h"
 #include "ui/apps/book/book_font_runtime.h"
@@ -25,6 +26,7 @@
 #include "ui/apps/book/book_vk.h"
 #include "ui/apps/book/reader/book_layout_debounce.h"
 #include "ui/apps/book/reader/monoleaf_kosync_reader.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_reader_orient.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
@@ -120,6 +122,10 @@ lv_obj_t* BookScreen::CreateForPath(const std::string& path) {
     return CreateRecent(path);
 }
 
+bool BookScreen::BootResumeWaiting() {
+    return !Settings("reader_boot").GetString("book").empty();
+}
+
 bool BookScreen::LoadBootResume() {
     Settings settings("reader_boot", true);
     s_boot_resume_path = settings.GetString("book");
@@ -186,6 +192,7 @@ bool BookScreen::PreparePowerOff() {
         if (!st.reader.session->SaveProgress()) {
             ESP_LOGE("BookBoot", "shutdown progress enqueue failed; retaining last saved position");
         }
+        ReaderPageKeep(true);  // Monoleaf: the book is opened again with this page
         path = st.reader.session->Info().path;
     }
     // Storage 串行队列先完成此前提交的 .pos 写入，再持久化具体书籍的恢复记录。
@@ -199,6 +206,10 @@ bool BookScreen::PreparePowerOff() {
                     ESP_LOGE("BookBoot", "shutdown resume record failed");
                 } else {
                     ESP_LOGI("BookBoot", "shutdown resume saved reader=%d", !path.empty());
+                }
+                {
+                    SdAccessPermit permit;
+                    SaveLastPage();  // Monoleaf: also of a book that was closed a moment ago
                 }
                 saved.store(2, std::memory_order_release);
             },

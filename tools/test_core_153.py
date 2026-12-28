@@ -36,7 +36,7 @@ assert "slot->lv.fallback = &slot->unicode" in font
 assert "slot->unicode.fallback = &slot->sd" in font
 assert "slot->unicode.static_bitmap = 0" in font
 assert "out->adv_w = ScaleUnicode(source.advance" in font
-assert "get_glyph(dsc->gid.index, kUnicodeSourceKey, 2" in font
+assert "PackGlyph(dsc->gid.index, kUnicodeSourceKey, 2" in font
 
 ui=(root/"ui/home/monoleaf_audiobooks.cc").read_text()
 play=ui.split("void Play(lv_event_t*){",1)[1].split("void SeekTo",1)[0]
@@ -116,7 +116,7 @@ for ch in "日語カเจ้า":
     arr="g"+str(cp)
     headers+=f"static const uint8_t {arr}[]={{"+",".join(map(str,raw[10:]))+"};\n"
     samples.append(f"case {cp}: *out={{{w},{h},{x},{y},{adv},{len(raw)-10},{arr}}}; return true;")
-headers+="static bool get_glyph(uint32_t cp,uint16_t key,uint16_t bpp,GlyphInfo* out){if(key!=(0x4000|30)||bpp!=2)return false; switch(cp){"+''.join(samples)+"default:return false;}}\n"
+headers+="static bool PackGlyph(uint32_t cp,uint16_t key,uint16_t bpp,GlyphInfo* out){if(key!=(0x4000|30)||bpp!=2)return false; switch(cp){"+''.join(samples)+"default:return false;}}\n"
 implementation=font[font.index("static constexpr uint16_t kUnicodeSourceSize"):font.index("static void EstimateMetrics")]
 main=r"""
 int main(){

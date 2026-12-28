@@ -746,7 +746,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(POWERED_OFF, "已关机", "Powered off")                                                                                                                                                \
     X(SETTINGS_TAB_THEME, "主题", "Theme")                                                                                                                                                 \
     X(SETTINGS_TAB_LANGUAGE, "语言", "Language")                                                                                                                                           \
-    X(SETTINGS_TAB_HAPTIC, "震动", "Haptic")                                                                                                                                               \
+    X(SETTINGS_TAB_HAPTIC, "震动", "Haptic")                                                                                                                                                  \
     X(SETTINGS_SMS_VIBRATION, "短信震动", "SMS vibration")                                                                                                                                 \
     X(SETTINGS_CHARGING_CURRENT, "充电电流", "Charge current")                                                                                                                             \
     X(SETTINGS_CHARGING_FAILED, "设置失败，请重试", "Could not apply setting. Try again.")                                                                                                 \
@@ -783,7 +783,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(SETTINGS_SCREEN_MARGIN_RIGHT, "右移", "Right")                                                                                                                                       \
     X(SETTINGS_SCREEN_FULL_REFRESH_COUNT, "全刷间隔", "Full refresh interval")                                                                                                                  \
     X(SETTINGS_SCREEN_FULL_REFRESH_HINT, "每隔指定次数刷新触发一次全刷", "Trigger a full refresh after the selected number of refreshes.")                                                                \
-    X(SETTINGS_SCREEN_PAGE_EFFECT, "翻页效果", "Page transition")                                                                                                                          \
+    X(SETTINGS_SCREEN_PAGE_EFFECT, "翻页效果", "Menu transition")                                                                                                                          \
     X(SETTINGS_SCREEN_PAGE_WIPE, "推白翻页", "White wipe")                                                                                                                                 \
     X(SETTINGS_SCREEN_PAGE_DIRECT, "直接刷新", "Direct refresh")                                                                                                                           \
     X(SETTINGS_SCREEN_REFRESH_TITLE, "刷新模式", "Refresh mode")                                                                                                                           \
@@ -1745,6 +1745,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WEB_FILEMAN_RELOAD, "重新加载", "Reload") \
     X(WEB_FILEMAN_ROOT_FOLDER, "根目录", "Root folder") \
     X(WEB_FILEMAN_UPLOAD_FILES, "上传文件", "Upload files") \
+    X(WEB_FILEMAN_UPLOAD_FOLDER, "上传文件夹", "Upload folder") \
     X(WEB_FILEMAN_NEW_FOLDER, "新建文件夹", "New folder") \
     X(WEB_FILEMAN_FOLDER_NAME, "文件夹名称", "Folder name") \
     X(WEB_FILEMAN_FOLDER, "文件夹", "Folder") \
@@ -1760,6 +1761,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WEB_FILEMAN_SAVE_TO, "保存到：", "Save to: ") \
     X(WEB_FILEMAN_SAVE_TO_2, "保存到", "Save to") \
     X(WEB_FILEMAN_CHOOSE_FILES, "选择文件", "Choose files") \
+    X(WEB_FILEMAN_CHOOSE_FOLDER, "选择文件夹", "Choose folder") \
     X(WEB_FILEMAN_NO_MORE_FOLDERS, "已到底~", "No more folders") \
     X(WEB_FILEMAN_OPERATION_FAILED_REFRESH_TO_CHECK_THEN_RETRY, "操作失败，请刷新确认后重试", "Operation failed. Refresh to check, then retry.") \
     X(WEB_FILEMAN_WAIT_FOR_THE_UPLOAD_TO_FINISH_BEFORE_DOWNLOADING, "上传期间暂不支持下载，请完成后重试", "Wait for the upload to finish before downloading.") \

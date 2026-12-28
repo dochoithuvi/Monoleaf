@@ -52,6 +52,8 @@ public:
     inline static std::map<std::string,int> data;
     inline static bool fail_ui_write=false;
     Settings(const char* ns, bool=false):ns_(ns){}
+    std::string GetString(const char*) {return {};}
+    void SetString(const char*,const std::string&) {}
     int GetInt(const char* key,int fallback=0) {
         auto it=data.find(ns_+"/"+key);
         return it==data.end()?fallback:it->second;

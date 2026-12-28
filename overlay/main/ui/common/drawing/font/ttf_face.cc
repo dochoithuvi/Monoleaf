@@ -10,9 +10,11 @@
 #include <optional>
 #include <string>
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 #include <sys/stat.h>
 #include "boards/common/storage/sd_access.h"
 #include "infra/diagnostics/firmware_memory.h"
+#include "infra/diagnostics/monoleaf_font_reads.h"
 #include "ttf_face.h"
 
 static constexpr size_t kReadBlock = 4096;  // 单个字体读窗口的字节数
@@ -73,7 +75,8 @@ static std::mutex source_mutex;
 static std::weak_ptr<TtfFaceFontSource> last_ui_source;
 // Monoleaf: the reader font and its fallback fonts (Latin, Thai, Japanese) are open together, so keep one shared
 // source per file instead of only the last one; otherwise reopening the reader font re-reads and re-caches it.
-static constexpr size_t kReaderSources = 4;
+// 1.7.6: also the fonts kept ready while the Fonts sheet is open.
+static constexpr size_t kReaderSources = 12;
 static std::weak_ptr<TtfFaceFontSource> reader_sources[kReaderSources];
 static size_t reader_source_next = 0;
 
@@ -106,9 +109,66 @@ static size_t ReadFileAt(FILE* file, size_t& position, size_t offset, uint8_t* b
     return got;
 }
 
+// Takes up to 2 MiB of PSRAM for the parts of the file that were read, less when memory is short, none when it is scarce.
+static void AllocateReadCache(TtfFaceFontSource& source, size_t cache_budget) {
+    constexpr size_t read_limit = kReadBlock * kReadBlocks;
+    constexpr size_t group = kReadBlock * kCacheWays;
+    const size_t file_budget = std::min({read_limit,
+                                       (source.size + group - 1) / group * group,
+                                       cache_budget / group * group});
+    const size_t budgets[] = {file_budget, std::min<size_t>(file_budget, 256 * 1024),
+                              std::min<size_t>(file_budget, 64 * 1024)};
+    size_t previous = 0;
+    for (size_t budget : budgets) {
+        if (budget == previous) {
+            continue;
+        }
+        previous = budget;
+        const size_t slots = budget / kReadBlock;
+        std::lock_guard<std::mutex> budget_lock(firmware_psram_budget_mutex);
+        if (!FirmwarePsramCanAllocate(budget + slots * sizeof(TtfFaceReadBlock))) {
+            continue;
+        }
+        source.bytes = static_cast<uint8_t*>(heap_caps_malloc(budget, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (source.bytes) {
+            source.blocks = static_cast<TtfFaceReadBlock*>(
+                heap_caps_malloc(slots * sizeof(TtfFaceReadBlock), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+            if (source.blocks) {
+                source.block_count = slots;
+                std::fill_n(source.blocks, slots, TtfFaceReadBlock{});
+                break;
+            }
+            ReleaseReadCache(source);
+        }
+    }
+}
+
+// Monoleaf: a font that is only kept ready has no open file (TtfParkFace). The first read it needs opens it again, if it is
+// still the same file on the same card. Caller holds source.mutex.
+static bool SameFile(const TtfFaceFontSource& source) {
+    struct stat info{};
+    return source.generation == SdAccessMountGeneration() && stat(source.path.c_str(), &info) == 0 &&
+           info.st_size == static_cast<off_t>(source.size) && info.st_mtime == source.modified;
+}
+
+static bool ReopenSource(TtfFaceFontSource& source) {
+    if (!SameFile(source)) {
+        return false;
+    }
+    source.file = std::fopen(source.path.c_str(), "rb");
+    source.position = SIZE_MAX;
+    if (source.file && !source.bytes && source.reclaimer) {
+        AllocateReadCache(source, FirmwarePsramCacheBudget(0));  // used from the next read on
+    }
+    return source.file != nullptr;
+}
+
 static size_t ReadFile(TtfFaceFontStream& stream, size_t offset, uint8_t* buffer, size_t count) {
     auto& source = *stream.source;
     if (!source.transient) {
+        if (!source.file && !ReopenSource(source)) {
+            return 0;
+        }
         return ReadFileAt(source.file, source.position, offset, buffer, count);
     }
     TtfFaceTransientRead single_read;
@@ -180,7 +240,12 @@ static unsigned long Read(FT_Stream stream, unsigned long offset, unsigned char*
                 source.blocks[slot].offset = SIZE_MAX;
                 source.blocks[slot].used = 0;
                 const size_t size = std::min(kReadBlock, source.size - base);
-                if (ReadFile(*owner, base, source.bytes + slot * kReadBlock, size) != size) {
+                const int64_t read_from_us = esp_timer_get_time();
+                const bool whole = ReadFile(*owner, base, source.bytes + slot * kReadBlock, size) == size;
+                font_reads::blocks.fetch_add(1, std::memory_order_relaxed);
+                font_reads::us.fetch_add(static_cast<uint32_t>(esp_timer_get_time() - read_from_us),
+                                         std::memory_order_relaxed);
+                if (!whole) {
                     FILE* file = owner->glyph_read ? owner->glyph_read->file : source.file;
                     if (file) {
                         std::clearerr(file);
@@ -208,6 +273,36 @@ static unsigned long Read(FT_Stream stream, unsigned long offset, unsigned char*
 
 static void Close(FT_Stream stream) {
     delete static_cast<TtfFaceFontStream*>(stream->descriptor.pointer);
+}
+
+bool TtfParkFace(FT_Face face) {
+    if (!face || !face->stream || face->stream->read != Read) {
+        return true;
+    }
+    const auto& shared = static_cast<TtfFaceFontStream*>(face->stream->descriptor.pointer)->source;
+    if (shared->transient) {
+        return true;
+    }
+    if (shared.use_count() > 1 || shared->modified == 0) {
+        return false;
+    }
+    auto& source = *shared;
+    std::lock_guard<std::mutex> lock(source.mutex);
+    if (source.file) {
+        std::fclose(source.file);
+        source.file = nullptr;
+        source.position = SIZE_MAX;
+        ReleaseReadCache(source);
+    }
+    return true;
+}
+
+bool TtfFaceIsCurrent(FT_Face face) {
+    if (!face || !face->stream || face->stream->read != Read) {
+        return true;
+    }
+    const auto& source = *static_cast<TtfFaceFontStream*>(face->stream->descriptor.pointer)->source;
+    return source.transient || SameFile(source);
 }
 
 TtfFaceGlyphReadScope::TtfFaceGlyphReadScope(FT_Face face) {
@@ -297,35 +392,7 @@ static std::shared_ptr<TtfFaceFontSource> OpenSource(const char* path, FT_Error*
         std::fclose(source->file);
         source->file = nullptr;
     }
-    constexpr size_t group = kReadBlock * kCacheWays;
-    const size_t file_budget = std::min({read_limit,
-                                       (source->size + group - 1) / group * group,
-                                       cache_budget / group * group});
-    const size_t budgets[] = {file_budget, std::min<size_t>(file_budget, 256 * 1024),
-                              std::min<size_t>(file_budget, 64 * 1024)};
-    size_t previous = 0;
-    for (size_t budget : budgets) {
-        if (budget == previous) {
-            continue;
-        }
-        previous = budget;
-        const size_t slots = budget / kReadBlock;
-        std::lock_guard<std::mutex> budget_lock(firmware_psram_budget_mutex);
-        if (!FirmwarePsramCanAllocate(budget + slots * sizeof(TtfFaceReadBlock))) {
-            continue;
-        }
-        source->bytes = static_cast<uint8_t*>(heap_caps_malloc(budget, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-        if (source->bytes) {
-            source->blocks = static_cast<TtfFaceReadBlock*>(
-                heap_caps_malloc(slots * sizeof(TtfFaceReadBlock), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-            if (source->blocks) {
-                source->block_count = slots;
-                std::fill_n(source->blocks, slots, TtfFaceReadBlock{});
-                break;
-            }
-            ReleaseReadCache(*source);
-        }
-    }
+    AllocateReadCache(*source, cache_budget);
     if (source->bytes) {
         source->reclaimer = new (std::nothrow) FirmwareCacheReclaimer(ReclaimReadCache, source.get());
         if (!source->reclaimer) {

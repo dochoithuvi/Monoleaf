@@ -1,3 +1,4 @@
+#include "infra/monoleaf_config.h"
 #include "ui/home/home_minimal.h"
 #include <algorithm>
 #include <cstring>
@@ -8,6 +9,7 @@
 #include "ui/apps/book/book_vk.h"
 #include "boards/common/storage/sd_access.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
 #include "ui/common/drawing/display_orient.h"
 #include "ui/common/drawing/font/ttf_convert.h"
 #include "ui/apps/assistant/assistant_screen.h"
@@ -26,6 +28,9 @@
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
+#include "ui/apps/book/reader/monoleaf_book_ready.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/settings/book_audiobook_ctrl.h"
 #include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
@@ -61,9 +66,6 @@ static bool CancelBookBatchForKey(const char* key) {
     const char* screen = VkKey_ActiveScreen();
     const auto& st = Book_State();
     if (std::strcmp(screen, kScreenBookshelf) == 0 && (st.shelf.shelf_multi || ShelfDeleteBusy())) {
-        if (st.shelf.reading_layout && std::strcmp(key, "vk_prev") == 0) {
-            return false;
-        }
         BookLvAsync([](void*) { OnShelfMultiCancel(nullptr); });
         return true;
     }
@@ -144,10 +146,15 @@ bool BookScreen::OnPageKey(const char* key_name, bool long_press) {
     if (long_press) {
         VkPageRepeatTryStart(key_name, BookPageRepeatStep);
     } else {
+        const int delta = std::strcmp(key_name, "vk_prev") == 0 ? -1 : 1;
         if (reader) {
             ReaderAutoTurnManualInput();
+            if (OpeningPageShown()) {
+                OpeningPageRemember(delta < 0 ? BookTapZoneAction::kPrev : BookTapZoneAction::kNext);
+                return true;
+            }
         }
-        BookPageRepeatStep(std::strcmp(key_name, "vk_prev") == 0 ? -1 : 1);
+        BookPageRepeatStep(delta);
     }
     return true;
 }
@@ -183,6 +190,14 @@ bool BookScreen::OnVkKey(const char* key_name) {
                 return true;
             }
             BookLvAsync(LeaveReaderToLibraryAsync);
+            return true;
+        }
+        if (OpeningPageShown()) {  // Monoleaf: turned as soon as the book is there
+            if (std::strcmp(key_name, "vk_prev") == 0) {
+                OpeningPageRemember(BookTapZoneAction::kPrev);
+            } else if (std::strcmp(key_name, "vk_next") == 0) {
+                OpeningPageRemember(BookTapZoneAction::kNext);
+            }
             return true;
         }
         if (st.reader.opening.load()) {
@@ -277,12 +292,15 @@ static bool s_ttf_return_after_standby = false;                   // 导入页�
 static std::optional<SdAccessTransaction> s_reader_standby_hold;  // 资源收尾完成前阻止 SD 卸卡
 
 void BookScreen::OnEnterStandby() {
+#if !METALIO_MINIMAL_UI
     BookAudiobookLeaveReader();
+#endif
     StopReaderAutoOrient();
     s_ttf_return_after_standby |= Book_State().ttf.ttf_mode != BookUiState::TtfMode::kNone;
     TtfPanelClose();
     CancelReadFontScan();
     CloseBookmarkMessage();
+    CloseDictionaryCard();
     ResetBookmarkSelection();
     PauseReadingTimeForStandby();
     auto& st = Book_State();
@@ -290,6 +308,8 @@ void BookScreen::OnEnterStandby() {
         return;
     }
     CancelReaderPageWork();
+    ReleaseSpareBookFonts();
+    st.reader.text_outdated = false;  // Monoleaf: the text is drawn again after waking up
     st.reader.standby_paused = true;
     s_reader_standby_hold.emplace();
     st.reader.layout_token.fetch_add(1);
@@ -313,7 +333,8 @@ void BookScreen::OnEnterStandby() {
 void BookScreen::PollStandbyWork() {
     BookApplyDeferredOpenResult();
     auto& st = Book_State();
-    if (st.reader.powering_off || !st.reader.standby_paused || ReaderWorkersBusy() || TtfConvertBusy()) {
+    if (st.reader.powering_off || !st.reader.standby_paused || ReaderWorkersBusy() || TtfConvertBusy() ||
+        SpareBookFontsBusy() || MonoleafBookGettingReady()) {
         return;
     }
     if (st.reader.deferred_cleanup) {
@@ -344,6 +365,7 @@ void BookScreen::PollStandbyWork() {
     }
     st.reader.standby_paused = st.reader.standby_detached = false;
     BookApplyDeferredOpenResult();
+    ResumeQueuedReaderOpen();
     const bool return_to_ttf = s_ttf_return_after_standby;
     s_ttf_return_after_standby = false;
     if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings && st.settings.reader_tab == 1) {
@@ -355,8 +377,10 @@ void BookScreen::PollStandbyWork() {
         return;
     }
     ResumeReadingTimeAfterStandby();
+    HomeMinimal_OnReaderAwake(st.reader.session->Info().path, st.reader.session->Title(), st.reader.session->Author());
     UpdateReadFooter();
-    if (DisplayUiSetOrient(ReaderDisplayOrient())) {
+    // Monoleaf: a page that lies on its side is on the panel again already, cleaned; it needs no second full refresh.
+    if (DisplayUiSetOrient(ReaderDisplayOrient()) && !EpdWakeFrameShown()) {
         if (auto* disp = LVAdapterDisplay::Instance()) {
             disp->RequestFullOnNextCommit();
         }
@@ -373,7 +397,9 @@ void BookScreen::PollStandbyWork() {
         }
         RequestSettingsSheetPaint();
     }
+#if !METALIO_MINIMAL_UI
     BookAudiobookMaybeResume();
+#endif
 }
 
 void BookScreen::OnResumeFromStandby() {

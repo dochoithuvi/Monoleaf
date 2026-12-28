@@ -9,6 +9,7 @@
 #include "business/conversation/conversation_controller.h"
 #include "business/conversation/conversation_presentation.h"
 #include "business/telephony/phone_call.h"
+#include "infra/monoleaf_config.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/power/standby_presentation.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
@@ -119,9 +120,11 @@ static void Execute(BindingKey key, BindingMask mask, bool long_press) {
         return;
     }
     if (Has(mask, BindingAction::Interrupt) && IsAiPage()) {
+#if !METALIO_MINIMAL_UI
         if (ConversationPresentation::IsActive()) {
             ConversationController::GetInstance().AbortSpeakingToIdle();
         }
+#endif
         return;
     }
     if (Has(mask, BindingAction::Back) && Has(mask, BindingAction::Previous)) {

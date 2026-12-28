@@ -33,7 +33,8 @@ const char* HomeMinimal_Text(const char* vi, const char* en, const char* zh);
 
 // Home short-click actions share the same map as the on-screen icons.
 bool HomeMinimal_HandleBottomKey(int index);
-lv_obj_t* HomeMinimal_CreateKeySettings();
+// Settings > Buttons: adds the three front keys and what each opens on Home.
+void HomeMinimal_BuildKeyRows(lv_obj_t* page);
 
 #include <string>
 // UI thread only; never reads SD during standby.
@@ -44,9 +45,31 @@ void HomeMinimal_ClearStandbyCover();
 void HomeMinimal_PinPowerOffCover(bool from_standby);
 bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
 void HomeMinimal_ClearPowerOffCover();
+// The title and author to show for a book, from memory only; the title is the file's name when nothing is known.
+void HomeMinimal_BookNames(const std::string& path,std::string& title,std::string& author);
+
+/**
+ * @brief At power-on, when the settings are read and before the display exists: a worker gets the cover of Home ready
+ *        while the panel, the touch controller and the charger are set up.
+ */
+void HomeMinimal_PrepareFirstCover();
+/**
+ * @brief UI task, at power-on only, before the first picture is drawn: wait at most `max_ms` for the cover of Home.
+ * @return true when Home has its cover, so that the first picture is the whole page.
+ */
+bool HomeMinimal_TakeFirstCover(int max_ms);
 
 // Call on UI task after reader first page is presented; no synchronous SD I/O.
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author);
+// UI task: a book is on screen again after a standby. Asks for its cover when there is none for the next standby.
+void HomeMinimal_OnReaderAwake(const std::string& path,const std::string& title,const std::string& author);
 
 // Home style defaults to Minimal; Classic preserves the previous Atelier layout.
 bool HomeMinimal_IsClassic();
+// One book: a single cover on Home, and a cover grid in the Library.
+bool HomeMinimal_IsOneBook();
+// UI task: the next Home asks for its cover again, at the size the new style shows.
+void HomeMinimal_OnStyleChanged();
+// UI task: the last book is ready to be opened; the first page of the Library is prepared next, without waiting for the
+// next look of the timer.
+void HomeMinimal_GetReadyNext();

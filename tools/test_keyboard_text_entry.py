@@ -37,10 +37,24 @@ assert "session->input_binary = false;" in active
 # 1.5.8: one panel update per key. The previous key is restored in the same update that lights the next one, and
 # only the last key of a burst switches back alone after a pause; a deleted key is forgotten.
 assert "lv_timer_create(UnlightKey, 260" not in kb
-assert "kKeyLitIdleMs = 600" in kb
+assert "kKeyLitIdleMs = 1500" in kb  # longer than the usual gap between two keys
 assert light.index("PaintKey(s_lit_key, false);") < light.index("PaintKey(btn, true);")
 assert "lv_obj_add_event_cb(btn, ForgetLitKey, LV_EVENT_DELETE, nullptr);" in kb
 assert "lv_timer_set_repeat_count(s_unlight_timer, 1);" in light
 # Tap offsets are summed and logged every 20 taps (diagnostic for the hit area).
 assert 'ESP_LOGI("Kbd", "taps=%d mean_dx=%ld mean_dy=%ld' in kb
+# Screens without a text area echo the text in a label. Labels are drawn with grey edges by default, and one grey pixel
+# makes the whole update use the slower grey waveform, so each of these labels is black/white too.
+for path, label in (("ui/home/monoleaf_library.cc", "s.search_text"), ("ui/home/monoleaf_opds_ui.cc", "s.search_text"),
+                    ("ui/home/monoleaf_opds_ui.cc", "s.values[i]"),
+                    ("ui/apps/settings/settings_kosync_tab.cc", "s_ui.edit_label")):
+    code = re.sub(r"\s+", "", (ROOT / path).read_text())
+    assert f"EpdSetContentRole({label},EpdContentRole::FastMonochrome);" in code, (path, label)
+# Every caller that passes no text area is in the list above.
+callers = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*.cc") if re.search(r"ScreenKeyboardCreate\([^,()]*,\s*nullptr", p.read_text())}
+assert callers == {"ui/home/monoleaf_library.cc", "ui/home/monoleaf_opds_ui.cc", "ui/apps/settings/settings_kosync_tab.cc"}, callers
+# A frame refused because the panel is busy is tried again on the next UI round, except while the screen is frozen.
+adapter = (ROOT / "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.cc").read_text()
+timer = adapter.split("static void DisplayRefreshTimer(", 1)[1].split("\n}", 1)[0]
+assert "if (!RenderDisplay(" in timer and "!s_freeze_updates.load(" in timer and "lv_timer_ready(timer);" in timer
 print("keyboard text entry ok")

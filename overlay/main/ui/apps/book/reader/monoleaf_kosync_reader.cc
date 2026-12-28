@@ -7,7 +7,8 @@
  *  - whenever Wi-Fi is already connected (for something else), at most once a minute: costs no extra radio time;
  *  - otherwise Wi-Fi is woken for it at most once every 15 minutes of reading, and only if pages were turned.
  * This also covers the automatic power-off after standby. A failed background push stops background pushes
- * until the next open; closing the book still pushes. A position that could not be sent goes out when Wi-Fi is next on.
+ * until the next open; closing the book still pushes. A position that could not be sent goes out when Wi-Fi is next on,
+ * also after the device was switched off, and an older one of another device does not move the book back meanwhile.
  *
  * Going back in a book sticks: the furthest position of this reading is noted, and a server that still answers it
  * does not move the book forward again.
@@ -24,6 +25,7 @@
 #include <esp_log.h>
 #include <lvgl.h>
 #include "business/reader/monoleaf_kosync.h"
+#include "sysmgmt/power/policy/power_policy.h"
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
@@ -48,6 +50,7 @@ struct OpenSync {
     bool retry_pending = false;
     bool retry_used = false;
     bool closing = false;
+    bool bookmarks_sent = false;  // handed over as they are now
 };
 OpenSync s_open;
 uint32_t s_revision = 0;
@@ -73,6 +76,24 @@ bool ReaderReady() {
            !st.reader.prefs_reopen_pending && !st.reader.layout_again;
 }
 
+/** Only where a request was made anyway, so it never wakes Wi-Fi by itself. The server gets what it does not know yet. */
+void SendBookmarks() {
+    const auto& st = Book_State();
+    if (s_open.bookmarks_sent || !KosyncSendsBookmarks(KosyncLoadConfig()) || !st.reader.session ||
+        !st.reader.session->IsOpen() || st.reader.session->Info().path != s_open.path) return;
+    // The chapter names are known once the book is counted through; a clipping is sent once and keeps what it got.
+    if (st.reader.session->StructurePending() && !s_open.closing) return;
+    // A record that could not be read is not a book without bookmarks: that would remove them on the server.
+    const auto& store = st.reader.session->BookmarkStore();
+    if (!store.Error().empty()) return;
+    try {
+        KosyncSendBookmarks(st.reader.session->DescribeBookmarks(store.Entries()));
+        s_open.bookmarks_sent = true;
+    } catch (const std::bad_alloc&) {
+        ESP_LOGI(kTag, "operation=send_bookmarks result=no_memory");
+    }
+}
+
 void ApplyPull(void* data) {
     std::unique_ptr<PullResult> result(static_cast<PullResult*>(data));
     auto& st = Book_State();
@@ -86,6 +107,7 @@ void ApplyPull(void* data) {
            s_revision==result->revision) s_open.retry_pending=true;
         return;
     }
+    if (!st.reader.opening.load()) SendBookmarks();
     if(!result->remote.found) return;
     if (result->remote.outdated || result->remote.same_device) {
         ESP_LOGI(kTag, "operation=auto_pull result=kept_local reason=%s remote=%d",
@@ -142,7 +164,7 @@ bool PositionChanged() {
     return !(path == s_open.path && (s_open.revision == s_revision || permille == s_open.baseline));
 }
 
-void PushCurrent(const char* reason, bool only_if_connected) {
+void PushCurrent(const char* reason, bool only_if_connected, bool power_off = false) {
     (void)reason;  // log label only
     TakePushFailure();
     if (!PositionChanged()) return;
@@ -157,7 +179,7 @@ void PushCurrent(const char* reason, bool only_if_connected) {
         KosyncNotePosition(path, permille, s_open.highest);
     }
     if (KosyncRequestPush(path, permille, chapter, [token](bool ok) { if (!ok) s_push_failed.store(token); },
-                          only_if_connected)) {
+                          only_if_connected, power_off)) {
         s_last_pushed_path = path;
         s_last_pushed_permille = permille;
         ESP_LOGI(kTag, "operation=push reason=%s permille=%d", reason, permille);
@@ -169,7 +191,10 @@ void OnPeriodicPush(lv_timer_t*) {
     if (s_periodic_paused || s_open.closing || !ReaderReady() || !PositionChanged()) return;
     const uint32_t since = lv_tick_elaps(s_last_push_ms);
     if (KosyncNetworkConnected()) {
-        if (since >= kOnlinePushGapMs) PushCurrent("online", true);
+        if (since >= kOnlinePushGapMs) {
+            PushCurrent("online", true);
+            SendBookmarks();
+        }
     } else if (since >= kWakePushGapMs) {
         PushCurrent("wake", false);
     }
@@ -191,6 +216,8 @@ void MonoleafKosyncOnReaderNavigation() {
     s_open.retry_pending=false;
 }
 
+void MonoleafKosyncOnBookmarksChanged() { s_open.bookmarks_sent = false; }
+
 void MonoleafKosyncOnBookOpened() {
     auto& st = Book_State();
     if (!st.reader.session || !st.reader.session->IsOpen()) return;
@@ -203,8 +230,13 @@ void MonoleafKosyncOnBookOpened() {
     s_periodic_paused = false;
     s_push_failed.store(0);
     StopPeriodicPush();
+}
+
+void MonoleafKosyncAskForPosition() {
+    if (s_open.closing || s_open.path.empty() || s_open.token != Book_State().reader.open_token.load()) return;
+    PowerPolicy::GetInstance().NotifyBookOpen(true);  // before the pull: its end decides when Wi-Fi may stop
     monoleaf_network::SetOnlineObserver(MonoleafKosyncOnNetworkReady);
-    if (SchedulePull(path,token,revision)) {  // sync is on and set up
+    if (SchedulePull(s_open.path, s_open.token, s_open.revision)) {  // sync is on and set up
         s_open.pulling = true;
         s_last_push_ms = lv_tick_get();
         s_periodic_timer = lv_timer_create(OnPeriodicPush, kCheckMs, nullptr);
@@ -230,6 +262,7 @@ void MonoleafKosyncOnNetworkReady() {
 
 void MonoleafKosyncOnBookClosing() {
     StopPeriodicPush();
+    PowerPolicy::GetInstance().NotifyBookOpen(false);
     if (s_open.pulling) {
         s_open.pulling=false;
         KosyncCancelPull();  // its answer is useless now and would hold up the upload
@@ -237,9 +270,13 @@ void MonoleafKosyncOnBookClosing() {
     s_open.closing=true;
     s_open.retry_pending=false;
     PushCurrent("close", false);
+    SendBookmarks();
 }
 
 void MonoleafKosyncOnPowerOff() {
     StopPeriodicPush();
-    PushCurrent("power_off", true);
+    // Runs on the power-off task, whose stack is in PSRAM: reading the settings from flash here restarts the device.
+    // Opening the book has loaded them; without them there is nothing to upload with.
+    if (!KosyncConfigLoaded()) return;
+    PushCurrent("power_off", true, true);
 }

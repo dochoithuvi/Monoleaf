@@ -36,6 +36,9 @@ public:
     /** @brief 在内部 RAM 栈的启动线程读取并消费关机续读记录 */
     static bool LoadBootResume();
 
+    /** @brief The device was switched off with a book open and will start with it. Reads NVS; consumes nothing. */
+    static bool BootResumeWaiting();
+
     /** @brief SD 就绪后恢复关机前的阅读页，无有效书籍时返回主页 */
     static lv_obj_t* CreateBootResume();
 

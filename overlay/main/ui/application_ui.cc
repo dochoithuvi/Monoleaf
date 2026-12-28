@@ -1,10 +1,13 @@
 #include <lvgl.h>
 #include <esp_log.h>
+#include <esp_timer.h>
+#include "infra/monoleaf_config.h"
 #include "sdkconfig.h"
 #include "config.h"
 #include "assets/lang_config.h"
 #include "assets/lang_app_store.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
 #include "ui/apps/app_store/app_store_screen.h"
 #include "ui/apps/assistant/assistant_screen.h"
 #include "ui/apps/cloud/cloud_screen.h"
@@ -21,6 +24,9 @@
 #include "business/reader/book_tap_zones.h"
 #include "business/wallpaper/wallpaper_active.h"
 #include "ui/common/drawing/font/ui_fonts.h"
+#include "ui/common/drawing/ui_theme.h"
+#include "ui/home/monoleaf_font_fallback.h"
+#include "ui/home/monoleaf_ui.h"
 #include "business/conversation/conversation_presentation.h"
 #include "ui/apps/settings/settings_test/settings_test_screens.h"
 #include "boards/common/board/board.h"
@@ -47,6 +53,7 @@
 #include "business/sms/sms_modem.h"
 #include "ui/home/home_screen.h"
 #include "ui/home/home_minimal.h"
+#include "ui/home/monoleaf_first_home.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/runtime/input/input_dispatch.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
@@ -55,6 +62,7 @@
 #include "business/telephony/phone_call.h"
 
 static constexpr const char* TAG = "ApplicationUi";
+static constexpr int kFirstCoverMs = 500;  // usually none: the cover is being decoded since the settings were read
 
 struct UiApplicationEntry {
     UiAppId id; // 内置应用标识
@@ -167,6 +175,18 @@ static void PollApplicationNavigation() {
     }
 }
 
+// Monoleaf: shown at once when the device starts into the last book. The power-off picture used to stay until the book was
+// laid out, a few seconds in which nothing told that the device was on.
+static lv_obj_t* CreateOpeningPage() {
+    auto* screen = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(screen, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(MlLabel(screen, kMlWordmark, MlText::Hero), LV_ALIGN_CENTER, 0, -MlD(18));
+    lv_obj_align(MlLabel(screen, "Opening your book", MlText::Body), LV_ALIGN_CENTER, 0, MlD(18));
+    return screen;
+}
+
 static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool cellular_hardware,
                                    DisplayUiScreenFactory& pending) {
     s_cellular_hardware = cellular_hardware;
@@ -174,6 +194,7 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
     if (!touch_ready) {
         return TouchMissingScreen::Create();
     }
+#if !METALIO_MINIMAL_UI
     if (AgingTestLoadBootState()) {
         if (defer_restore) {
             pending = SettingsTestAgingScreen::CreateBootResume;
@@ -181,11 +202,20 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
         }
         return SettingsTestAgingScreen::CreateBootResume();
     }
+#endif
     if (defer_restore && BookScreen::LoadBootResume()) {
         pending = BookScreen::CreateBootResume;
-        return lv_obj_create(nullptr);
+        return CreateOpeningPage();
     }
-    return HomeScreen::Create();
+    if (MonoleafFirstHomeDue()) {
+        return MonoleafCreateFirstHome();
+    }
+    lv_obj_t* home = HomeScreen::Create();
+    // Monoleaf: the first picture is the whole page. Without its cover a second refresh would bring it.
+    const int64_t from = esp_timer_get_time();
+    const bool cover = HomeMinimal_TakeFirstCover(kFirstCoverMs);
+    ESP_LOGI(TAG, "first home cover=%d waited=%dms", cover, static_cast<int>((esp_timer_get_time() - from) / 1000));
+    return home;
 }
 
 static bool IsPageWaveVisible() {
@@ -269,6 +299,9 @@ void UiLoadApplicationPreferences() {
     HapticIsEnabled();
     Wallpaper_HydrateFromNvsNow();
     BookHomeSnapshotHydrateFromNvs();
+    if (!BookScreen::BootResumeWaiting()) {  // else the book comes first; Home gets its cover after that
+        HomeMinimal_PrepareFirstCover();
+    }
     BlePageTurnerInit(PagerKey_Receive);
 }
 
@@ -287,6 +320,10 @@ void UiPrepareStandbyOverlay() {
     if (auto* display = LVAdapterDisplay::Instance()) {
         display->PrepareWallpaperOverlay();
     }
+}
+
+void UiShowCoveredPage(int64_t key_us) {
+    EpdShowWakeFrame(key_us);
 }
 
 void UiPauseStandbyApplications() {
@@ -320,6 +357,7 @@ void UiPauseWallpaperDecode(bool paused) {
 }
 
 void UiFinishStandbyResume() {
+    MlCardBackAfterSleep();
     UiPageLifecycle::NotifyPower(UiPagePowerEvent::FinishResume);
 }
 

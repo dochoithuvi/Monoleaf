@@ -201,9 +201,15 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
         lv_obj_set_width(detail, 0);
         lv_obj_set_flex_grow(detail, 1);
         MlLabel(detail, "CURRENTLY READING", MlText::Caps, LV_PCT(100));
-        const std::string title = TitleFromPath(path.c_str());
+        std::string title, author;
+        HomeMinimal_BookNames(path, title, author);
         auto* title_label = MlLabel(detail, title.c_str(), MlText::Title, LV_PCT(100), LV_LABEL_LONG_DOT);
-        lv_obj_set_height(title_label, MlD(48));
+        lv_obj_set_height(title_label, LV_SIZE_CONTENT);  // so that the author stands right below a short title
+        lv_obj_set_style_max_height(title_label, 2 * lv_font_get_line_height(MlFont(MlText::Title)), 0);
+        if (!author.empty()) {
+            auto* author_label = MlLabel(detail, author.c_str(), MlText::Meta, LV_PCT(100), LV_LABEL_LONG_DOT);
+            lv_obj_set_height(author_label, lv_font_get_line_height(MlFont(MlText::Meta)));
+        }
         BookSession::ProgressPeek peek{};
         const bool has = BookProgressCacheTryGet(path.c_str(), peek) && peek.progress_x10 >= 0;
         auto* row = MlRow(detail, 6);

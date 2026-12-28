@@ -16,6 +16,7 @@
 #include "infra/storage/sd_paths.h"
 #include "book_cover_sidecar.h"
 #include "business/reader/monoleaf_cover_memo.h"
+#include "business/reader/monoleaf_cover_tile.h"
 #include "book_library.h"
 #include "ebook_document.h"
 #include "epub_document.h"
@@ -94,6 +95,9 @@ bool BookCoverSidecarAdequate(const char* book_path, int need_w, int need_h) {
     int w = 0;
     int h = 0;
     if (!PeekRasterFileSize(sidecar, &w, &h)) {
+        return false;
+    }
+    if (!BookCoverLooksReal(w, h)) {
         return false;
     }
     if (std::strstr(sidecar, ".a2i1")) {
@@ -177,7 +181,7 @@ bool SaveBookCoverSidecar(const char* book_path) {
 }
 
 bool SaveBookCoverSidecarFromL8(const char* book_path, const RasterImage& l8) {
-    if (book_path == nullptr || book_path[0] == '\0' || l8.empty()) {
+    if (book_path == nullptr || book_path[0] == '\0' || l8.empty() || !BookCoverLooksReal(l8.width, l8.height)) {
         return false;
     }
     if (!IsUnderBooksDir(book_path)) {
@@ -201,6 +205,7 @@ bool SaveBookCoverSidecarFromL8(const char* book_path, const RasterImage& l8) {
         ESP_LOGW(TAG, "sidecar write failed bytes=%u", static_cast<unsigned>(file_bytes.size()));
         return false;
     }
+    MlCoverTileRemove(book_path);  // made from the cover before
     ESP_LOGD(TAG, "sidecar saved bytes=%u width=%u height=%u", static_cast<unsigned>(file_bytes.size()), l8.width,
              l8.height);
     return true;
@@ -220,6 +225,7 @@ void DeleteBookCoverSidecar(const char* book_path) {
         }
     };
     remove_cover(sidecar);
+    MlCoverTileRemove(book_path);
     // 灰阶屏升级过的书籍可能同时有两份缓存，云端替换整本书时一并作废。
     if (kGrayCover && !std::strstr(sidecar, ".a2i1")) {
         const auto legacy = SdDataBookPath(book_path, ".a2i1");
@@ -257,6 +263,7 @@ static bool LoadCoverFromDocument(BookInfo& info, RasterImage& auth_out, bool& u
         const bool ok = doc.DecodeCoverImageToL8(kCoverSidecarTargetW, kCoverSidecarTargetH, auth_out, abort);
         if (!ok) {
             auth_out.Reset();
+            unavailable = doc.CoverHref().empty();  // what it names is no cover
         }
         doc.Close();
         return ok;
@@ -277,7 +284,8 @@ static bool LoadCoverFromDocument(BookInfo& info, RasterImage& auth_out, bool& u
         const bool ok =
             doc.LoadCoverBytes(bytes) && !bytes.empty() && !(abort && abort->load()) &&
             DecodeImageToL8(bytes.data(), bytes.size(), kCoverSidecarTargetW, kCoverSidecarTargetH, auth_out,
-                            CoverLoadCancelled, const_cast<std::atomic<bool>*>(abort));
+                            CoverLoadCancelled, const_cast<std::atomic<bool>*>(abort)) &&
+            BookCoverLooksReal(auth_out.width, auth_out.height);
         if (!ok) {
             auth_out.Reset();
         }
@@ -332,6 +340,23 @@ static bool FitBookCover(RasterImage& source, int max_w, int max_h, RasterImage&
     const int half_w = std::max(step_x, binary ? dx : dx / 2);
     const int half_h = std::max(step_y, binary ? dy : dy / 2);
     out.pixels.resize(size_t(width) * height);
+    // Monoleaf: the weights of a column are the same in every row, and a source row counts for up to a few rows of the
+    // picture. Both are worked out once; the sums, and so the pixels, are those of adding up each pixel by itself.
+    struct Column { int first, count; unsigned span; };
+    std::vector<Column> columns(width);
+    std::vector<uint32_t> weights;
+    for (int x = 0; x < width; ++x) {
+        const int cx = source.width * (dx / 2) + (2 * x + 1 - width) * step_x;
+        const int left = std::max(0, cx - half_w);
+        const int right = std::min(source.width * dx, cx + half_w);
+        columns[x] = {left / dx, 0, static_cast<unsigned>(right - left)};
+        for (int sx = left / dx; sx * dx < right; ++sx) {
+            weights.push_back(std::min(right, (sx + 1) * dx) - std::max(left, sx * dx));
+            ++columns[x].count;
+        }
+    }
+    std::vector<uint32_t> last_row(width), sums(width);
+    int last_sy = -1;
     for (int y = 0; y < height; ++y) {
         if (abort && abort->load()) {
             out.Reset();
@@ -340,23 +365,25 @@ static bool FitBookCover(RasterImage& source, int max_w, int max_h, RasterImage&
         const int cy = source.height * (dy / 2) + (2 * y + 1 - height) * step_y;
         const int top = std::max(0, cy - half_h);
         const int bottom = std::min(source.height * dy, cy + half_h);
-        for (int x = 0; x < width; ++x) {
-            const int cx = source.width * (dx / 2) + (2 * x + 1 - width) * step_x;
-            const int left = std::max(0, cx - half_w);
-            const int right = std::min(source.width * dx, cx + half_w);
-            unsigned sum = 0;
-            for (int sy = top / dy; sy * dy < bottom; ++sy) {
-                const int rows = std::min(bottom, (sy + 1) * dy) - std::max(top, sy * dy);
+        std::fill(sums.begin(), sums.end(), 0);
+        for (int sy = top / dy; sy * dy < bottom; ++sy) {
+            const unsigned rows = std::min(bottom, (sy + 1) * dy) - std::max(top, sy * dy);
+            if (sy != last_sy) {
                 const auto* row = source.pixels.data() + size_t(sy) * source.width;
-                unsigned row_sum = 0;
-                for (int sx = left / dx; sx * dx < right; ++sx) {
-                    const int cols = std::min(right, (sx + 1) * dx) - std::max(left, sx * dx);
-                    row_sum += row[sx] * cols;
+                const uint32_t* weight = weights.data();
+                for (int x = 0; x < width; ++x) {
+                    uint32_t row_sum = 0;
+                    const auto* pixel = row + columns[x].first;
+                    for (int n = columns[x].count; n > 0; --n) row_sum += *pixel++ * *weight++;
+                    last_row[x] = row_sum;
                 }
-                sum += row_sum * rows;
+                last_sy = sy;
             }
-            const unsigned area = (right - left) * (bottom - top);
-            out.pixels[size_t(y) * width + x] = (sum + area / 2) / area;
+            for (int x = 0; x < width; ++x) sums[x] += last_row[x] * rows;
+        }
+        for (int x = 0; x < width; ++x) {
+            const unsigned area = columns[x].span * static_cast<unsigned>(bottom - top);
+            out.pixels[size_t(y) * width + x] = (sums[x] + area / 2) / area;
         }
     }
     out.width = width;
@@ -367,6 +394,31 @@ static bool FitBookCover(RasterImage& source, int max_w, int max_h, RasterImage&
     ESP_LOGW(TAG, "operation=scale_cover result=no_memory fallback=placeholder");
     out.Reset();
     return false;
+}
+
+bool BookCoverFitImage(RasterImage& source, int max_w, int max_h, RasterImage& out, ThumbnailFit fit) {
+    return max_w > 0 && max_h > 0 && !source.empty() && FitBookCover(source, max_w, max_h, out, fit, nullptr);
+}
+
+// 达到旁路尺寸上限或原图为二值时，重新提取无法提高分辨率。
+static bool SavedCoverIsEnough(const RasterImage& source, int max_w, int max_h, ThumbnailFit fit) {
+    const bool enough = fit == ThumbnailFit::Cover ? source.width >= max_w && source.height >= max_h
+                                                   : RasterCoversNeed(source.width, source.height, max_w, max_h);
+    return enough || source.width >= kCoverSidecarTargetW || source.height >= kCoverSidecarTargetH ||
+           !HasGrayPixels(source);
+}
+
+bool BookCoverLoadSaved(const char* book_path, int max_w, int max_h, RasterImage& out, ThumbnailFit fit,
+                        const std::atomic<bool>* abort) {
+    out.Reset();
+    char sidecar[SD_FILE_PATH_CAPACITY];
+    RasterImage source;
+    return kGrayCover && max_w > 0 && max_h > 0 && IsUnderBooksDir(book_path) &&
+           BuildSidecarPath(book_path, sidecar, sizeof(sidecar), true) && access(sidecar, R_OK) == 0 &&
+           DecodeImageFileToL8(sidecar, kCoverSidecarTargetW, kCoverSidecarTargetH, source, CoverLoadCancelled,
+                               const_cast<std::atomic<bool>*>(abort)) &&
+           !source.empty() && BookCoverLooksReal(source.width, source.height) && SavedCoverIsEnough(source, max_w, max_h, fit) &&
+           FitBookCover(source, max_w, max_h, out, fit, abort) && !out.empty();
 }
 
 bool BookCoverLoader_LoadBookDetailCover(BookInfo& info, int max_w, int max_h, RasterImage& out,
@@ -395,12 +447,10 @@ bool BookCoverLoader_LoadBookDetailCover(BookInfo& info, int max_w, int max_h, R
         if (in_library && BuildSidecarPath(info.path.c_str(), sidecar, sizeof(sidecar), true) &&
             access(sidecar, R_OK) == 0 &&
             decode(sidecar, kCoverSidecarTargetW, kCoverSidecarTargetH, source)) {
-            // 达到旁路尺寸上限或原图为二值时，重新提取无法提高分辨率。
-            const bool enough = fit == ThumbnailFit::Cover
-                                    ? source.width >= max_w && source.height >= max_h
-                                    : RasterCoversNeed(source.width, source.height, max_w, max_h);
-            if (enough || source.width >= kCoverSidecarTargetW || source.height >= kCoverSidecarTargetH ||
-                !HasGrayPixels(source)) {
+            if (!BookCoverLooksReal(source.width, source.height)) {
+                source.Reset();
+                DeleteBookCoverSidecar(info.path.c_str());  // saved by a version that took a line for a cover
+            } else if (SavedCoverIsEnough(source, max_w, max_h, fit)) {
                 return FitBookCover(source, max_w, max_h, out, fit, abort);
             }
         }

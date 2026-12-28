@@ -232,6 +232,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 </div>
 <div id="sheet" hidden><div class="card" id="card"></div></div>
 <input id="file" type="file" multiple hidden>
+<input id="folder" type="file" webkitdirectory multiple hidden>
 <script>
 let path = new URLSearchParams(location.search).get("path") || "/";
 const msg = document.getElementById("msg");
@@ -245,6 +246,9 @@ let sheetMode = "";
 let moveItem = null;
 let moveAt = "/";
 let uploadAt = "/";
+let folderUpload = false;
+// A phone has no folder to choose, though its browser may know the attribute.
+const canPickFolder = "webkitdirectory" in document.createElement("input") && !!window.matchMedia && matchMedia("(pointer: fine)").matches;
 let seq = 0;
 const queue = [];
 let pumping = false;
@@ -359,11 +363,13 @@ function op(icon, label, id, danger) {
 function openAdd() {
   if (deleting) return;
   sheetMode = "add";
-  openCard('<div class="ops">' + op(ICO.up, "@@WEB_FILEMAN_UPLOAD_FILES@@", "act-upload") + op(ICO.mk, "@@WEB_FILEMAN_NEW_FOLDER@@", "act-mkdir") + "</div>");
+  openCard('<div class="ops">' + op(ICO.up, "@@WEB_FILEMAN_UPLOAD_FILES@@", "act-upload") + (canPickFolder ? op(ICO.up, "@@WEB_FILEMAN_UPLOAD_FOLDER@@", "act-folder") : "") + op(ICO.mk, "@@WEB_FILEMAN_NEW_FOLDER@@", "act-mkdir") + "</div>");
   document.getElementById("act-upload").onclick = function () {
     if (autoClass) { closeSheet(); document.getElementById("file").click(); }
-    else openUploadPick();
+    else openUploadPick(false);
   };
+  // A folder keeps its shape, so it always goes to one place; with auto sort on, that is the books unless a folder is open.
+  if (canPickFolder) document.getElementById("act-folder").onclick = function () { openUploadPick(true); };
   document.getElementById("act-mkdir").onclick = openMkdir;
 }
 function openMkdir() {
@@ -476,8 +482,9 @@ async function paintMove() {
   });
 }
 function childPath(dir, name) { return dir === "/" ? "/" + name : dir + "/" + name; }
-function openUploadPick() {
-  uploadAt = path;
+function openUploadPick(folder) {
+  folderUpload = folder;
+  uploadAt = folder && autoClass && path === "/" ? CLASS_DIR.epub : path;
   sheetMode = "updest";
   paintUploadPick();
 }
@@ -507,12 +514,12 @@ function fillUploadCrumb(el) {
 }
 async function paintUploadPick() {
   if (sheetMode !== "updest") return;
-  openCard('<div class="savehead"><span class="stitle">@@WEB_FILEMAN_SAVE_TO_2@@</span><nav id="up-where"></nav></div><div id="up-dirs" class="savebox loading"><i class="ring"></i><span>@@WEB_FILEMAN_LOADING@@</span></div><div class="pair"><button type="button" id="up-back">@@WEB_FILEMAN_CANCEL@@</button><button type="button" class="go" id="up-pick">@@WEB_FILEMAN_CHOOSE_FILES@@</button></div>');
+  openCard('<div class="savehead"><span class="stitle">@@WEB_FILEMAN_SAVE_TO_2@@</span><nav id="up-where"></nav></div><div id="up-dirs" class="savebox loading"><i class="ring"></i><span>@@WEB_FILEMAN_LOADING@@</span></div><div class="pair"><button type="button" id="up-back">@@WEB_FILEMAN_CANCEL@@</button><button type="button" class="go" id="up-pick">' + (folderUpload ? "@@WEB_FILEMAN_CHOOSE_FOLDER@@" : "@@WEB_FILEMAN_CHOOSE_FILES@@") + '</button></div>');
   card.classList.add("savepick");
   document.getElementById("up-back").onclick = closeSheet;
   fillUploadCrumb(document.getElementById("up-where"));
   document.getElementById("up-pick").disabled = true;
-  document.getElementById("up-pick").onclick = function () { document.getElementById("file").click(); };
+  document.getElementById("up-pick").onclick = function () { document.getElementById(folderUpload ? "folder" : "file").click(); };
   let data;
   try {
     const r = await fetch("/api/files?path=" + enc(uploadAt));
@@ -973,12 +980,14 @@ async function pump() {
       paintUploads();
       try {
         await requireSpace(job.file.size, job);
+        if (job.base) await makeFolders(job.base, job.dest);
         if (job.status === "cancel") continue;
         await websocketUpload(job);
         if (job.status === "up" || job.status === "saving") job.status = "done";
         if (job.dest === path) load();
       } catch (e) {
         if (job.status !== "cancel") {
+          knownFolders.clear();
           job.status = "fail";
           job.err = (e && e.message) || "@@WEB_FILEMAN_UPLOAD_FAILED@@";
         }
@@ -989,6 +998,56 @@ async function pump() {
     pumping = false;
     paintUploads();
   }
+}
+async function readFolder(dir) {
+  const r = await fetch("/api/files?path=" + enc(dir));
+  if (!r.ok) throw Error(await r.text());
+  return await r.json();
+}
+// Whether data, the list of parent, has the folder name. The device answers a missing folder like a broken one, so the
+// parent is asked. Upper and lower case do not tell two names apart on the card.
+async function hasFolder(data, parent, name) {
+  const same = (data.items || []).filter(function (it) { return it.name.toLowerCase() === name.toLowerCase(); })[0];
+  if (same && !same.dir) throw Error("@@WEB_FILEMAN_AN_ITEM_WITH_THIS_NAME_ALREADY_EXISTS_HERE@@" + childPath(parent, name));
+  if (same || !data.truncated) return !!same;
+  return (await fetch("/api/files?path=" + enc(childPath(parent, name)))).ok;
+}
+let knownFolders = new Set();
+// Creates what is missing of dest below base, the outer folder first: the device makes one level per request.
+async function makeFolders(base, dest) {
+  let at = base;
+  for (const name of dest.slice(base.length).split("/").filter(Boolean)) {
+    const parent = at;
+    at = childPath(parent, name);
+    if (knownFolders.has(at)) continue;
+    if (!await hasFolder(await readFolder(parent), parent, name)) {
+      const made = await fetch("/mkdir", {method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"path=" + enc(parent) + "&name=" + enc(name)});
+      if (!made.ok) throw Error(at + ": " + await made.text());
+      if (parent === path) load();
+    }
+    knownFolders.add(at);
+  }
+}
+// The list of dest, at or below base; null when it is not there yet. lists keeps what was read.
+async function listBelow(base, dest, lists) {
+  if (dest in lists) return lists[dest];
+  if (dest !== base) {
+    const parent = parentOf(dest), above = await listBelow(base, parent, lists);
+    if (!above || !await hasFolder(above, parent, dest.slice(dest.lastIndexOf("/") + 1))) return lists[dest] = null;
+  }
+  return lists[dest] = await readFolder(dest);
+}
+// Where a file of a chosen folder goes: null when it is left out, else {dest, error}.
+function folderPlace(file, base) {
+  const parts = (file.webkitRelativePath || file.name).split("/").filter(Boolean);
+  if (parts.some(function (part) { return part[0] === "."; }) || /^thumbs\.db$/i.test(file.name)) return null;
+  let dest = base;
+  for (const part of parts.slice(0, -1)) {
+    const error = nameError(part, dest);
+    if (error) return {dest: "", error: part + ": " + error};
+    dest = childPath(dest, part);
+  }
+  return {dest: dest, error: nameError(file.name, dest)};
 }
 function splitName(name) {
   const i = name.lastIndexOf(".");
@@ -1006,8 +1065,8 @@ function numberedName(name, dest) {
   }
   return candidate;
 }
-function pushJob(file, name, replace, dest) {
-  const job = {id: ++seq, file: file, name: name, dest: dest, status: "wait", loaded: 0, total: file.size || 0, speed: 0, err: "", replace: !!replace};
+function pushJob(file, name, replace, dest, base) {
+  const job = {id: ++seq, file: file, name: name, dest: dest, base: base || "", status: "wait", loaded: 0, total: file.size || 0, speed: 0, err: "", replace: !!replace};
   queue.push(job);
   return job;
 }
@@ -1025,7 +1084,7 @@ function applyConflict(kind, all) {
       const error = nameError(name,item.dest);
       if (error) { paintConflict(); say(error + "@@WEB_FILEMAN_SKIP_THIS_FILE_OR_CANCEL_AND_SHORTEN_ITS_NAME@@",true); return; }
       takenNames.add(nameKey(item.dest,name));
-      pushJob(item.file,name,kind === "replace",item.dest);
+      pushJob(item.file,name,kind === "replace",item.dest,item.base);
     }
     conflicts.shift();
   }
@@ -1075,21 +1134,34 @@ function classDest(name) {
   if (i <= 0 || i === name.length - 1) return "";
   return CLASS_DIR[name.slice(i + 1).toLowerCase()] || "";
 }
+// Auto sort leaves a file in the open folder when that is the place for its type, or a folder in it (an author, a series).
+function sortDest(name) {
+  const dest = classDest(name), root = dest.toLowerCase(), at = path.toLowerCase();
+  return dest && (at === root || at.startsWith(root + "/")) ? path : dest;
+}
 function setAutoClass(on) {
   autoClass = !!on;
   document.getElementById("autoclass").setAttribute("aria-checked", autoClass ? "true" : "false");
   document.getElementById("autoclass-note").hidden = !autoClass;
   try { localStorage.setItem("fileman-autoclass", autoClass ? "1" : "0"); } catch (e) {}
 }
-async function enqueue(files) {
+async function enqueue(files, folder) {
   if (deleting || enqueuing || checkingSpace || conflicts.length) { say("@@WEB_FILEMAN_FINISH_THE_CURRENT_OPERATION_FIRST@@", true); return; }
   enqueuing = true;
   try {
     const skipped = [];
     const groups = {};
     const invalid = [];
-    files.forEach(function (f) {
-      const dest = autoClass ? classDest(f.name) : (uploadAt || path);
+    const base = folder ? uploadAt || path : "";
+    const refused = [];
+    if (folder) files.forEach(function (f) {
+      const place = folderPlace(f, base);
+      if (!place) return;
+      if (place.error) { refused.push({file: f, error: place.error}); return; }
+      (groups[place.dest] = groups[place.dest] || []).push(f);
+    });
+    else files.forEach(function (f) {
+      const dest = autoClass ? sortDest(f.name) : (uploadAt || path);
       if (!dest) { skipped.push(f); return; }
       const error = nameError(f.name, dest);
       if (error) { invalid.push(f.name + "：" + error); return; }
@@ -1102,19 +1174,23 @@ async function enqueue(files) {
       job.status = "fail";
       job.err = "@@WEB_FILEMAN_UNSUPPORTED_FILE_TYPE_CANNOT_AUTO_SORT_THIS_FILE@@";
     });
+    // One name that does not fit must not hold back the rest of a folder: it is listed as failed, with its reason.
+    refused.forEach(function (item) {
+      const job = pushJob(item.file, item.file.webkitRelativePath || item.file.name, false, "");
+      job.status = "fail";
+      job.err = item.error;
+    });
     takenNames = new Set(queue.filter(j => j.dest && j.status !== "cancel").map(j => nameKey(j.dest,j.name)));
     const dests = Object.keys(groups);
     if (!dests.length) { finishConflicts(); return; }
     const bytes = Object.values(groups).flat().reduce((n,listFile) => n + listFile.size,0);
     try { await requireSpace(bytes); } catch(e) { say(e.message || "@@WEB_FILEMAN_CAPACITY_CHECK_FAILED@@",true); return; }
-    const listings = {};
+    const listings = {}, below = {};
     for (let i = 0; i < dests.length; i++) {
       const dest = dests[i];
       let names;
       try {
-        const r = await fetch("/api/files?path=" + enc(dest));
-        if (!r.ok) { say(await r.text(), true); return; }
-        const data = await r.json();
+        const data = folder ? await listBelow(base, dest, below) || {} : await readFolder(dest);
         if (data.truncated) throw Error("@@WEB_FILEMAN_FOLDER_LISTING_IS_INCOMPLETE_CHOOSE_ANOTHER_FOLDER_AND_RETRY@@");
         names = new Set((data.items || []).map(function (it) { return it.name; }));
       } catch (e) {
@@ -1130,10 +1206,10 @@ async function enqueue(files) {
       const names = listings[dest];
       names.forEach(function (n) { takenNames.add(nameKey(dest, n)); });
       groups[dest].forEach(function (f) {
-        if (takenNames.has(nameKey(dest, f.name))) conflicts.push({file: f, dest: dest});
+        if (takenNames.has(nameKey(dest, f.name))) conflicts.push({file: f, dest: dest, base: base});
         else {
           takenNames.add(nameKey(dest, f.name));
-          pushJob(f, f.name, false, dest);
+          pushJob(f, f.name, false, dest, base);
         }
       });
     });
@@ -1228,6 +1304,11 @@ document.getElementById("file").onchange = function () {
   const files = Array.prototype.slice.call(this.files);
   this.value = "";
   if (files.length) enqueue(files);
+};
+document.getElementById("folder").onchange = function () {
+  const files = Array.prototype.slice.call(this.files);
+  this.value = "";
+  if (files.length) enqueue(files, true);
 };
 const ICON_SUN = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2L19 19M19 5l-1.8 1.8M6.8 17.2L5 19"/></svg>';
 const ICON_MOON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M15.5 3.2a8.2 8.2 0 1 0 5.3 12.6A7 7 0 0 1 15.5 3.2z"/></svg>';

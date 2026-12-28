@@ -10,12 +10,15 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <zlib.h>
 #include "sysmgmt/power/policy/power_policy.h"
 #include "infra/tasks/task_create.h"
 #include "boards/common/display/epdiy/epd_highlevel.h"
 #include "boards/common/display/epdiy/epdiy.h"
 #include "boards/common/display/epdiy/waveforms/my_waveform.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
+#include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
+#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
 #include "boards/common/bus/flash_access.h"
 #include "boards/common/display/epdiy/panel/epd_board_adapter.h"
 #include "boards/common/display/frontlight.h"
@@ -35,6 +38,8 @@
 #include "sysmgmt/update/update_presentation.h"
 #include "config.h"
 #include "epd_text_entry.h"
+#include "display_setup.h"
+#include "monoleaf_start_leaf_picture.h"
 #include "infra/monoleaf_perf.h"
 
 extern "C" {
@@ -55,9 +60,14 @@ struct EpdRefreshGrayRefresh {
 };
 
 static uint8_t *render_fb, *pending_fb, *effect_fb;
-static uint8_t* effect_source_fb;
-static EpdRippleColumn* ripple_columns;
 static size_t fb_bytes;
+// Monoleaf: the page that standby covers (monoleaf_wake_frame.h). All of this belongs to the mailbox lock.
+enum class WakeFrame : uint8_t { None, Kept, Shown };
+static uint8_t* wake_fb;
+static WakeFrame wake_frame = WakeFrame::None;
+static int wake_orient;
+static bool wake_reader_aa;
+static int64_t pending_wake_us;  // the key that ended standby, with the first picture after it
 static SemaphoreHandle_t mailbox;
 static TaskHandle_t worker;
 static std::atomic<int> refresh_profile{BOARD_REFRESH_PROFILE_DEFAULT};
@@ -344,7 +354,13 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
         const int64_t power_up_begin = esp_timer_get_time();
         epd_poweron();
         panel_powered = true;
-        mlperf::Record(mlperf::Stat::EpdPowerUp, esp_timer_get_time() - power_up_begin);
+        const int64_t power_up_us = esp_timer_get_time() - power_up_begin;
+        mlperf::Record(mlperf::Stat::EpdPowerUp, power_up_us);
+        // A power-on that was tried again (100 ms apart) otherwise leaves only the failed try in the log.
+        if (power_up_us >= 100 * 1000) {
+            ESP_LOGW(TAG, "panel power-on result=%s ms=%lld", epd_board_adapter_pmic_ok() ? "ok" : "failed",
+                     static_cast<long long>(power_up_us / 1000));
+        }
     }
     const int64_t scan_begin = esp_timer_get_time();
     if (startup_frame) {
@@ -440,6 +456,7 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
     last_mode.store(mode);
     const auto elapsed = esp_timer_get_time() - start;
     mlperf::Record(mlperf::Stat::EpdTotal, esp_timer_get_time() - guard_begin);
+    mlperf::g_refreshes.fetch_add(1, std::memory_order_relaxed);
     last_ms.store(elapsed / 1000);
     ++updates;
     if (result != EPD_DRAW_SUCCESS) {
@@ -474,58 +491,22 @@ static EpdDrawError FullRefreshBeforeFrame(EpdiyHighlevelState* hl) {
 
 static void Transition(EpdiyHighlevelState* hl, int direction, EpdEffect selected_effect, int orient = 0,
                        bool gray = false, bool reader_aa = false) {
-    if (!effect_fb || !direction || selected_effect == EpdEffect::None || state_unknown || gray_on_panel ||
-        pattern == static_cast<int>(EpdPattern::Gray)) {
-        return;
-    }
-    const bool ripple = selected_effect == EpdEffect::Ripple;
-    if (ripple && (!effect_source_fb || !ripple_columns)) {
+    // Monoleaf: Ripple was tried on the device and taken out of the settings in 1.8.3. Its buffer holds the wake frame now.
+    if (!effect_fb || !direction || selected_effect == EpdEffect::None || selected_effect == EpdEffect::Ripple ||
+        state_unknown || gray_on_panel || pattern == static_cast<int>(EpdPattern::Gray)) {
         return;
     }
     uint8_t* target = hl->front_fb;
-    const auto logical = EpdPageLogicalPoint(0, 0, epd_width(), epd_height(), orient);
-    const bool landscape = orient == 1 || orient == 2;
-    const int origin_x = (landscape ? DISPLAY_CONTENT_TOP_INSET : DISPLAY_CONTENT_LEFT_INSET) + DisplayUiOffsetX();
-    const int origin_y = (landscape ? DISPLAY_CONTENT_LEFT_INSET : DISPLAY_CONTENT_TOP_INSET) + DisplayUiOffsetY();
-    const int left = std::clamp(origin_x, 0, logical.width);
-    const int top = std::clamp(origin_y, 0, logical.height);
-    const int width =
-        std::clamp(origin_x + (landscape ? DisplayUiContentH() : DisplayUiContentW()), 0, logical.width) - left;
-    const int height =
-        std::clamp(origin_y + (landscape ? DisplayUiContentW() : DisplayUiContentH()), 0, logical.height) - top;
-    if (ripple) {
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        // The physical back frame changes after every update. Sample a frozen old
-        // page so a moving lens never magnifies an already warped frame.
-        memcpy(effect_source_fb, hl->back_fb, fb_bytes);
-    }
-    const int frames = ripple ? kEpdRippleSteps : 2;
-    const int64_t animation_start = esp_timer_get_time();
-    int64_t previous_frame_us = 0;
-    for (int step = 1; step <= frames; ++step) {
+    for (int step = 1; step <= 2; ++step) {
         if (stop_test.load()) {
             break;
         }
-        // A slow panel must not queue all intermediate frames ahead of the page.
-        if (ripple && step > 1 && esp_timer_get_time() - animation_start + previous_frame_us > kEpdRippleBudgetUs) {
-            break;
-        }
-        const int64_t frame_start = esp_timer_get_time();
-        const auto wave = EpdMakeRippleFrame(width, height, direction, step);
-        if (ripple) {
-            EpdComposeRippleFrame(effect_fb, effect_source_fb, target, ripple_columns, wave, left, top, epd_width(),
-                                  epd_height(), orient);
-        } else {
-            EpdComposePageFrame(effect_fb, hl->back_fb, target, epd_width(), epd_height(), orient, direction, step);
-        }
+        EpdComposePageFrame(effect_fb, hl->back_fb, target, epd_width(), epd_height(), orient, direction, step);
         hl->front_fb = effect_fb;
         // The caller always draws the final page and closes the power session.
         auto result = Draw(hl, gray ? MODE_GL16 : MODE_DU, false, false, true, EpdRefreshPageDraw::None, orient,
                            {reader_aa});
         hl->front_fb = target;
-        previous_frame_us = esp_timer_get_time() - frame_start;
         if (result != EPD_DRAW_SUCCESS) {
             break;
         }
@@ -561,6 +542,7 @@ static void Worker(void*) {
         bool scrolling = false, scroll_settle = false, reader_aa = false, full_gc = false, equalize_black = false;
         int turn = 0, orient = 0;
         uint32_t sequence = consumed;
+        int64_t wake_us = 0;
         int frame_error = 0;
         EpdRefreshTestJob job{};
         xSemaphoreTake(mailbox, portMAX_DELAY);
@@ -595,6 +577,8 @@ static void Worker(void*) {
             pending_screen_change = 0;
             pending_full = pending_light = false;
             pending_turn = 0;
+            wake_us = pending_wake_us;
+            pending_wake_us = 0;
             frame = true;
         }
         if (test_pending) {
@@ -801,6 +785,11 @@ static void Worker(void*) {
                 if (light) {
                     Frontlight::GetInstance().RestoreBrightness();
                 }
+                if (wake_us) {
+                    const int64_t took_us = esp_timer_get_time() - wake_us;
+                    mlperf::Record(mlperf::Stat::TapWake, took_us);
+                    ESP_LOGI("MlPerf", "wake key to picture=%dms", static_cast<int>(took_us / 1000));
+                }
             }
             frame_error = result;
         }
@@ -918,14 +907,11 @@ bool EpdRefreshInit() {
     render_fb = static_cast<uint8_t*>(heap_caps_aligned_alloc(16, fb_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     pending_fb = static_cast<uint8_t*>(heap_caps_aligned_alloc(16, fb_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     effect_fb = static_cast<uint8_t*>(heap_caps_aligned_alloc(16, fb_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    // One immutable old page plus a small column table, allocated once.
-    const size_t column_bytes = std::max(epd_width(), epd_height()) * sizeof(EpdRippleColumn);
-    effect_source_fb = static_cast<uint8_t*>(
-        heap_caps_aligned_alloc(16, fb_bytes + column_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (effect_source_fb) {
-        ripple_columns = reinterpret_cast<EpdRippleColumn*>(effect_source_fb + fb_bytes);
-    } else {
-        ESP_LOGW(TAG, "vertical ripple disabled: no source-frame memory");
+    // Allocated once: standby begins with a wallpaper in memory, which is no time to look for this much. Without it the
+    // page is drawn after the card is mounted, as before.
+    wake_fb = static_cast<uint8_t*>(heap_caps_aligned_alloc(16, fb_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!wake_fb) {
+        ESP_LOGW(TAG, "wake frame disabled: no memory");
     }
     mailbox = xSemaphoreCreateMutex();
     if (!render_fb || !pending_fb || !mailbox) {
@@ -955,6 +941,11 @@ uint32_t EpdSubmit(bool full, bool stream, bool restore_light, bool details) {
         ++coalesced;
     }
     memcpy(pending_fb, render_fb, fb_bytes);
+    if (wake_frame == WakeFrame::Shown) {
+        wake_frame = WakeFrame::None;  // from here on the panel shows what is drawn
+    } else if (restore_light) {
+        pending_wake_us = mlperf::g_wake_us.load(std::memory_order_relaxed);
+    }
     pending_full |= full;
     pending_stream = stream;
     pending_light |= restore_light;
@@ -972,7 +963,8 @@ uint32_t EpdSubmit(bool full, bool stream, bool restore_light, bool details) {
     if (replace_content || (screen_change & kScreenChange)) {
         navigation_pending.store(false, std::memory_order_release);
     }
-    pending_at = esp_timer_get_time();
+    // Monoleaf: a page that has everything it shows has no updates to be merged with.
+    pending_at = frame_hold::TakeWhole() ? 0 : esp_timer_get_time();
     const int turn = next_turn.exchange(0);
     if (turn) {
         pending_turn = turn;
@@ -982,6 +974,72 @@ uint32_t EpdSubmit(bool full, bool stream, bool restore_light, bool details) {
     xSemaphoreGive(mailbox);
     xTaskNotifyGive(worker);
     return seq;
+}
+
+void EpdKeepWakeFrame() {
+    if (!worker || !wake_fb) {
+        return;
+    }
+    xSemaphoreTake(mailbox, portMAX_DELAY);
+    memcpy(wake_fb, render_fb, fb_bytes);
+    wake_orient = DisplayUiGetOrient();
+    wake_reader_aa = EpdReaderAaEnabled();
+    wake_frame = WakeFrame::Kept;
+    xSemaphoreGive(mailbox);
+}
+
+void EpdDropWakeFrame() {
+    if (!worker) {
+        return;
+    }
+    xSemaphoreTake(mailbox, portMAX_DELAY);
+    if (wake_frame == WakeFrame::Kept) {
+        wake_frame = WakeFrame::None;
+    }
+    xSemaphoreGive(mailbox);
+}
+
+bool EpdShowWakeFrame(int64_t key_us) {
+    if (!worker) {
+        return false;
+    }
+    xSemaphoreTake(mailbox, portMAX_DELAY);
+    const bool kept = wake_frame == WakeFrame::Kept;
+    if (kept) {
+        if (submitted != completed.load()) {
+            ++coalesced;
+        }
+        memcpy(pending_fb, wake_fb, fb_bytes);
+        pending_stream = pending_scroll = pending_scroll_settle = pending_details = false;
+        pending_reader_aa = wake_reader_aa;
+        pending_turn = 0;
+        pending_orient = wake_orient;
+        // The same request as WakeEpdFromStandby() makes for a page that is drawn anew.
+        EpdRequestScreenChange(true);
+        pending_screen_change |= next_screen_change.exchange(0);
+        navigation_pending.store(false, std::memory_order_release);
+        pending_at = 0;  // no updates to be merged with
+        pending_wake_us = key_us;
+        ++submitted;
+        wake_frame = WakeFrame::Shown;
+    }
+    xSemaphoreGive(mailbox);
+    if (kept) {
+        xTaskNotifyGive(worker);
+        ESP_LOGI("MlPerf", "wake key to kept page ready for the panel=%dms",
+                 static_cast<int>((esp_timer_get_time() - key_us) / 1000));
+    }
+    return kept;
+}
+
+bool EpdWakeFrameShown() {
+    if (!worker) {
+        return false;
+    }
+    xSemaphoreTake(mailbox, portMAX_DELAY);
+    const bool shown = wake_frame == WakeFrame::Shown;
+    xSemaphoreGive(mailbox);
+    return shown;
 }
 
 bool EpdWait(uint32_t sequence, uint32_t timeout_ms) {
@@ -1000,6 +1058,40 @@ bool EpdWait(uint32_t sequence, uint32_t timeout_ms) {
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     return last_error.load() == 0;
+}
+
+static uint32_t start_leaf_sequence;  // main task only, 0 = not shown
+
+bool DisplaySetup_ShowStartLeaf() {
+    using namespace start_leaf;
+    const int64_t begin = esp_timer_get_time();
+    if (start_leaf_sequence || !EpdRefreshInit() || !render_fb) {
+        return false;
+    }
+    static_assert((kX & 1) == 0 && (kW & 1) == 0);
+    constexpr size_t kBytes = static_cast<size_t>(kW / 2) * kH;
+    if (kX + kW > epd_width() || kY + kH > epd_height()) {
+        return false;
+    }
+    auto* picture = static_cast<uint8_t*>(heap_caps_malloc(kBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    uLongf size = kBytes;
+    const bool ok = picture && uncompress(picture, &size, kData, sizeof(kData)) == Z_OK && size == kBytes;
+    if (ok) {
+        const int row = epd_width() / 2;
+        for (int y = 0; y < kH; ++y) {
+            memcpy(render_fb + (kY + y) * row + kX / 2, picture + y * (kW / 2), kW / 2);
+        }
+        start_leaf_sequence = EpdSubmit(false);
+        memset(render_fb, 255, fb_bytes);  // the first page is drawn on white, also where it has a margin
+    }
+    heap_caps_free(picture);
+    ESP_LOGI(TAG, "start screen %s after %lldms, prepared in %lldms", ok ? "sent to the panel" : "skipped",
+             static_cast<long long>(begin / 1000), static_cast<long long>((esp_timer_get_time() - begin) / 1000));
+    return ok;
+}
+
+bool DisplaySetup_StartLeafShown() {
+    return start_leaf_sequence && EpdWait(start_leaf_sequence, 4000);
 }
 
 EpdRefreshStats EpdGetStats() {

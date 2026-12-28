@@ -23,6 +23,7 @@
 #include "sysmgmt/update/update_presentation.h"
 #include "sysmgmt/power/standby_presentation.h"
 #include "ui/common/drawing/ui_scale.h"
+#include "ui/common/runtime/input/resting_touch.h"
 #include "ui/common/runtime/input/touch_lock.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_common.h"
@@ -143,9 +144,14 @@ static void BeginCoverHold(const char* vk, int raw_x, int raw_y) {
 }
 
 static uint32_t OnTouchSample(touch_input_sample_state_t state, int raw_x, int raw_y, int lx, int ly) {
+    static RestingTouch resting;   // touch task only
+    static bool rest_logged = false;
     const bool pressed = state == TouchInputSamplePressed;
-    PowerPolicy::GetInstance().NotifyTouchPressed(pressed);
+    const bool in_use = pressed && resting.Pressed(raw_x, raw_y, esp_timer_get_time());
+    PowerPolicy::GetInstance().NotifyTouchPressed(in_use);
     if (!pressed) {
+        resting.Released();
+        rest_logged = false;
         const bool cancelled = state == TouchInputSampleCancelled;
         if (cancelled) {
             s_ui_touch_cancelled.store(true, std::memory_order_release);
@@ -157,7 +163,13 @@ static uint32_t OnTouchSample(touch_input_sample_state_t state, int raw_x, int r
         return 0;
     }
 
-    PowerPolicy::GetInstance().NotifyUserActivity();
+    if (in_use) {
+        PowerPolicy::GetInstance().NotifyUserActivity();
+        rest_logged = false;
+    } else if (!rest_logged) {
+        rest_logged = true;
+        ESP_LOGI(TAG, "contact at raw=(%d,%d) has not moved: no longer counted as use", raw_x, raw_y);
+    }
     const char* vk = HitCoverKey(raw_x, raw_y);
     if (s_touch_region == EpdTouchRegion::kNone) {
         s_touch_region = vk ? EpdTouchRegion::kCover : EpdTouchRegion::kUi;

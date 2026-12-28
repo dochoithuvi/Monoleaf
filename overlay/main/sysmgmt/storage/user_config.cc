@@ -113,6 +113,9 @@ static const ConfigField kFields[] = {
     CFG_INT("reader", "indent_ch", 2, 0, 3),
     CFG_INT("reader", "aa", BOARD_READER_AA_DEFAULT, 0, 1),
     CFG_INT("reader", "aa_strength", BOARD_READER_AA_STRENGTH_DEFAULT, 0, 2),
+    CFG_INT("reader", "text_weight", 0, 0, kReaderWeightMax),
+    CFG_INT("reader", "word_hints", 0, 0, 4),
+    CFG_INT("reader", "hint_language", 0, 0, 2),
     CFG_INT("reader", "underline", 0, 0, 2),
     CFG_INT("reader", "ul_offset", 0, -12, 12),
     CFG_INT("reader", "writing_mode", 0, 0, 1),
@@ -953,7 +956,10 @@ static bool ImportJson(cJSON* root, bool reading, bool defaults) {
         ConfigJson fallback(nullptr, cJSON_Delete);
         const bool use_default = defaults || !ValidValue(field, value);
         if (use_default) {
-            if (!defaults && (value || s_invalid_structure)) {
+            // Monoleaf: a page turn that is no longer offered is not a damaged file.
+            const bool retired = value && HasKey(field, "page_turn") && cJSON_IsNumber(value) &&
+                                 value->valueint == kBookReaderPageTurnRipple;
+            if (!defaults && !retired && (value || s_invalid_structure)) {
                 ++invalid;
                 if (!first_invalid) {
                     first_invalid = &field;

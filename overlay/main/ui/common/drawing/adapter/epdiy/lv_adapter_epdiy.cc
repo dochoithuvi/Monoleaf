@@ -54,6 +54,9 @@ void MonoleafPoweredOff_BuildUi(lv_obj_t* root);
 #include "sysmgmt/device_state.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
+#include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
+#include "ui/common/drawing/adapter/monoleaf_wake_frame.h"
+#include "display_setup.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/drawing/display_orient.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
@@ -102,6 +105,8 @@ static lv_display_t* s_disp = nullptr;
 static uint8_t* s_draw_buffer = nullptr;
 static size_t s_draw_buffer_bytes = 0;
 static LvAdapterEpdiy* s_instance = nullptr;
+static int64_t s_render_from_us = 0;  // Monoleaf: this frame, and the part of it that turned its pixels into the panel's
+static int64_t s_copied_us = 0;
 
 // StartNetwork/激活占着 app_main：须另起 Tick 才能把顶栏刷到墨水屏（对齐 397 LVGL 任务）
 static void DisplayTickTask(void* /*arg*/) {
@@ -193,6 +198,8 @@ static bool RenderDisplay(lv_display_t* display, bool wait) {
     if (!guard) {
         return false;
     }
+    s_render_from_us = esp_timer_get_time();
+    s_copied_us = 0;
     lv_display_refr_timer(timer);
     return true;
 }
@@ -204,8 +211,18 @@ static bool RefreshDisplayNow(lv_display_t* display, bool wait = false) {
 }
 
 static void DisplayRefreshTimer(lv_timer_t* timer) {
+    // Monoleaf: a page that is about to get its covers is drawn once, with them.
+    if (frame_hold::Active()) {
+        lv_timer_ready(timer);
+        return;
+    }
     // 仅推迟实际绘制；输入、异步结果回收及其他定时器继续执行。
-    RenderDisplay(static_cast<lv_display_t*>(lv_timer_get_user_data(timer)), false);
+    if (!RenderDisplay(static_cast<lv_display_t*>(lv_timer_get_user_data(timer)), false) &&
+        !s_freeze_updates.load(std::memory_order_relaxed)) {
+        // Monoleaf: the panel is still showing the previous frame. Look again on the next UI round (10 ms) and not a
+        // whole refresh period (33 ms) later, so a key typed meanwhile is drawn as soon as the panel is free.
+        lv_timer_ready(timer);
+    }
 }
 
 // Display resolution already excludes the panel's reserved border. Apply the
@@ -337,6 +354,8 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
 
     const int disp_w = (int)lv_display_get_horizontal_resolution(disp);
     const int disp_h = (int)lv_display_get_vertical_resolution(disp);
+    const int64_t copy_from_us = esp_timer_get_time();
+    frame_hold::AddChanged(area->x1, area->y1, area->x2, area->y2);
     // Full refresh drives every pixel, but preserves the complete rendered target.
     // A partial invalidation must never erase the rest of the framebuffer.
     if (lv_display_get_color_format(disp) == LV_COLOR_FORMAT_I1) {
@@ -344,16 +363,25 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
     } else {
         blit_l8_area_to_epdiy(px_map, area, fb, disp_w, disp_h);
     }
+    s_copied_us += esp_timer_get_time() - copy_from_us;
 
     if (lv_display_flush_is_last(disp)) {
+        frame_hold::render_us.store(static_cast<int32_t>(esp_timer_get_time() - s_render_from_us));
+        frame_hold::copy_us.store(static_cast<int32_t>(s_copied_us));
         const bool force = s_force_full.exchange(false);
         // 待机或关机：只收集完整画面，由定格路径统一提交推白
         if (!s_defer_standby_commit.load(std::memory_order_relaxed)) {
             auto* root = lv_display_get_screen_active(disp);
-            const auto sequence = EpdSubmit(force, s_stream_paint.load(),
-                                            s_restore_frontlight_after_commit.exchange(false),
+            const bool after_wake = s_restore_frontlight_after_commit.exchange(false);
+            if (const int64_t woken = mlperf::g_wake_us.load(); after_wake && woken != 0) {
+                ESP_LOGI("MlPerf", "wake key to page ready for the panel=%dms",
+                         static_cast<int>((esp_timer_get_time() - woken) / 1000));
+            }
+            const auto sequence = EpdSubmit(force, s_stream_paint.load(), after_wake,
                                             UiPageLifecycle::HasPendingDetailsFrame(root));
+            mlperf::g_wake_us.store(0);  // the panel has the time now, if it did not have the page already
             UiPageLifecycle::FrameSubmitted(root, sequence);
+            frame_hold::Drawn();
         }
         StandbyPresentation::NotifyFlushCompleted();
     }
@@ -730,12 +758,19 @@ bool LvAdapterEpdiy::Init(bool cellular_hardware) {
     if (!startup) {
         return false;
     }
+    lv_screen_load(startup);
+    // Monoleaf: the leaf is on the panel since the start of the board. While the last book opens it stays there; every
+    // other first page replaces it with a full refresh. Without a leaf the page "Opening your book" is drawn, as before.
+    // The panel refreshes on its own task, so opening the book does not wait for it.
+    const bool leaf = DisplaySetup_StartLeafShown();
+    if (!leaf || !boot_resume_factory_) {
+        s_force_full.store(leaf);
+        if (!RefreshDisplayNow(s_disp, true) && !boot_resume_factory_) {
+            return false;
+        }
+    }
     if (boot_resume_factory_) {
         FreezeFlush(true);
-    }
-    lv_screen_load(startup);
-    if (!boot_resume_factory_ && !RefreshDisplayNow(s_disp, true)) {
-        return false;
     }
 
     {
@@ -1160,7 +1195,21 @@ void LvAdapterEpdiy::BeginStandbyEnterPaint() {
     ESP_LOGI(TAG, "standby enter: defer panel commit until Park");
 }
 
+// Monoleaf: the page behind standby, for the panel to begin with when the device wakes up. Drawn once more first, because the
+// page may have closed something for standby; when there is nothing to draw, or the panel is busy, it is the last frame.
+static void KeepWakeFrame() {
+    if (!frame_hold::Active()) {
+        const bool deferred = s_defer_standby_commit.exchange(true);
+        RefreshDisplayNow(s_disp);
+        s_defer_standby_commit.store(deferred);
+    }
+    EpdKeepWakeFrame();
+}
+
 void LvAdapterEpdiy::PrepareWallpaperOverlay() {
+    if (!powering_off_) {
+        KeepWakeFrame();
+    }
     if (WallpaperFrame_HasBase() || (!Wallpaper_IsOverlay(true) && !Wallpaper_IsOverlay(false))) {
         return;
     }
@@ -1235,7 +1284,11 @@ void LvAdapterEpdiy::WakeEpdFromStandby() {
     FreezeFlush(false);
     SetStreamPaintMode(false);
     s_force_full.store(false);
-    EpdRequestScreenChange(true);
+    // Monoleaf: the panel has the page already when standby ended the usual way, and gets only what changed since.
+    EpdDropWakeFrame();
+    if (!EpdWakeFrameShown()) {
+        EpdRequestScreenChange(true);
+    }
     if (lv_screen_active() != nullptr) {
         lv_obj_invalidate(lv_screen_active());
     }

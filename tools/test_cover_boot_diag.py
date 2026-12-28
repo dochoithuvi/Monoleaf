@@ -21,5 +21,5 @@ assert "s_hero_finished.load()<s_pending_gen" in home
 assert "s_pending_until=now+10*1000000LL;s_pending_gen=gen;" in home and "now+30*1000000LL" not in home
 task = home[home.index("const bool scheduled=TaskExecutor::Schedule([gen,path,max_w,max_h"):]
 assert task.index("} finished{gen};") < task.index("if(gen!=s_cover_gen.load())"), "marked finished on every exit"
-assert '"hero result gen=%u not queued to the screen"' in home
+assert "KeepEarlyCover(raw);" in task  # 1.7.8: and its cover is kept for the screen
 print("PASS cover after power-on: finished requests release Home, 10 s cap")

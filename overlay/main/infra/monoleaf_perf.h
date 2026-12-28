@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <utility>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -26,16 +27,23 @@ enum class Stat : unsigned {
     EpdScan,          // waveform scan, including recovery
     EpdPowerDown,     // panel rails off
     EpdTotal,         // whole Draw
+    TapBook,          // from a tap to the finished picture: a book is opened
+    TapText,          // another font, size or spacing, until the text is there
+    TapSheet,         // the reading menu, or another tab or page of it
+    TapSettings,      // Settings, or a page of it
+    TapLibrary,       // the Library, or another page of it
+    TapWord,          // the dictionary, from the end of the hold
+    TapWake,          // from the wake key to the first picture after standby
     kCount
 };
 
 // Samples above this many milliseconds are counted as "slow" in the summary.
 inline constexpr uint32_t kSlowMs[static_cast<unsigned>(Stat::kCount)] = {
-    20, 100, 100, 200, 20, 20, 50, 300, 500, 50, 50, 1000, 50, 1500};
+    20, 100, 100, 200, 20, 20, 50, 300, 500, 50, 50, 1000, 50, 1500, 1000, 1000, 1000, 1000, 1000, 1000, 1000};
 
 inline constexpr const char* kNames[static_cast<unsigned>(Stat::kCount)] = {
     "lock_wait", "round", "lv_timers", "cb_wait", "cb_run", "completion", "queue", "work", "total",
-    "guard_wait", "power_up", "scan", "power_down", "draw"};
+    "guard_wait", "power_up", "scan", "power_down", "draw", "book", "text", "sheet", "settings", "library", "word", "wake"};
 
 struct Bucket {
     std::atomic<uint32_t> n{0};
@@ -46,6 +54,24 @@ struct Bucket {
 
 inline Bucket g_buckets[static_cast<unsigned>(Stat::kCount)];
 inline std::atomic<int64_t> g_window_start_us{0};
+inline std::atomic<uint32_t> g_refreshes{0};  // panel updates since the last battery line
+inline std::atomic<int64_t> g_wake_us{0};     // when the key that ended standby was handled
+
+// Monoleaf 1.7.8: what the slowest reader page of the window was made of. A slow page also has a line of its own, but the
+// lines of several slow ones in a row are left out. UI thread only, like the summary.
+struct SlowestPage {
+    int64_t at_us = 0, total_us = 0, queue_us = 0, navigation_us = 0, raster_us = 0, fonts_us = 0;
+    int kind = 0, stage = 0;
+    unsigned font_reads = 0;
+    const char* wait = "none";  // a literal
+};
+inline SlowestPage g_slowest_page;
+
+inline void RecordPage(const SlowestPage& page) {
+    if (page.total_us > g_slowest_page.total_us) {
+        g_slowest_page = page;
+    }
+}
 
 inline void Record(Stat stat, int64_t duration_us) {
     if (duration_us < 0) {
@@ -119,13 +145,14 @@ inline void ReportIfDue(bool panel_busy) {
         return;
     }
     g_window_start_us.store(now, std::memory_order_relaxed);
-    char ui[256], page[160], epd[256];
+    char ui[256], page[160], epd[256], taps[256];
     uint32_t ui_slow = 0;
     const bool has_ui = FormatGroup(ui, sizeof(ui), Stat::UiLockWait, Stat::UiCompletionRun, &ui_slow);
     const bool has_page = FormatGroup(page, sizeof(page), Stat::PageQueue, Stat::PageTotal);
     const bool has_epd = FormatGroup(epd, sizeof(epd), Stat::EpdGuardWait, Stat::EpdTotal);
+    const bool has_taps = FormatGroup(taps, sizeof(taps), Stat::TapBook, Stat::TapWake);
     // Idle UI rounds alone are not worth a line; report when pages or panel work happened, or the UI was slow.
-    if (!has_page && !has_epd && ui_slow == 0) {
+    if (!has_page && !has_epd && !has_taps && ui_slow == 0) {
         return;
     }
     const unsigned window_s = static_cast<unsigned>((now - start) / 1000000);
@@ -135,9 +162,21 @@ inline void ReportIfDue(bool panel_busy) {
     }
     if (has_page) {
         ESP_LOGI("MlPerf", "page %s", page);
+        const auto slowest = std::exchange(g_slowest_page, {});
+        if (slowest.total_us > 0) {
+            const auto ms = [](int64_t us) { return static_cast<int>(us / 1000); };
+            ESP_LOGI("MlPerf",
+                     "slowest page total=%dms kind=%d queue=%d navigation=%d raster=%d fonts=%u/%d wait=%s stage=%d ago=%ds",
+                     ms(slowest.total_us), slowest.kind, ms(slowest.queue_us), ms(slowest.navigation_us),
+                     ms(slowest.raster_us), slowest.font_reads, ms(slowest.fonts_us), slowest.wait, slowest.stage,
+                     static_cast<int>((now - slowest.at_us) / 1000000));
+        }
     }
     if (has_epd) {
         ESP_LOGI("MlPerf", "epd %s", epd);
+    }
+    if (has_taps) {
+        ESP_LOGI("MlPerf", "tap to picture %s", taps);  // slow: more than a second
     }
     // Only the small internal heaps are walked for a largest block; PSRAM reports free/min, as the system monitor.
     ESP_LOGI("MlPerf", "mem dma free=%uK min=%uK largest=%uK internal free=%uK psram free=%uK min=%uK",

@@ -30,6 +30,11 @@ inline bool TextZeroAdvanceMark(uint32_t cp, int adv_w) {
     return adv_w <= 0 && ReaderZeroWidthMark(cp);
 }
 
+/** @brief Monoleaf: a space between two words, of any width; the ideographic space is as wide as a letter and is not one. */
+inline bool TextWordSpace(uint32_t cp) {
+    return cp == ' ' || cp == 0xA0 || (cp >= 0x2000 && cp <= 0x200A) || cp == 0x202F || cp == 0x205F;
+}
+
 /** @brief 取得行尾小标点可让出的尾部空白，保留字形及 2px 右侧余量。 */
 inline int TextTailBlank(uint32_t cp, const lv_font_glyph_dsc_t& glyph) {
     return CompactTextPunctuation(cp) && glyph.box_w > 0
@@ -51,9 +56,10 @@ inline void ObserveTextGlyph(TextSpacingState& spacing, const lv_font_t* font, u
         expand = cp == ' ' || cp == 0xA0 || cp == '\t';
     }
     spacing.last_cp = cp;
-    spacing.Observe(TextAdvanceWithGap(TextGlyphAdvance(glyph), letter_gap), glyph.ofs_x, glyph.box_w, known,
+    const int advance = TextAdvanceWithGap(TextGlyphAdvance(glyph), letter_gap);
+    spacing.Observe(advance, glyph.ofs_x, glyph.box_w, known,
                     std::max(1, static_cast<int>(font->line_height) / 12), expand,
-                    known ? std::max(0, TextTailBlank(cp, glyph) + letter_gap) : 0);
+                    known ? std::max(0, TextTailBlank(cp, glyph) + letter_gap) : 0, TextWordSpace(cp) ? advance : 0);
 }
 
 /** @brief 按实际字形边界累计每处可收紧空白，闭合标点前不分配对齐空白。 */

@@ -13,7 +13,7 @@ reader = (root / "overlay/main/business/reader/book_session.cc").read_text()
 home = (root / "overlay/main/ui/home/home_minimal.cc").read_text()
 power = (root / "overlay/main/sysmgmt/power/power_lifecycle.cc").read_text()
 standby = (root / "overlay/main/ui/apps/standby/standby_classic.cc").read_text()
-assert reader.count("SdDataRecoverMovedBookRecord(") == 2
+assert reader.count("SdDataRecoverMovedBookRecord(") == 3  # the open, the peek and the marks of the Library
 assert 'ui/home/' not in power
 assert "HomeMinimal_PinPowerOffCover(StandbyPresentation::IsActive())" in standby
 assert power.index("UiPinPowerOffCover(") < power.index(": power_hw_prepare_power_off();")
@@ -121,7 +121,7 @@ static void Reset(const std::string& base){
 }
 struct lv_obj_t{};
 struct RasterImage{int id;};
-struct Hero{std::string path;unsigned mount=0;std::shared_ptr<RasterImage> image;};
+struct Hero{std::string path;unsigned mount=0;std::shared_ptr<RasterImage> image;std::string title,author;};
 static Hero s_hero;
 static unsigned mount_generation=0;
 static std::string latest;
@@ -130,10 +130,18 @@ static std::string BookHomeSnapshotLoadLatestAbsPath(){return latest;}
 static bool HeroMatches(const std::string& path){
     return s_hero.image && s_hero.path==path && s_hero.mount==mount_generation;
 }
+static bool HeroKept(const std::string& path){return s_hero.image && s_hero.path==path;}
+static std::string small_path;static std::shared_ptr<RasterImage> small;
+// What the Library knows, and the name of the file otherwise.
+static std::string known_title,known_author;
+static std::string TitleFromPath(const char* path){return std::string("file ")+path;}
+static std::string KnownTitle(const std::string& path,std::string* author){*author=known_author;return known_title.empty()?TitleFromPath(path.c_str()):known_title;}
 static bool AttachHeroImage(lv_obj_t*,const std::shared_ptr<RasterImage>& p,int,int){
     attached=p;return bool(p);
 }
-''' + chunk(home,"struct CoverPin {","static bool HeroMatches(") + chunk(home,"bool HomeMinimal_AttachCachedCover(","// Prefer the existing large, high-quality title font.") + r'''
+''' + chunk(home,"struct CoverPin {","static bool HeroMatches(") + r'''
+static std::shared_ptr<RasterImage> SmallCoverInMemory(const std::string& path){return small_path==path?small:nullptr;}
+''' + chunk(home,"bool HomeMinimal_AttachCachedCover(","// Prefer the existing large, high-quality title font.") + r'''
 int main(int argc,char** argv){
     assert(argc==2);const std::string base=std::string(argv[1])+"/test";
     const std::string content(4096,'v');std::string former;
@@ -194,8 +202,8 @@ int main(int argc,char** argv){
     assert(SdDataWriteBookMetadata(Record("a/old.epub"),verified));
     auto collision=big;collision[2000]='x';Write(Book("b/new.epub"),collision);
     assert(!SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true));
-    // A standby frame is retained across the SD generation changes; direct shutdown pins
-    // only a currently valid image. Normal cache matching remains strict.
+    // A standby frame is retained across the SD generation changes. Matching stays strict for pages that go on to look at
+    // the card; asleep and switched off, the cover kept for the same book is shown.
     lv_obj_t obj;latest="book";mount_generation=1;
     s_hero={latest,1,std::make_shared<RasterImage>(RasterImage{42})};
     assert(HomeMinimal_AttachStandbyCover(&obj,latest,84,116));
@@ -205,14 +213,31 @@ int main(int argc,char** argv){
     assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)&&attached->id==42);
     assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)); // repeated display attempt
     HomeMinimal_ClearPowerOffCover();
-    assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
+    // Reading goes on after the wake and the device sleeps again: the card was mounted anew and Home never compared the
+    // cover. The second sleep used to show "EPUB".
+    assert(!HeroMatches(latest)&&HomeMinimal_AttachStandbyCover(&obj,latest,84,116)&&attached->id==42);
+    HomeMinimal_ClearStandbyCover();
+    // Another book than the one of the big cover: its small one, else nothing.
+    assert(!HomeMinimal_AttachStandbyCover(&obj,"other",84,116));
+    small_path="other";small=std::make_shared<RasterImage>(RasterImage{7});
+    assert(HomeMinimal_AttachStandbyCover(&obj,"other",84,116)&&attached->id==7);
+    latest="other";HomeMinimal_PinPowerOffCover(true);HomeMinimal_ClearStandbyCover();small.reset();++mount_generation;
+    assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)&&attached->id==7);
+    latest="book";HomeMinimal_ClearPowerOffCover();
     s_hero.mount=mount_generation;
     HomeMinimal_PinPowerOffCover(false);++mount_generation;
     assert(!HomeMinimal_AttachPoweredOffCover(&obj,"different",84,116));
     assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)); // wrong path does not consume pin
     s_hero.mount=mount_generation;HomeMinimal_PinPowerOffCover(false);++mount_generation;
     assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
-    HomeMinimal_PinPowerOffCover(false);assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
+    HomeMinimal_PinPowerOffCover(false);assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
+    s_hero.image.reset();HomeMinimal_PinPowerOffCover(false);assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
+    // Names: the Library's, then those that came with the cover, then the name of the file.
+    std::string title,author;s_hero.title="Cover title";s_hero.author="Cover author";
+    HomeMinimal_BookNames("book",title,author);assert(title=="Cover title"&&author=="Cover author");
+    known_title="Real title";known_author="Real author";
+    HomeMinimal_BookNames("book",title,author);assert(title=="Real title"&&author=="Real author");
+    known_title.clear();known_author.clear();HomeMinimal_BookNames("other",title,author);assert(title=="file other"&&author.empty());
     std::cout<<"PASS: external move, bookmarks/recovery tails, existing-record protection, duplicate/ambiguous/content mismatch, bounded scan, SD quiesce; shutdown cover snapshots and stale-cache protection\n";
 }
 '''

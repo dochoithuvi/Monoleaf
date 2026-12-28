@@ -331,7 +331,9 @@ void SettingsSoftwareUpdate_Build(lv_obj_t* page){
     MlAtelierArt(hero,true,0);
     auto* brand=MlLabel(hero,kMlWordmark,MlText::Hero);
     lv_obj_set_pos(brand,MlD(12),MlD(12));
-    auto* edition=MlLabel(hero,"Atelier · Test channel",MlText::Meta);
+    // Releases are plain X.Y.Z; anything else is a build made for a test.
+    const bool release=std::strspn(esp_app_get_description()->version,"0123456789.")==std::strlen(esp_app_get_description()->version);
+    auto* edition=MlLabel(hero,release?"Stable · A quieter way to read.":"Test build",MlText::Meta);
     lv_obj_set_pos(edition,MlD(12),MlD(45));
     auto* info=SettingsCreateListGroup(page);
     SettingsCreateListRow(info,"Current version",MonoleafDisplayVersion(esp_app_get_description()->version).c_str(),nullptr);
@@ -346,6 +348,15 @@ void SettingsSoftwareUpdate_Build(lv_obj_t* page){
     s_update_check=MlPillButton(page,"Check for updates",false,44,OnFirmwareRowClicked);
     lv_obj_set_width(s_update_check,LV_PCT(100));
     MlLabel(page,"OTA checks font and resource compatibility. If USB is required, use the Web Installer. Back up before updating.",MlText::Meta,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    // Already known from the daily look: say so, and fetch its details at once when that needs no Wi-Fi change.
+    auto& firmware=FirmwareUpdate::GetInstance();
+    const auto notice=firmware.Notice();
+    if(notice.version.empty())return;
+    lv_label_set_text(s_update_version,("monoleaf. "+MonoleafDisplayVersion(notice.version.c_str())).c_str());
+    UpdatePageStatus("New version available. Tap Check for updates to get it.");
+    firmware.MarkNoticeOpened();
+    if(Board::GetInstance().IsNetworkReady()&&!firmware.IsBusy()&&!firmware.IsChecking())
+        lv_obj_send_event(s_update_check,LV_EVENT_CLICKED,nullptr);
 }
 #endif
 

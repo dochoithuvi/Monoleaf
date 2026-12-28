@@ -14,6 +14,7 @@
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/settings/book_ttf_panel.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
+#include "ui/apps/book/reader/monoleaf_dictionary_card.h"
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
@@ -121,6 +122,9 @@ void HideReadChrome() {
         // 打开漫画设置时已取消图片解码，关闭后恢复当前页及预取。
         if (ReaderPageImagesHint()) {
             RenderReaderPage();
+        } else {
+            // Monoleaf: the page behind the Fonts sheet comes back together with the sheet going away.
+            DrawUncoveredText();
         }
     }
 }
@@ -185,7 +189,7 @@ void EnsureSettingsSheetAfterLayout() {
     SetReadSettingsSheetVisible(true);
     if (!SettingsSheetWidgetsReady()) {
         RebuildSettingsSheet();
-    } else {
+    } else if (!ReadingSheetShowsLayout()) {  // Monoleaf: the option that was tapped is marked already
         RequestSettingsSheetPaint();
     }
 }
@@ -210,11 +214,13 @@ void ShowReadSettingsSheet(bool default_duration) {
     if (st.settings.reader_tab == 1) {
         StartReadFontScan(true);
     } else {
-        CancelReadFontScan();
+        LeaveReadFontList();
+        PrepareReadFontList();
     }
     if (st.settings.reader_tab == 0 || st.settings.reader_tab == 1) {
         st.settings.reader_scroll[st.settings.reader_tab] = -1;
     }
+    CloseDictionaryCard();
     st.reader.read_chrome = BookUiState::ReadChrome::kSettings;
     SyncReaderAaForImmersion(true);
     SetReadStatusCenterTitle(nullptr);

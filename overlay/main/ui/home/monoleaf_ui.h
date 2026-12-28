@@ -36,6 +36,9 @@ lv_obj_t* MlLabel(lv_obj_t* parent, const char* text, MlText style, lv_coord_t w
 lv_obj_t* MlPillButton(lv_obj_t* parent, const char* text, bool filled, int height_du, lv_event_cb_t cb,
                        void* user_data = nullptr);
 
+/** @brief A word that acts as a button: no frame; the caller gives it a finger-sized area. Child 0 is the label. */
+lv_obj_t* MlWordButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, intptr_t arg = 0);
+
 /** @brief Progress bar (grey track drawn as outline, black fill); returns the fill object. */
 lv_obj_t* MlProgress(lv_obj_t* parent, lv_coord_t width, int height_du, int permille);
 

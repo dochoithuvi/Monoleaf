@@ -1,6 +1,7 @@
 """Source and native geometry guards; not a replacement for physical E-Ink qualification."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 root=Path(__file__).resolve().parents[1]/"overlay/main"
 home=(root/"ui/home/home_minimal.cc").read_text()
@@ -11,16 +12,16 @@ sheet=(root/"ui/apps/book/settings/book_settings_sheet.cc").read_text()
 quick=(root/"ui/common/widgets/screen_frontlight.cc").read_text()
 assert "BuildReadingHome(s.root,width,height,cover_w,cover_h)" in home
 assert "else BuildAtelier(s.root,width,height,cover_w,cover_h)" in home
-assert "s_recent_epoch.fetch_add(1)" in home and "result->epoch!=s_recent_epoch.load()" in home
+assert "s_recent_epoch.fetch_add(1)" in home and "const bool same_epoch=result->epoch==s_recent_epoch.load();" in home
 assert "result->mount!=SdAccessMountGeneration()" in home
 assert "std::string recent_paths[3]" in home and "path==s.path||n>=3" in home
 assert "BookHomeSnapshotLoadRecentAbsPaths(recent_paths)" in home
 assert "ScreenFrontlightShow();" in home and "OnLibraryClicked" in home
 assert "classic?status.height:0" in screen
-assert 'GetInt("home_classic",0)' in snap and 'SetInt("home_classic",classic?1:0)' in snap
+assert 'GetInt("home_classic",-1)' in snap and 'SetInt("home_classic",static_cast<int>(style))' in snap
 assert "kDefaultFooterMask = kBookReaderFooterPercent | kBookReaderFooterPages" in prefs
 assert "kDefaultFooterLayout = kBookReaderFooterBottom" in prefs
-assert 'const char* presets[]={"Minimal","Immersive","Classic"}' in sheet
+assert 'const char* names[]={"Off","Minimal","Full","Classic"};' in sheet  # Info bar, on the first page of the sheet
 assert "ApplyInformationGeometry(area);" in sheet
 assert "ScreenFrontlightHide();UiOpenApp(UiAppId::Settings);" in quick
 assert "ScreenFrontlightSetHomeSettingsAction" not in screen
@@ -28,7 +29,7 @@ assert "ScreenFrontlightSetHomeSettingsAction" not in quick
 assert '#include "ui/home/' not in quick
 # Native portrait coordinates: cover, title (two lines), author, progress and MRU cards do not overlap.
 # Match the actual coordinates, rather than just asserting disconnected numbers.
-for token in ("cover_w=X(368);cover_h=Y(522)", "pos(s.cover,158,145)",
+for token in ("w=368*width/684;h=522*height/1216;", "ReadingCoverFrame(width,height,cover_w,cover_h);", "pos(s.cover,158,145)",
               "pos(s.title,36,685)", "pos(s.author,36,775)", "pos(track,90,825)",
               "pos(s.percent,540,810)", "pos(divider,36,854)", "pos(card,x,922)"):
     assert token in home, token
@@ -117,3 +118,5 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(glyph_dir),str(source),"-o",str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
 print("PASS Minimal/Classic Home, native A8 glyph coverage, buffer bounds and toolbar geometry")
+# The third Home style has its own geometry and Library checks.
+subprocess.run([sys.executable,str(Path(__file__).with_name("test_one_book.py"))],check=True)

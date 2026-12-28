@@ -19,10 +19,15 @@
 #include <freertos/idf_additions.h>
 #include <freertos/stream_buffer.h>
 #include <freertos/task.h>
+#include "infra/monoleaf_config.h"
+#if !METALIO_MINIMAL_UI
 #include <opus.h>
+#endif
 #include "app_audio_mp3.h"
 #include "monoleaf_audio_tempo.h"
+#if !METALIO_MINIMAL_UI
 #include "app_audio_ogg.h"
+#endif
 #include "app_audio_player.h"
 #include "business/reader/monoleaf_audio.h"
 #include "app_audio_wav.h"
@@ -41,6 +46,11 @@
 static constexpr const char* kAudioTag = "AppAudio";
 static constexpr uint32_t kAudioRate = 16000;
 static constexpr uint32_t kNoAudioSeek = UINT32_MAX;
+#if METALIO_MINIMAL_UI
+static constexpr uint32_t kAudioFormats = XZ_APP_AUDIO_WAV_PCM | XZ_APP_AUDIO_MP3;
+#else
+static constexpr uint32_t kAudioFormats = XZ_APP_AUDIO_OGG_OPUS | XZ_APP_AUDIO_WAV_PCM | XZ_APP_AUDIO_MP3;
+#endif
 static constexpr size_t kAudioStackBytes = 64 * 1024;
 static constexpr size_t kShortAudioCacheBytes = 256 * 1024;
 // 应用解码与 PCM 输出同级，屏幕扫描供数保留更高优先级。
@@ -851,6 +861,9 @@ static void AppAudioRun(const std::shared_ptr<AppAudioPlayer>& player) {
         else AppAudioRunMp3(*player, file, output);
         return;
     }
+#if METALIO_MINIMAL_UI  // Monoleaf plays MP3 (and WAV); AppAudioPlay refuses Ogg, so the Opus library is not needed
+    AppAudioFailure(*player, "format", XZ_APP_ERR_UNSUPPORTED);
+#else
     AppAudioOggReader reader;
     int result = reader.Open(AppAudioSource::Read, &file, file.length, 0, file.Streaming());
     if (result != XZ_APP_OK) {
@@ -943,6 +956,7 @@ static void AppAudioRun(const std::shared_ptr<AppAudioPlayer>& player) {
         AppAudioState(*player, XZ_APP_AUDIO_PLAYING);
     }
     ESP_LOGI(kAudioTag, "operation=play result=finished");
+#endif
 }
 
 static void AppAudioTask(void* context) {
@@ -976,7 +990,7 @@ int AppAudioGetCaps(xz_app_audio_caps_t* result) {
     auto* codec = Board::GetInstance().GetAudioCodec();
     if (!codec || codec->output_sample_rate() != kAudioRate || codec->output_channels() != 1)
         return XZ_APP_ERR_UNSUPPORTED;
-    const xz_app_audio_caps_t caps {sizeof(caps), XZ_APP_AUDIO_OGG_OPUS | XZ_APP_AUDIO_WAV_PCM | XZ_APP_AUDIO_MP3,
+    const xz_app_audio_caps_t caps {sizeof(caps), kAudioFormats,
         XZ_APP_AUDIO_ASSET | XZ_APP_AUDIO_SD | XZ_APP_AUDIO_URL, kAudioRate, 1};
     return AppAudioCopy(result, result->struct_size, &caps, sizeof(caps));
 }
@@ -993,8 +1007,8 @@ int AppAudioPlay(std::shared_ptr<AppAudioPlayer>& player, const xz_app_audio_con
     caps.struct_size = sizeof(caps);
     const int available = AppAudioGetCaps(&caps);
     if (available != XZ_APP_OK) return available;
-    if (config->format != XZ_APP_AUDIO_OGG_OPUS && config->format != XZ_APP_AUDIO_WAV_PCM &&
-        config->format != XZ_APP_AUDIO_MP3) return XZ_APP_ERR_UNSUPPORTED;
+    if ((config->format != XZ_APP_AUDIO_OGG_OPUS && config->format != XZ_APP_AUDIO_WAV_PCM &&
+         config->format != XZ_APP_AUDIO_MP3) || !(config->format & kAudioFormats)) return XZ_APP_ERR_UNSUPPORTED;
     if (config->source != XZ_APP_AUDIO_ASSET && config->source != XZ_APP_AUDIO_SD &&
         config->source != XZ_APP_AUDIO_URL) return XZ_APP_ERR_INVALID;
     if (loop_gap_ms && (!config->loop || config->format != XZ_APP_AUDIO_MP3 || config->source == XZ_APP_AUDIO_URL))

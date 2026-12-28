@@ -12,8 +12,9 @@ using HtmlAnchorSink =
 class HtmlBlockParser {
 public:
     /** @brief 创建流式解析器，可选观察锚点对应的正文块位置。 */
-    HtmlBlockParser(const std::string& base, const ContentBlockSink& sink, const HtmlAnchorSink& anchors = {})
-        : base_(base), anchors_(anchors), sink_(sink) {}
+    HtmlBlockParser(const std::string& base, const ContentBlockSink& sink, const HtmlAnchorSink& anchors = {},
+                    const text_styles::Sheets* sheets = nullptr)
+        : base_(base), anchors_(anchors), sink_(sink), sheets_(sheets) {}
 
     /** @brief 追加 HTML 数据块并同步输出正文，失败或消费者停止时返回 false。 */
     bool Feed(const uint8_t* data, size_t size);
@@ -27,6 +28,7 @@ private:
     bool Text(char c);
     bool Tag();
     void Anchor(const char* begin, const char* end);
+    void TrackStyle(const std::string& name, const char* begin, const char* end, bool closing, bool self_closing);
     std::string base_;                               // 图片相对路径基准
     HtmlAnchorSink anchors_;                         // 可选锚点观察者，不改变正文分块
     uint32_t source_block_ = 0, source_offset_ = 0;  // 与输出正文块一致的位置
@@ -39,6 +41,12 @@ private:
     bool continuation_ = false;  // 当前段是否已输出过前序片段
     bool last_space_ = true;     // 跨输出片段保留空白合并状态
     char quote_ = 0;             // 标签属性引号
+    const text_styles::Sheets* sheets_;  // Monoleaf: style sheets of the book; null leaves italic and bold out
+    text_styles::Tracker styles_;
+    text_styles::Sheet own_sheet_;     // <style> of this chapter
+    std::string css_;                  // its text while it is read
+    std::vector<TextStyleRun> runs_;   // of text_
+    uint8_t run_style_ = 0;            // style of the last run
 };
 
 /** @brief 解码常用 HTML 实体及 Unicode 数字引用。 */
