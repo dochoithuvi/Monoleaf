@@ -611,7 +611,7 @@ static bool HitWordPart(const std::vector<LetterSpot>& spots, size_t i) {
 class HintWriter {
 public:
     HintWriter(const PageHints& hints, const TextStyle& style)
-        : hints_(hints), most_(std::clamp(style.hints, 0, ml_hints::kMostHints)), hyphenation_(style.hyphenation) {}
+        : hints_(hints), most_(ml_hints::LeastRare(style.hints)), hyphenation_(style.hyphenation) {}
 
     // `spots`: the letters of the row, where they were drawn.
     bool Row(RasterImage& img, const TextRow& row, const std::string& text, const std::vector<LetterSpot>& spots,

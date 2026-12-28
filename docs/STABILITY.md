@@ -384,11 +384,12 @@ Not done: hints by how a word is used in its sentence, hiding single words, and 
 ## After 1.8.5 — word hints like those of an e-reader, and Spanish
 
 - A thin line with a peak over the word shows which word a hint belongs to. The letters of a hint are 18 px and made bolder up to a line height of 53, then the bold faces of 23 and 30 px. A page at the usual size keeps one line more than in 1.8.5. The pages of a book with hints are counted anew once.
-- "Most": also words with a Zipf frequency up to 4.5 (3.75 with Many). The lists have a fourth level; 1.8.5 reads them and leaves that level out.
+- Few, Medium and Most. "Most" takes the place of Many and also has words with a Zipf frequency up to 4.5 (3.75 with Many). Who had Many gets Most. The lists have a fourth level; 1.8.5 reads them and leaves that level out.
 - English: a short definition where there was only "kind of ...".
 - Spanish: `English-Spanish` (FreeDict+WikDict, and the Spanish WordNet for words it lacks) in Get dictionaries, and `Word-Hints-Spanish.hints`. WikDict lists the meanings of a word by the alphabet; `tools/build_spanish_dictionary.py` puts the usual ones first. Without the chosen list on the card, the first of the others is used, and shown as chosen.
 - English–Vietnamese: about 1,250 common words that the Vietnamese Wiktionary, or the data read from it, lacks ("new", "white", "table", "eat", "problem"). A fifth of them are from the English Wiktionary; most were written with the help of a language model, are marked [Monoleaf] in the dictionary, and have not been checked by a translator. The entries from before are unchanged.
 - 1.8.5 can download the Spanish list but cannot use it: the lists on `main` change together with the release that knows them. The dictionary works from 1.8.4 on.
+- Power, from a log of a trial build on a device: a page of a book with hints, nothing touched, light at 10: 66 mA on average, as before without them (65 mA in 1.7.5); 92 mA over five minutes with 75 pictures. The hotspot of the file transfer keeps the device awake at 90 to 94 mA until it is left. One log, no comparison side by side.
 - A dictionary and one list are used at a time. Another language on the card costs neither memory nor time.
 
 To record on a device: the points on hints under 1.8.5 again, with the new letters; the line over a word with Crisp text and with anti-aliasing; "Most" on a page full of rare words; each of the three languages with and without its list on the card; a long press on an inflected English word with the Spanish set ("went", "women", "running"); Spanish accents and ñ in a hint and on the card of the dictionary. Nothing here was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

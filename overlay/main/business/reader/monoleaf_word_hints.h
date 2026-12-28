@@ -18,7 +18,14 @@
 
 namespace ml_hints {
 
-inline constexpr int kMostHints = 4;  // of the setting: 0 off, 1 few, 2 medium, 3 many, 4 most
+inline constexpr int kMostHints = 3;  // of the setting: 0 off, 1 few, 2 medium, 3 most
+inline constexpr int kRareLevels = 4;  // of the words in a list
+
+/** @brief The least rare words that get a hint with this setting. Most takes all; the third level alone is no setting. */
+constexpr int LeastRare(int amount) {
+    return amount >= kMostHints ? kRareLevels : amount > 0 ? amount : 0;
+}
+
 inline constexpr size_t kHeaderBytes = 28, kBlockWords = 16;
 inline constexpr size_t kMaxFileBytes = 4 * 1024 * 1024;
 

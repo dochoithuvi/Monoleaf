@@ -1316,7 +1316,7 @@ static void AtelierApply(int option,int value){
 // Monoleaf: short meanings above rare words. Turning them on or off gives each line another height; how many there are and
 // their language change only what is drawn.
 static const char* const* HintAmounts(){
-    static const char* names[]={nullptr,"Few","Medium","Many","Most"};
+    static const char* names[]={nullptr,"Few","Medium","Most"};
     static_assert(sizeof(names)/sizeof(names[0])==ml_hints::kMostHints+1);
     names[0]=LangString_COMMON_OFF;
     return names;
@@ -1804,7 +1804,7 @@ static void BuildSheetSettings(lv_obj_t* body) {
         AddNumericRow(body, LangString_BOOK_TURN_INTERVAL, kAdjustAutoTurn, BookReaderPrefsAutoTurnSeconds(),
                       BOARD_READER_AUTO_TURN_MIN_SECONDS, BOARD_READER_AUTO_TURN_MAX_SECONDS, 1, true, column);
     } else if (page == kSettingsHints) {
-        const int amounts[] = {0, 1, 2, 3, 4};
+        const int amounts[] = {0, 1, 2, 3};
         static_assert(std::size(amounts) == ml_hints::kMostHints + 1);
         SettingsRow(body, "Hints on a page", ml_hints::kMostHints + 1, HintAmounts(), SheetHintAmount, amounts, TextValue(BookTextOption::Hints));
         const char* languages[] = {"English", "Vietnamese", "Spanish"};

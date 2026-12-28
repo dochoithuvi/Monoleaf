@@ -31,7 +31,7 @@ inline size_t heap_caps_get_free_size(int){return 1<<30;}
 assert unpack(bytes([0x93, 0x81, 0xA1, 0x61, 0x05, 0x90, 0x92, 0xD9, 0x03]) + b"the" + b"\xa2of") == [{"a": 5}, [], ["the", "of"]]
 
 words = {"gaunt": ("thin", 2), "bleak": ("gloomy, bare", 3), "gnarled": ("twisted", 1), "grace": ("elegance", 3 | 0x80),
-         "scowl": ("frown", 2), "dire": ("dreadful, bad", 3), "scowling": ("frown", 2), "ling": ("a fish", 1), "o'er": ("over", 1), "well-worn": ("old", 2)}
+         "scowl": ("frown", 2), "dire": ("dreadful, bad", 3), "scowling": ("frown", 2), "ling": ("a fish", 1), "o'er": ("over", 1), "well-worn": ("old", 2), "steady": ("firm", 4)}
 many = {f"w{a}{b}{c}": (f"text {a}{b}", 1 + len(a) % 3) for a in ("a", "bb", "ccc", "q") for b in "abcdefgh" for c in ("", "ed", "ing", "s")}
 listed = pack({**words, **many}, "About this list")
 
@@ -105,6 +105,8 @@ int main(int argc,char** argv){
     // Which words. Rare enough, once on a page, not in names, titles, pieces of words or another language.
     assert(Hints({Line("the gaunt man",true)})=="thin");
     assert(Hints({Line("a gnarled gaunt bleak tree",true)},1)=="twisted"&&Hints({Line("a gnarled gaunt bleak tree",true)},2)=="twistedthin");
+    // Most has the least rare words as well, and a setting of a build with one amount more is no less.
+    assert(Hints({Line("a steady gaunt bleak tree",true)},2)=="thin"&&Hints({Line("a steady gaunt tree",true)},3)=="firmthin"&&Hints({Line("a steady gaunt tree",true)},4)=="firmthin"&&Hints({Line("a gaunt tree",true)},0)=="");
     assert(Hints({Line("a gaunt man, gaunt",true),Line("and gaunt")})=="thin");
     assert(Hints({Line("scowl and scowling",true)})=="frown");
     assert(Hints({Line("Gaunt men. Bleak trees",true)})=="thingloomy,bare"&&Hints({Line("the Gaunt men of GNARLED",true)})=="");
@@ -246,7 +248,11 @@ for key in ("word_hints", "hint_language"):
 hints_h = (reader / "monoleaf_word_hints.h").read_text()
 most = int(re.search(r"kMostHints = (\d+);", hints_h)[1])
 from build_word_hints import RARE  # noqa: E402
-assert len(RARE) == most and f'"word_hints", 0, 0, {most})' in config, "the highest amount of hints is not kept"
+levels = int(re.search(r"kRareLevels = (\d+);", hints_h)[1])
+assert len(RARE) == levels, "a level of the lists is never shown"
+# The trial builds had one setting more. Its value is still read from the card, and becomes the highest of today.
+assert f'"word_hints", 0, 0, {most + 1})' in config, "the highest amount of hints is not kept"
+assert "std::clamp(value, kTextMin[i], kTextMax[i])" in (reader / "book_reader_prefs.cc").read_text()
 sheet = (main / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
 turn = sheet[sheet.index("static void SheetHintAmount("):sheet.index("static int AtelierValue(")]
 assert turn.index("ListsOnCard()==0") < turn.index("BookReaderPrefsSetTextValue(BookTextOption::Hints,amount)")
