@@ -394,13 +394,13 @@ Not done: hints by how a word is used in its sentence, hiding single words, and 
 
 To record on a device: the points on hints under 1.8.5 again, with the new letters; the line over a word with Crisp text and with anti-aliasing; "Most" on a page full of rare words; each of the three languages with and without its list on the card; a long press on an inflected English word with the Spanish set ("went", "women", "running"); Spanish accents and ñ in a hint and on the card of the dictionary. Apart from the power above, nothing here was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## After 1.8.6 — a trial build: better English hints, and less waiting
+## 1.8.7 — better English hints, and less waiting
 
-Not a release. The panel needs about 0.65 to 0.77 s for one picture; that part is the same as before.
+The panel needs about 0.65 to 0.77 s for one picture; that part is the same as before.
 
-**English word hints.** `dictionaries/additions/Word-Hints-English.txt` has a meaning for about 7,300 words of stories, written with the help of a language model, each with its part of speech. The builder puts them into the form of the word ("loathed": "hated", "cottages": "small houses", "drifted": "moved apart") and only then looks in WordNet: for one easier word of the same meaning, a definition of at most three words, or "kind of" for a thing. A word whose senses are far apart ("bark", "bolt") has no hint, nor has one for which only a vague verb is known. The list has 18,000 forms instead of 52,058, so fewer words of a page have one. Vietnamese and Spanish are unchanged.
+**English word hints.** `dictionaries/additions/Word-Hints-English.txt` has a meaning for about 7,300 words of stories, written with the help of a language model, each with its part of speech. The builder puts them into the form of the word ("loathed": "hated", "cottages": "small houses", "drifted": "moved apart") and only then looks in WordNet: for one easier word of the same meaning, a definition of at most three words, or "kind of" for a thing. A word whose senses are far apart ("bark", "bolt") has no hint, nor has one for which only a vague verb is known. The list has 18,210 forms instead of 52,058, so fewer words of a page have one. Vietnamese and Spanish are unchanged.
 
-- The device reads the list from the card. To try it before it is on `main`, copy `Word-Hints-English.hints` over the one in `Dictionaries` and start the device again.
+- The device reads the list from the card: it has to be downloaded again. 1.8.5 and 1.8.6 can use it too.
 
 **The first open of a new book.** Read from the code, not measured: before the first page the whole file of a new book, up to 8 MB, was read for its SHA-256, and each part of the record was looked for on the card. Now a book is opened with its length and the digest is made 4 s after the first page. The cover jobs of Home wait while a book opens; those of the Library stop when it is left. The log has `perf open stages lock= position= record= book= page= marks= total=` and `opf ok … opf_ms= toc_ms=`.
 
