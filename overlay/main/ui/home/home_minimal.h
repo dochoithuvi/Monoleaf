@@ -59,6 +59,9 @@ void HomeMinimal_PrepareFirstCover();
  */
 bool HomeMinimal_TakeFirstCover(int max_ms);
 
+// UI task: a book is about to be opened. Covers of Home that are being decoded stop; they are asked for again when Home is
+// built or with HomeMinimal_PrewarmCover.
+void HomeMinimal_PauseCovers();
 // Call on UI task after reader first page is presented; no synchronous SD I/O.
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author);
 // UI task: a book is on screen again after a standby. Asks for its cover when there is none for the next standby.

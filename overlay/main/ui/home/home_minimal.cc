@@ -18,6 +18,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <unistd.h>
+#include <utility>
 #include <mutex>
 #include "ui/common/widgets/screen_frontlight.h"
 #include <sys/stat.h>
@@ -51,6 +52,7 @@
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "ui/common/drawing/font/font_awesome.h"
+#include "ui/common/drawing/font/ui_fonts_monoleaf.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -60,6 +62,7 @@
 #include "ui/home/monoleaf_fonts.h"
 #include "ui/home/monoleaf_font_fallback.h"
 #include "business/reader/book_reader_prefs.h"
+#include "infra/storage/sd_data_layout.h"
 #include "infra/storage/sd_paths.h"
 #include "ui/home/monoleaf_ui.h"
 #include "ui/home/monoleaf_one_book.h"
@@ -135,6 +138,16 @@ bool HomeMinimal_IsOneBook(){return BookHomeSnapshotHomeStyle()==HomeStyle::OneB
 static std::atomic<bool> s_loading{false};
 static std::atomic<int64_t> s_retry_at{0};
 static std::atomic<uint32_t> s_cover_gen{0}; // latest cover request, survives screen changes
+// Monoleaf: while a book opens no cover is decoded. A decode that was ended says nothing about the cover: it is not
+// remembered as one that cannot be read, and Home or the page after the first one of the book asks again.
+static std::atomic<bool> s_covers_paused{false};
+static std::atomic<uint32_t> s_cover_pauses{0};
+struct CoverPause{
+    const uint32_t pauses=s_cover_pauses.load();  // before the other one: HomeMinimal_PauseCovers sets them the other way round
+    const bool at_start=s_covers_paused.load();
+    bool Hit()const{return at_start||s_covers_paused.load()||pauses!=s_cover_pauses.load();}
+};
+void HomeMinimal_PauseCovers(){s_covers_paused.store(true);s_cover_pauses.fetch_add(1);}
 static std::string s_pending_hero;
 static unsigned s_pending_mount=0;
 static int64_t s_pending_until=0;
@@ -565,6 +578,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             while(seen<gen&&!s_hero_finished.compare_exchange_weak(seen,gen)){}
         }} finished{gen};
         if(gen!=s_cover_gen.load()){ESP_LOGI(kTag,"hero task gen=%u dropped (newer request)",static_cast<unsigned>(gen));return;}
+        const CoverPause pause;
         const int64_t started=esp_timer_get_time();
         const char* outcome="no_cover";
         auto result=std::unique_ptr<CoverResult>(new(std::nothrow) CoverResult);
@@ -613,19 +627,19 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                 // A saved cover is shown at once; opening the book for its title and author comes after it.
                 details_later=info.format==BookFormat::kEpub&&author.empty()&&!result->image.empty();
                 if(details_later&&title.empty())result->title.clear();
-                if(info.format==BookFormat::kEpub&&result->image.empty()){
+                if(info.format==BookFormat::kEpub&&result->image.empty()&&!pause.Hit()){
                     EpubDocument epub;
                     if(epub.Open(path.c_str(),false)){
                         if(!epub.Title().empty())result->title=epub.Title();
                         if(!epub.Author().empty())result->author=epub.Author();
                         if(result->image.empty()&&!known_missing){
                             decoded=true;
-                            epub.DecodeCoverImageToL8(max_w,max_h,result->image);
+                            epub.DecodeCoverImageToL8(max_w,max_h,result->image,&s_covers_paused);
                             if(!result->image.empty()){
                                 if(gen==s_cover_gen.load())SaveBookCoverSidecarFromL8(path.c_str(),result->image);
                                 MlCoverMemoNoteDecoded(path,static_cast<uint64_t>(st.st_size),st.st_mtime,
                                                        result->image.width,result->image.height,max_w,max_h);
-                            }else{
+                            }else if(!pause.Hit()){
                                 MlCoverMemoNoteFailed(path,static_cast<uint64_t>(st.st_size),st.st_mtime,
                                                       epub.CoverHref().empty());
                                 known_missing=MlCoverMemoFind(path,static_cast<uint64_t>(st.st_size),st.st_mtime,memo)&&
@@ -640,7 +654,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                         // The saved cover beside the book, even when smaller than the frame (Home scales it up),
                         // without opening the book a second time.
                         if(LoadSavedCover(path,max_w,max_h,result->image))outcome="saved";
-                    }else{
+                    }else if(!pause.Hit()){
                         // The shared loader keeps the memo for other formats itself.
                         BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
                         if(result->image.empty())
@@ -659,6 +673,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             }
         }
         if(!result->image.empty()){if(std::strcmp(outcome,"saved")!=0)outcome="ok";result->final=true;}
+        else if(!result->final&&pause.Hit())outcome="paused";
         ESP_LOGI(kTag,"hero cover %s %dx%d wait=%lldms card=%lldms decode=%lldms",outcome,result->image.width,
                  result->image.height,static_cast<long long>((started-queued)/1000),
                  static_cast<long long>(card_wait_us/1000),static_cast<long long>((esp_timer_get_time()-started)/1000));
@@ -667,11 +682,12 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
         AtelierBindCover(cover.pixels.data(),cover.pixels.size(),cover.width,cover.height);
         auto* raw=result.release();
         if(!ScreenIsUp()||!ScreenLvAsync(ApplyCover,raw))KeepEarlyCover(raw);
-        if(details_later)LoadHeroDetails(path,mount);
+        if(details_later&&!pause.Hit())LoadHeroDetails(path,mount);
     },TaskDomain::Image);
     if(!scheduled){s_pending_hero.clear();s_pending_until=0;ESP_LOGW(kTag,"hero request not scheduled");}
 }
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author){
+    s_covers_paused.store(false);
     MonoleafLibrary_NoteBook(path,title,author);
     if(HomeMinimal_IsOneBook())RequestHero(path,one_book::kCoverW,one_book::kCoverH,title,author);
     else RequestHero(path,416,592,title,author);
@@ -1186,7 +1202,9 @@ static void WarmRecentCovers(const std::string& open_path){
     if(missing.empty())return;
     const auto mount=SdAccessMountGeneration();
     TaskExecutor::Schedule([missing=std::move(missing),mount,w,h]{
+        const CoverPause pause;
         for(const auto& path:missing){
+            if(pause.Hit())return;
             auto result=std::unique_ptr<RecentCoverResult>(new(std::nothrow) RecentCoverResult);
             if(!result)return;
             result->mount=mount;result->path=path;result->w=w;result->h=h;
@@ -1516,9 +1534,23 @@ static void InstallFontsOnce() {
                 if (!reading_path.empty()) {
                     MlPrewarmReaderFallbacks(reading_path.c_str());
                 }
+                SdDataLearnBookSizes();
             },
             TaskDomain::Storage)) {
         s_fonts_checked_generation = 0;
+    }
+}
+
+// Once after a start, when Home had the time to be drawn: the first page of the settings then has its letters in memory.
+static void WarmLettersOnce() {
+    static bool asked = false;
+    if (std::exchange(asked, true)) {
+        return;
+    }
+    auto* timer = lv_timer_create([](lv_timer_t*) { TaskExecutor::Schedule(UiFontWarmLetters, TaskDomain::Image); }, 1000,
+                                  nullptr);
+    if (timer) {
+        lv_timer_set_repeat_count(timer, 1);
     }
 }
 
@@ -1526,6 +1558,7 @@ static UiPageLifecycle s_page;  // tells when the device goes to sleep
 
 void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     HomeMinimal_Stop();
+    s_covers_paused.store(false);
     BindingDispatchSetHomeShortcutHandler(HomeMinimal_HandleBottomKey);
     const lv_coord_t width = LV_HOR_RES;
     const lv_coord_t height = LV_VER_RES - status_height;
@@ -1565,6 +1598,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     RefreshNotice();
     LoadKeymap();
     InstallFontsOnce();
+    WarmLettersOnce();
     // Mỗi lần về trang chủ (tối đa 15 giây một lần, và ngay khi thẻ vừa gắn lại / vừa rút khỏi máy tính):
     // tìm .epub và phông chữ ở mọi thư mục trên thẻ và đưa vào đúng chỗ.
     MonoleafScheduleEpubImport(15000, OnImported);

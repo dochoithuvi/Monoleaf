@@ -9,6 +9,8 @@
 #include <new>
 #include <array>
 #include <memory>
+#include <string>
+#include <utility>
 #include "src/misc/cache/instance/lv_image_cache.h"
 #include "src/misc/cache/instance/lv_image_header_cache.h"
 #include <vector>
@@ -103,7 +105,7 @@ static constexpr int kSheetProgressBase = 10000;  // 进度跳转编码起点，
 static int s_toc_items = 0;                       // 包含各页首页入口的显示项总数
 static bool s_toc_home = false;                   // 目录页是否为首页入口预留一行
 static bool s_toc_building = false;
-static lv_obj_t* s_live_body = nullptr;
+static lv_obj_t *s_live_header = nullptr, *s_live_body = nullptr;
 static lv_obj_t* s_tab_nav = nullptr;
 static lv_obj_t* s_tab_selection = nullptr;
 static lv_obj_t *s_bookmark_button = nullptr, *s_bookmark_icon = nullptr, *s_duration_value = nullptr,
@@ -2489,6 +2491,16 @@ static bool RefreshSheetFontControls() {
     return true;
 }
 
+// The page of the contents with the chapter that is being read, unless a place in the list is asked for.
+static void ScrollTocToCurrent() {
+    auto& st = Book_State();
+    if (st.settings.reader_scroll[0] < 0) {
+        const int current = std::max(0, st.reader.session->CurrentTocIndex());
+        const int display = s_toc_home ? current / (s_toc_page_rows - 1) * s_toc_page_rows : current;
+        st.settings.reader_scroll[0] = display * s_toc_height;
+    }
+}
+
 static void BuildSheetToc(lv_obj_t* body) {
     auto& st = Book_State();
     auto& session = *st.reader.session;
@@ -2540,11 +2552,7 @@ static void BuildSheetToc(lv_obj_t* body) {
         lv_obj_align(tail,LV_ALIGN_RIGHT_MID,-UiSx(10),0);
         s_toc_rows.push_back(row);
     }
-    if (st.settings.reader_scroll[0] < 0) {
-        const int current = std::max(0, session.CurrentTocIndex());
-        const int display = s_toc_home ? current / chapters_per_page * s_toc_page_rows : current;
-        st.settings.reader_scroll[0] = display * s_toc_height;
-    }
+    ScrollTocToCurrent();
     const int rows = std::max(1, viewport / s_toc_height);
     ConfigureSheetPaging(list, s_toc_pages, rows * s_toc_height, (s_toc_items + rows - 1) / rows);
     lv_obj_add_event_cb(list, TocScroll, LV_EVENT_SCROLL, nullptr);
@@ -3066,6 +3074,173 @@ static void UpdateReadingSheetTabSelection(int previous, int selected) {
     }
 }
 
+// Monoleaf: the contents, the fonts and the first page of the settings are built once while the menu is open. Another tab
+// only hides them, and coming back marks what has changed. The other pages are built as before: what is on them changes
+// with every visit. Closing the menu or turning the screen deletes the sheet, and all that is kept with it.
+struct KeptSheetTab {
+    lv_obj_t *header = nullptr, *body = nullptr, *scroll = nullptr;
+    int sheet_height = 0, body_height = 0;
+    std::vector<BookSettingsSheetSheetBinding> bindings;
+    // contents
+    BookSettingsSheetSheetPageGesture toc_pages;
+    lv_obj_t *toc_list = nullptr, *toc_previous = nullptr, *toc_next = nullptr, *toc_label = nullptr;
+    std::vector<lv_obj_t*> toc_rows;
+    int toc_count = 0, toc_items = 0;
+    bool toc_home = false, toc_building = false;
+    // fonts
+    BookSettingsSheetSheetPageGesture font_pages;
+#if METALIO_MINIMAL_UI
+    AtelierFontCards font_cards;
+#endif
+    std::vector<ReadFontEntry> fonts;  // what the cards were made from
+    int font_page = 0;
+    std::string font_file;
+};
+static std::array<KeptSheetTab, 3> s_kept_tabs;
+static bool s_shown_again = false;  // the last page of the sheet was not built
+
+static int KeptTabSlot(int tab, int settings_page) {
+    if (tab == 1) {
+        return METALIO_MINIMAL_UI ? 1 : -1;
+    }
+    return tab == 0 ? 0 : tab == 3 && settings_page == kSettingsHome ? 2 : -1;
+}
+
+static void OnKeptTabDeleted(lv_event_t* event) {
+    for (auto& kept : s_kept_tabs) {
+        if (kept.body == lv_event_get_target(event)) {
+            kept = {};
+        }
+    }
+}
+
+static bool IsKeptTab(const lv_obj_t* object) {
+    return std::any_of(s_kept_tabs.begin(), s_kept_tabs.end(),
+                       [object](const auto& kept) { return object == kept.header || object == kept.body; });
+}
+
+// The sheet goes over to another page: the one it shows stays, hidden. Its widgets are not the live ones from here on.
+static void KeepSheetTab() try {
+    const auto& settings = Book_State().settings;
+    const int slot = KeptTabSlot(s_live_tab, s_live_settings_page);
+    if (slot < 0 || slot == KeptTabSlot(settings.reader_tab, settings.reader_settings_page) || s_kept_tabs[slot].body ||
+        !s_live_header || !s_live_body || s_live_body != settings.reader_sheet_body || !s_numeric_rows.empty() ||
+        !s_switch_rows.empty()) {
+        return;
+    }
+    KeptSheetTab kept;
+    if (slot == 0) {
+        if (s_toc_rows.empty()) {
+            return;
+        }
+        kept.toc_rows = s_toc_rows;
+    }
+#if METALIO_MINIMAL_UI
+    if (slot == 1) {
+        if (!s_font_cards.list || s_live_font_revision != settings.font_list_revision) {
+            return;
+        }
+        kept.font_cards = s_font_cards;
+        kept.fonts = settings.font_entries;
+        kept.font_page = settings.font_list_page;
+        kept.font_file = s_live_font_file;
+    }
+#endif
+    kept.bindings = s_sheet_bindings;
+    kept.header = s_live_header;
+    kept.body = s_live_body;
+    kept.scroll = settings.reader_sheet_scroll;
+    kept.sheet_height = lv_obj_get_style_height(settings.settings_sheet, LV_PART_MAIN);
+    kept.body_height = s_settings_body_height;
+    kept.toc_pages = s_toc_pages;
+    kept.toc_list = s_toc_list;
+    kept.toc_previous = s_toc_previous;
+    kept.toc_next = s_toc_next;
+    kept.toc_label = s_toc_page_label;
+    kept.toc_count = s_toc_count;
+    kept.toc_items = s_toc_items;
+    kept.toc_home = s_toc_home;
+    kept.toc_building = s_toc_building;
+    kept.font_pages = s_font_pages;
+    s_kept_tabs[slot] = std::move(kept);
+    lv_obj_add_event_cb(s_live_body, OnKeptTabDeleted, LV_EVENT_DELETE, nullptr);
+    lv_obj_add_flag(s_live_header, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_live_body, LV_OBJ_FLAG_HIDDEN);
+} catch (const std::bad_alloc&) {
+    // it is built again next time
+}
+
+static bool SameFonts(const KeptSheetTab& kept) {
+    const auto& settings = Book_State().settings;
+    return !settings.font_scan_loading && !settings.font_scan_failed && settings.font_list_page == kept.font_page &&
+           std::equal(kept.fonts.begin(), kept.fonts.end(), settings.font_entries.begin(), settings.font_entries.end(),
+                      [](const auto& a, const auto& b) { return a.file == b.file && a.size_px == b.size_px; });
+}
+
+// The page that is asked for, when it is still there and right. What does not fit any more is deleted here.
+static bool ShowKeptTab() {
+    auto& st = Book_State();
+    const int slot = KeptTabSlot(st.settings.reader_tab, st.settings.reader_settings_page);
+    if (slot < 0 || !s_kept_tabs[slot].body) {
+        return false;
+    }
+    auto kept = std::exchange(s_kept_tabs[slot], KeptSheetTab{});
+    lv_obj_remove_event_cb(kept.body, OnKeptTabDeleted);
+    lv_obj_remove_flag(kept.header, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(kept.body, LV_OBJ_FLAG_HIDDEN);
+    s_live_header = kept.header;
+    s_live_body = st.settings.reader_sheet_body = kept.body;
+    s_live_tab = st.settings.reader_tab;
+    s_live_settings_page = st.settings.reader_settings_page;
+    st.settings.reader_sheet_scroll = kept.scroll;
+    s_settings_body_height = kept.body_height;
+    s_sheet_bindings.swap(kept.bindings);
+    s_toc_pages = kept.toc_pages;
+    s_toc_list = kept.toc_list;
+    s_toc_previous = kept.toc_previous;
+    s_toc_next = kept.toc_next;
+    s_toc_page_label = kept.toc_label;
+    s_toc_rows.swap(kept.toc_rows);
+    s_toc_count = kept.toc_count;
+    s_toc_items = kept.toc_items;
+    s_toc_home = kept.toc_home;
+    s_toc_building = kept.toc_building;
+    s_font_pages = kept.font_pages;
+    bool right = kept.sheet_height == lv_obj_get_style_height(st.settings.settings_sheet, LV_PART_MAIN);
+    if (slot == 0) {
+        right = right && s_toc_building == st.reader.session->LiveRelayoutPending();
+    }
+#if METALIO_MINIMAL_UI
+    if (slot == 1) {
+        s_font_cards = std::move(kept.font_cards);
+        s_live_font_file = kept.font_file;
+        s_live_font_revision = st.settings.font_list_revision;
+        right = right && SameFonts(kept);
+    }
+#endif
+    if (!right || !RefreshReadingSheetInPlace()) {
+        ClearSettingsSheetWidgetRefs();
+        lv_obj_delete(kept.header);
+        lv_obj_delete(kept.body);
+        return false;
+    }
+    if (slot == 0) {
+        ScrollTocToCurrent();
+    }
+#if METALIO_MINIMAL_UI
+    if (slot == 1) {
+        ReadFontListShown();
+        const auto& files = s_font_cards.files;
+        const auto used = std::find(files.begin(), files.end(), std::string(BookReaderPrefsFontFile()));
+        if (st.settings.reader_scroll[1] < 0 && used != files.end()) {
+            st.settings.reader_scroll[1] =
+                static_cast<int>(used - files.begin()) / s_font_cards.columns * s_font_cards.pitch;
+        }
+    }
+#endif
+    return true;
+}
+
 static void BuildReadingBottomSheet() {
     auto& st = Book_State();
     auto* sheet = st.settings.settings_sheet;
@@ -3093,11 +3268,14 @@ static void BuildReadingBottomSheet() {
         s_live_settings_page != st.settings.reader_settings_page) {
         s_settings_body_height = 0;
     }
+    if (reuse_tabs) {
+        KeepSheetTab();
+    }
     ClearSettingsSheetWidgetRefs();
     if (reuse_tabs) {
         for (int i = static_cast<int>(lv_obj_get_child_count(sheet)) - 1; i >= 0; --i) {
             auto* child = lv_obj_get_child(sheet, i);
-            if (child != s_tab_nav) {
+            if (child != s_tab_nav && !IsKeptTab(child)) {
                 lv_obj_delete(child);
             }
         }
@@ -3121,8 +3299,10 @@ static void BuildReadingBottomSheet() {
     const int sheet_width = lv_obj_get_content_width(sheet);
     const bool duration = st.settings.reader_tab == kDurationTab;
     const int header_h = ReadingSheetTabHeaderHeight();
-    if (!duration) {
-        auto* header = SheetBox(sheet, sheet_width, header_h);
+    const bool shown_again = s_shown_again = reuse_tabs && ShowKeptTab();
+    lv_obj_t* header = shown_again ? s_live_header : nullptr;
+    if (!duration && !shown_again) {
+        header = SheetBox(sheet, sheet_width, header_h);
         const char* titles[] = {LangString_BOOK_TOC, LangString_BOOK_FONT_SELECT, LangString_BOOK_BOOKMARKS,
                                 LangString_BOOK_READING_SETTINGS};
         char font_selection[32];
@@ -3166,13 +3346,17 @@ static void BuildReadingBottomSheet() {
         }
     }
     lv_obj_update_layout(sheet);
-    auto* body = SheetBox(sheet, sheet_width, std::max<int>(1, lv_obj_get_content_height(sheet) - header_h - nav_h));
+    auto* body = shown_again ? s_live_body
+                             : SheetBox(sheet, sheet_width,
+                                        std::max<int>(1, lv_obj_get_content_height(sheet) - header_h - nav_h));
     st.settings.reader_sheet_body = body;
-    lv_obj_set_pos(body, 0, header_h);
-    lv_obj_set_style_pad_hor(body, UiSx(16), 0);
-    lv_obj_set_style_pad_ver(body, ReadingSheetBodyPadding(), 0);
-    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(body, 0, 0);
+    if (!shown_again) {
+        lv_obj_set_pos(body, 0, header_h);
+        lv_obj_set_style_pad_hor(body, UiSx(16), 0);
+        lv_obj_set_style_pad_ver(body, ReadingSheetBodyPadding(), 0);
+        lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(body, 0, 0);
+    }
     if (st.settings.reader_tab == kDurationTab) {
         ConfigureSheetScroll(body);
     }
@@ -3180,7 +3364,9 @@ static void BuildReadingBottomSheet() {
         lv_obj_set_scrollbar_mode(body, LV_SCROLLBAR_MODE_OFF);
     }
     lv_obj_update_layout(body);
-    if (st.settings.reader_tab == 0) {
+    if (shown_again) {
+        // it is all there
+    } else if (st.settings.reader_tab == 0) {
         BuildSheetToc(body);
     } else if (st.settings.reader_tab == 1) {
         BuildSheetFonts(body);
@@ -3284,6 +3470,7 @@ static void BuildReadingBottomSheet() {
             lv_obj_send_event(st.settings.reader_sheet_scroll, LV_EVENT_SCROLL, nullptr);
         }
     }
+    s_live_header = header;
     s_live_body = body;
     s_live_tab = st.settings.reader_tab;
     s_live_width = LV_HOR_RES;
@@ -3328,8 +3515,9 @@ void RebuildSettingsSheet() {
         quiet.Changed(place() == before ? sheet : lv_obj_get_screen(sheet));
     }
     const int64_t built_us = esp_timer_get_time();
-    ESP_LOGI("BookSheet", "perf build tab=%d page=%d ms=%d", Book_State().settings.reader_tab,
-             Book_State().settings.reader_settings_page, static_cast<int>((built_us - started_us) / 1000));
+    ESP_LOGI("BookSheet", "perf build tab=%d page=%d ms=%d kept=%d", Book_State().settings.reader_tab,
+             Book_State().settings.reader_settings_page, static_cast<int>((built_us - started_us) / 1000),
+             s_shown_again ? 1 : 0);
     // Monoleaf: the whole sheet is there: nothing is coming that its first picture should wait for.
     if (!frame_hold::Active()) {
         frame_hold::SetWhole(true);
@@ -3815,7 +4003,7 @@ void ResetReadingSheetLiveRefs() {
     s_toc_building = false;
     s_toc_first = -1;
     s_sheet_bindings.clear();
-    s_live_body = nullptr;
+    s_live_header = s_live_body = nullptr;
     s_live_tab = -1;
     s_live_font_revision = 0;
     s_bookmark_button = s_bookmark_icon = s_duration_value = s_progress_value = s_progress_slider = s_chapter_prev =

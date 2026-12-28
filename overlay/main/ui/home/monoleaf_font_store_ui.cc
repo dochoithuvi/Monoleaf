@@ -414,7 +414,6 @@ lv_obj_t* Create(Shelf shelf, ScreenFactory factory) {
     lv_obj_set_style_pad_top(root, MlD(6), 0);
     lv_obj_set_style_pad_bottom(root, MlD(10), 0);
     lv_obj_set_style_pad_row(root, MlD(6), 0);
-    MlAtelierArt(root, true, 0);
     const lv_coord_t inner_w = LV_HOR_RES - 2 * MlD(16);
 
     auto* header = MlRow(root, 10);

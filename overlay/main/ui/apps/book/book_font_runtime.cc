@@ -658,6 +658,8 @@ bool StartBookFontReload() {
     return true;
 }
 
+static void CloseFontLater(TtfRuntime* font);
+
 BookFontReloadResult PollBookFontReload(bool apply) {
     if (!s_reload || !s_reload->done.load(std::memory_order_acquire)) {
         return BookFontReloadResult::kPending;
@@ -685,7 +687,7 @@ BookFontReloadResult PollBookFontReload(bool apply) {
     const auto& session = Book_State().reader.session;
     if (!(session && session->IsPageImagesMode())) {
         if (s_retired_ttf || s_retired_ef) {
-            TtfRuntimeClose(s_ttf_font);
+            CloseFontLater(s_ttf_font);
             if (s_epdfont) {
                 epdfont_close(s_epdfont);
             }
@@ -728,8 +730,9 @@ static void CloseRetiredFont(void (*close)(TtfRuntime*)) {
     s_retired_ef = nullptr;
 }
 
+// The page in the new font is on its way to the panel: the UI task must not wait for the file of the old one.
 void ReleaseRetiredBookFont() {
-    CloseRetiredFont(TtfRuntimeClose);
+    CloseRetiredFont(CloseFontLater);
 }
 
 static void CloseFonts(void (*close)(TtfRuntime*)) {

@@ -2,12 +2,14 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <vector>
 #include <cJSON.h>
 #include <esp_random.h>
+#include <esp_timer.h>
 #include <mbedtls/build_info.h>
 #include <dirent.h>
 #include <freertos/FreeRTOS.h>
@@ -25,6 +27,43 @@ static const char* const kReadingSuffixes[] = {".pos", ".bmk"};
 static const char* const kRecoveryTails[] = {"", ".tmp", ".backup", ".previous", ".tmp.previous"};
 static constexpr char kBookMetadataFile[] = "/metadata.json";
 static std::mutex s_book_records;
+
+// Monoleaf: how long the books are that have a record. A book that was never opened is only compared with the records of
+// other names when one of them is of a book of the same length; before, each of them was read while the reader waited.
+// Lengths of records that are gone may stay: they cost a look, never a result.
+struct SdDataKnownSizes {
+    unsigned mount = 0;
+    bool whole = false;  // every record of this card was looked at
+    std::vector<uint64_t> sizes;
+};
+static SdDataKnownSizes s_known_sizes;  // under s_book_records
+
+static SdDataKnownSizes& SdDataSizesOfCard() {
+    const unsigned mount = SdAccessMountGeneration();
+    if (s_known_sizes.mount != mount) {
+        s_known_sizes = {};
+        s_known_sizes.mount = mount;
+    }
+    return s_known_sizes;
+}
+
+static void SdDataNoteSize(uint64_t size) {
+    auto& known = SdDataSizesOfCard();
+    try {
+        if (std::find(known.sizes.begin(), known.sizes.end(), size) == known.sizes.end()) {
+            known.sizes.push_back(size);
+        }
+    } catch (const std::bad_alloc&) {
+        known.whole = false;
+        known.mount = 0;  // looked for again
+    }
+}
+
+// Can no record of another name belong to a book of this length?
+static bool SdDataNoRecordOfSize(uint64_t size) {
+    const auto& known = SdDataSizesOfCard();
+    return known.whole && std::find(known.sizes.begin(), known.sizes.end(), size) == known.sizes.end();
+}
 
 static bool SdDataExists(const std::string& path, bool* ok = nullptr) {
     struct stat st{};
@@ -172,6 +211,7 @@ static bool SdDataWriteBookMetadata(const std::string& directory, const SdBookRe
     std::unique_ptr<char, decltype(&cJSON_free)> json(cJSON_PrintUnformatted(doc.get()), &cJSON_free);
     const auto path = directory + kBookMetadataFile;
     SdBookRecord saved;
+    SdDataNoteSize(record.file_size);
     return json && WriteFileAtomic(path.c_str(), reinterpret_cast<const uint8_t*>(json.get()), std::strlen(json.get())) &&
            SdDataReadBookMetadata(path, saved) == SdBookRecordStatus::Ok &&
            saved.key == record.key && saved.relative_path == record.relative_path &&
@@ -491,7 +531,8 @@ static std::string SdDataBookFingerprint(const char* book, uint64_t size) {
 
 // Full verification is bounded. Small files already have complete sampled
 // fingerprints; large books never incur an unbounded synchronous read.
-static std::string SdDataFullFingerprint(const char* book, uint64_t size) {
+// `stop` ends it early, without an answer.
+static std::string SdDataFullFingerprint(const char* book, uint64_t size, const std::function<bool()>& stop = {}) {
     constexpr uint64_t kMaxBytes = 8 * 1024 * 1024;
     if (size <= 3072 || size > kMaxBytes || SdAccessIsQuiescing()) return {};
     std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(book, "rb"), &std::fclose);
@@ -507,7 +548,10 @@ static std::string SdDataFullFingerprint(const char* book, uint64_t size) {
         ok = !SdAccessIsQuiescing() && std::fread(buffer.get(), 1, count, file.get()) == count &&
              mbedtls_md_update(&ctx, buffer.get(), count) == 0;
         if (ok) read += count;
-        if (ok && (read & 0xffffu) == 0) vTaskDelay(1);
+        if (ok && (read & 0xffffu) == 0) {
+            vTaskDelay(1);
+            ok = !stop || !stop();
+        }
     }
     unsigned char digest[32];
     ok = ok && std::fgetc(file.get()) == EOF && !std::ferror(file.get()) &&
@@ -597,20 +641,6 @@ bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path, 
     const uint64_t size = static_cast<uint64_t>(st.st_size);
     const auto mtime = st.st_mtime;
 
-    // Legacy state at the new location also wins. Do not use the path resolver here:
-    // it can recover temporary files, which would make this check destructive.
-    for (auto suffix : kReadingSuffixes) {
-        for (const auto* tail : kRecoveryTails) {
-            bool checked = true;
-            if (SdDataExists(SdDataLegacyBookPath(book, suffix) + tail, &checked) || !checked)
-                return false;
-            for (const bool sharded : {true, false}) {
-                if (SdDataExists(SdDataStoredPath(SD_PATH_BOOK_STATE, key, suffix, sharded) + tail, &checked) || !checked)
-                    return false;
-            }
-        }
-    }
-
     std::string fingerprint, full, candidate, former;
     SdBookRecord selected;
     unsigned total = 0;
@@ -658,7 +688,7 @@ bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path, 
     dir.reset();
     // Only explicit open tries renamed recovery, and only after the cheap
     // same-name recovery did not identify a candidate.
-    if (candidate.empty() && allow_renamed) {
+    if (candidate.empty() && allow_renamed && !SdDataNoRecordOfSize(size)) {
         std::unique_ptr<DIR, decltype(&closedir)> root(opendir(SD_PATH_BOOK_STATE), &closedir);
         if (!root) return false;
         unsigned names = 0;
@@ -678,6 +708,20 @@ bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path, 
         if (weak) return false;
     }
     if (candidate.empty() || SdAccessIsQuiescing()) return false;
+    // Legacy state at the new location also wins. Do not use the path resolver here:
+    // it can recover temporary files, which would make this check destructive.
+    // Monoleaf: thirty looks at the card, so only when there is something to recover.
+    for (auto suffix : kReadingSuffixes) {
+        for (const auto* tail : kRecoveryTails) {
+            bool checked = true;
+            if (SdDataExists(SdDataLegacyBookPath(book, suffix) + tail, &checked) || !checked)
+                return false;
+            for (const bool sharded : {true, false}) {
+                if (SdDataExists(SdDataStoredPath(SD_PATH_BOOK_STATE, key, suffix, sharded) + tail, &checked) || !checked)
+                    return false;
+            }
+        }
+    }
     // Recheck the source and target immediately before moving the complete directory.
     if (stat(former.c_str(), &st) == 0 || errno != ENOENT ||
         stat(destination.c_str(), &st) == 0 || errno != ENOENT ||
@@ -700,6 +744,108 @@ bool SdDataRecoverMovedBookRecord(const char* book, std::string& previous_path, 
 } catch (const std::bad_alloc&) {
     ESP_LOGW(SdData_TAG, "operation=recover_external_move result=no_memory");
     return !previous_path.empty();
+}
+
+void SdDataLearnBookSizes() try {
+    std::vector<std::string> groups;
+    unsigned mount = 0;
+    {
+        SdAccessTransaction access;
+        std::lock_guard<std::mutex> lock(s_book_records);
+        if (!access || SdAccessIsQuiescing() || SdDataSizesOfCard().whole) return;
+        mount = SdAccessMountGeneration();
+        std::unique_ptr<DIR, decltype(&closedir)> root(opendir(SD_PATH_BOOK_STATE), &closedir);
+        if (!root) return;
+        for (;;) {
+            errno = 0;
+            const auto* entry = readdir(root.get());
+            if (!entry) { if (errno != 0) return; break; }
+            const std::string name = entry->d_name;
+            if (name == "." || name == ".." || !SdIsValidFileName(name.c_str())) continue;
+            // As the search for a renamed book: beyond this many names it gives up, and so do we. It then has nothing to find.
+            if (groups.size() >= 128) break;
+            groups.push_back(name);
+        }
+    }
+    unsigned records = 0;
+    for (const auto& name : groups) {
+        // One name at a time: a book that is opened meanwhile does not wait for the others.
+        SdAccessTransaction access;
+        std::lock_guard<std::mutex> lock(s_book_records);
+        if (!access || SdAccessIsQuiescing() || mount != SdAccessMountGeneration()) return;
+        const auto group = std::string(SD_PATH_BOOK_STATE) + "/" + name;
+        struct stat st{};
+        if (stat(group.c_str(), &st) != 0) {
+            if (errno == ENOENT) continue;  // moved meanwhile: its size was noted then
+            return;
+        }
+        if (!S_ISDIR(st.st_mode)) continue;
+        std::unique_ptr<DIR, decltype(&closedir)> dir(opendir(group.c_str()), &closedir);
+        if (!dir) return;
+        for (;;) {
+            errno = 0;
+            const auto* entry = readdir(dir.get());
+            if (!entry) { if (errno != 0) return; break; }
+            const std::string key = entry->d_name;
+            if (key.size() != 64 || std::strspn(key.c_str(), "0123456789abcdef") != 64) continue;
+            SdBookRecord record;
+            if (SdDataReadBookRecord(group + "/" + key, record) == SdBookRecordStatus::Ok) SdDataNoteSize(record.file_size);
+            ++records;
+        }
+        vTaskDelay(1);
+    }
+    std::lock_guard<std::mutex> lock(s_book_records);
+    auto& known = SdDataSizesOfCard();
+    if (known.mount == mount && mount == SdAccessMountGeneration()) known.whole = true;
+    ESP_LOGI(SdData_TAG, "operation=learn_books names=%u records=%u", static_cast<unsigned>(groups.size()), records);
+} catch (const std::bad_alloc&) {
+    ESP_LOGW(SdData_TAG, "operation=learn_books result=no_memory");
+}
+
+bool SdDataCompleteBookRecord(const char* book, const std::function<bool()>& stop) try {
+    std::string relative;
+    if (!SdDataRelative(book, SD_PATH_BOOKS, relative)) return false;
+    const auto directory = SdDataRecordDirectory(relative, SdDataKey(relative));
+    const auto same = [](const SdBookRecord& a, const SdBookRecord& b) {
+        return a.key == b.key && a.relative_path == b.relative_path && a.fingerprint == b.fingerprint &&
+               a.file_size == b.file_size && a.mtime == b.mtime && a.full_fingerprint == b.full_fingerprint;
+    };
+    const auto is_file_of = [book](const SdBookRecord& record) {
+        struct stat st{};
+        return stat(book, &st) == 0 && S_ISREG(st.st_mode) && static_cast<uint64_t>(st.st_size) == record.file_size &&
+               st.st_mtime == record.mtime;
+    };
+    SdBookRecord record;
+    {
+        SdAccessTransaction access;
+        std::lock_guard<std::mutex> lock(s_book_records);
+        if (!access || SdDataReadBookRecord(directory, record) != SdBookRecordStatus::Ok) return false;
+        if (!record.full_fingerprint.empty() || record.file_size <= 3072) return true;
+        if (record.relative_path != relative || !is_file_of(record)) return false;
+    }
+    // The file is read without the lock: another book may be opened, and its record written, meanwhile.
+    const int64_t started_us = esp_timer_get_time();
+    std::string full;
+    {
+        SdAccessTransaction access;
+        if (!access) return false;
+        full = SdDataFullFingerprint(book, record.file_size, stop);
+    }
+    if (full.empty()) return false;
+    SdAccessTransaction access;
+    std::lock_guard<std::mutex> lock(s_book_records);
+    SdBookRecord now;
+    if (!access || SdAccessIsQuiescing() || SdDataReadBookRecord(directory, now) != SdBookRecordStatus::Ok ||
+        !same(now, record) || !is_file_of(record)) {
+        return false;
+    }
+    now.full_fingerprint = std::move(full);
+    const bool ok = SdDataWriteBookMetadata(directory, now);
+    ESP_LOGI(SdData_TAG, "operation=complete_book result=%s ms=%d", ok ? "ok" : "failed",
+             static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+    return ok;
+} catch (const std::bad_alloc&) {
+    return false;
 }
 
 bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progress, bool import_bookmarks,
@@ -738,12 +884,8 @@ bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progre
             same = full == previous.full_fingerprint;
         }
         if (same) {
-            bool upgraded = false;
-            if (previous.full_fingerprint.empty()) {
-                previous.full_fingerprint = SdDataFullFingerprint(book, size);
-                upgraded = !previous.full_fingerprint.empty();
-            }
-            if (upgraded || previous.relative_path != relative || previous.mtime != source_stat.st_mtime) {
+            // Monoleaf: a record without the digest of the whole file gets it from SdDataCompleteBookRecord.
+            if (previous.relative_path != relative || previous.mtime != source_stat.st_mtime) {
                 // 内容一致时刷新文件身份，也修复移动后尚未提交的路径。
                 previous.relative_path = relative;
                 previous.mtime = source_stat.st_mtime;
@@ -793,9 +935,10 @@ bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progre
                 }
             }
         }
+        // Monoleaf: the digest of the whole file comes later, from SdDataCompleteBookRecord: reading a book of some
+        // megabytes to its end took longer than all the rest of opening it.
         return SdDataWriteBookMetadata(directory,
-                                       {SdDataNewBookKey(), relative, fingerprint, size, source_stat.st_mtime,
-                                        SdDataFullFingerprint(book, size)});
+                                       {SdDataNewBookKey(), relative, fingerprint, size, source_stat.st_mtime, {}});
     };
     if (!migrate()) {
         ESP_LOGW(SdData_TAG, "operation=prepare_book stage=migrate errno=%d; legacy records retained", errno);

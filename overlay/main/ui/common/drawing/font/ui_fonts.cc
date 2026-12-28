@@ -11,6 +11,8 @@
 #include <utility>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include "ui_fonts.h"
 #include "ui_fonts_monoleaf.h"
 #include "infra/monoleaf_config.h"
@@ -98,6 +100,30 @@ static const std::array<const lv_font_t*, kUiFontCount>& BuiltinFonts() {
         return result;
     }();
     return fonts;
+}
+
+void UiFontWarmLetters() {
+    if (s_other_font.load(std::memory_order_acquire)) {
+        return;  // the interface has a font from the card, which keeps its letters itself
+    }
+    const int64_t started_us = esp_timer_get_time();
+    const auto& fonts = BuiltinFonts();
+    unsigned letters = 0;
+    for (unsigned i = 0; i < kUiFontCount; ++i) {
+        // Not the large sizes of a few titles: all of them together would push each other out.
+        if (kUiFontSpecs[i].size >= 34 || std::find(fonts.begin(), fonts.begin() + i, fonts[i]) != fonts.begin() + i) {
+            continue;
+        }
+        for (uint32_t letter = ' '; letter < 0x7F; ++letter) {
+            lv_font_glyph_dsc_t glyph{};
+            fonts[i]->get_glyph_dsc(fonts[i], &glyph, letter, 0);
+            if (++letters % 32 == 0) {
+                vTaskDelay(1);
+            }
+        }
+    }
+    ESP_LOGI("UiFont", "operation=warm letters=%u ms=%lld", letters,
+             static_cast<long long>((esp_timer_get_time() - started_us) / 1000));
 }
 
 static const lv_font_t* FontSource(unsigned index, UiFontResourcePtr& owner) {

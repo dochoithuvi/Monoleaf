@@ -247,6 +247,7 @@ bool EpubDocument::ParseContainer(bool load_toc) {
 }
 
 bool EpubDocument::ParseOpf(const std::string& opf_path, bool load_toc) try {
+    const int64_t opf_us = esp_timer_get_time();
     size_t opf_size = 0;
     if (!zip_.GetUncompressedSize(opf_path.c_str(), &opf_size)) {
         error_ = zip_.Error();
@@ -374,6 +375,7 @@ bool EpubDocument::ParseOpf(const std::string& opf_path, bool load_toc) try {
         ncx_href = ncx->second;
     }
     std::string().swap(xml);
+    const int64_t toc_us = esp_timer_get_time();
     if (load_toc) {
         if (nav_href.empty() || !ParseNavigation(nav_href, false)) {
             if (!ncx_href.empty()) {
@@ -381,7 +383,9 @@ bool EpubDocument::ParseOpf(const std::string& opf_path, bool load_toc) try {
             }
         }
     }
-    ESP_LOGI(TAG, "opf ok spine=%d toc=%u", SpineCount(), static_cast<unsigned>(toc_.size()));
+    ESP_LOGI(TAG, "opf ok spine=%d toc=%u opf_bytes=%u opf_ms=%d toc_ms=%d", SpineCount(), static_cast<unsigned>(toc_.size()),
+             static_cast<unsigned>(opf_size), static_cast<int>((toc_us - opf_us) / 1000),
+             static_cast<int>((esp_timer_get_time() - toc_us) / 1000));
     return !spine_.empty();
 } catch (const std::bad_alloc&) {
     error_ = BookReadError::kNoMemory;

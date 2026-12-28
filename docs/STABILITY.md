@@ -393,3 +393,33 @@ Not done: hints by how a word is used in its sentence, hiding single words, and 
 - A dictionary and one list are used at a time. Another language on the card costs neither memory nor time.
 
 To record on a device: the points on hints under 1.8.5 again, with the new letters; the line over a word with Crisp text and with anti-aliasing; "Most" on a page full of rare words; each of the three languages with and without its list on the card; a long press on an inflected English word with the Spanish set ("went", "women", "running"); Spanish accents and ñ in a hint and on the card of the dictionary. Apart from the power above, nothing here was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## After 1.8.6 — a trial build: better English hints, and less waiting
+
+Not a release. The panel needs about 0.65 to 0.77 s for one picture; that part is the same as before.
+
+**English word hints.** `dictionaries/additions/Word-Hints-English.txt` has a meaning for about 7,300 words of stories, written with the help of a language model, each with its part of speech. The builder puts them into the form of the word ("loathed": "hated", "cottages": "small houses", "drifted": "moved apart") and only then looks in WordNet: for one easier word of the same meaning, a definition of at most three words, or "kind of" for a thing. A word whose senses are far apart ("bark", "bolt") has no hint, nor has one for which only a vague verb is known. The list has 18,000 forms instead of 52,058, so fewer words of a page have one. Vietnamese and Spanish are unchanged.
+
+- The device reads the list from the card. To try it before it is on `main`, copy `Word-Hints-English.hints` over the one in `Dictionaries` and start the device again.
+
+**The first open of a new book.** Read from the code, not measured: before the first page the whole file of a new book, up to 8 MB, was read for its SHA-256, and each part of the record was looked for on the card. Now a book is opened with its length and the digest is made 4 s after the first page. The cover jobs of Home wait while a book opens; those of the Library stop when it is left. The log has `perf open stages lock= position= record= book= page= marks= total=` and `opf ok … opf_ms= toc_ms=`.
+
+**Aa.** The page that is seen is drawn before the pages of the chapter are counted; the widths of hints are kept; a font that is not used any more is closed later. The tabs of Settings are built once and then shown and hidden (`perf build tab= page= ms= kept=`).
+
+**Home, Settings, Library.** The letters of the built-in fonts are drawn into their cache in the background after the first Home (`UiFont operation=warm letters= ms=`). The Library opens a book for its cover only after its own page is on the panel, and stops when it is left.
+
+**save_progress.** The 808 ms were the wait in the queue of a background task. No tap waits for it: the reader only puts the place into the queue, and the lock is not held while the card is written.
+
+**Removed.** The drawings on OPDS, Library and Get fonts, which white boxes cut into (they stay on Home, standby and Import), and the notice about a font that is not complete. The font engine of the vendor checks that there is a callback before it calls it; what is drawn for a missing letter does not change.
+
+To record on a device, with the log on:
+
+- Five books that were never opened, one of them larger than 8 MB and one with a long table of contents: tap to first page, and the two lines above. The same five again.
+- Restart within 4 s after opening a new book, then open it again: place, bookmarks and statistics are right.
+- A new book opened while the Library still looks for covers; back to the Library: the covers go on.
+- Aa: another font, size and style ten times each, with hints Off and Most; each tab of Settings three times; close with a tap on the page.
+- Settings and each of its pages within 5 s after the start, and again after a minute. The first turn of the pages in OPDS, Library and Get fonts.
+- Free PSRAM and the largest free block after an hour, compared with 1.8.6.
+- A page with "recently", "hated" and names of one syllable, with each of the three levels.
+
+Nothing above was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

@@ -1,0 +1,7691 @@
+# Meanings for the English word hints, read by tools/build_word_hints.py before it looks for meanings in WordNet.
+#
+# Written for Monoleaf with the help of a language model: words of stories, each with the sense that it mostly has there.
+# Creative Commons Attribution-ShareAlike 4.0 International (https://creativecommons.org/licenses/by-sa/4.0/).
+#
+# word <tab> part of speech: v, n, a (adjective), r (adverb) <tab> meaning, at most 25 letters
+# - The meaning is written for the word as it stands here. For the forms of the word the builder puts the first word of a verb's
+#   meaning, or the noun of a noun's, into the same form: loathe "hate", loathed "hated".
+# - A word with "*" has senses that are too far from each other to choose one: nothing is written over the word itself. Its
+#   -ed and -ing forms still get the meaning of the verb.
+# - One easy word is better than a phrase, and a word must not explain itself.
+aah	n	-
+aback	r	by surprise
+abandon	v	leave behind
+abate	v	lessen
+abbey	n	church
+abdicate	v	give up the throne
+abduct	v	kidnap
+abduction	n	kidnapping
+aberration	n	odd exception
+abet	v	help in crime
+abhor	v	hate
+abhorrent	a	hateful
+abide	v	tolerate
+abject	a	hopeless
+ablution	n	washing
+abode	n	home
+abolish	v	end
+abolitionist	n	opponent of slavery
+abominable	a	horrible
+abomination	n	hateful thing
+abound	v	be plentiful
+abrade	v	wear away
+abrasion	n	scrape
+abrasive	a	harsh
+abreast	r	side by side
+abrupt	a	sudden
+abruptly	r	suddenly
+absentee	n	missing person
+absently	r	without thinking
+absolve	v	forgive
+absorb	v	engross
+absorbed	a	engrossed
+abstain	v	hold back
+abstinence	n	doing without
+abstracted	a	lost in thought
+abstruse	a	hard to understand
+absurd	a	ridiculous
+abundance	n	plenty
+abundant	a	plentiful
+abut	v	border
+abysmal	a	terrible
+abyss	n	deep hole
+accede	v	agree
+accelerate	v	speed up
+accentuate	v	emphasize
+accidental	a	by chance
+accomplice	n	partner in crime
+accordingly	r	as a result
+accost	v	confront
+accretion	n	growth
+accrual	n	-
+accrue	v	build up
+accumulate	v	gather
+acerbic	a	sharp-tongued
+ache	v	hurt
+acknowledge	v	admit
+acme	n	highest point
+acolyte	n	follower
+acquaintance	n	person one knows
+acquiesce	v	agree
+acquit	v	clear of guilt
+acreage	n	-
+acrid	a	bitter
+acrimony	n	bitterness
+acrobat	n	circus performer
+acumen	n	sharp judgment
+acute	a	sharp
+acutely	r	very strongly
+adage	n	old saying
+adamant	a	determined
+addle	v	confuse
+adept	a	skilled
+adhere	v	stick
+adhesion	n	sticking
+adjacent	a	next to
+adjourn	v	pause
+adjutant	n	army assistant
+admirable	a	excellent
+admonish	v	scold
+ado	n	fuss
+adorable	a	lovable
+adoration	n	deep love
+adore	v	love
+adorn	v	decorate
+adrift	a	floating
+adrift	r	floating
+adroit	a	skillful
+adroitly	r	skillfully
+adulterated	a	impure
+adulterous	a	unfaithful
+adversary	n	enemy
+adversity	n	hardship
+advocate	v	support
+aegis	n	protection
+affability	n	friendliness
+affable	a	friendly
+affaire	n	-
+affection	n	love
+affectionate	a	loving
+affective	a	emotional
+affirm	v	confirm
+afflict	v	trouble
+affliction	n	trouble
+affluent	a	rich
+afford	v	have money for
+affront	n	insult
+aficionado	n	fan
+afire	a	burning
+aflame	a	burning
+afoot	r	happening
+aforementioned	a	named before
+aftermath	n	results
+afterthought	n	later idea
+agape	a	open-mouthed
+aggravate	v	worsen
+aggravating	a	annoying
+aggressor	n	attacker
+aggrieve	v	upset
+aghast	a	horrified
+aghast	r	horrified
+agile	a	quick
+agitate	v	upset
+agitated	a	upset
+agitator	n	troublemaker
+aglow	a	shining
+agog	a	excited
+agonized	a	suffering
+agonizing	a	very painful
+agony	n	great pain
+agreeable	a	pleasant
+ague	n	fever
+ailment	n	illness
+aimlessly	r	without purpose
+airy	a	light
+ajar	a	slightly open
+akin	a	similar
+alacrity	n	eagerness
+albeit	r	although
+albino	n	white-haired person
+alchemist	n	early chemist
+alcove	n	small recess
+alert	a	watchful
+alfresco	a	outdoors
+alibi	n	excuse
+alien	a	strange
+alienate	v	turn away
+alight	v	get off
+alike	r	in the same way
+allay	v	calm
+allege	v	claim
+allegiance	n	loyalty
+allegory	n	symbolic story
+alleviate	v	ease
+alley	n	narrow street
+allude	v	hint
+allure	v	attract
+allure	n	charm
+ally	n	supporter
+almanac	n	book of dates
+aloft	r	high up
+alongside	r	beside
+aloof	a	distant
+aloud	r	out loud
+altar	n	church table
+altercation	n	noisy argument
+altruism	n	unselfishness
+amass	v	gather
+amaze	v	surprise
+amber	a	yellow-brown
+ambience	n	atmosphere
+ambiguous	a	unclear
+ambivalent	a	with mixed feelings
+amble	v	stroll
+ambush	v	attack by surprise
+ambush	n	surprise attack
+amend	v	correct
+amends	n	compensation
+amenity	n	useful feature
+amethyst	n	purple stone
+amiable	a	friendly
+amiably	r	in a friendly way
+amid	r	among
+amidst	r	among
+amiss	a	wrong
+amiss	r	wrong
+amorous	a	loving
+ample	a	enough
+amply	r	more than enough
+amputate	v	cut off a limb
+amulet	n	lucky charm
+amuse	v	entertain
+anachronistic	a	out of its time
+anaemic	a	pale and weak
+ancestor	n	forefather
+ancient	a	very old
+anecdote	n	short story
+aneurysm	n	-
+anew	r	again
+angrily	r	with anger
+anguish	n	great pain
+anguished	a	suffering
+animated	a	lively
+animosity	n	hatred
+annihilate	v	destroy
+annotation	n	note
+annoyance	n	irritation
+annulment	n	canceling of a marriage
+anoint	v	rub with oil
+anonymous	a	unnamed
+answerable	a	responsible
+antagonism	n	hostility
+antagonist	n	opponent
+antagonize	v	make hostile
+antecedent	n	earlier event
+antelope	n	deer-like animal
+anticipate	v	expect
+antics	n	silly acts
+antiquated	a	old-fashioned
+antique	a	very old
+antithesis	n	exact opposite
+antsy	a	restless
+anvil	n	metalworking block
+anxious	a	worried
+anxiously	r	nervously
+apathetic	a	uncaring
+apiece	r	each
+apostate	n	person leaving a faith
+apothecary	n	old-time chemist
+appal	v	shock
+appall	v	shock
+appalling	a	terrible
+apparent	a	clear
+apparently	r	seemingly
+apparition	n	ghost
+appease	v	calm
+appendage	n	attached part
+applaud	v	clap
+appraise	v	judge
+appreciative	a	thankful
+apprehend	v	arrest
+apprehension	n	fear
+apprehensive	a	worried
+apprentice	n	trainee
+apron	n	kitchen cover
+apt	a	fitting
+arbiter	n	judge
+archangel	n	chief angel
+archduke	n	Austrian prince
+arched	a	curved
+ardently	r	passionately
+ardor	n	passion
+ardour	n	passion
+arduous	a	difficult
+arguably	r	possibly
+arid	a	dry
+armchair	n	soft chair
+armpit	n	hollow under the arm
+aroma	n	smell
+arrears	n	unpaid debts
+arrogance	n	too much pride
+arrogant	a	too proud
+arsenal	n	store of weapons
+arsenic	n	strong poison
+artery	n	blood vessel
+artful	a	crafty
+articulate	a	well-spoken
+articulation	n	clear speech
+artifice	n	trick
+artless	a	simple and honest
+ascend	v	climb
+ascent	n	climb
+ascertain	v	find out
+ascetic	n	self-denying person
+ascetic	a	self-denying
+ashen	a	pale
+ashes	n	burnt remains
+ashy	a	gray
+aside	r	to one side
+askew	r	not straight
+asperity	n	harshness
+aspiration	n	hope
+aspire	v	hope
+assail	v	attack
+assailant	n	attacker
+assassin	n	killer
+assault	v	attack
+assemblage	n	gathering
+assemble	v	gather
+assent	v	agree
+assert	v	claim
+assertive	a	confident
+assess	v	judge
+assignation	n	lovers' meeting
+assorted	a	mixed
+assuage	v	ease
+assuagement	n	relief
+assure	v	promise
+assuredly	r	certainly
+astonish	v	surprise
+astonished	a	surprised
+astonishing	a	surprising
+astonishment	n	surprise
+astound	v	shock
+astounding	a	amazing
+astride	r	with legs on each side
+astute	a	clever
+asunder	r	apart
+asylum	n	shelter
+asymmetrical	a	uneven
+atone	v	make up for
+atonement	n	making up for wrong
+atrocious	a	terrible
+atrophy	v	waste away
+attache	n	embassy official
+attain	v	reach
+attainment	n	achievement
+attentive	a	paying attention
+attest	v	confirm
+attic	n	room under the roof
+attire	n	clothes
+attrition	n	wearing down
+audacious	a	bold
+audacity	n	boldness
+audible	a	able to be heard
+augur	v	be a sign of
+augury	n	sign
+aunt	n	-
+auntie	n	-
+aura	n	atmosphere
+auroral	a	of the dawn
+auspices	n	support
+auspicious	a	promising
+austere	a	plain
+auto	n	-
+automaton	n	robot
+avarice	n	greed
+avenge	v	take revenge for
+aver	v	declare
+avert	v	turn away
+avid	a	eager
+avidly	r	eagerly
+avow	v	declare openly
+avowed	a	openly admitted
+await	v	wait for
+awaken	v	wake
+aware	a	knowing
+awash	a	flooded
+awe	n	wonder
+awestruck	a	amazed
+awkward	a	clumsy
+awkwardly	r	clumsily
+awning	n	cloth roof
+awry	r	wrong
+axe	n	chopping tool
+babble	v	talk nonsense
+babble	n	nonsense talk
+babe	n	baby
+bachelor	n	unmarried man
+backseat	n	-
+backside	n	bottom
+backstage	r	behind the stage
+backwater	n	quiet dull place
+baddie	n	-
+badger	*	-
+badger	v	pester
+badly	r	poorly
+baffle	v	confuse
+baffled	a	confused
+baffling	a	puzzling
+baggy	a	loose
+bailiff	n	court officer
+bait	v	tease
+baleful	a	threatening
+balk	v	refuse
+ballast	n	weight in a ship
+balm	n	soothing cream
+balmy	a	mild
+bamboozle	v	trick
+banal	a	ordinary
+bane	n	cause of ruin
+bangle	n	bracelet
+banish	v	send away
+banister	n	stair rail
+banquet	n	feast
+banshee	n	wailing ghost
+banter	v	joke
+banter	n	joking talk
+baptise	v	make a Christian
+baptize	v	make a Christian
+barb	n	sharp point
+barbarous	a	cruel
+bare	a	naked
+barefaced	a	shameless
+barefoot	a	without shoes
+barefooted	a	without shoes
+barely	r	only just
+barge	v	push in
+barge	n	flat boat
+bark	*	-
+bark	v	make a dog sound
+barn	n	farm building
+baron	n	nobleman
+baronet	n	minor nobleman
+barracks	n	soldiers' housing
+barrel	n	round container
+barren	a	empty
+barricade	n	barrier
+barter	v	trade
+bashful	a	shy
+bashfully	r	shyly
+basilica	n	large church
+basin	n	bowl
+bask	v	lie in the sun
+bass	*	-
+bat	*	-
+bated	a	held back
+batter	v	beat
+battered	a	beaten
+batty	a	crazy
+bawdy	a	rude
+bawl	v	cry loudly
+bay	*	-
+bayonet	n	gun blade
+bead	n	small ball
+beady	a	small and bright
+beagle	n	small hunting dog
+beak	n	bird's mouth
+beaker	n	tall cup
+beam	v	smile
+beam	n	ray
+beard	n	hair on the chin
+bearded	a	-
+beardless	a	without a beard
+bearish	a	-
+beast	n	animal
+beckon	v	signal to come
+bedeck	v	decorate
+bedevil	v	trouble greatly
+bedlam	n	noisy confusion
+bedraggled	a	wet and dirty
+bedridden	a	confined to bed
+befall	v	happen to
+befit	v	suit
+befitting	a	suitable
+beforehand	r	earlier
+befriend	v	make friends with
+befuddle	v	confuse
+befuddled	a	confused
+beg	v	plead
+beget	v	cause
+beggar	n	person who begs
+begrudge	v	resent
+begrudgingly	r	unwillingly
+beguile	v	charm
+beguiled	a	charmed
+beguiling	a	charming
+behead	v	cut off the head of
+behemoth	n	huge thing
+behest	n	order
+behold	v	see
+beholden	a	owing thanks
+beholder	n	person looking
+belated	a	late
+belatedly	r	late
+belch	v	burp
+belch	n	burp
+beldam	n	old woman
+beleaguer	v	trouble
+belfry	n	bell tower
+belie	v	give a false idea of
+belittle	v	put down
+bellicose	a	eager to fight
+belligerent	a	hostile
+bellow	v	roar
+belly	n	stomach
+beloved	n	loved one
+beloved	a	much loved
+bemoan	v	complain about
+bemuse	v	confuse
+bemused	a	confused
+benefactor	n	helper
+beneficent	a	doing good
+benevolent	a	kind
+benighted	a	ignorant
+benign	a	harmless
+bequeath	v	leave in a will
+berate	v	scold
+bereaved	a	grieving
+bereft	a	lacking
+beret	n	soft flat cap
+berserk	a	wild with rage
+beseech	v	beg
+beset	v	trouble
+besiege	v	surround
+besmirch	v	make dirty
+bespeak	v	show
+bespectacled	a	wearing glasses
+bespoke	a	made to order
+bestial	a	beastly
+bestow	v	grant
+bethel	n	-
+betray	v	be disloyal to
+betrayal	n	disloyalty
+betroth	v	promise to marry
+betrothed	n	future spouse
+betrothed	a	engaged to marry
+betterment	n	improvement
+bewilder	v	confuse
+bewildered	a	confused
+bewildering	a	confusing
+bewilderment	n	confusion
+bewitch	v	cast a spell on
+bewitching	a	charming
+bicker	v	quarrel
+bickering	n	quarreling
+bide	v	wait
+bigot	n	intolerant person
+bilious	a	feeling sick
+bilk	v	cheat
+bill	*	-
+billet	n	soldiers' lodging
+billow	v	swell out
+bisect	v	cut in two
+bistro	n	small restaurant
+bitchy	a	spiteful
+bitter	a	angry
+bitterly	r	with anger
+bitters	n	-
+bittersweet	a	happy and sad
+bitty	a	-
+bizarre	a	very strange
+blab	v	tell a secret
+blackboard	n	-
+blackened	a	made black
+blackguard	n	dishonorable man
+blackjack	n	card game
+blackness	n	darkness
+blanch	v	turn pale
+bland	a	dull
+blank	a	empty
+blankly	r	without expression
+blare	v	make a loud noise
+blaring	a	loud
+blase	a	bored
+blaspheme	v	curse
+blasphemous	a	insulting to God
+blatant	a	obvious
+blatantly	r	openly
+blather	v	talk nonsense
+blaze	n	fire
+blazer	n	jacket
+bleach	v	whiten
+bleached	a	whitened
+bleak	a	gloomy
+bleakly	r	gloomily
+bleary	a	dim with tiredness
+bleat	v	cry like a sheep
+blemish	n	mark
+blend	v	mix
+blessing	n	good thing
+blight	n	disease
+blindly	r	without seeing
+blink	v	shut the eyes briefly
+bliss	n	great happiness
+blissful	a	very happy
+blissfully	r	happily
+blister	v	swell
+blizzard	n	snowstorm
+bloated	a	swollen
+blob	n	drop
+bloodbath	n	mass killing
+bloodless	a	very pale
+bloodshot	a	red
+bloodthirsty	a	eager to kill
+bloody	a	-
+bloomers	n	loose underpants
+blossom	n	flower
+blot	n	stain
+blouse	n	woman's shirt
+blubber	v	cry noisily
+bludgeon	v	beat
+bluff	*	-
+bluff	v	pretend
+bluff	n	false threat
+blunder	v	make a mistake
+blunder	n	mistake
+blunt	a	direct
+bluntly	r	directly
+blur	n	unclear shape
+blurred	a	unclear
+blurry	a	unclear
+blurt	v	say suddenly
+blush	v	turn red
+blush	n	red face
+blustery	a	windy
+boar	n	wild pig
+boarder	n	paying guest
+boast	v	brag
+boastful	a	bragging
+bode	v	be a sign of
+bodice	n	top of a dress
+bog	n	wet ground
+bogey	n	evil spirit
+boggle	v	be amazed
+boisterous	a	noisy
+boldly	r	bravely
+boldness	n	daring
+bollocks	n	-
+bolster	v	strengthen
+bolt	*	-
+bolt	v	run away suddenly
+bombard	v	attack
+bombastic	a	pompous
+bombshell	n	great surprise
+boner	n	-
+bonfire	n	outdoor fire
+bonhomie	n	cheerful friendliness
+bonkers	a	crazy
+bonnet	n	hat
+bony	a	very thin
+bookmark	n	-
+boorish	a	rude
+borderland	n	-
+boredom	n	lack of interest
+bosom	n	chest
+bottomless	a	very deep
+boudoir	n	lady's private room
+bough	n	branch
+boulder	n	large rock
+bound	*	-
+bound	v	leap
+boundless	a	endless
+bountiful	a	plentiful
+bounty	n	reward
+bouquet	n	bunch of flowers
+bow	*	-
+bower	n	shady garden spot
+boyhood	n	time as a boy
+brace	v	prepare
+bracken	n	large fern
+brackish	a	slightly salty
+brag	v	boast
+braggart	n	boaster
+braid	v	weave
+braid	n	woven hair
+brainy	a	clever
+braise	v	cook slowly
+brandish	v	wave
+brash	a	rudely bold
+brassy	a	loud and bold
+bratty	a	badly behaved
+bravado	n	false courage
+brave	a	courageous
+brawl	v	fight
+brawl	n	fight
+brawny	a	muscular
+brazen	a	shameless
+brazenly	r	shamelessly
+brazier	n	pan of burning coals
+breach	v	break through
+breakneck	a	dangerously fast
+breathless	a	out of breath
+breathlessly	r	out of breath
+breathtaking	a	amazing
+breeches	n	short trousers
+breeze	n	light wind
+breezy	a	windy
+brethren	n	brothers
+brevity	n	shortness
+bribe	v	pay secretly
+bribe	n	secret payment
+bridle	v	show anger
+briefly	r	for a short time
+brigand	n	robber
+brim	n	edge
+brimstone	n	sulfur
+brine	n	salty water
+brisk	a	quick
+briskly	r	quickly
+bristle	v	show anger
+bristle	n	stiff hair
+brittle	a	easily broken
+broach	v	bring up
+brocade	n	rich patterned cloth
+broil	v	grill
+brooch	n	jewelled pin
+brood	v	worry
+brooding	a	darkly thoughtful
+brook	n	stream
+brothel	n	house of prostitutes
+brougham	n	closed carriage
+brow	n	forehead
+browbeat	v	bully
+browse	v	look around
+bruise	v	hurt
+bruit	v	spread a rumor
+brush	v	touch lightly
+brusque	a	short
+brusquely	r	rudely
+brutal	a	cruel
+brutally	r	cruelly
+brute	n	cruel person
+brutish	a	beastly
+bucket	n	pail
+buckle	*	-
+buckle	v	give way
+buckler	n	small shield
+buddy	n	friend
+budge	v	move slightly
+buffet	*	-
+buffoon	n	clown
+bugle	n	army trumpet
+bulbous	a	round and fat
+bulge	v	swell out
+bulge	n	swelling
+bulk	n	mass
+bulky	a	large
+bullion	n	gold bars
+bully	v	threaten
+bully	n	cruel person
+bulwark	n	protective wall
+bumble	v	move clumsily
+bumbling	a	clumsy
+bumpkin	n	country person
+bumpy	a	not smooth
+bundle	n	package
+bungle	v	do badly
+buns	n	-
+bunting	n	small flags
+buoyant	a	cheerful
+burble	v	make a bubbling sound
+burden	n	load
+burdensome	a	heavy
+burgeon	v	grow quickly
+burgher	n	town citizen
+burglar	n	thief
+burial	n	funeral
+burly	a	strongly built
+burp	v	belch
+burrow	v	dig
+burrow	n	animal's hole
+bushel	n	measure of grain
+bushy	a	thick
+busily	r	in a busy way
+bustle	v	hurry about
+butcher	v	kill
+butcher	n	meat seller
+butler	n	head servant
+buttock	n	bottom
+buttocks	n	bottom
+buttress	v	support
+buttress	n	support of a wall
+buxom	a	full-breasted
+buzzard	n	large hunting bird
+buzzword	n	fashionable word
+bygone	a	past
+cabal	n	secret group
+cabin	n	small house
+cackle	v	laugh harshly
+cacophonous	a	harsh-sounding
+cacophony	n	harsh noise
+cad	n	dishonorable man
+cadaverous	a	corpse-like
+cadence	n	rhythm
+cajole	v	coax
+cajolery	n	coaxing
+calamity	n	disaster
+caliph	n	Muslim ruler
+calligraphy	n	beautiful writing
+callous	a	unfeeling
+calloused	a	hardened
+callously	r	cruelly
+callow	a	inexperienced
+calmly	r	peacefully
+calmness	n	peace
+candid	a	frank
+candidly	r	honestly
+candor	n	honesty
+cane	n	walking stick
+cannonball	n	-
+canny	a	clever
+canopy	n	cloth cover
+cantankerous	a	bad-tempered
+canted	a	-
+canter	v	run gently
+capacious	a	roomy
+cape	*	-
+cape	n	cloak
+caper	v	jump about
+caper	n	playful trick
+capitalize	v	take advantage
+capitulate	v	surrender
+caprice	n	whim
+capricious	a	changeable
+capsize	v	overturn
+captivate	v	charm
+captivating	a	charming
+captive	n	prisoner
+captor	n	one who takes prisoners
+carafe	n	glass bottle
+caravan	n	group of travelers
+carcass	n	dead body
+careen	v	tilt
+carefree	a	without worries
+carelessly	r	without care
+carelessness	n	lack of care
+caress	v	touch gently
+caress	n	gentle touch
+careworn	a	tired from worry
+carmine	a	deep red
+carnage	n	slaughter
+carnal	a	physical
+carnivorous	a	meat-eating
+carouse	v	drink and make merry
+carousel	n	merry-go-round
+carpeting	n	rug
+carriage	n	horse-drawn vehicle
+carrion	n	dead rotting flesh
+cartilage	n	body tissue
+casement	n	hinged window
+cask	n	barrel
+casket	n	coffin
+cassock	n	priest's robe
+cast	*	-
+cast	v	throw
+castigate	v	criticize strongly
+castrate	v	cut the testicles off
+casual	a	relaxed
+casually	r	in a relaxed way
+casualty	n	injured person
+cataclysm	n	disaster
+catacomb	n	underground tomb
+catafalque	n	coffin platform
+catastrophe	n	disaster
+cater	v	provide
+catty	a	spiteful
+catwalk	n	narrow walkway
+cauldron	n	large cooking pot
+causeway	n	raised road
+caustic	a	biting
+caution	v	warn
+cautionary	a	giving a warning
+cautious	a	careful
+cautiously	r	carefully
+cavalier	a	careless
+caveman	n	-
+cavern	n	cave
+cavernous	a	huge and dark
+cavil	v	object to trifles
+cavort	v	jump about
+cease	v	stop
+ceaseless	a	endless
+ceaselessly	r	without stopping
+celestial	a	heavenly
+celibacy	n	not having sex
+cellar	n	underground room
+cemetery	n	graveyard
+censorious	a	critical
+censure	v	criticize
+censure	n	criticism
+chafe	v	rub
+chaff	v	tease
+chagrin	n	annoyance
+chaise	n	light carriage
+chalet	n	wooden house
+chalkboard	n	-
+chamber	n	room
+chancy	a	risky
+chandelier	n	hanging light
+chant	v	sing
+chaos	n	disorder
+chaotic	a	confused
+chap	*	-
+chap	n	man
+chapel	n	small church
+chaperone	v	watch over
+chaperone	n	companion of a girl
+chapped	a	cracked
+char	v	burn
+charade	n	pretense
+charge	*	-
+chariot	n	horse-drawn cart
+charlatan	n	fraud
+charred	a	burnt
+chasm	n	deep gap
+chaste	a	pure
+chasten	v	humble
+chastise	v	scold
+chastity	n	sexual purity
+chatter	v	talk quickly
+chatter	n	quick talk
+chatty	a	talkative
+cheapen	v	lower the value of
+cheek	n	side of the face
+cheeky	a	rude
+cheerfully	r	happily
+cheery	a	happy
+chequered	a	checked
+cherish	v	love dearly
+cherished	a	precious
+cherub	n	angel child
+chesty	a	-
+chevy	n	-
+chicanery	n	trickery
+chide	v	scold
+chieftain	n	leader
+childless	a	without children
+childlike	a	innocent
+chill	n	coldness
+chilly	a	cold
+chimney	n	smoke pipe
+chin	n	point of the face
+chirp	v	sing like a bird
+chivalrous	a	gallant
+chivalry	n	knightly behavior
+chock	n	-
+choke	v	stop breathing
+chomp	v	bite noisily
+choosy	a	fussy
+chop	v	cut
+choppy	a	rough
+choral	a	of a choir
+chore	n	small job
+christen	v	name
+christening	n	naming ceremony
+chronicle	n	historical record
+chronicler	n	history writer
+chubby	a	plump
+chuckle	v	laugh quietly
+chum	n	friend
+chump	n	fool
+churlish	a	rude
+churn	v	stir
+cinder	n	burnt coal
+cinematography	n	filming
+cipher	n	secret code
+circuitous	a	roundabout
+circumference	n	distance around
+circumscribe	v	limit
+circumstantial	a	indirect
+circumvent	v	avoid
+cistern	n	water tank
+civil	a	polite
+civility	n	politeness
+clad	a	dressed
+clairvoyant	a	seeing the future
+clamber	v	climb
+clammy	a	cold and damp
+clamor	v	demand loudly
+clamor	n	loud noise
+clan	n	family group
+clandestine	a	secret
+clang	v	ring loudly
+clang	n	ringing sound
+clangor	n	loud ringing
+clangour	n	loud ringing
+clank	v	make a metal sound
+clank	n	metal sound
+clapboard	n	wooden siding
+clappers	n	-
+claret	n	red wine
+clash	n	conflict
+clasp	v	hold tightly
+clatter	v	rattle
+clatter	n	rattling noise
+claustrophobic	a	closed in
+cleanse	v	clean
+cleavage	n	split
+cleft	n	split
+clemency	n	mercy
+clench	v	close tightly
+clenched	a	tightly closed
+clergyman	n	priest
+clerk	n	office worker
+clientele	n	customers
+clinch	v	settle
+cling	v	hold on
+clink	v	ring lightly
+clink	n	light ringing sound
+clip	*	-
+clip	v	cut
+cloak	n	cape
+clobber	v	beat
+clod	n	lump of earth
+clog	v	block
+cloister	n	covered walk
+clop	v	sound like hooves
+clouded	a	not clear
+clout	n	power
+cloy	v	be too sweet
+cluck	v	make a hen's sound
+clue	n	hint
+clump	n	group
+clumsily	r	awkwardly
+clumsy	a	awkward
+clunk	v	make a dull metal sound
+cluster	v	gather
+clutch	v	hold tightly
+clutter	n	mess
+coachman	n	carriage driver
+coalesce	v	join together
+coarse	a	rough
+coax	v	persuade gently
+cobble	*	-
+cobbler	n	shoe mender
+cobblestone	n	rounded paving stone
+cobweb	n	spider's web
+cocky	a	too confident
+cocoon	n	silk case
+coda	n	ending
+codify	v	-
+coerce	v	force
+coexist	v	live together
+coffer	n	money box
+coffin	n	box for the dead
+cog	n	wheel tooth
+cogent	a	convincing
+cognomen	n	nickname
+cohere	v	stick together
+coil	v	wind
+coil	n	loop
+coldly	r	without kindness
+collapse	v	fall down
+collar	n	neck of a shirt
+colleague	n	coworker
+collide	v	crash
+collude	v	plot together
+colorless	a	without color
+colossal	a	huge
+comatose	a	unconscious
+combustible	a	able to burn
+comely	a	attractive
+comer	n	arrival
+comet	n	object in space
+comforter	n	thick quilt
+comfy	a	comfortable
+comical	a	funny
+commandeer	v	seize
+commence	v	begin
+commend	v	praise
+commendable	a	worthy of praise
+commie	n	-
+commingle	v	mix
+commoner	n	ordinary person
+commonplace	a	ordinary
+commotion	n	noisy disturbance
+companion	n	friend
+compassion	n	pity
+compassionate	a	caring
+compatriot	n	fellow countryman
+compel	v	force
+compelling	a	powerful
+complacency	n	self-satisfaction
+complacent	a	self-satisfied
+complacently	r	smugly
+complexion	n	skin color
+comply	v	obey
+comport	v	behave
+composed	a	calm
+composure	n	calm
+compound	*	-
+comprehend	v	understand
+compress	v	squeeze
+comptroller	n	-
+compulsion	n	strong urge
+comrade	n	friend
+conceal	v	hide
+concealment	n	hiding
+concede	v	admit
+conceit	n	too much pride
+conceited	a	too proud
+conceivable	a	imaginable
+conceive	v	imagine
+conclave	n	secret meeting
+concoct	v	make up
+concoction	n	mixture
+concourse	n	crowd
+concubine	n	mistress
+concur	v	agree
+concuss	v	injure the brain of
+condemn	v	criticize strongly
+condescend	v	lower oneself
+condescending	a	looking down
+condole	v	express sympathy
+condolence	n	sympathy
+condone	v	accept
+condor	n	large vulture
+confer	v	discuss
+confess	v	admit
+confessor	n	priest
+confidant	n	trusted friend
+confide	v	tell in secret
+confinement	n	imprisonment
+confines	n	limits
+confiscate	v	take away
+conflate	v	mix up
+conform	v	obey
+conformity	n	following the rules
+confound	v	confuse
+confront	v	face
+congeal	v	thicken
+congenial	a	friendly
+congregate	v	gather
+conjecture	n	guess
+conjugate	n	-
+conjure	v	call up
+connive	v	scheme
+conniving	a	scheming
+connoisseur	n	expert
+connote	v	suggest
+conquer	v	defeat
+conscience	n	sense of right
+conscientious	a	hardworking
+conscript	n	forced soldier
+consent	v	agree
+consequent	a	resulting
+consign	v	hand over
+consolation	n	comfort
+console	*	-
+console	v	comfort
+conspicuous	a	noticeable
+conspicuously	r	noticeably
+conspire	v	plot
+constabulary	n	police
+consternation	n	worry
+constitute	v	make up
+constrain	v	limit
+constrict	v	squeeze
+constricted	a	narrow
+consume	v	use up
+consummate	a	perfect
+contagion	n	spreading of disease
+contemplate	v	think about
+contemplation	n	deep thought
+contemplative	a	thoughtful
+contempt	n	scorn
+contemptible	a	hateful
+contemptuous	a	scornful
+contemptuously	r	with scorn
+contend	v	claim
+content	*	-
+contented	a	satisfied
+contentment	n	satisfaction
+contiguous	a	touching
+contort	v	twist
+contour	n	outline
+contradict	v	deny
+contraption	n	odd machine
+contrary	a	opposite
+contrite	a	sorry
+contrition	n	deep regret
+contrive	v	manage
+contrived	a	not natural
+contumely	n	insulting treatment
+convalesce	v	recover from illness
+convent	n	home for nuns
+converge	v	meet
+conversant	a	familiar
+converse	v	talk
+conversely	r	on the other hand
+convey	v	communicate
+conveyance	n	vehicle
+convict	n	prisoner
+conviction	n	belief
+convivial	a	friendly
+convoluted	a	complicated
+convulse	v	shake
+convulsion	n	violent shaking
+convulsive	a	violent
+coolly	r	calmly
+copious	a	plentiful
+copiously	r	in large amounts
+coquette	n	woman who flirts
+coquettish	a	flirting
+cordial	a	friendly
+cordially	r	warmly
+cordon	n	line of guards
+corking	a	-
+corporeal	a	bodily
+corpse	n	dead body
+corpulent	a	fat
+corral	v	drive into a pen
+corral	n	horse pen
+correspond	v	match
+corridor	n	hallway
+corroborate	v	confirm
+corrode	v	eat away
+corrugate	v	fold
+corrupt	v	spoil
+corsair	n	pirate
+corset	n	tight undergarment
+cortege	n	funeral procession
+coruscant	a	sparkling
+cot	n	small bed
+cottage	n	small house
+cough	v	clear the throat
+count	*	-
+countenance	n	face
+countermand	v	cancel
+counterpart	n	equal
+courageous	a	brave
+courteous	a	polite
+courteously	r	politely
+courtesan	n	high-class prostitute
+courtesy	n	politeness
+courtier	n	royal attendant
+courtship	n	time of dating
+courtyard	n	enclosed yard
+coven	n	group of witches
+covert	a	secret
+covertly	r	secretly
+covet	v	want very much
+coveted	a	greatly desired
+covetous	a	greedy
+covey	n	small flock
+coward	n	person without courage
+cowardice	n	lack of courage
+cowardly	a	not brave
+cower	v	crouch in fear
+coxcomb	n	vain man
+coy	a	shy
+coyly	r	shyly
+cozen	v	cheat
+cozy	a	comfortable
+crabby	a	bad-tempered
+crackers	n	-
+crackle	v	make sharp sounds
+crackle	n	sharp sounds
+cradle	v	hold gently
+cradle	n	baby's bed
+craft	*	-
+crafty	a	sly
+crag	n	steep rock
+craggy	a	rocky
+cram	v	stuff
+cramped	a	too small
+crane	*	-
+crane	v	stretch
+cranky	a	bad-tempered
+cranny	n	small opening
+crass	a	rude
+crate	n	box
+cravat	n	man's neck scarf
+crave	v	want very much
+craved	a	-
+craven	a	cowardly
+craving	v	-
+craving	n	strong desire
+crawl	v	move slowly
+crazed	a	mad
+creak	v	squeak
+creak	n	squeak
+creaky	a	squeaking
+crease	v	fold
+credence	n	belief
+creditable	a	worthy of praise
+credulity	n	trustfulness
+credulous	a	trusting
+creed	n	belief
+creep	v	move quietly
+creeper	n	climbing plant
+creepy	a	frightening
+cremate	v	burn a body
+cremation	n	burning of a body
+crescendo	n	rise in loudness
+crest	v	reach the top
+crest	n	top
+crestfallen	a	disappointed
+crevice	n	crack
+crib	n	baby's bed
+cricket	*	-
+crimp	v	press into folds
+crimson	a	deep red
+cringe	v	shrink back
+crinkle	v	wrinkle
+crinoline	n	wide stiff skirt
+cripple	n	disabled person
+crisp	a	fresh
+criterion	n	standard
+criticise	v	find fault with
+critter	n	animal
+croak	v	speak roughly
+crocked	a	-
+crone	n	ugly old woman
+crook	n	thief
+crooked	a	bent
+croon	v	sing softly
+crossbow	n	bow with a trigger
+crossly	r	angrily
+crotch	n	place between the legs
+crouch	v	squat
+croup	n	horse's rear
+crow	*	-
+crow	v	boast
+crucial	a	very important
+crucifix	n	cross
+crude	a	rough
+crudely	r	roughly
+cruel	a	unkind
+cruelly	r	in an unkind way
+crumble	v	break apart
+crummy	a	bad
+crumple	v	crush
+crumpled	a	creased
+crusade	n	campaign
+crusty	a	bad-tempered
+crux	n	main point
+crypt	n	underground tomb
+cryptic	a	mysterious
+cryptically	r	mysteriously
+crystallize	v	become clear
+cubicle	n	small room
+cuckold	n	betrayed husband
+cuddle	v	hug
+cuddly	a	soft
+cuff	*	-
+cuff	n	end of a sleeve
+culpable	a	guilty
+culprit	n	guilty person
+cultivate	v	develop
+cumber	v	burden
+cumbersome	a	awkward to carry
+cunning	n	cleverness
+cunning	a	clever
+cupboard	n	cabinet
+cur	n	nasty dog
+curable	a	able to be healed
+curate	n	junior priest
+curd	n	thickened milk
+curdle	v	turn sour
+curfew	n	time to be home
+curiously	r	strangely
+curl	v	bend
+curse	v	swear
+curse	n	evil spell
+curt	a	short
+curtail	v	cut short
+curtly	r	rudely
+curtsy	v	bow
+curvature	n	curve
+curvy	a	curved
+cushy	a	easy
+cuss	v	swear
+custody	n	care
+cutlass	n	short curved sword
+cutlery	n	knives and forks
+cutthroat	a	fierce
+cynic	n	distrustful person
+cynical	a	distrustful
+cypher	n	secret code
+czar	n	Russian emperor
+dabble	v	try a little
+dagger	n	short knife
+daintily	r	delicately
+dainty	n	treat
+dainty	a	delicate
+dak	n	-
+dale	n	valley
+damask	n	patterned cloth
+damnable	a	hateful
+damnation	n	being sent to hell
+damned	a	cursed
+damp	a	slightly wet
+dampen	v	make wet
+damper	n	-
+damsel	n	young woman
+dangle	v	hang
+dank	a	cold and wet
+dapper	a	neat
+dappled	a	spotted with light
+daring	a	bold
+darned	a	-
+dart	v	run quickly
+dashing	a	stylish
+date	*	-
+daunt	v	frighten
+daunted	a	-
+daunting	a	frightening
+dauntless	a	fearless
+dawdle	v	waste time
+dawn	v	begin
+dawning	n	start of the day
+daze	n	confused state
+dazed	a	stunned
+dazzle	v	blind
+dazzling	a	very bright
+deaden	v	dull
+deadpan	a	showing no expression
+deafen	v	make deaf
+deafened	a	made deaf
+deafening	a	very loud
+deal	*	-
+dearly	r	very much
+dearth	n	lack
+deathbed	n	-
+debacle	n	complete failure
+debase	v	lower in value
+debased	a	lowered
+debauch	v	corrupt
+debauchery	n	immoral living
+debilitate	v	weaken
+debilitated	a	weakened
+debonair	a	charming
+debris	n	scattered pieces
+debt	n	money owed
+decadent	a	morally weak
+decamp	v	leave suddenly
+decanter	n	wine bottle
+decapitate	v	cut off the head of
+decay	v	rot
+decay	n	rot
+deceit	n	lying
+deceitful	a	lying
+deceive	v	fool
+decency	n	good behavior
+deceptive	a	misleading
+decidedly	r	definitely
+decipher	v	make out
+deck	*	-
+declaim	v	speak loudly
+decline	v	refuse
+decorous	a	proper
+decorum	n	proper behavior
+decoy	n	lure
+decree	v	order
+decree	n	order
+decrepit	a	old and weak
+decriminalize	v	-
+deduce	v	work out
+deed	n	something done
+deem	v	consider
+deface	v	spoil
+defamatory	a	damaging a reputation
+defector	n	traitor
+defenceless	a	unprotected
+defenseless	a	unprotected
+defer	v	delay
+deference	n	respect
+defiance	n	open resistance
+defiant	a	disobedient
+defile	v	pollute
+deflate	v	let the air out of
+deflated	a	let down
+deflect	v	turn aside
+deformed	a	badly shaped
+defraud	v	cheat
+defrock	v	dismiss as a priest
+deft	a	skillful
+deftly	r	skillfully
+defuse	v	make harmless
+defy	v	resist
+dehumanize	v	make less human
+deify	v	make a god of
+deign	v	lower oneself
+deity	n	god
+deject	v	make sad
+dejected	a	sad
+dejectedly	r	sadly
+delectable	a	delicious
+deleterious	a	harmful
+deliberately	r	on purpose
+delicately	r	gently
+delicious	a	very tasty
+delighted	a	very pleased
+delightful	a	very pleasing
+delineate	v	describe
+delinquent	n	young criminal
+delinquent	a	breaking the law
+delirious	a	wildly confused
+delirium	n	confused state
+deliverance	n	rescue
+dell	n	small valley
+delude	v	fool
+deluded	a	fooled
+deluge	v	flood
+deluge	n	flood
+delusion	n	false belief
+delve	v	dig
+demean	v	lower
+demeanor	n	manner
+demeanour	n	manner
+demented	a	mad
+demise	n	death
+demolish	v	destroy
+demon	n	evil spirit
+demonize	v	make seem evil
+demonstrable	a	able to be proved
+demoralized	a	discouraged
+demote	v	lower in rank
+demur	v	object
+demure	a	modest
+demurely	r	modestly
+demystify	v	make clear
+den	n	animal's home
+denigrate	v	speak badly of
+denizen	n	inhabitant
+denominate	v	-
+denounce	v	criticize
+deplete	v	use up
+depleted	a	used up
+deplorable	a	very bad
+deplore	v	disapprove of
+depository	n	storehouse
+deprave	v	corrupt
+depraved	a	wicked
+depravity	n	wickedness
+depreciate	v	lose value
+deprive	v	take away from
+deranged	a	mad
+derby	n	round hat
+derelict	a	abandoned
+deride	v	mock
+derision	n	mockery
+derisive	a	mocking
+descend	v	go down
+descendant	n	offspring
+descent	n	way down
+desecrate	v	damage
+desert	*	-
+desert	v	abandon
+deserter	n	runaway soldier
+desertion	n	running away
+desist	v	stop
+desolate	a	empty
+desolation	n	emptiness
+despair	v	lose hope
+despair	n	hopelessness
+despairing	a	hopeless
+desperate	a	hopeless
+desperately	r	with great need
+desperation	n	hopelessness
+despicable	a	hateful
+despise	v	hate
+despised	a	hated
+despondency	n	low spirits
+despondent	a	hopeless
+despondently	r	hopelessly
+despot	n	cruel ruler
+destiny	n	fate
+destitute	a	very poor
+destitution	n	great poverty
+detach	v	unfasten
+detached	a	without feeling
+detachment	n	lack of feeling
+detain	v	hold back
+detect	v	notice
+deter	v	discourage
+detest	v	hate
+detestable	a	hateful
+dethrone	v	take the throne from
+detour	n	longer way
+detract	v	take away
+detriment	n	harm
+devalued	a	-
+devastate	v	destroy
+devastating	a	very destructive
+deviate	v	turn aside
+devilish	a	wicked
+devious	a	dishonest
+devise	v	invent
+devoid	a	empty
+devoted	a	loyal
+devotee	n	eager follower
+devotion	n	love
+devour	v	eat greedily
+devout	a	religious
+dew	n	morning wetness
+dewy	a	wet with dew
+dexterity	n	skill
+dexterous	a	skillful
+diabolic	a	evil
+diabolical	a	evil
+diaphanous	a	nearly see-through
+dicker	v	bargain
+dickhead	n	-
+diddle	v	cheat
+diehard	a	refusing to give up
+diffident	a	shy
+dignitary	n	important person
+digress	v	wander off the subject
+dilapidated	a	run-down
+dilate	v	grow wider
+dilemma	n	hard choice
+diligent	a	hardworking
+diligently	r	with hard work
+dilute	v	make weaker
+dilution	n	-
+dim	a	not bright
+diminish	v	lessen
+diminutive	a	tiny
+dimly	r	not clearly
+dimple	n	small hollow
+din	n	loud noise
+dinghy	n	small boat
+dingy	a	dark and dirty
+dire	a	terrible
+dirge	n	funeral song
+disabuse	v	free from a false idea
+disagreeable	a	unpleasant
+disallow	v	forbid
+disappoint	v	let down
+disappointed	a	let down
+disapprove	v	think badly
+disarm	v	charm
+disarray	n	disorder
+disaster	n	terrible event
+disavow	v	deny
+disbelieve	v	refuse to believe
+discard	v	throw away
+discarded	a	thrown away
+discern	v	make out
+discerning	a	showing good taste
+discharge	v	let go
+discharged	a	let go
+disciple	n	follower
+disclose	v	reveal
+discomfit	v	embarrass
+disconcert	v	unsettle
+disconcerted	a	unsettled
+disconcerting	a	unsettling
+disconsolate	a	very sad
+discontented	a	unsatisfied
+discord	n	conflict
+discordant	a	harsh
+discourage	v	put off
+discourse	n	talk
+discourteous	a	rude
+discoverer	n	-
+discredit	v	shame
+discreet	a	careful
+discreetly	r	carefully
+discretion	n	good judgment
+discursive	a	rambling
+disdain	v	look down on
+disdain	n	scorn
+disdainful	a	scornful
+disdainfully	r	scornfully
+disembark	v	get off
+disembodied	a	without a body
+disembowel	v	cut the guts out of
+disenchant	v	disappoint
+disenchanted	a	disappointed
+disentangle	v	untangle
+disfigure	v	spoil the looks of
+disfigured	a	scarred
+disgorge	v	pour out
+disgrace	v	shame
+disgrace	n	shame
+disgraceful	a	shameful
+disgruntled	a	dissatisfied
+disguise	v	hide
+disguise	n	false appearance
+disgust	v	sicken
+disgust	n	strong dislike
+disgusted	a	sickened
+disgusting	a	sickening
+dishabille	n	half-dressed state
+dishearten	v	discourage
+disheartened	a	discouraged
+disheveled	a	untidy
+dishevelled	a	untidy
+dishonor	n	shame
+dishonorable	a	shameful
+dishonored	a	shamed
+dishonour	n	shame
+dishonourable	a	shameful
+disillusioned	a	let down
+disingenuous	a	not honest
+disinherit	v	leave out of a will
+disintegration	n	falling apart
+disinter	v	dig up
+disinterested	a	impartial
+disjointed	a	not connected
+dislocate	v	put out of joint
+dislocated	a	out of place
+dislodge	v	force out
+dismal	a	gloomy
+dismally	r	gloomily
+dismantle	v	take apart
+dismay	v	upset
+dismay	n	shock
+dismember	v	tear to pieces
+dismount	v	get off
+disobedient	a	not obeying
+disorganize	v	mix up
+disoriented	a	lost
+disown	v	reject
+disparage	v	speak badly of
+dispel	v	drive away
+disperse	v	scatter
+dispirited	a	discouraged
+displace	v	push out of place
+displeased	a	annoyed
+dispose	v	get rid
+disposition	n	nature
+dispossess	v	take property from
+disproportionate	a	too large
+disprove	v	show to be false
+disputable	a	open to argument
+disquieting	a	worrying
+disregard	v	ignore
+disreputable	a	not respected
+disrobe	v	undress
+disrupt	v	disturb
+dissemble	v	hide the truth
+dissent	v	disagree
+dissent	n	disagreement
+disservice	n	harm
+dissimilar	a	different
+dissimilarity	n	difference
+dissipate	v	fade
+dissipation	n	wasteful living
+dissociate	v	separate oneself
+dissolve	v	melt
+dissuade	v	talk out of
+distaste	n	dislike
+distasteful	a	unpleasant
+distend	v	swell
+distended	a	swollen
+distinctly	r	clearly
+distinguish	v	tell apart
+distinguished	a	respected
+distort	v	twist
+distorted	a	twisted
+distract	v	draw away
+distractedly	r	not paying attention
+distraught	a	very upset
+distress	v	upset
+distress	n	suffering
+distrustful	a	suspicious
+disused	a	no longer used
+ditch	n	trench
+ditty	n	simple song
+diverge	v	go different ways
+diverse	a	varied
+divert	v	turn aside
+divest	v	strip
+divination	n	telling the future
+divine	a	heavenly
+divulge	v	reveal
+dizziness	n	spinning feeling
+docile	a	easily controlled
+dock	*	-
+docket	n	-
+docks	n	place for ships
+dodder	v	walk shakily
+dodge	v	avoid
+dodo	v	-
+doff	v	take off
+dogged	a	stubborn
+doggedly	r	stubbornly
+doggerel	n	bad poetry
+doleful	a	sad
+dome	n	round roof
+domed	a	round-topped
+domesticate	v	tame
+domicile	n	home
+domineer	v	be bossy
+domineering	a	bossy
+doom	n	terrible fate
+doomed	a	certain to fail
+doorway	n	entrance
+dopey	a	stupid
+dormant	a	sleeping
+dormitory	n	shared bedroom
+dotard	n	foolish old man
+dote	v	love too much
+doting	a	very loving
+dotty	a	crazy
+doubtful	a	unsure
+doughy	a	soft and pale
+dour	a	stern
+douse	v	soak
+dowager	n	rich old widow
+dowdy	a	unfashionable
+downcast	a	sad
+downer	n	-
+downright	r	completely
+downtrodden	a	oppressed
+downwind	r	with the wind
+downy	a	covered in soft hair
+dowry	n	bride's money
+doze	v	sleep lightly
+doze	n	short sleep
+drab	a	dull
+draft	*	-
+drafty	a	full of cold air
+dragoon	n	mounted soldier
+dram	n	small drink
+drape	v	hang loosely
+drapery	n	hanging cloth
+draught	n	current of air
+draughtsman	n	-
+draughty	a	full of cold air
+draw	*	-
+drawl	v	speak slowly
+dread	v	fear
+dread	n	great fear
+dreadful	a	terrible
+dreadfully	r	terribly
+dreamily	r	as in a dream
+dreamy	a	dreamlike
+dreary	a	dull
+dregs	n	last drops
+drench	v	soak
+drenched	a	soaked
+drift	v	move apart
+drill	*	-
+drily	r	with dull humor
+drip	v	fall in drops
+drizzle	v	rain lightly
+drizzle	n	light rain
+drone	v	hum
+drool	v	drip spit
+droop	v	hang down
+droopy	a	hanging down
+droppings	n	animal dung
+drought	n	lack of rain
+drown	v	die in water
+drowsily	r	sleepily
+drowsy	a	sleepy
+drudgery	n	dull work
+drunkard	n	heavy drinker
+drunken	a	drunk
+drunkenness	n	being drunk
+dryly	r	with dull humor
+dubbing	a	-
+dubious	a	doubtful
+dubiously	r	doubtfully
+duchess	n	noblewoman
+duck	*	-
+duckling	n	young duck
+dud	n	useless thing
+duds	n	clothes
+duel	n	fight between two
+duke	n	nobleman
+dulcet	a	sweet-sounding
+dulled	a	less sharp
+dully	r	without interest
+duly	r	as expected
+dumbfounded	a	amazed
+dumbstruck	a	unable to speak
+dumpling	n	ball of dough
+dumpy	a	short and fat
+dung	n	animal droppings
+dungeon	n	underground prison
+dupe	v	trick
+duress	n	threats
+dusk	n	early evening
+dusky	a	dark
+dusty	a	covered in dust
+dutiful	a	obedient
+duvet	n	quilt
+dwarf	n	very small person
+dwell	v	live
+dwelling	n	home
+dwindle	v	get smaller
+dynasty	n	ruling family
+eagerly	r	keenly
+eagerness	n	keenness
+earl	n	nobleman
+earnest	a	serious
+earnestly	r	seriously
+earthen	a	made of clay
+earthly	a	worldly
+ease	v	relax
+easygoing	a	relaxed
+eavesdrop	v	listen secretly
+eavesdropper	n	secret listener
+ebb	v	fade
+ebony	n	black wood
+ebullient	a	lively
+eccentric	a	odd
+eccentricity	n	oddness
+ecstasy	n	great joy
+ecstatic	a	very happy
+eddy	n	small whirlpool
+edge	v	move slowly
+edifice	n	large building
+edifying	a	improving the mind
+eerie	a	strange
+eerily	r	strangely
+efface	v	rub out
+effeminate	a	womanly
+effete	a	weak
+efficacious	a	effective
+effigy	n	likeness
+effluvium	n	bad smell
+effortless	a	easy
+effortlessly	r	easily
+effrontery	n	shameless boldness
+effusive	a	gushing
+ego	n	self-importance
+egotistic	a	self-centered
+egotistical	a	self-centered
+ejaculate	v	cry out suddenly
+elaborate	a	detailed
+elaborated	a	detailed
+elapse	v	pass
+elate	v	make very happy
+elated	a	very happy
+elation	n	great joy
+elderly	a	old
+electrifying	a	thrilling
+elegance	n	grace
+elegiac	a	mournful
+elegy	n	sad poem
+elfin	a	small and delicate
+elicit	v	draw out
+elixir	n	magic drink
+elope	v	run away to marry
+eloquence	n	fine speech
+eloquent	a	well-spoken
+elsewhere	r	somewhere else
+elude	v	escape
+elusive	a	hard to find
+emaciated	a	very thin
+emanate	v	come from
+emancipate	v	set free
+emasculated	a	made weak
+embalm	v	preserve a dead body
+embark	v	set out
+embarrass	v	make ashamed
+embarrassed	a	ashamed
+embarrassing	a	causing shame
+embellish	v	decorate
+embellishment	n	decoration
+ember	n	glowing coal
+embezzle	v	steal entrusted money
+embitter	v	make bitter
+embittered	a	bitter
+emblazon	v	decorate
+embody	v	represent
+embolden	v	give courage to
+emboss	v	-
+embrace	v	hug
+embrace	n	hug
+embroider	v	sew patterns on
+embroil	v	draw into trouble
+emerge	v	come out
+emery	n	-
+emigrant	n	person leaving a country
+emigrate	v	leave one's country
+eminence	n	high rank
+eminent	a	respected
+emir	n	Muslim prince
+emissary	n	messenger
+emit	v	give out
+emmet	n	-
+emolument	n	pay
+emotionless	a	without feeling
+empathy	n	understanding
+emphatic	a	forceful
+emphatically	r	forcefully
+emporium	n	large shop
+emulate	v	copy
+enamored	a	in love
+encamp	v	set up tents
+encampment	n	camp
+encase	v	cover
+enchant	v	charm
+enchanted	a	magical
+enchanting	a	charming
+enchantment	n	magic
+encircle	v	surround
+encircled	a	surrounded
+encounter	v	meet
+encounter	n	meeting
+encroach	v	intrude
+encumber	v	burden
+endearing	a	lovable
+endearment	n	loving word
+endeavor	v	try
+endeavor	n	effort
+endeavour	v	try
+endeavour	n	effort
+endlessly	r	without end
+endow	v	provide
+endurance	n	lasting strength
+endure	v	bear
+enfeeble	v	weaken
+engaging	a	charming
+engender	v	cause
+engross	v	absorb
+engulf	v	swallow up
+enigma	n	mystery
+enigmatic	a	mysterious
+enjoin	v	order
+enlighten	v	inform
+enlist	v	join up
+enlistment	n	joining the army
+enmesh	v	entangle
+enmity	n	hatred
+ennoble	v	make noble
+ennui	n	boredom
+enormous	a	huge
+enormously	r	very much
+enrage	v	anger
+enraged	a	very angry
+enrapture	v	delight
+enraptured	a	delighted
+enrol	v	sign up
+enroll	v	sign up
+enrolment	n	signing up
+ensconce	v	settle comfortably
+enslave	v	make a slave of
+enslavement	n	slavery
+ensnare	v	trap
+ensue	v	follow
+ensure	v	make sure
+entail	v	involve
+entangle	v	catch in a net
+entangled	a	twisted together
+entanglement	n	difficult situation
+entertain	v	amuse
+enthral	v	charm
+enthrall	v	charm
+enthralled	a	fascinated
+enthralling	a	fascinating
+enthrone	v	make king or queen
+entice	v	tempt
+enticing	a	tempting
+entourage	n	followers
+entrails	n	guts
+entrance	*	-
+entrance	v	charm
+entrap	v	trick
+entreat	v	beg
+entreaty	n	plea
+entrust	v	hand over
+entwine	v	twist together
+enumerate	v	list
+enunciate	v	say clearly
+envelop	v	wrap
+enviable	a	desirable
+envious	a	jealous
+enviously	r	jealously
+environ	v	surround
+environs	n	surrounding area
+envisage	v	imagine
+envision	v	imagine
+envoy	n	messenger
+envy	v	be jealous of
+envy	n	jealousy
+eon	n	very long time
+epaulette	n	shoulder ornament
+ephemeral	a	short-lived
+epicurean	a	fond of fine food
+epilogue	n	closing part
+epiphany	n	sudden insight
+epithet	n	descriptive name
+epitome	n	perfect example
+equestrian	n	horse rider
+equestrian	a	of horse riding
+equip	v	supply
+equivocal	a	unclear
+eradicate	v	wipe out
+erase	v	rub out
+erect	a	upright
+erotic	a	arousing desire
+erotica	n	-
+errand	n	short trip
+errant	a	off course
+erratic	a	unpredictable
+erratically	r	unpredictably
+erroneous	a	wrong
+erstwhile	a	former
+erupt	v	burst out
+escapade	n	wild adventure
+eschew	v	avoid
+escort	v	accompany
+escort	n	companion
+especial	a	special
+espy	v	notice
+essence	n	basic nature
+estate	n	large property
+esteem	v	respect
+esteem	n	respect
+estimable	a	respected
+estranged	a	no longer close
+eternal	a	everlasting
+ethereal	a	heavenly
+etiquette	n	manners
+eulogy	n	funeral speech
+eunuch	n	castrated man
+euphoria	n	great joy
+evade	v	avoid
+evanescent	a	soon gone
+evaporate	v	disappear
+evaporation	n	drying up
+evasion	n	avoidance
+evasive	a	not direct
+eventful	a	busy
+ever	r	at any time
+everlasting	a	endless
+evermore	r	always
+evident	a	clear
+evidently	r	clearly
+evince	v	show clearly
+evocative	a	bringing back memories
+evoke	v	call up
+ewe	n	female sheep
+exacting	a	demanding
+exaggerate	v	overstate
+exalt	v	praise
+exasperate	v	annoy
+exasperated	a	very annoyed
+exasperating	a	very annoying
+exasperation	n	annoyance
+excavate	v	dig out
+exceedingly	r	extremely
+excel	v	do very well
+excelsior	n	-
+excessive	a	too much
+excessively	r	too much
+exclaim	v	cry out
+exclamation	n	sudden cry
+excommunicate	v	expel from the church
+excrement	n	solid body waste
+excrete	v	pass from the body
+excuse	v	forgive
+execrable	a	terrible
+execute	v	carry out
+executioner	n	official killer
+exemplar	n	model
+exert	v	make use of
+exertion	n	effort
+exhale	v	breathe out
+exhaust	v	tire out
+exhausted	a	very tired
+exhausting	a	very tiring
+exhaustion	n	great tiredness
+exhilarate	v	thrill
+exhilarated	a	thrilled
+exhilarating	a	thrilling
+exhilaration	n	excitement
+exhort	v	urge
+exhume	v	dig up
+exigency	n	urgent need
+exigent	a	demanding
+exile	v	send away
+exile	n	banishment
+exonerate	v	free from blame
+exorbitant	a	much too high
+expanse	n	wide area
+expectant	a	hopeful
+expectantly	r	hopefully
+expedient	a	useful but not right
+expedition	n	journey
+expel	v	force out
+expend	v	use up
+expendable	a	not needed
+expiation	n	making up for wrong
+expire	v	end
+exploit	v	take advantage of
+exploit	n	brave act
+exponent	n	supporter
+expound	v	explain
+expressionless	a	showing no feeling
+expressly	r	specially
+expressway	n	-
+expunge	v	wipe out
+exquisite	a	very beautiful
+exterminate	v	kill off
+extinction	n	dying out
+extinguish	v	put out
+extol	v	praise
+extort	v	get by threats
+extract	v	pull out
+extravagance	n	wasteful spending
+extravagant	a	wasteful
+extricate	v	free
+exuberant	a	lively
+exude	v	give off
+exult	v	rejoice
+exultant	a	joyful
+eyebrow	n	hair above the eye
+eyelash	n	eyelid hair
+eyelid	n	skin over the eye
+eyrie	n	eagle's nest
+fable	n	short moral story
+facade	n	front
+faceless	a	without a face
+facetious	a	joking
+facile	a	too easy
+facsimile	n	exact copy
+faction	n	group
+faded	a	less bright
+fagged	a	exhausted
+fain	r	gladly
+faint	a	weak
+faintly	r	weakly
+fair	*	-
+faithfully	r	loyally
+faithless	a	disloyal
+falconer	n	hawk trainer
+fallacious	a	mistaken
+fallacy	n	false idea
+fallible	a	able to make mistakes
+fallow	a	not planted
+falsify	v	make false
+falter	v	hesitate
+familiar	a	well-known
+famine	n	great hunger
+famish	v	starve
+famished	a	very hungry
+fanatic	n	extreme supporter
+fanatical	a	too eager
+fanciful	a	imaginary
+fanfare	n	trumpet music
+fang	n	long tooth
+fanged	a	having long teeth
+fantastical	a	strange
+faraway	a	distant
+farce	n	ridiculous event
+farewell	n	goodbye
+farfetched	a	unlikely
+farthest	r	most distant
+farthing	n	quarter penny
+fascinate	v	interest greatly
+fascination	n	strong interest
+fastball	n	-
+fasten	v	attach
+fastidious	a	fussy
+fatal	a	deadly
+fateful	a	important
+fathom	v	understand
+fatigue	n	tiredness
+fatigued	a	tired
+fatten	v	make fat
+fatuous	a	foolish
+faultless	a	perfect
+fawn	*	-
+fawn	v	flatter
+fay	n	fairy
+fealty	n	sworn loyalty
+fearful	a	afraid
+fearfully	r	with fear
+fearless	a	brave
+fearsome	a	frightening
+feast	n	large meal
+feat	n	great deed
+feathered	a	having feathers
+feces	n	solid body waste
+feckless	a	irresponsible
+fecund	a	fertile
+fedora	n	felt hat
+feeble	a	weak
+feebly	r	weakly
+feign	v	pretend
+feigned	a	pretended
+feint	v	pretend to attack
+feisty	a	lively
+felicity	n	happiness
+feline	a	catlike
+feller	n	man
+fellowship	n	friendship
+felonious	a	criminal
+fend	v	push away
+feral	a	wild
+ferment	v	brew
+ferocious	a	fierce
+ferociously	r	fiercely
+ferocity	n	fierceness
+ferret	*	-
+ferret	v	search
+ferryman	n	-
+fertile	a	fruitful
+fervent	a	passionate
+fervently	r	passionately
+fervor	n	passion
+fester	v	rot
+festoon	v	hang with decorations
+fetch	v	bring
+fetching	a	attractive
+fete	n	celebration
+fetid	a	smelly
+fetlock	n	horse's ankle
+fetters	n	chains
+fettle	v	-
+feud	n	long quarrel
+feverish	a	hot
+feverishly	r	excitedly
+fey	a	strange
+fez	n	red Turkish hat
+fiasco	n	complete failure
+fib	v	tell a small lie
+fib	n	small lie
+fickle	a	changeable
+fiddle	v	play
+fiddle	n	violin
+fidelity	n	loyalty
+fidget	v	move restlessly
+fidgety	a	restless
+fiend	n	devil
+fiendish	a	evil
+fierce	a	violent
+fiercely	r	violently
+fiery	a	burning
+figurehead	n	leader without power
+filch	v	steal
+file	*	-
+fillet	n	boneless meat
+filmy	a	thin and light
+filth	n	dirt
+filthy	a	very dirty
+fine	*	-
+finesse	n	skill
+fink	n	informer
+firmament	n	sky
+firstborn	n	oldest child
+firth	n	narrow sea inlet
+fissure	n	crack
+fist	n	closed hand
+fitful	a	on and off
+fixate	v	fix on
+fizz	v	bubble
+fizzy	a	bubbly
+flabbergast	v	amaze
+flabbergasted	a	amazed
+flabby	a	soft and fat
+flaccid	a	soft and weak
+flag	*	-
+flagon	n	large wine bottle
+flagrant	a	shameless
+flagstone	n	flat paving stone
+flail	v	wave wildly
+flair	n	talent
+flamboyant	a	showy
+flaming	a	burning
+flank	n	side
+flannel	n	soft warm cloth
+flask	n	small bottle
+flattering	a	pleasing
+flattery	n	false praise
+flaunt	v	show off
+flaw	n	fault
+flawless	a	perfect
+flax	n	plant for linen
+flay	v	strip the skin off
+fleck	n	small spot
+flecked	a	spotted
+flee	v	run away
+fleeting	a	brief
+fleetingly	r	for a moment
+flesh	n	meat
+fleshy	a	fat
+flicker	v	shine unsteadily
+flicker	n	unsteady light
+flighty	a	changeable
+flimsy	a	thin
+flinch	v	draw back
+fling	v	throw
+flippant	a	not serious
+flippantly	r	without respect
+flipper	n	-
+flirt	v	tease romantically
+flirtation	n	playful romance
+flit	v	fly lightly
+flock	n	group of birds
+flog	v	whip
+flop	v	fall heavily
+florid	a	reddish
+flotilla	n	group of small ships
+flounce	v	walk angrily
+flounder	v	struggle
+flourish	v	do well
+flout	v	ignore
+fluctuate	v	vary
+fluency	n	ease in speaking
+fluke	n	lucky accident
+flurry	n	burst
+flush	v	turn red
+flushed	a	red
+fluster	v	confuse
+flustered	a	confused
+flute	n	wind instrument
+fluting	n	-
+flutter	v	wave lightly
+foal	n	baby horse
+foamy	a	bubbly
+fob	v	trick
+foe	n	enemy
+foggy	a	misty
+foil	*	-
+foil	v	prevent
+foliage	n	leaves
+folk	n	people
+folly	n	foolishness
+fondle	v	stroke
+fondly	r	lovingly
+fondness	n	liking
+foolhardy	a	recklessly bold
+foolish	a	silly
+foothold	n	place to stand
+footloose	a	free to travel
+footman	n	servant
+footstep	n	sound of walking
+fop	n	vain man
+foppery	n	vain dress
+forage	v	search for food
+foray	n	sudden attack
+forbearance	n	patience
+forbid	v	ban
+forbidden	a	not allowed
+forbidding	a	unfriendly
+forcefully	r	strongly
+forcibly	r	by force
+forearm	n	lower arm
+foreboding	a	threatening
+foreclose	v	-
+forefinger	n	first finger
+foregone	v	-
+foregone	a	-
+forehead	n	brow
+foreman	n	boss
+foremost	r	first
+forerunner	n	earlier one
+foresee	v	predict
+foresight	n	thinking ahead
+forestall	v	prevent
+forevermore	r	always
+forewarn	v	warn before
+forfeit	v	lose
+forfeiture	n	loss
+forge	*	-
+forge	v	-
+forge	n	blacksmith's shop
+forgetful	a	not remembering
+forgo	v	do without
+forked	a	split in two
+forlorn	a	sad and alone
+forlornly	r	sadly
+formidable	a	impressive
+formless	a	without shape
+formulate	v	work out
+forsake	v	abandon
+forth	r	forward
+forthright	a	direct
+forthwith	r	at once
+fortify	v	strengthen
+fortitude	n	courage
+fortnight	n	two weeks
+fortress	n	strong castle
+fortuitous	a	lucky
+foul	v	make dirty
+foul	a	disgusting
+fowl	n	farm birds
+foxy	a	sly
+foyer	n	entrance hall
+fracas	n	noisy fight
+fractious	a	quarrelsome
+fragile	a	easily broken
+fragrance	n	pleasant smell
+fragrant	a	sweet-smelling
+frail	a	weak
+frailty	n	weakness
+frame	n	border
+frank	a	honest
+frankly	r	honestly
+frantic	a	desperate
+frantically	r	desperately
+fraud	n	deception
+fraught	a	full
+frayed	a	worn
+freakish	a	very odd
+freckle	n	small brown spot
+freight	n	goods carried
+frenetic	a	frantic
+frenzied	a	wild
+frenzy	n	wild excitement
+frequent	v	visit often
+frequenter	n	regular visitor
+freshly	r	newly
+fret	*	-
+fret	v	worry
+fretful	a	worried
+friar	n	monk
+friendless	a	without friends
+frighten	v	scare
+frightened	a	scared
+frightening	a	scary
+frightful	a	terrible
+frightfully	r	terribly
+frigid	a	very cold
+frilled	a	having frills
+fringe	n	edge
+fripperies	n	showy finery
+frippery	n	showy finery
+frisk	v	search the body
+frisky	a	playful
+frivolous	a	not serious
+frizzy	a	tightly curled
+frock	n	dress
+frolic	v	play
+frolic	n	play
+frostbite	n	damage from cold
+frostbitten	a	damaged by cold
+frosty	a	very cold
+froth	n	foam
+frothy	a	foamy
+frown	v	look unhappy
+frown	n	unhappy look
+frugal	a	thrifty
+fruitless	a	useless
+fruitlessly	r	without success
+frumpy	a	unfashionable
+frustrate	v	annoy
+frustration	n	annoyance
+fugitive	n	runaway
+fulfilment	n	satisfaction
+fullness	n	-
+fumble	v	handle clumsily
+fume	v	be angry
+funnel	n	cone-shaped tube
+furious	a	very angry
+furiously	r	very angrily
+furl	v	roll up
+furlough	n	soldier's leave
+furnace	n	large hot stove
+furrow	v	wrinkle
+furrow	n	long groove
+furthermore	r	also
+furtive	a	secretive
+furtively	r	secretly
+fury	n	great anger
+fuss	v	worry
+fuss	n	needless excitement
+fussy	a	hard to please
+futile	a	useless
+futility	n	uselessness
+fuzz	n	soft hair
+gab	v	chat
+gable	n	end of a roof
+gadget	n	small tool
+gaffe	n	embarrassing mistake
+gag	*	-
+gaily	r	happily
+gait	n	way of walking
+gaiter	n	lower leg covering
+gale	n	strong wind
+gall	v	annoy
+gallant	a	brave
+gallantly	r	bravely
+gallantry	n	bravery
+galleon	n	sailing ship
+galley	n	ship's kitchen
+galling	a	annoying
+gallivant	v	go about for fun
+gallop	v	run fast
+gallows	n	hanging frame
+galore	a	in plenty
+galvanize	v	excite
+gambol	v	skip about
+gamut	n	full range
+gander	n	male goose
+gang	n	group
+gangling	a	tall and thin
+gangrenous	a	rotting
+gangster	n	criminal
+gantry	n	bridge-like frame
+gaol	n	prison
+gap	n	opening
+gape	v	stare
+garb	n	clothes
+garble	v	mix up
+garbled	a	confused
+gargle	v	rinse the throat
+gargoyle	n	ugly stone figure
+garish	a	too bright
+garland	n	ring of flowers
+garment	n	piece of clothing
+garnish	v	decorate food
+garret	n	attic
+garrison	n	troops
+garrulity	n	talkativeness
+garrulous	a	talkative
+garter	n	stocking band
+gash	n	deep cut
+gasp	v	breathe in sharply
+gasp	n	sharp breath
+gat	n	gun
+gaudy	a	too bright
+gaunt	a	very thin
+gauntlet	n	heavy glove
+gauzy	a	thin and light
+gawk	v	stare stupidly
+gawp	v	stare stupidly
+gaze	v	look steadily
+gaze	n	look
+geezer	n	old man
+geisha	n	Japanese hostess
+gem	n	jewel
+generosity	n	kindness in giving
+genial	a	friendly
+genially	r	in a friendly way
+genius	n	brilliant person
+genteel	a	polite
+gently	r	softly
+genuflect	v	bend the knee
+gesticulate	v	wave the arms
+gesture	v	signal
+ghastly	a	horrible
+ghostly	a	-
+ghoul	n	evil spirit
+gibberish	n	nonsense
+gibbet	n	hanging post
+giddiness	n	dizzy feeling
+giddy	a	dizzy
+gigantic	a	huge
+giggle	v	laugh
+giggle	n	silly laugh
+gilded	a	covered in gold
+gill	n	fish's breathing organ
+gilt	a	golden
+gingerly	r	very carefully
+gird	v	prepare
+girdle	n	belt
+girlish	a	like a girl
+girth	n	distance around
+gist	n	main point
+glad	a	happy
+gladden	v	make happy
+glade	n	forest clearing
+glamorous	a	attractive
+glance	v	look quickly
+glance	n	quick look
+glare	v	stare angrily
+glare	n	angry look
+glassware	n	-
+gleam	v	shine
+gleam	n	faint light
+glean	v	gather
+glee	n	joy
+gleeful	a	joyful
+gleefully	r	joyfully
+glen	n	narrow valley
+glib	a	smooth-talking
+glibly	r	too easily
+glide	v	slide
+glimmer	v	shine faintly
+glimmer	n	faint light
+glimpse	v	see briefly
+glimpse	n	quick look
+glint	v	flash
+glint	n	flash
+glisten	v	shine
+glitter	v	sparkle
+glittery	a	sparkling
+gloat	v	be smug
+globular	a	ball-shaped
+gloom	n	darkness
+gloomily	r	sadly
+gloomy	a	dark
+glorious	a	splendid
+glossy	a	shiny
+glove	n	hand covering
+glow	n	soft light
+glower	v	stare angrily
+glue	v	stick
+glum	a	sad
+glumly	r	sadly
+glut	n	too much
+glutton	n	person who overeats
+gnarl	v	twist
+gnarled	a	twisted
+gnash	v	grind the teeth
+gnaw	v	chew
+goad	v	provoke
+gob	n	lump
+gobble	v	eat quickly
+goblet	n	drinking cup
+goblin	n	ugly spirit
+goddess	n	female god
+godforsaken	a	remote
+gonzo	a	-
+gore	n	spilled blood
+gorge	*	-
+gorge	v	eat greedily
+gorge	n	deep valley
+gory	a	bloody
+gossamer	a	very light and thin
+gossip	v	talk about others
+gossip	n	idle talk
+gouge	v	scoop out
+gourd	n	hard-skinned fruit
+gourmet	n	food lover
+governess	n	woman teacher
+gown	n	long dress
+gowned	a	-
+graceful	a	elegant
+gracefully	r	with grace
+graceless	a	clumsy
+gracious	a	kind
+graciously	r	kindly
+grandeur	n	greatness
+grandiose	a	too grand
+granger	n	farmer
+graphic	a	vivid
+grapple	v	wrestle
+grappling	a	-
+grasp	v	hold
+grate	v	rub
+grateful	a	thankful
+gratified	a	pleased
+gratifying	a	pleasing
+grating	n	metal bars
+grating	a	harsh
+gratis	r	free of charge
+gratitude	n	thankfulness
+gratuitous	a	unnecessary
+grave	a	serious
+gravel	n	small stones
+gravely	r	seriously
+gravestone	n	stone on a grave
+gravid	a	pregnant
+gravity	n	seriousness
+greatcoat	n	heavy overcoat
+greed	n	selfish desire
+greedily	r	wanting too much
+greedy	a	wanting too much
+greenery	n	green plants
+greet	v	welcome
+gregarious	a	sociable
+grief	n	deep sadness
+grievance	n	complaint
+grieve	v	mourn
+grim	a	serious
+grimace	v	twist the face
+grimace	n	twisted face
+grime	n	dirt
+grimly	r	seriously
+grimy	a	dirty
+grin	v	smile
+grin	n	smile
+grind	v	crush
+grip	n	hold
+gripe	v	complain
+gripe	n	complaint
+grisly	a	horrible
+grit	v	press together
+gritty	a	sandy
+grizzle	v	whine
+grizzled	a	gray-haired
+groan	v	moan
+groan	n	moan
+groggily	r	sleepily
+groggy	a	dazed
+groom	v	clean
+groom	n	man being married
+groove	n	long cut
+grooved	a	having long cuts
+grope	v	feel about
+grossly	r	extremely
+grotesque	a	ugly
+grotto	n	cave
+grouchy	a	bad-tempered
+ground	*	-
+grouse	v	complain
+grove	n	small wood
+grovel	v	crawl
+growl	v	make a low angry sound
+growl	n	low angry sound
+grubby	a	dirty
+grudge	v	resent
+grudge	n	lasting anger
+grudging	a	unwilling
+grudgingly	r	unwillingly
+gruel	n	thin porridge
+grueling	a	exhausting
+gruelling	a	exhausting
+gruesome	a	horrible
+gruff	a	rough
+gruffly	r	roughly
+grumble	v	complain
+grumpy	a	bad-tempered
+grunge	n	-
+grunt	v	make a low sound
+grunt	n	low sound
+guarded	a	careful
+guffaw	v	laugh loudly
+guile	n	trickery
+guileless	a	innocent
+guillotine	n	head-cutting machine
+guilt	n	shame
+guise	n	appearance
+gulch	n	narrow valley
+gulf	n	wide gap
+gull	*	-
+gull	n	sea bird
+gullible	a	easily fooled
+gully	n	ditch
+gulp	v	swallow
+gulp	n	big swallow
+gum	*	-
+gummy	a	sticky
+gush	v	flow out
+gust	n	burst of wind
+gusto	n	enthusiasm
+gutless	a	cowardly
+gutter	n	water channel
+guttural	a	harsh
+guzzle	v	drink greedily
+gymnast	n	-
+gypsy	n	traveling person
+habitation	n	living place
+hag	n	ugly old woman
+haggard	a	tired-looking
+haggle	v	argue about a price
+hail	*	-
+hail	v	call out to
+halberd	n	long-handled axe
+halcyon	a	peaceful
+hallowed	a	holy
+hallucinate	v	see false things
+hallucination	n	false vision
+halt	v	stop
+halt	n	stop
+halve	v	cut in two
+hamlet	n	small village
+hammock	n	hanging bed
+hamper	*	-
+hamper	v	hinder
+handicapped	a	disabled
+handily	r	easily
+handkerchief	n	cloth for the nose
+handmaid	n	servant
+handsome	a	good-looking
+handy	a	useful
+handyman	n	-
+hanker	v	long
+hansom	n	two-wheeled cab
+haphazard	a	random
+hapless	a	unlucky
+harangue	v	lecture
+harass	v	bother
+harbinger	n	sign
+harbor	v	hide
+harbor	n	port
+harbour	v	hide
+harbour	n	port
+hardened	a	toughened
+hardly	r	almost not
+hardship	n	difficulty
+hardy	a	strong
+harem	n	ruler's wives
+hark	v	listen
+harken	v	listen
+harlot	n	prostitute
+harmonious	a	peaceful
+harmonize	v	agree
+harness	n	horse straps
+harpoon	v	spear
+harpoon	n	whale spear
+harridan	n	bossy old woman
+harried	a	worried
+harrowing	a	very upsetting
+harry	v	keep troubling
+harry	n	-
+harsh	a	severe
+harshly	r	severely
+haste	n	hurry
+hasten	v	hurry
+hastily	r	hurriedly
+hasty	a	hurried
+hatch	*	-
+hatch	v	come out
+hatchet	n	small axe
+hatred	n	strong dislike
+hatter	n	hat maker
+haughtily	r	proudly
+haughty	a	proud
+haul	v	pull
+haunt	v	trouble
+haunted	a	visited by ghosts
+haunting	a	hard to forget
+haven	n	safe place
+hawker	n	street seller
+hay	n	dried grass
+hazardous	a	dangerous
+haze	n	thin mist
+hazy	a	unclear
+headfirst	r	with the head in front
+headless	a	without a head
+headlong	r	head first
+headstrong	a	stubborn
+heady	a	exciting
+heap	n	pile
+hearken	v	listen
+hearsay	n	rumor
+hearse	n	funeral car
+heartache	n	deep sadness
+heartbroken	a	very sad
+heartening	a	encouraging
+heartfelt	a	sincere
+hearth	n	fireplace
+heartily	r	warmly
+heartless	a	cruel
+heartwarming	a	touching
+hearty	a	warm
+heath	n	wild open land
+heather	n	purple moor plant
+heave	v	lift
+heavenward	r	toward the sky
+heavily	r	with great weight
+heckle	v	shout at
+hectic	a	very busy
+hedge	n	row of bushes
+hedonic	a	-
+hedonistic	a	pleasure-seeking
+heed	v	listen to
+heed	n	attention
+heedless	a	careless
+heel	n	back of the foot
+heinous	a	wicked
+heir	n	person who inherits
+heirloom	n	family treasure
+hellfire	n	-
+hellish	a	terrible
+helm	n	ship's wheel
+helpless	a	unable to act
+helplessness	n	-
+hem	n	edge of cloth
+hemlock	n	poisonous plant
+henceforth	r	from now on
+henchman	n	criminal's helper
+herald	n	messenger
+herb	n	useful plant
+herculean	a	needing great strength
+herd	n	group of animals
+hereafter	n	life after death
+hereafter	r	after this
+hereditary	a	passed down in a family
+heresy	n	forbidden belief
+hermit	n	person living alone
+hermitage	n	hermit's home
+hesitant	a	unsure
+hesitantly	r	unsurely
+hesitate	v	pause
+hesitation	n	pause
+hew	v	cut
+heyday	n	best time
+hibernate	v	sleep all winter
+hide	*	-
+hideous	a	very ugly
+hideout	n	hiding place
+hilarious	a	very funny
+hillock	n	small hill
+hilt	n	sword handle
+hinder	v	get in the way of
+hindrance	n	obstacle
+hindsight	n	looking back
+hinge	n	door joint
+hinterland	n	back country
+hippie	n	-
+hiss	v	make a snake sound
+hitchhike	v	ask for car rides
+hitherto	r	until now
+hoard	v	store up
+hoard	n	secret store
+hoarse	a	rough
+hoarsely	r	in a rough voice
+hoary	a	white with age
+hoax	n	trick
+hobble	v	limp
+hobnob	v	mix socially
+hobo	n	tramp
+hoist	v	lift
+hokey	a	corny
+holey	a	full of holes
+holler	v	shout
+holler	n	shout
+hollow	a	empty inside
+hologram	n	-
+holster	v	-
+holster	n	gun case
+homage	n	respect
+homely	a	plain
+homemaker	n	housewife
+homesick	a	missing home
+homespun	n	rough cloth
+homeward	r	toward home
+homicidal	a	murderous
+honeyed	a	sweet
+hood	*	-
+hood	n	head covering
+hoodlum	n	young criminal
+hoodwink	v	trick
+hoof	n	animal's foot
+hoops	n	-
+hooray	n	-
+hoot	v	shout
+hop	v	jump
+hopelessly	r	without hope
+hopelessness	n	despair
+horde	n	large crowd
+horoscope	n	prediction by the stars
+horrendous	a	terrible
+horribly	r	terribly
+horrify	v	shock
+hospitable	a	welcoming
+hostage	n	prisoner
+hostess	n	woman with guests
+hostile	a	unfriendly
+hostility	n	unfriendliness
+hotheaded	a	easily angered
+hotly	r	angrily
+hotshot	n	-
+hound	n	hunting dog
+housebound	a	unable to go out
+hovel	n	poor hut
+hover	v	hang in the air
+howl	v	cry loudly
+hoy	n	-
+hubris	n	too much pride
+huddle	v	crowd together
+hue	n	color
+huffy	a	easily offended
+hugely	r	very much
+hulking	a	big and heavy
+hum	v	sing softly
+humanize	v	make kinder
+humble	a	modest
+humbly	r	modestly
+humid	a	damp
+humiliate	v	shame
+humiliated	a	ashamed
+humiliating	a	shameful
+humiliation	n	shame
+humility	n	modesty
+humorous	a	funny
+hunch	n	feeling
+hunched	a	bent
+hungrily	r	with hunger
+hunker	v	crouch down
+hurdle	n	obstacle
+hurl	v	throw
+hurtle	v	rush
+hush	v	quiet
+husk	n	outer shell
+huskily	r	in a rough voice
+husky	a	rough
+hussar	n	light cavalryman
+hustle	v	hurry
+hustler	n	swindler
+hut	n	small house
+hymn	n	church song
+hyperbole	n	exaggeration
+hypnotic	a	trance-like
+hypocrisy	n	pretended goodness
+hypocrite	n	two-faced person
+hysterical	a	wildly emotional
+hysterically	r	wildly
+iconoclastic	a	attacking old beliefs
+iconography	n	-
+icy	a	freezing
+idealism	n	belief in high aims
+idiocy	n	stupidity
+idiosyncratic	a	peculiar
+idiot	n	fool
+idiotic	a	stupid
+idle	v	waste time
+idle	a	not working
+idleness	n	laziness
+idly	r	lazily
+idol	n	false god
+idolatry	n	worship of idols
+idolize	v	worship
+idyllic	a	peaceful
+ignite	v	light
+ignoble	a	shameful
+ignominy	n	public shame
+ignorance	n	lack of knowledge
+ignorant	a	lacking knowledge
+ilk	n	kind
+illegible	a	unreadable
+illicit	a	illegal
+illogical	a	not reasonable
+illuminate	v	light up
+illuminated	a	lit up
+illusion	n	false idea
+illustrious	a	famous
+imaginary	a	not real
+imbecile	n	fool
+imbibe	v	drink
+imbue	v	fill
+imitate	v	copy
+immaculate	a	spotless
+immaculately	r	perfectly
+immaterial	a	not important
+immeasurable	a	too great to measure
+immense	a	huge
+immensely	r	extremely
+immensity	n	great size
+immerse	v	dip
+imminent	a	about to happen
+imminently	r	very soon
+immobile	a	not moving
+immobilize	v	stop from moving
+immodest	a	boastful
+immorality	n	wickedness
+immortal	a	living forever
+immutable	a	unchanging
+imp	n	little devil
+impair	v	damage
+impale	v	pierce
+impart	v	pass on
+impassable	a	not able to be crossed
+impasse	n	deadlock
+impassioned	a	full of feeling
+impassive	a	showing no feeling
+impassively	r	without feeling
+impatience	n	lack of patience
+impatient	a	unwilling to wait
+impatiently	r	unable to wait
+impeccable	a	perfect
+impeccably	r	perfectly
+impede	v	hinder
+impediment	n	obstacle
+impel	v	drive
+impending	a	coming soon
+impenetrable	a	unable to be entered
+imperative	a	essential
+imperceptible	a	barely noticeable
+imperceptibly	r	too slightly to notice
+imperial	a	of an empire
+imperil	v	endanger
+imperious	a	bossy
+imperiously	r	in a bossy way
+imperishable	a	lasting forever
+impermanent	a	not lasting
+impertinent	a	rude
+imperturbable	a	always calm
+impervious	a	not affected
+impetuous	a	hasty
+impinge	v	have an effect
+impious	a	not religious
+impish	a	mischievous
+implacable	a	merciless
+implanted	a	-
+implausible	a	hard to believe
+implication	n	suggestion
+implicitly	r	without question
+implore	v	beg
+imploring	a	begging
+imploringly	r	in a begging way
+imply	v	suggest
+imposing	a	impressive
+imposition	n	unfair demand
+imposter	n	person pretending
+impostor	n	person pretending
+impotent	a	powerless
+impound	v	take away
+impoverished	a	very poor
+imprecation	n	curse
+impregnable	a	unable to be captured
+impregnate	v	make pregnant
+impress	v	win admiration from
+imprison	v	lock up
+improbable	a	unlikely
+impromptu	a	unplanned
+improper	a	not suitable
+improvisation	n	making up as one goes
+imprudent	a	unwise
+impudence	n	rudeness
+impudent	a	rude
+impugn	v	question
+impulse	n	sudden wish
+impulsive	a	acting without thought
+impulsively	r	without thinking
+impute	v	blame on
+inadvertent	a	not intended
+inadvertently	r	by accident
+inadvisable	a	unwise
+inalienable	a	not to be taken away
+inane	a	silly
+inanimate	a	not alive
+inarticulate	a	unable to speak well
+inasmuch	r	because
+inattentive	a	not listening
+inaudible	a	unable to be heard
+inauspicious	a	unpromising
+inborn	a	natural
+incalculable	a	too great to count
+incandescent	a	glowing with heat
+incantation	n	magic words
+incapable	a	not able
+incarnate	a	in human form
+incendiary	a	causing fire
+incense	*	-
+incense	n	scented smoke
+incensed	a	very angry
+incessant	a	nonstop
+incessantly	r	without stopping
+incidentally	r	by the way
+incinerate	v	burn up
+incipient	a	just beginning
+incite	v	stir up
+incitement	n	stirring up
+inclination	n	tendency
+incognito	r	in disguise
+incoherent	a	not making sense
+incoherently	r	not clearly
+incompetence	n	lack of skill
+incomprehensible	a	not understandable
+inconceivable	a	unimaginable
+incongruent	a	not matching
+inconsequential	a	not important
+inconsolable	a	heartbroken
+inconspicuous	a	not noticeable
+incontestable	a	certain
+incorrigible	a	hopelessly bad
+incredulous	a	disbelieving
+incredulously	r	in disbelief
+incriminate	v	show to be guilty
+incriminating	a	showing guilt
+incur	v	bring on
+indebted	a	owing thanks
+indecent	a	improper
+indecipherable	a	unreadable
+indecisive	a	unable to decide
+indefinable	a	hard to describe
+indefinitely	r	without end
+indelible	a	permanent
+indemnity	n	payment for loss
+indent	v	-
+indentured	a	bound by contract
+independently	r	without help
+indescribable	a	beyond words
+indestructible	a	unbreakable
+indifferent	a	uncaring
+indifferently	r	without interest
+indigenous	a	native
+indigestible	a	hard to digest
+indignant	a	angry
+indignantly	r	angrily
+indignation	n	anger
+indiscreet	a	careless in speech
+indiscretion	n	careless act
+indiscriminate	a	random
+indispensable	a	necessary
+indisposed	a	slightly ill
+indisputable	a	certain
+indistinct	a	unclear
+indistinguishable	a	looking the same
+individualize	v	-
+individually	r	one by one
+indoctrinate	v	brainwash
+indolent	a	lazy
+indomitable	a	unbeatable
+indoors	r	inside
+indulge	v	give in to
+indulgence	n	luxury
+indulgent	a	lenient
+industrious	a	hardworking
+inebriated	a	drunk
+inedible	a	not fit to eat
+ineffable	a	beyond words
+ineffectual	a	useless
+inept	a	unskilled
+inert	a	not moving
+inertia	n	lack of movement
+inescapable	a	unavoidable
+inestimable	a	too great to measure
+inevitable	a	certain to happen
+inevitably	r	as is certain
+inexcusable	a	unforgivable
+inexhaustible	a	endless
+inexorable	a	unstoppable
+inexorably	r	without stopping
+inexperienced	a	new to it
+inexplicable	a	unexplainable
+inexplicably	r	for no clear reason
+inexpressible	a	beyond words
+inextricable	a	impossible to separate
+infallible	a	never wrong
+infamous	a	famous for evil
+infamy	n	bad fame
+infancy	n	babyhood
+infant	n	baby
+infantry	n	foot soldiers
+infatuate	v	charm
+infatuated	a	foolishly in love
+infatuation	n	foolish love
+infectious	a	easily spread
+infer	v	conclude
+infernal	a	hellish
+inferno	n	great fire
+infest	v	overrun
+infidel	n	unbeliever
+infinite	a	endless
+infinitely	r	without limit
+infinitesimal	a	tiny
+infirm	a	weak
+infirmity	n	weakness
+inflamed	a	red and swollen
+inflammable	a	easily set on fire
+inflection	n	change of voice
+inflexible	a	stiff
+inflict	v	cause
+influx	n	flowing in
+infraction	n	breaking of a rule
+infrequent	a	rare
+infringe	v	break a rule
+infuriate	v	anger
+infuriated	a	very angry
+infuriating	a	very annoying
+infusion	n	drink like tea
+ingenious	a	clever
+ingenuity	n	cleverness
+ingenuous	a	innocent
+inglorious	a	shameful
+ingrain	v	fix deeply
+ingrate	n	ungrateful person
+ingratiate	v	win favor
+inhabit	v	live in
+inhabitable	a	fit to live in
+inhabitant	n	resident
+inhale	v	breathe in
+inherently	r	by nature
+inherit	v	receive
+inhospitable	a	unwelcoming
+inhuman	a	cruel
+inimical	a	hostile
+inimitable	a	unique
+iniquitous	a	wicked
+iniquity	n	wickedness
+initially	r	at first
+initiative	n	first step
+injurious	a	harmful
+inkling	n	slight idea
+inky	a	black as ink
+inmate	n	prisoner
+inmost	a	deepest
+inn	n	small hotel
+innards	n	guts
+innate	a	inborn
+innermost	a	deepest
+innocuous	a	harmless
+innuendo	n	nasty hint
+innumerable	a	countless
+inoffensive	a	harmless
+inopportune	a	badly timed
+inquietude	n	worry
+inquire	v	ask
+inquiringly	r	in a questioning way
+inquiry	n	investigation
+inquisition	n	harsh questioning
+inquisitive	a	curious
+inquisitively	r	curiously
+inroad	n	advance
+insane	a	mad
+insanely	r	madly
+insanity	n	madness
+insatiable	a	never satisfied
+inscribe	v	write
+inscrutable	a	mysterious
+insensible	a	unconscious
+insensitive	a	uncaring
+inseparable	a	always together
+inset	n	-
+insidious	a	secretly harmful
+insignificant	a	unimportant
+insincere	a	false
+insinuate	v	hint
+insipid	a	dull
+insistent	a	demanding
+insistently	r	demandingly
+insolence	n	rudeness
+insolent	a	rude
+insoluble	a	not solvable
+instantaneous	a	immediate
+instep	n	top of the foot
+instigate	v	stir up
+instigator	n	person who starts trouble
+instil	v	put into the mind
+instill	v	put in
+instinct	n	natural feeling
+instinctively	r	without thinking
+insubstantial	a	weak
+insufferable	a	unbearable
+insular	a	narrow-minded
+insult	v	offend
+insult	n	rude remark
+insuperable	a	impossible to overcome
+insurmountable	a	impossible to overcome
+intact	a	whole
+intangible	a	not touchable
+integrity	n	honesty
+intellect	n	mind
+intense	a	very strong
+intent	*	-
+intent	a	determined
+intently	r	with close attention
+inter	v	bury
+intercede	v	plead for another
+intercourse	n	-
+interject	v	interrupt
+interlocking	a	fitting together
+interlude	n	break
+interminable	a	endless
+intermission	n	break
+intermittent	a	on and off
+intermittently	r	on and off
+interplay	n	-
+interpose	v	put between
+interpreted	a	understood
+interrogate	v	question
+intersect	v	cross
+intersperse	v	scatter among
+interval	n	gap
+intervene	v	step in
+interweave	v	-
+intimate	a	close
+intimately	r	closely
+intimidate	v	frighten
+intimidating	a	frightening
+intolerable	a	unbearable
+intolerant	a	narrow-minded
+intonation	n	rise and fall of voice
+intone	v	chant
+intoxicate	v	make drunk
+intoxicated	a	drunk
+intoxicating	a	exciting
+intractable	a	stubborn
+intrepid	a	fearless
+intricate	a	complicated
+intrigue	v	interest
+intrigue	n	secret plot
+intriguing	a	very interesting
+intrinsically	r	by nature
+introspect	v	look into oneself
+intrude	v	disturb
+intruder	n	unwelcome person
+intrusive	a	disturbing
+intuit	v	sense
+intuition	n	instinct
+inundate	v	flood
+inure	v	harden
+inured	a	hardened
+invade	v	attack
+invalid	*	-
+invariably	r	always
+inveigh	v	protest strongly
+invigorate	v	refresh
+invigorating	a	refreshing
+invincible	a	unbeatable
+inviolable	a	sacred
+inviting	a	attractive
+invoke	v	call on
+involuntarily	r	without meaning to
+invulnerable	a	unable to be hurt
+inward	r	toward the inside
+inwardly	r	in the mind
+inwards	r	toward the inside
+iota	n	tiny amount
+irascible	a	hot-tempered
+irate	a	very angry
+irk	v	annoy
+irksome	a	annoying
+ironic	a	opposite of expected
+ironically	r	strangely
+irony	n	opposite meaning
+irrational	a	unreasonable
+irreconcilable	a	impossible to agree
+irredeemable	a	beyond saving
+irrefutable	a	certain
+irreplaceable	a	one of a kind
+irrepressible	a	uncontrollable
+irresistible	a	too tempting
+irresistibly	r	too strongly to resist
+irresolute	a	unsure
+irreverent	a	disrespectful
+irrevocable	a	final
+irrigate	v	supply with water
+irritable	a	easily annoyed
+irritably	r	in an annoyed way
+irritate	v	annoy
+isle	n	island
+ism	n	-
+isolated	a	alone
+itch	n	urge to scratch
+itinerant	a	wandering
+ivory	n	elephant tusk
+jab	v	poke
+jabber	v	talk fast
+jaded	a	tired and bored
+jagged	a	rough and sharp
+jailer	n	prison guard
+jam	*	-
+jangle	v	make a harsh ring
+jar	*	-
+jarring	a	harsh
+jaunty	a	cheerful
+javelin	n	throwing spear
+jaw	n	mouth bone
+jealous	a	envious
+jealously	r	enviously
+jealousy	n	envy
+jeer	v	mock
+jeopardize	v	endanger
+jeopardy	n	danger
+jerk	v	pull suddenly
+jerkin	n	sleeveless jacket
+jerky	a	moving in jumps
+jest	v	joke
+jest	n	joke
+jester	n	clown
+jettison	v	throw overboard
+jewel	n	precious stone
+jib	n	small sail
+jiggle	v	shake lightly
+jilt	v	leave
+jingle	v	ring
+jinx	n	bad luck
+jittery	a	nervous
+jobless	a	without work
+jocularity	n	joking
+joiner	n	carpenter
+jointly	r	together
+jolt	v	shake
+jolt	n	sudden shake
+joss	n	-
+jostle	v	push
+jot	v	write quickly
+journal	n	diary
+journeyman	n	skilled worker
+joust	v	fight on horseback
+joust	n	knights' fight
+jovial	a	cheerful
+jovially	r	cheerfully
+jowl	n	loose cheek flesh
+joyfully	r	happily
+joyous	a	very happy
+jubilant	a	overjoyed
+jubilation	n	great joy
+judicious	a	wise
+jug	n	pitcher
+juggernaut	n	crushing force
+jugular	n	neck vein
+jumble	v	mix up
+jumble	n	mess
+jumbled	a	mixed up
+jumbo	a	very large
+jumpy	a	nervous
+juncture	n	point in time
+jut	v	stick out
+juvenile	a	childish
+juxtapose	v	put side by side
+keen	v	wail
+keen	a	eager
+keening	n	wailing
+keenly	r	eagerly
+keepsake	n	souvenir
+keg	n	small barrel
+kerchief	n	head scarf
+kernel	n	seed
+kettle	n	pot for boiling
+keyhole	n	-
+kid	*	-
+kidnapper	n	person who steals people
+kiln	n	pottery oven
+kilt	n	Scottish skirt
+kin	n	family
+kindhearted	a	kind
+kindle	v	light
+kindling	n	small firewood
+kindly	r	in a kind way
+kindness	n	goodness
+kindred	n	family
+kinsman	n	relative
+kitten	n	young cat
+knack	n	special skill
+knapsack	n	backpack
+knave	n	dishonest man
+knead	v	press dough
+kneel	v	go down on the knees
+knight	n	mounted soldier
+knit	v	join
+knob	n	round handle
+knoll	n	small hill
+knotty	a	difficult
+knowing	a	aware
+knowingly	r	on purpose
+knuckle	n	finger joint
+knuckles	n	finger joints
+kook	n	crazy person
+kowtow	v	bow low
+labor	v	work hard
+laborious	a	difficult
+laboriously	r	with difficulty
+labour	v	work hard
+lacerated	a	badly cut
+laceration	n	deep cut
+lackadaisical	a	lazy
+lackey	n	servant
+laconic	a	using few words
+lacquer	n	hard shiny varnish
+lad	n	boy
+laden	a	loaded
+ladened	a	loaded
+lading	n	cargo
+ladylike	a	polite
+lagoon	n	shallow sea lake
+lair	n	animal's den
+laird	n	Scottish landowner
+lambaste	v	criticize harshly
+lame	a	limping
+lament	v	mourn
+lament	n	sad song
+lamentable	a	regrettable
+lance	n	long spear
+lancet	n	surgeon's knife
+landau	n	four-wheeled carriage
+landfall	n	reaching land
+languid	a	slow
+languidly	r	slowly
+languish	v	weaken
+languor	n	dreamy tiredness
+languorous	a	dreamily lazy
+lank	a	long and limp
+lanky	a	tall and thin
+lantern	n	portable light
+lap	*	-
+lapse	n	slip
+larceny	n	theft
+lard	n	pig fat
+larder	n	food room
+lark	n	singing bird
+lascivious	a	lustful
+lash	*	-
+lash	v	whip
+lashings	n	-
+lass	n	girl
+lassitude	n	tiredness
+latch	n	door fastener
+lately	r	recently
+latent	a	hidden
+lather	v	soap
+laud	v	praise
+laudable	a	worthy of praise
+laudatory	a	praising
+laughable	a	ridiculous
+launch	v	start
+lavatory	n	toilet
+lave	v	wash
+lavish	v	give generously
+lavish	a	generous
+lavishly	r	richly
+lawn	n	grass area
+lax	a	not strict
+laxative	n	-
+layman	n	non-expert
+laze	v	relax
+lazily	r	without energy
+lead	*	-
+leaden	a	heavy
+leaf	n	part of a plant
+leafless	a	bare
+league	*	-
+lean	*	-
+lean	a	thin
+leap	v	jump
+leathery	a	tough
+lecherous	a	lustful
+ledge	n	narrow shelf
+leech	*	-
+leer	v	look slyly
+leery	a	suspicious
+leeway	n	freedom
+legacy	n	thing left behind
+legendary	a	famous
+leggy	a	long-legged
+legible	a	readable
+legion	n	army
+legitimize	v	make legal
+leisure	n	free time
+leisurely	a	unhurried
+leisurely	r	without hurry
+lengthwise	r	-
+lenient	a	not strict
+leper	n	outcast
+leprechaun	n	Irish fairy
+lest	r	for fear that
+lethal	a	deadly
+lethargic	a	lacking energy
+lethargy	n	lack of energy
+levis	n	-
+levitate	v	float in the air
+lewd	a	indecent
+lewdly	r	indecently
+liaise	v	-
+liaison	n	link
+liar	n	person who lies
+libation	n	drink
+libelous	a	falsely harmful
+libertine	n	immoral man
+libidinous	a	lustful
+lice	n	small insects
+licence	n	permit
+licentious	a	immoral
+lich	n	corpse
+lichen	n	moss-like growth
+licit	a	legal
+licorice	n	-
+liege	n	lord
+lifeless	a	dead
+lifelong	a	lasting all one's life
+lifespan	n	length of life
+light	*	-
+lightheaded	a	dizzy
+lighthearted	a	cheerful
+lightheartedly	r	cheerfully
+lightly	r	gently
+liken	v	compare
+likewise	r	also
+limb	n	arm or leg
+limber	a	flexible
+limp	*	-
+limp	v	walk with difficulty
+limp	n	uneven walk
+limp	a	not firm
+limpid	a	clear
+limply	r	weakly
+lineage	n	line of ancestors
+linen	n	cloth from flax
+linger	v	stay
+lingua	n	-
+lintel	n	beam over a door
+liquor	n	strong drink
+lisp	v	speak with a th sound
+listless	a	lacking energy
+listlessly	r	without energy
+litany	n	long list
+literally	r	exactly
+lithe	a	gracefully slim
+litter	*	-
+livelihood	n	way to earn a living
+livery	n	servant's uniform
+livestock	n	farm animals
+livid	a	very angry
+loaf	v	waste time
+loaf	n	block of bread
+loafer	n	lazy person
+loathe	v	hate
+loathing	n	hatred
+loathsome	a	disgusting
+lobe	n	ear flap
+lock	*	-
+locket	n	small case on a chain
+loco	a	crazy
+locust	n	crop-eating insect
+lodge	n	cabin
+lodger	n	renter
+lodging	n	place to stay
+loft	n	attic
+lofty	a	high
+loin	n	lower back
+loiter	v	hang around
+loll	v	lie lazily
+lone	a	single
+loneliness	n	being alone
+lonesome	a	lonely
+long	*	-
+long	v	want badly
+longhorn	n	-
+longing	n	strong desire
+longingly	r	with strong desire
+longstanding	a	old
+loo	n	toilet
+loom	v	appear
+loom	n	weaving machine
+loony	a	crazy
+loopy	a	crazy
+loosely	r	not tightly
+loot	v	steal
+loot	n	stolen goods
+lope	v	run with long steps
+lopsided	a	uneven
+loquacious	a	talkative
+lore	n	traditional knowledge
+lorgnette	n	glasses on a handle
+lout	n	rude man
+loveless	a	without love
+lovelorn	a	sad from love
+lovesick	a	weak from love
+lowland	n	low country
+lubricate	v	oil
+lucid	a	clear
+lucrative	a	profitable
+ludicrous	a	ridiculous
+lugubrious	a	mournful
+lukewarm	a	slightly warm
+lull	v	calm
+lull	n	quiet time
+lullaby	n	song for a baby
+lumber	v	move heavily
+lumber	n	cut wood
+lumbering	a	slow and heavy
+lumberjack	n	tree cutter
+luminary	n	famous person
+luminous	a	glowing
+lump	n	solid piece
+lumpy	a	full of lumps
+lunacy	n	madness
+lunatic	n	mad person
+luncheon	n	midday meal
+lunge	v	thrust forward
+lurch	v	stagger
+lurch	n	sudden movement
+lure	v	tempt
+lurid	a	shocking
+lurk	v	hide
+luscious	a	delicious
+lush	a	thick and green
+lust	n	strong desire
+luster	n	shine
+lustful	a	full of desire
+lustily	r	with energy
+lustre	n	shine
+lustrous	a	shiny
+luxuriant	a	thick
+luxurious	a	rich
+luxury	n	great comfort
+lynx	n	wild cat
+lyre	n	small harp
+macabre	a	gruesome
+mace	*	-
+machete	n	long heavy knife
+machination	n	plot
+macintosh	n	-
+mackerel	n	sea fish
+mackintosh	n	raincoat
+maddening	a	very annoying
+madly	r	wildly
+madman	n	insane man
+maelstrom	n	whirlpool
+magical	a	enchanting
+magically	r	as if by magic
+magistrate	n	judge
+magnanimous	a	generous
+magnate	n	rich businessman
+magnetic	a	very attractive
+magnetism	n	attraction
+magnificent	a	splendid
+magpie	n	black-and-white bird
+maid	n	female servant
+maiden	n	young woman
+maim	v	injure
+mainstay	n	chief support
+majestic	a	grand
+majesty	n	greatness
+makeshift	a	temporary
+maladroit	a	clumsy
+malady	n	illness
+malaise	n	vague illness
+malediction	n	curse
+malefactor	n	criminal
+malevolence	n	ill will
+malevolent	a	wishing harm
+malice	n	ill will
+malicious	a	spiteful
+maliciously	r	spitefully
+malignant	a	harmful
+malinger	v	pretend to be ill
+malleable	a	easily shaped
+mallet	n	wooden hammer
+malnourished	a	underfed
+maltreat	v	treat cruelly
+maltreated	a	treated cruelly
+mandatory	a	required
+mane	n	horse's long hair
+maneuver	v	steer
+manger	n	animals' food box
+mangle	v	crush
+mangy	a	shabby
+manhandle	v	handle roughly
+manhood	n	being a man
+maniac	n	madman
+maniacal	a	insane
+manic	a	wildly excited
+manifest	*	-
+manifest	v	show
+manifest	a	obvious
+manly	a	masculine
+manner	n	way
+mannerism	n	odd habit
+mannish	a	like a man
+manoeuvre	v	steer
+manor	n	country house
+manpower	n	workers
+mansion	n	large house
+mantel	n	shelf over a fire
+mantelpiece	n	shelf over a fire
+mantle	n	cloak
+manure	n	animal dung
+manus	n	-
+manuscript	n	handwritten book
+mar	v	spoil
+marauder	n	raider
+mare	n	female horse
+margin	n	edge
+markedly	r	noticeably
+marksman	n	good shooter
+marmalade	n	orange jam
+maroon	v	leave on an island
+marooned	a	stranded
+marrow	n	soft bone center
+marsh	n	wet land
+martyr	n	person dying for a belief
+martyrdom	n	death for a belief
+marvel	v	wonder
+marvel	n	wonder
+mask	n	face covering
+mason	n	stone worker
+masquerade	n	masked party
+massacre	v	slaughter
+massacre	n	mass killing
+massive	a	huge
+mast	n	ship's pole
+masterful	a	commanding
+match	*	-
+matchless	a	without equal
+matchmaker	n	arranger of marriages
+maternal	a	motherly
+matrimony	n	marriage
+matron	n	older woman
+matronly	a	like an older woman
+mattress	n	soft part of a bed
+maturation	n	ripening
+maudlin	a	tearfully sentimental
+maunder	v	talk without purpose
+mausoleum	n	large tomb
+maven	n	expert
+maw	n	mouth
+mawkish	a	too sentimental
+maze	n	confusing paths
+mead	n	honey wine
+meadow	n	grass field
+meager	a	small
+meagre	a	small
+mean	*	-
+meander	v	wander
+meanwhile	r	at the same time
+mechanically	r	without thinking
+meddle	v	interfere
+meddlesome	a	interfering
+mediocre	a	average
+meditate	v	think deeply
+meditative	a	thoughtful
+meek	a	humble
+meekly	r	humbly
+melancholy	n	sadness
+melancholy	a	sad
+meld	v	blend
+melee	n	confused fight
+mellifluous	a	sweet-sounding
+mellow	a	soft
+melodious	a	tuneful
+melodramatic	a	too emotional
+menace	v	threaten
+menace	n	threat
+menacing	a	threatening
+menacingly	r	threateningly
+menagerie	n	animal collection
+mend	v	repair
+mendacious	a	lying
+mendicant	n	beggar
+menial	a	low-level
+mercantile	a	of trade
+mercenary	n	hired soldier
+mercenary	a	greedy
+merchandise	n	goods
+merchant	n	trader
+merciful	a	forgiving
+merciless	a	cruel
+mercurial	a	changeable
+mercy	n	forgiveness
+merely	r	only
+merit	v	deserve
+merited	a	deserved
+merrily	r	happily
+merriment	n	laughter
+merry	a	cheerful
+mesmeric	a	hypnotic
+mesmerise	v	fascinate
+mesmerize	v	fascinate
+mesmerized	a	fascinated
+mesmerizing	a	fascinating
+messiah	n	savior
+metamorphosis	n	complete change
+methodical	a	orderly
+methodically	r	in an orderly way
+meticulous	a	very careful
+meticulously	r	very carefully
+mew	v	cry like a cat
+mew	n	cat's cry
+mewl	v	cry weakly
+mic	n	microphone
+microcosm	n	small model of the whole
+microphone	n	-
+middleman	n	go-between
+midshipman	n	young naval officer
+midst	n	middle
+midsummer	n	-
+midwife	n	birth helper
+mien	n	manner
+mighty	a	powerful
+mildew	v	-
+mildew	n	damp mold
+mildly	r	slightly
+militia	n	citizen army
+mime	n	acting without words
+mimic	v	copy
+mimicry	n	copying
+mince	*	-
+mincing	a	walking daintily
+mindful	a	aware
+mindless	a	stupid
+mindlessly	r	without thinking
+mine	*	-
+mingle	v	mix
+minion	n	servant
+mink	n	soft brown fur
+minster	n	large church
+minstrel	n	wandering singer
+mint	*	-
+minty	a	tasting of mint
+minuscule	a	tiny
+minute	*	-
+minute	a	tiny
+miracle	n	wonder
+miraculous	a	amazing
+miraculously	r	amazingly
+mirage	n	false image
+mire	v	get stuck
+mire	n	deep mud
+mirth	n	laughter
+misanthropic	a	hating people
+misbegotten	a	badly planned
+misbehave	v	behave badly
+miscellaneous	a	mixed
+mischievous	a	playfully naughty
+mischievously	r	playfully
+misconceive	v	misunderstand
+miscreant	n	wrongdoer
+misdemeanor	n	small crime
+miser	n	person who hoards money
+miserable	a	very unhappy
+miserably	r	very unhappily
+miserly	a	stingy
+misery	n	great unhappiness
+misfire	v	go wrong
+misfit	n	odd one out
+misfortune	n	bad luck
+misgiving	n	doubt
+mishandle	v	deal with badly
+mishap	n	small accident
+mishmash	n	jumble
+misjudge	v	judge wrongly
+mislaid	a	lost
+mislay	v	lose
+mispronounce	v	say wrongly
+misrepresent	v	describe falsely
+misrepresented	a	-
+miss	*	-
+misshapen	a	deformed
+missive	n	letter
+mistletoe	n	Christmas plant
+mistreated	a	treated badly
+mistress	n	lover
+mistrust	v	doubt
+misty	a	foggy
+moan	v	groan
+moan	n	groan
+moat	n	water around a castle
+mob	n	angry crowd
+mock	v	make fun of
+mockery	n	ridicule
+modesty	n	humbleness
+modicum	n	small amount
+modify	v	change slightly
+modish	a	fashionable
+mogul	n	powerful person
+moist	a	slightly wet
+moisten	v	make wet
+moisture	n	wetness
+mold	*	-
+moldy	a	rotten
+mole	*	-
+molest	v	attack sexually
+mollie	n	-
+mollify	v	calm
+momentarily	r	for a moment
+momentary	a	brief
+momentous	a	very important
+momentum	n	force of movement
+monarch	n	king or queen
+monastery	n	home for monks
+moneyed	a	rich
+moneymaking	a	-
+mongrel	n	mixed-breed dog
+moniker	n	name
+monk	n	religious man
+monogram	n	person's initials
+monologue	n	long speech
+monotonous	a	dull
+monotonously	r	dully
+monstrosity	n	ugly thing
+monstrous	a	huge and frightening
+montage	v	-
+monumental	a	huge
+moody	a	changeable
+moonlight	n	light of the moon
+moonlit	a	lit by the moon
+moonshine	n	illegal whiskey
+moor	*	-
+moor	v	tie up a boat
+moor	n	wild open land
+moorings	n	ship's ropes
+mope	v	be gloomy
+morale	n	spirits
+morbid	a	gloomy
+morgue	n	place for dead bodies
+moribund	a	dying
+moronic	a	stupid
+morose	a	gloomy
+morosely	r	gloomily
+morsel	n	small bite
+mortal	n	human being
+mortar	*	-
+mortar	n	bowl for grinding
+mortified	a	ashamed
+mortify	v	shame deeply
+mortifying	a	embarrassing
+mortuary	n	place for dead bodies
+mosey	v	walk slowly
+moss	n	soft green plant
+mossy	a	covered in moss
+mote	n	tiny piece
+motionless	a	still
+motive	n	reason
+motley	a	mixed
+mottle	v	-
+mottled	a	spotted
+motto	n	guiding phrase
+mould	*	-
+mouldy	a	rotten
+mound	n	small hill
+mourn	v	grieve
+mourner	n	person at a funeral
+mournful	a	sad
+mournfully	r	sadly
+mourning	n	grief
+moustache	n	hair on the lip
+mouthpiece	n	speaker for others
+muck	n	dirt
+muddied	a	made dirty
+muddle	v	mix up
+muddle	n	confusion
+muddled	a	confused
+muffle	v	make quiet
+muffled	a	quiet
+muggy	a	warm and damp
+mule	n	horse-donkey mix
+mull	v	think over
+multitude	n	crowd
+mumble	v	speak unclearly
+munch	v	chew
+mundane	a	ordinary
+murk	n	darkness
+murky	a	dark
+murmur	v	say softly
+muscle	n	body tissue
+muse	v	think
+mush	n	soft wet mass
+musing	v	-
+musing	n	thought
+musket	n	old gun
+musketeer	n	soldier with a musket
+musky	a	heavy-smelling
+muslin	n	thin cotton cloth
+mustache	n	hair on the lip
+mustang	n	wild horse
+muster	v	gather
+musty	a	stale
+mute	a	silent
+muted	a	quiet
+mutely	r	silently
+mutilate	v	damage badly
+mutinous	a	rebellious
+mutiny	n	sailors' revolt
+mutt	n	mixed-breed dog
+mutter	v	mumble
+muttering	a	mumbling
+mutual	a	shared
+mutually	r	by each other
+muzzle	n	animal's nose
+myopic	a	short-sighted
+myriad	n	great number
+mystified	a	puzzled
+mystifying	a	puzzling
+mythical	a	imaginary
+nag	*	-
+nag	v	keep complaining at
+naive	a	too trusting
+naivety	n	innocence
+nameless	a	without a name
+namely	r	that is
+nan	n	grandmother
+napalm	n	burning weapon
+nape	n	back of the neck
+narcissistic	a	self-loving
+narrate	v	tell
+narrator	n	storyteller
+nary	a	not one
+nasal	a	through the nose
+nascent	a	just beginning
+nationalize	v	-
+naturalized	a	-
+naught	n	nothing
+naughty	a	badly behaved
+nausea	n	sick feeling
+nauseate	v	sicken
+nauseating	a	sickening
+nauseous	a	feeling sick
+navel	n	belly button
+neat	a	tidy
+nebulous	a	unclear
+necessitate	v	need
+necessity	n	need
+necromancer	n	wizard
+necropolis	n	cemetery
+needle	n	sewing tool
+needy	a	poor
+nefarious	a	wicked
+neglect	v	ignore
+neglectful	a	careless
+negligence	n	carelessness
+negligent	a	careless
+negligible	a	very small
+neigh	v	make a horse's sound
+neighboring	a	nearby
+neo	a	-
+nephew	n	sibling's son
+nervously	r	anxiously
+nervousness	n	worry
+nervy	a	bold
+ness	n	headland
+nestle	v	settle comfortably
+nether	a	lower
+nether	r	-
+nettle	v	annoy
+nettled	a	annoyed
+neurotic	a	over-anxious
+nevertheless	r	still
+newborn	a	just born
+newfangled	a	too modern
+nibble	v	eat in small bites
+niche	n	wall recess
+niece	n	sibling's daughter
+nifty	a	clever
+niggle	v	annoy slightly
+nigh	r	near
+nightfall	n	evening
+nightgown	n	sleeping dress
+nightmare	n	bad dream
+nightmarish	a	terrifying
+nimble	a	quick
+nimbly	r	quickly
+nimbus	n	halo
+nincompoop	n	fool
+nip	n	small bite
+nippy	a	chilly
+nit	n	insect's egg
+nobility	n	upper class
+nobleman	n	lord
+nocturnal	a	active at night
+nod	v	bow the head
+nodule	n	small lump
+noiseless	a	silent
+nomadic	a	wandering
+nonchalant	a	calmly unconcerned
+nonchalantly	r	casually
+nondescript	a	ordinary
+nonetheless	r	still
+nonplussed	a	confused
+nonsensical	a	making no sense
+nook	n	quiet corner
+noose	n	loop of rope
+nosegay	n	bunch of flowers
+nostalgia	n	longing for the past
+nostalgic	a	missing the past
+nostril	n	nose opening
+notably	r	especially
+nothingness	n	emptiness
+noticeably	r	clearly
+notion	n	idea
+notoriety	n	bad fame
+notorious	a	famous for bad things
+nought	n	nothing
+nourishment	n	food
+nova	n	-
+novice	n	beginner
+noxious	a	poisonous
+nudge	v	push gently
+nudge	n	gentle push
+nugget	n	lump
+nuisance	n	annoying thing
+numb	a	without feeling
+numbness	n	lack of feeling
+numinous	a	holy
+nun	n	religious woman
+nuptial	a	of a wedding
+nurture	v	care for
+nutty	a	crazy
+nuzzle	v	rub with the nose
+nymph	n	nature spirit
+oaf	n	clumsy person
+oar	n	rowing pole
+oasis	n	water in a desert
+oath	n	solemn promise
+obedient	a	doing as told
+obediently	r	as told
+obeisance	n	bow
+obese	a	very fat
+obey	v	follow orders
+obituary	n	death notice
+obligatory	a	required
+obliging	a	helpful
+oblique	a	indirect
+obliquely	r	indirectly
+obliterate	v	wipe out
+oblivion	n	complete forgetting
+oblivious	a	unaware
+obloquy	n	public blame
+obnoxious	a	very unpleasant
+obscene	a	indecent
+obscure	v	hide
+obscure	a	unclear
+obscurity	n	being unknown
+obsequious	a	too eager to please
+observant	a	noticing things
+obsessed	a	thinking only of it
+obsession	n	fixed idea
+obsidian	n	black volcanic glass
+obsolete	a	out of date
+obstacle	n	barrier
+obstinate	a	stubborn
+obstinately	r	stubbornly
+obstruct	v	block
+obtrusive	a	too noticeable
+obtuse	a	slow to understand
+occasionally	r	sometimes
+occult	a	magical
+occupant	n	resident
+occupier	n	person living there
+occurrence	n	event
+occurring	a	-
+oculus	n	-
+oddity	n	strange thing
+oddly	r	strangely
+ode	n	poem
+odium	n	hatred
+odor	n	smell
+odorless	a	without smell
+odorous	a	smelly
+odour	n	smell
+oeuvre	n	works of an artist
+offend	v	upset
+offhand	r	casually
+offhandedly	r	casually
+offspring	n	children
+ogre	n	giant
+ointment	n	skin cream
+omen	n	sign
+ominous	a	threatening
+ominously	r	threateningly
+omit	v	leave out
+omnipotent	a	all-powerful
+omnipresent	a	everywhere
+omniscient	a	all-knowing
+oncoming	a	approaching
+onerous	a	heavy
+onlooker	n	watcher
+onset	n	start
+onslaught	n	attack
+onward	r	forward
+ooze	v	leak slowly
+opalescent	a	milky and shining
+opaque	a	not see-through
+openly	r	not secretly
+opiate	n	sleep-giving drug
+opine	v	give an opinion
+opponent	n	enemy
+opportune	a	well-timed
+oppress	v	treat cruelly
+oppressive	a	harsh
+oppressor	n	cruel ruler
+opprobrium	n	public shame
+opulence	n	great wealth
+opulent	a	rich
+oracle	n	prophet
+orator	n	public speaker
+oratory	n	public speaking
+orbit	v	circle
+orbiter	n	-
+orchard	n	fruit trees
+orchestrate	v	arrange
+ordain	v	order
+ordeal	n	painful experience
+oreo	n	-
+orifice	n	opening
+origination	n	-
+ornament	v	decorate
+ornate	a	highly decorated
+orphan	n	child without parents
+oscillate	v	swing back and forth
+ossify	v	become rigid
+ostensible	a	seeming
+ostensibly	r	seemingly
+ostentatious	a	showy
+ostrich	n	large running bird
+otherworldly	a	strange
+ottoman	n	padded footstool
+oust	v	force out
+outbid	v	offer more than
+outbuilding	n	shed
+outburst	n	sudden show of feeling
+outcast	n	rejected person
+outclassed	a	beaten easily
+outcropping	n	bare rock
+outcry	n	protest
+outfit	n	set of clothes
+outlandish	a	very strange
+outlaw	n	criminal
+outlay	n	spending
+outlive	v	live longer than
+outlook	n	view
+outpace	v	go faster than
+outpouring	n	flow of feeling
+outrage	v	anger
+outrage	n	great anger
+outraged	a	very angry
+outrageous	a	shocking
+outrank	v	be higher than
+outrider	n	mounted guard
+outright	r	completely
+outset	n	beginning
+outshine	v	do better than
+outsized	a	very large
+outskirts	n	edge of town
+outsmart	v	beat by cleverness
+outspoken	a	frank
+outwardly	r	on the surface
+outwit	v	outsmart
+overact	v	act too dramatically
+overarching	a	main
+overawe	v	impress and frighten
+overbear	v	-
+overbearing	a	bossy
+overburdened	a	loaded too much
+overcast	a	cloudy
+overcoat	n	heavy coat
+overcome	v	defeat
+overconfident	a	too sure
+overdressed	a	dressed too finely
+overexcited	a	too excited
+overflowing	a	too full
+overgrown	a	covered with plants
+overhead	r	above
+overhear	v	hear by chance
+overheating	n	-
+overindulge	v	spoil
+overjoyed	a	very happy
+overlook	v	miss
+overly	r	too
+overnight	r	during the night
+overpower	v	defeat
+overreach	v	try to do too much
+overreaction	n	-
+overrule	v	decide against
+oversee	v	supervise
+overseer	n	supervisor
+overshoot	v	go past
+overstep	v	go too far
+overtake	v	catch up with
+overthrow	v	defeat
+overture	n	opening
+overweening	a	too proud
+overwhelm	v	crush
+overwrought	a	too upset
+overzealous	a	too eager
+owl	n	night bird
+pacifist	n	opponent of war
+pacify	v	calm
+pact	n	agreement
+pad	*	-
+paddock	n	horse field
+padlock	n	hanging lock
+pagan	n	non-Christian
+pageant	n	show
+pail	n	bucket
+painless	a	without pain
+painstaking	a	very careful
+painstakingly	r	very carefully
+paladin	n	noble knight
+palanquin	n	carried chair
+palatable	a	pleasant to taste
+palatial	a	like a palace
+pale	v	turn white
+palfrey	n	riding horse
+paling	n	fence
+palisade	n	fence of stakes
+pall	n	dark cloud
+pallet	n	straw bed
+pallid	a	pale
+pallor	n	paleness
+palm	*	-
+palpable	a	easily felt
+paltry	a	very small
+pamper	v	spoil
+pamphlet	n	booklet
+pandemonium	n	wild noise
+pander	v	give in to
+pane	n	sheet of glass
+pang	n	sudden pain
+panicky	a	frightened
+pannier	n	basket on a horse
+panoply	n	impressive display
+pansy	n	garden flower
+pant	v	breathe quickly
+pantry	n	food room
+papery	a	thin and dry
+papyrus	n	ancient paper
+parable	n	moral story
+paradox	n	apparent contradiction
+paragon	n	perfect example
+parapet	n	low wall
+paraphernalia	n	assorted things
+parasite	n	creature living on others
+parasol	n	sun umbrella
+parch	v	dry out
+parched	a	very dry
+parchment	n	skin for writing
+pare	v	cut away
+pariah	n	outcast
+paring	n	-
+parish	n	church district
+parishioner	n	church member
+parka	n	hooded jacket
+parley	v	talk with an enemy
+parlor	n	sitting room
+parlour	n	sitting room
+paroxysm	n	sudden fit
+parsimonious	a	stingy
+parson	n	priest
+part	v	go apart
+partake	v	share
+partially	r	partly
+partition	n	dividing wall
+partridge	n	game bird
+parvenu	n	newly rich person
+pasha	n	Turkish lord
+passerby	n	person walking past
+passionately	r	with strong feeling
+passive	a	not active
+pastime	n	hobby
+pastor	n	priest
+pasture	n	grass field
+patched	a	mended
+patchwork	n	sewn pieces of cloth
+patchy	a	uneven
+pate	n	top of the head
+paternity	n	fatherhood
+pathetic	a	pitiful
+pathos	n	power to cause pity
+patient	*	-
+patiently	r	without complaint
+patriarch	n	male leader
+patron	n	supporter
+patronise	v	treat as inferior
+patronising	a	looking down
+patronize	v	look down on
+patronizing	a	looking down
+patter	v	make light tapping sounds
+patter	n	light tapping sound
+pauper	n	very poor person
+pavement	n	sidewalk
+paw	n	animal's foot
+pawn	*	-
+pawn	n	chess piece
+peaceable	a	not fighting
+peacefully	r	calmly
+peacemaker	n	-
+peachy	a	-
+peaked	*	-
+peaked	a	pale
+peasant	n	poor farmer
+pebble	n	small stone
+peccadillo	n	small sin
+peck	v	bite
+peckish	a	slightly hungry
+peculiar	a	strange
+peculiarity	n	odd feature
+peculiarly	r	strangely
+peddle	v	sell from door to door
+peddler	n	traveling seller
+pedestal	n	statue base
+pedestrian	n	person walking
+pedigree	n	line of ancestors
+peek	v	look quickly
+peek	n	quick look
+peel	v	strip
+peep	v	look secretly
+peer	*	-
+peer	v	look closely
+peer	n	equal
+peeve	v	annoy
+peeved	a	annoyed
+peevish	a	easily annoyed
+pelt	*	-
+pelt	v	throw at
+pelt	n	animal skin
+pen	*	-
+penalize	v	punish
+penance	n	self-punishment
+penchant	n	liking
+penetrate	v	enter
+penetrating	a	piercing
+peninsula	n	land nearly in the sea
+penitence	n	regret
+penitent	a	sorry
+penitentiary	n	prison
+pennant	n	narrow flag
+penniless	a	very poor
+pensive	a	thoughtful
+pensively	r	thoughtfully
+pent	a	shut up
+penultimate	a	last but one
+perceive	v	notice
+perceptible	a	noticeable
+perceptive	a	noticing much
+perch	*	-
+perch	n	bird's resting place
+perchance	r	perhaps
+peremptory	a	commanding
+perennial	a	lasting
+perfidious	a	treacherous
+perfidy	n	treachery
+perfumed	a	sweet-smelling
+perfunctorily	r	without care
+perfunctory	a	done without care
+peril	n	danger
+perilous	a	dangerous
+perilously	r	dangerously
+perimeter	n	outer edge
+perish	v	die
+perjure	v	lie in court
+perjury	n	lying in court
+permeate	v	spread through
+permissive	a	not strict
+pernicious	a	harmful
+perpetrate	v	commit
+perpetrator	n	guilty person
+perpetual	a	never ending
+perpetually	r	always
+perplex	v	confuse
+perplexed	a	confused
+perplexing	a	confusing
+persecute	v	treat cruelly
+persecution	n	cruel treatment
+perseverance	n	not giving up
+persevere	v	keep trying
+persist	v	continue
+persistent	a	not giving up
+persistently	r	without giving up
+persona	n	public character
+personable	a	pleasant
+perspiration	n	sweat
+perspire	v	sweat
+pert	a	cheeky
+perturb	v	worry
+perturbation	n	worry
+perturbed	a	worried
+peruke	n	wig
+perusal	n	reading
+peruse	v	read carefully
+pervade	v	spread through
+perverse	a	stubbornly wrong
+pes	n	-
+pesky	a	annoying
+pessimism	n	gloomy view
+pessimist	n	gloomy person
+pessimistic	a	expecting the worst
+pest	n	annoying creature
+pester	v	annoy
+pestilence	n	deadly disease
+petal	n	flower leaf
+petite	a	small
+petrified	a	very frightened
+petrify	v	frighten
+petrifying	a	terrifying
+petticoat	n	underskirt
+petty	a	unimportant
+petulant	a	childishly cross
+petulantly	r	sulkily
+pew	n	church bench
+phantom	n	ghost
+phial	n	small bottle
+philanthropic	a	charitable
+philanthropist	n	generous giver
+phlegmatic	a	calm
+phobia	n	strong fear
+phoenix	n	mythical bird
+phony	n	fake
+phony	a	fake
+pia	n	-
+pic	n	picture
+picket	n	fence post
+pickled	a	kept in vinegar
+pickpocket	n	thief
+picturesque	a	pretty
+piecemeal	r	bit by bit
+pied	a	of two colors
+piercing	a	sharp
+piety	n	religious devotion
+pigment	n	coloring
+pike	*	-
+pilfer	v	steal
+pilgrim	n	religious traveler
+pilgrimage	n	holy journey
+pillage	v	rob
+pillar	n	column
+pillory	v	attack publicly
+pillory	n	wooden punishment frame
+pillow	n	head cushion
+pimple	n	skin spot
+pinafore	n	apron dress
+pinch	v	squeeze
+pine	*	-
+pine	v	long
+pinky	n	little finger
+pinnacle	n	highest point
+pious	a	religious
+piously	r	religiously
+piquant	a	pleasantly sharp
+pique	v	arouse
+pique	n	hurt pride
+piranha	n	fierce fish
+pirate	n	sea robber
+pirouette	v	spin on one foot
+pistol	n	small gun
+pit	*	-
+pitch	*	-
+pitcher	n	jug
+piteous	a	sad
+pitfall	n	hidden danger
+pithy	a	short and wise
+pitiable	a	sad
+pitiful	a	sad
+pitifully	r	sadly
+pitiless	a	cruel
+pittance	n	tiny sum of money
+pivotal	a	very important
+pixy	n	fairy
+placard	n	public sign
+placate	v	calm
+placid	a	calm
+placidly	r	calmly
+plague	v	trouble
+plague	n	deadly disease
+plaid	*	-
+plaid	n	checked cloth
+plainsman	n	-
+plaintive	a	sad
+plaintively	r	sadly
+plank	n	long board
+plaster	v	cover thickly
+plateau	n	high flat land
+platitude	n	empty remark
+platter	n	large plate
+plausible	a	believable
+playful	a	full of fun
+playfully	r	in fun
+playhouse	n	theatre
+plaza	n	public square
+plea	n	appeal
+plead	v	beg
+pleasantry	n	polite remark
+plebeian	n	common person
+pledge	v	promise
+pledge	n	promise
+plethora	n	too many
+pliable	a	easily bent
+pliant	a	easily bent
+plight	n	bad situation
+plod	v	walk heavily
+plop	v	fall with a splash
+plot	*	-
+ploy	n	trick
+pluck	v	pick
+plucky	a	brave
+plumage	n	feathers
+plume	n	feather
+plummet	v	fall fast
+plump	a	slightly fat
+plumping	a	-
+plunder	v	rob
+plunder	n	stolen goods
+plunge	v	dive
+plunk	v	drop heavily
+plush	a	soft and rich
+poach	*	-
+poacher	n	illegal hunter
+poaching	n	illegal hunting
+pockmarked	a	scarred
+poetical	a	like poetry
+poignant	a	touching
+pointedly	r	with clear meaning
+pointless	a	without purpose
+poise	v	balance
+poise	n	calm confidence
+poised	a	ready
+poker	*	-
+poker	n	fire iron
+pole	*	-
+polemic	n	written attack
+politeness	n	good manners
+politick	a	-
+polity	n	-
+pollen	n	flower dust
+poltroon	n	coward
+pommel	n	front of a saddle
+pomp	n	ceremony
+pompous	a	self-important
+pompously	r	self-importantly
+poncho	n	blanket-like cloak
+pond	n	small lake
+ponder	v	think about
+ponderous	a	slow and heavy
+pong	v	-
+pong	n	-
+pontificate	v	lecture
+popinjay	n	vain talkative person
+populate	v	live in
+pore	v	study closely
+pore	n	skin opening
+porridge	n	cooked oats
+port	*	-
+portage	v	-
+portal	n	doorway
+portcullis	n	castle gate
+portend	v	be a sign of
+portentous	a	full of meaning
+porter	n	baggage carrier
+portico	n	columned porch
+portly	a	fat
+portrait	n	picture of a person
+portray	v	show
+poser	n	show-off
+posh	a	elegant
+possessive	a	wanting to keep
+post	*	-
+posterity	n	future generations
+postern	n	back gate
+posthumous	a	after death
+postman	n	mail carrier
+posture	n	way of standing
+potent	a	powerful
+potion	n	magic drink
+pouch	n	small bag
+poultice	n	wound dressing
+poultry	n	farm birds
+pounce	v	jump
+pound	*	-
+pout	v	look sulky
+pout	n	sulky look
+poverty	n	being poor
+pox	n	disease with blisters
+practicable	a	possible
+praiseworthy	a	deserving praise
+prance	v	walk proudly
+prank	n	trick
+prattle	v	chatter
+prattle	n	foolish talk
+praxis	n	-
+preach	v	give a sermon
+preamble	n	introduction
+precarious	a	not safe
+precariously	r	not safely
+precaution	n	safety measure
+precede	v	come before
+precedence	n	priority
+precept	n	rule
+precipice	n	cliff edge
+precipitous	a	very steep
+precis	a	-
+precisely	r	exactly
+precocious	a	clever for one's age
+predator	n	hunter
+predatory	a	hunting others
+predecessor	n	one before
+predicament	n	difficult situation
+predict	v	foretell
+predisposition	n	tendency
+predominantly	r	mostly
+predominate	v	be greater
+preen	v	make oneself tidy
+prefigure	v	foreshadow
+pregnant	a	expecting a baby
+preheat	v	-
+prehistoric	a	before written history
+prejudge	v	judge too early
+prejudice	n	unfair opinion
+prelate	n	high churchman
+prelude	n	introduction
+premonition	n	feeling of danger
+preoccupied	a	lost in thought
+preoccupy	v	fill the mind of
+preposterous	a	ridiculous
+prerogative	n	special right
+presage	v	be a sign of
+presentiment	n	feeling about the future
+presently	r	soon
+press	*	-
+prestige	n	high standing
+prestigious	a	respected
+presto	r	quickly
+presumably	r	probably
+presume	v	suppose
+presumptuous	a	too bold
+pretence	n	false show
+pretender	n	person claiming a throne
+pretense	n	false show
+pretentious	a	showing off
+preternatural	a	beyond nature
+pretext	n	excuse
+prevail	v	win
+prey	n	hunted animal
+prick	v	pierce
+prickly	a	having sharp points
+priestess	n	-
+prim	a	very proper
+primeval	a	very ancient
+primly	r	properly
+primordial	a	from the beginning
+priory	n	house of monks
+prissy	a	too proper
+pristine	a	perfectly clean
+privateer	n	private warship
+privation	n	hardship
+privilege	n	special right
+privy	a	knowing secrets
+probe	v	search into
+probing	a	searching
+procession	n	parade
+proclaim	v	announce
+procrastination	n	putting things off
+procure	v	obtain
+prod	v	poke
+prodigal	a	wasteful
+prodigious	a	huge
+prodigy	n	gifted child
+profane	v	treat without respect
+profane	a	disrespectful
+profaned	a	-
+profanity	n	swearing
+profess	v	claim
+profligate	n	wasteful person
+profound	a	deep
+profoundly	r	deeply
+profuse	a	plentiful
+profusely	r	in large amounts
+progenitor	n	ancestor
+progeny	n	children
+prohibit	v	forbid
+prohibitive	a	too high
+projectile	n	thing thrown
+proletariat	n	working class
+prolific	a	producing much
+prolong	v	make longer
+prolonged	a	long
+promenade	n	walk
+prominent	a	noticeable
+promptly	r	quickly
+promulgate	v	make public
+prone	a	likely
+prong	n	sharp point
+pronounced	a	noticeable
+pronouncement	n	formal statement
+prop	v	support
+propel	v	push forward
+propensity	n	tendency
+prophesy	v	predict
+prophetic	a	telling the future
+propound	v	put forward
+propriety	n	proper behavior
+props	n	-
+prosaic	a	ordinary
+prose	n	ordinary writing
+prosper	v	do well
+prosperous	a	rich
+prostitute	n	person paid for sex
+protagonist	n	main character
+protean	a	changeable
+protege	n	pupil
+protract	v	make longer
+protrude	v	stick out
+protruding	a	sticking out
+proudly	r	with pride
+proverb	n	wise saying
+proverbial	a	well-known
+providence	n	God's care
+providential	a	lucky
+provincial	a	unsophisticated
+provocative	a	causing anger
+provoke	v	anger
+prowess	n	skill
+prowl	v	move secretly
+proximity	n	nearness
+prudence	n	good sense
+prudent	a	careful
+prudish	a	easily shocked
+prune	*	-
+prune	v	cut back
+prurient	a	lustful
+pry	v	ask too much
+prying	a	nosy
+psalm	n	holy song
+psyche	n	mind
+pucker	v	wrinkle
+puddle	n	small pool
+pudgy	a	fat
+puerile	a	childish
+puff	v	blow
+puffy	a	swollen
+pugnacious	a	eager to fight
+pulpit	n	preacher's stand
+pulsate	v	beat
+pulverize	v	crush to powder
+pummel	v	beat with fists
+pun	v	-
+pun	n	play on words
+punctual	a	on time
+puncture	v	make a hole in
+punctured	a	having a hole
+pungent	a	strong-smelling
+punish	v	make suffer
+puny	a	small and weak
+pupil	*	-
+pupil	n	student
+puppet	n	doll moved by strings
+puppy	n	young dog
+purgatory	n	place of suffering
+purge	v	clean out
+puritanical	a	too strict
+purloin	v	steal
+purplish	a	slightly purple
+purportedly	r	supposedly
+purposeful	a	determined
+purposefully	r	with determination
+purposeless	a	without aim
+purr	v	make a cat sound
+purse	n	handbag
+pursue	v	chase
+pursuit	n	chase
+purulent	a	full of pus
+purvey	v	supply
+purveyor	n	supplier
+pushy	a	too forceful
+putative	a	supposed
+putrid	a	rotten
+puzzled	a	confused
+pygmy	n	very small person
+pyre	n	funeral fire
+quack	*	-
+quadrangle	n	square courtyard
+quagmire	n	soft wet ground
+quail	*	-
+quaint	a	pleasantly old
+qualm	n	doubt
+quandary	n	difficult choice
+quarrel	v	argue
+quarrel	n	argument
+quarrelsome	a	liking to argue
+quarry	*	-
+quarry	n	stone pit
+quaver	v	tremble
+quay	n	dock
+queasy	a	feeling sick
+queer	a	strange
+quell	v	put down
+quench	v	satisfy
+querulous	a	complaining
+query	n	question
+quest	n	search
+quibble	v	argue
+quicken	v	speed up
+quicksilver	n	mercury
+quiescent	a	quiet
+quieten	v	make quiet
+quietude	n	calm
+quietus	n	death
+quill	n	feather pen
+quilt	n	bed cover
+quince	n	sour yellow fruit
+quip	n	clever remark
+quirk	n	odd habit
+quiver	*	-
+quiver	v	tremble
+quiver	n	arrow case
+quizzical	a	questioning
+quizzically	r	in a questioning way
+quota	n	fixed share
+rabble	n	noisy crowd
+rabid	a	wildly angry
+race	*	-
+racecourse	n	-
+racket	*	-
+racket	n	loud noise
+racketeer	n	criminal
+raconteur	n	storyteller
+radiance	n	brightness
+radiant	a	glowing
+radiate	v	give off
+raft	n	flat boat
+rafts	n	-
+rage	v	be furious
+rage	n	great anger
+ragged	a	torn
+rags	n	old clothes
+raid	v	attack
+raid	n	sudden attack
+rail	*	-
+raindrop	n	-
+rainstorm	n	heavy rain
+rakish	a	stylish
+ram	*	-
+ram	n	male sheep
+ramble	v	talk on and on
+rambler	n	-
+rambling	a	long and confused
+rambunctious	a	wildly active
+ramification	n	result
+rampage	n	wild rush
+rampart	n	defensive wall
+ramshackle	a	falling apart
+ranch	n	large cattle farm
+rancid	a	stale
+rancor	n	bitterness
+rancorous	a	bitter
+rancour	n	bitterness
+randomly	r	by chance
+rank	*	-
+rankle	v	annoy
+ransack	v	search roughly
+ransom	n	money for release
+rant	v	shout angrily
+rap	v	knock
+rapacious	a	greedy
+rapidly	r	quickly
+rapier	n	thin sword
+rapport	n	good relationship
+rapscallion	n	rascal
+rapt	a	fascinated
+rapture	n	great joy
+rapturous	a	joyful
+rare	*	-
+rarefied	a	thin
+rascal	n	troublemaker
+rash	a	hasty
+rashly	r	without thinking
+raspy	a	rough
+rattle	v	shake noisily
+ratty	a	shabby
+raucous	a	loud and rough
+raunchy	a	indecent
+ravage	v	ruin
+ravaged	a	badly damaged
+rave	v	talk wildly
+ravel	v	tangle
+ravenous	a	very hungry
+ravine	n	narrow valley
+ravish	v	delight
+ravishing	a	very beautiful
+ray	n	beam
+raze	v	destroy completely
+readily	r	easily
+realm	n	kingdom
+reap	v	gather
+reappear	v	appear again
+rear	*	-
+rearrangement	n	-
+reassert	v	state again
+reassure	v	comfort
+rebellion	n	revolt
+rebellious	a	disobedient
+rebirth	n	-
+rebuff	v	reject
+rebuff	n	rejection
+rebuke	v	scold
+rebuke	n	scolding
+rebut	v	prove false
+recede	v	draw back
+receding	a	moving back
+receipts	n	-
+receptacle	n	container
+recess	n	hollow place
+recipient	n	receiver
+reciprocate	v	return
+recitation	n	saying aloud
+recite	v	say aloud
+reckless	a	careless of danger
+recklessly	r	without care
+reckon	v	think
+reckoning	n	settling of accounts
+reclaim	v	get back
+recline	v	lie back
+recluse	n	person living alone
+reclusive	a	living alone
+recoil	v	draw back
+recollect	v	remember
+recollection	n	memory
+recommence	v	begin again
+reconcile	v	make peace
+reconnoiter	v	scout
+reconnoitre	v	scout
+reconsider	v	think again about
+recount	v	tell
+recourse	n	source of help
+recuperate	v	get better
+redden	v	turn red
+redeem	v	save
+redemption	n	being saved
+redheaded	a	having red hair
+redness	n	-
+redolent	a	smelling
+redoubled	a	greatly increased
+redoubtable	a	formidable
+redress	n	compensation
+redundant	a	not needed
+reed	n	tall water grass
+reek	v	smell bad
+reel	*	-
+reel	v	stagger
+reelect	v	-
+refined	a	cultured
+refinement	n	good taste
+refocus	v	-
+refractory	a	stubborn
+refrain	*	-
+refrain	v	hold back
+refresh	v	make fresh again
+refreshed	a	rested
+refreshing	a	pleasantly new
+refuge	n	shelter
+refugee	n	person fleeing
+refusal	n	saying no
+refuse	*	-
+refute	v	prove wrong
+regain	v	get back
+regal	a	royal
+regale	v	entertain with stories
+regalia	n	ceremonial clothes
+regally	r	like a king
+regard	v	look at
+regent	n	acting ruler
+regiment	n	army unit
+regret	v	feel sorry about
+regret	n	sorrow
+regrettable	a	sad
+regrettably	r	sadly
+rehash	v	repeat
+rein	n	horse strap
+reincarnation	n	rebirth
+reiterate	v	repeat
+rejoice	v	be joyful
+rejoinder	n	sharp reply
+rekindle	v	light again
+relent	v	give in
+relentless	a	never stopping
+relentlessly	r	without stopping
+relic	n	old holy object
+relinquish	v	give up
+relish	v	enjoy
+relish	n	enjoyment
+reluctance	n	unwillingness
+reluctant	a	unwilling
+reluctantly	r	unwillingly
+remains	n	dead body
+remark	v	say
+remedy	n	cure
+reminisce	v	remember
+reminiscence	n	memory
+remiss	a	careless
+remnant	n	leftover
+remorse	n	deep regret
+remorseful	a	sorry
+remorseless	a	without pity
+remote	a	far away
+remotely	r	slightly
+render	v	-
+rendezvous	n	meeting
+renegade	n	traitor
+renege	v	break a promise
+renounce	v	give up
+renown	n	fame
+renowned	a	famous
+rent	*	-
+repeatedly	r	again and again
+repel	v	drive back
+repent	v	be sorry
+repentance	n	regret
+repentant	a	sorry
+repercussion	n	result
+rephrase	v	say another way
+replenish	v	refill
+replete	a	full
+replica	n	copy
+repose	v	rest
+repose	n	rest
+reprehensible	a	shameful
+repress	v	hold back
+reprieve	n	delay of punishment
+reprimand	v	scold
+reprisal	n	revenge
+reproach	v	blame
+reproach	n	blame
+reproachfully	r	with blame
+reprobate	n	wicked person
+reprocess	v	-
+reproof	v	-
+reproof	n	scolding
+reprove	v	scold
+repudiate	v	reject
+repugnance	n	disgust
+repugnant	a	disgusting
+repulse	v	disgust
+repulsion	n	disgust
+repulsive	a	disgusting
+requisition	v	demand officially
+requisition	n	official demand
+rescuer	n	savior
+resemblance	n	likeness
+resemble	v	look like
+resent	v	be bitter about
+resentful	a	bitter
+resentfully	r	bitterly
+resentment	n	bitter anger
+reserved	a	shy
+reservoir	n	water store
+residue	n	what is left
+resign	v	quit
+resignation	n	calm acceptance
+resignedly	r	without hope
+resilience	n	toughness
+resilient	a	tough
+resolute	a	determined
+resolutely	r	firmly
+resolve	v	decide
+resolve	n	determination
+resonant	a	echoing
+resonator	n	-
+resort	v	-
+resound	v	echo
+resounding	a	loud and clear
+resourceful	a	clever
+respectively	r	in that order
+respire	v	breathe
+respite	n	rest
+resplendent	a	splendid
+restive	a	restless
+restless	a	unable to relax
+restlessly	r	unable to relax
+restock	v	-
+restrain	v	hold back
+restraint	n	self-control
+restroom	n	toilet
+resume	v	continue
+resurgent	a	rising again
+retaliate	v	strike back
+retardation	n	-
+retarded	a	slow
+retch	v	vomit
+retell	v	tell again
+retention	n	keeping
+reticent	a	unwilling to speak
+reticule	n	lady's small bag
+retinue	n	group of followers
+retort	v	answer sharply
+retort	n	sharp answer
+retrace	v	go back over
+retract	v	take back
+retreat	v	go back
+retrench	v	cut costs
+retribution	n	punishment
+retrieve	v	get back
+revel	v	celebrate
+revelation	n	surprising news
+revelry	n	noisy fun
+revenge	n	getting even
+reverberate	v	echo
+revere	v	respect
+reverence	n	deep respect
+reverent	a	respectful
+reverently	r	with respect
+reverie	n	daydream
+revile	v	insult
+revitalize	v	give new life to
+revive	v	bring back to life
+revolt	v	rebel
+revolting	a	disgusting
+revulsion	n	disgust
+reward	n	prize
+rhapsody	n	great delight
+rhetoric	n	persuasive speech
+rickety	a	likely to break
+ricochet	v	bounce off
+riddance	n	getting rid of
+riddle	n	puzzle
+riddled	a	full of holes
+ridicule	n	mockery
+ridiculous	a	silly
+rife	a	widespread
+rifle	v	search and rob
+rifled	a	-
+rift	n	split
+righteous	a	morally good
+righteously	r	-
+rightful	a	lawful
+rigid	a	stiff
+rigidly	r	stiffly
+rigor	n	strictness
+rigour	n	strictness
+rile	v	annoy
+riled	a	annoyed
+rill	n	small stream
+rim	n	edge
+rimed	a	covered with frost
+ring	*	-
+riotous	a	wild
+rip	v	tear
+ripen	v	become ripe
+ripple	n	small wave
+risque	a	slightly indecent
+rite	n	ceremony
+ritual	n	ceremony
+ritzy	a	expensive
+rival	n	competitor
+rivalry	n	competition
+riveting	a	fascinating
+roam	v	wander
+roar	n	loud deep sound
+rob	v	steal from
+robber	n	thief
+robe	n	long loose garment
+robust	a	strong
+rock	*	-
+rogue	n	dishonest man
+roguish	a	playfully naughty
+roil	v	stir up
+rollicking	a	lively
+romp	*	-
+romp	n	play
+roofless	a	without a roof
+rook	*	-
+rookie	n	beginner
+roomy	a	spacious
+roost	n	bird's resting place
+rosary	n	prayer beads
+rose	*	-
+roster	n	list of names
+rosy	a	pink
+rot	v	decay
+rote	n	mechanical repeating
+rotted	a	decayed
+rotten	a	decayed
+rotund	a	round
+roue	n	immoral man
+roughen	v	make rough
+roughly	r	about
+roughness	n	-
+roughshod	a	-
+rouse	v	wake
+rousing	a	exciting
+rove	v	wander
+row	*	-
+rowdy	a	noisy
+rubbish	n	trash
+rubble	n	broken stones
+rube	n	country person
+rubicon	n	point of no return
+ruckus	n	noisy disturbance
+rudderless	a	without direction
+ruddy	a	reddish
+rude	a	impolite
+rudely	r	impolitely
+rudeness	n	bad manners
+rudimentary	a	basic
+rue	v	regret
+rueful	a	regretful
+ruefully	r	with regret
+ruffian	n	violent man
+ruffle	v	disturb
+rug	n	small carpet
+rugged	a	rough
+ruin	n	destruction
+ruinous	a	disastrous
+ruler	*	-
+rumble	v	make a deep sound
+rumbling	a	low and rolling
+rummage	v	search
+rumor	n	unproven story
+rumour	n	unproven story
+rump	n	animal's bottom
+rumple	v	wrinkle
+rumpus	n	noisy fuss
+rundown	a	in bad condition
+rune	n	ancient letter
+runnel	n	small stream
+runny	a	-
+rupture	v	burst
+ruse	n	trick
+rustle	v	sound like dry leaves
+rustle	n	soft dry sound
+rustling	n	soft dry sound
+rusty	a	covered in rust
+ruthless	a	without pity
+ruthlessly	r	without pity
+ruthlessness	n	lack of pity
+rutted	a	having deep tracks
+sable	n	dark soft fur
+sabotage	n	secret damage
+sabre	n	curved sword
+sack	*	-
+sack	n	large bag
+sacred	a	holy
+sacrilege	n	insult to holy things
+sacrilegious	a	insulting to God
+sacrosanct	a	holy
+saddle	n	rider's seat
+sadistic	a	enjoying cruelty
+sadly	r	unhappily
+safely	r	without danger
+saffron	n	yellow spice
+sag	v	hang down
+sage	*	-
+sage	n	wise person
+sailboat	n	-
+salacious	a	indecent
+sallow	a	yellowish
+salty	a	tasting of salt
+salutation	n	greeting
+salvage	v	save
+salvation	n	being saved
+salve	n	healing cream
+sanatorium	n	hospital
+sanctity	n	holiness
+sanctuary	n	safe place
+sanctum	n	private place
+sane	a	of sound mind
+sangfroid	n	calmness
+sanguine	a	hopeful
+sanity	n	mental health
+sap	*	-
+sapient	a	wise
+sapling	n	young tree
+sappy	a	too sentimental
+sarcasm	n	mocking words
+sarcastic	a	mocking
+sarcastically	r	mockingly
+sarcophagus	n	stone coffin
+sardonic	a	mocking
+sardonically	r	mockingly
+sash	n	cloth belt
+sashay	v	walk showily
+sassy	a	cheeky
+satchel	n	shoulder bag
+sate	v	satisfy fully
+satire	n	mocking humor
+satyr	n	goat-man
+saucer	n	plate for a cup
+saucy	a	cheeky
+saunter	v	stroll
+savage	n	wild person
+savage	a	wild
+savagely	r	fiercely
+savagery	n	cruelty
+savant	n	learned person
+savor	v	enjoy
+savory	a	tasty
+savour	v	enjoy
+saw	*	-
+scab	n	crust on a wound
+scabbard	n	sword cover
+scabrous	a	rough
+scaffold	n	execution platform
+scald	v	burn with hot liquid
+scale	*	-
+scalp	n	skin of the head
+scalpel	n	surgeon's knife
+scamper	v	run lightly
+scan	v	look over
+scandal	n	shameful event
+scandalous	a	shocking
+scant	a	barely enough
+scantily	r	barely
+scanty	a	barely enough
+scapegoat	n	one blamed for others
+scar	n	mark of a wound
+scarce	a	rare
+scarcely	r	hardly
+scarcity	n	shortage
+scared	a	afraid
+scarf	n	neck cloth
+scary	a	frightening
+scathing	a	very critical
+scatter	v	spread
+scavenger	n	searcher through trash
+scenic	a	having fine views
+scent	n	smell
+scepter	n	ruler's staff
+sceptical	a	doubtful
+schism	n	split
+school	*	-
+schooner	n	sailing ship
+scintilla	n	tiny amount
+scintillating	a	brilliant
+scion	n	young family member
+scoff	v	mock
+scoff	n	mocking sound
+scold	v	tell off
+sconce	n	wall candle holder
+scoot	v	dash
+scorch	v	burn the surface
+scorching	a	very hot
+score	*	-
+scorn	v	look down on
+scornful	a	full of contempt
+scornfully	r	with contempt
+scoundrel	n	dishonest person
+scour	v	search
+scourge	n	cause of suffering
+scouring	a	-
+scowl	v	frown
+scowl	n	frown
+scrabble	v	scratch about
+scraggly	a	untidy
+scram	v	go away
+scramble	v	climb quickly
+scrap	n	small piece
+scrape	v	rub
+scrappy	a	-
+scrawl	v	write badly
+scrawny	a	very thin
+scream	v	shout
+screech	v	scream
+screeching	a	high and harsh
+scribble	v	write quickly
+scribe	n	writer
+scrimp	v	save every penny
+scripture	n	holy writing
+scrounge	v	beg
+scrub	v	rub hard
+scrub	n	low bushes
+scruffy	a	untidy
+scrumptious	a	delicious
+scrunch	v	crush
+scruple	n	moral doubt
+scrupulous	a	very careful
+scrutinize	v	examine
+scrutiny	n	close study
+scry	v	see the future
+scud	v	move quickly
+scuff	v	scrape
+scuffle	v	fight
+scuffle	n	short fight
+scullery	n	dishwashing room
+scullion	n	kitchen servant
+sculpted	a	shaped
+scum	n	dirty layer
+scurry	v	run quickly
+scuttle	v	run quickly
+scythe	n	grass-cutting tool
+seal	*	-
+seamstress	n	woman who sews
+seamy	a	unpleasant
+searcher	n	-
+searchingly	r	closely
+searing	a	burning
+seasick	a	ill on a boat
+seaside	n	coast
+season	*	-
+seasoned	a	experienced
+secluded	a	quiet and private
+seclusion	n	being alone
+second	*	-
+secondhand	a	used
+secretive	a	hiding things
+secretively	r	secretly
+sect	n	religious group
+sedate	a	calm
+sedately	r	calmly
+sedative	n	calming drug
+sedentary	a	sitting a lot
+seditious	a	stirring up revolt
+seduction	n	tempting
+seductive	a	tempting
+seductively	r	temptingly
+seedy	a	shabby
+seemingly	r	as it appears
+seep	v	leak
+seer	n	prophet
+seethe	v	boil
+seething	a	very angry
+seize	v	grab
+seldom	r	not often
+selfishly	r	thinking only of oneself
+selfless	a	generous
+selfsame	a	very same
+semblance	n	appearance
+senile	a	old and confused
+senility	n	weak old age
+sensation	n	feeling
+senseless	a	without meaning
+sensual	a	pleasing the body
+sensuous	a	pleasing the senses
+sentence	*	-
+sentience	n	awareness
+sentimental	a	emotional
+sentimentality	n	tearful feeling
+sentinel	n	guard
+sentry	n	guard
+separately	a	-
+separately	r	apart
+sepulcher	n	tomb
+sepulchre	n	tomb
+sequel	n	follow-up
+sequester	v	shut away
+sere	a	dry
+serenade	v	sing to
+serenade	n	love song
+serene	a	calm
+serenely	r	calmly
+serenity	n	calm
+serf	n	feudal farm worker
+sergeant	n	army officer
+sermon	n	religious speech
+serpent	n	snake
+serpentine	a	winding
+serviceable	a	useful
+servile	a	too obedient
+servitude	n	slavery
+settee	n	small sofa
+sever	v	cut off
+severance	n	cutting off
+severely	r	very badly
+sewer	*	-
+sexton	n	church caretaker
+shabby	a	worn
+shack	n	rough hut
+shackle	v	chain
+shackle	n	chain
+shadowed	a	dark
+shadowy	a	dark
+shaft	n	long pole
+shaggy	a	long and messy
+shaken	a	upset
+shakily	r	trembling
+shaky	a	trembling
+sham	n	fake
+shamble	v	walk dragging the feet
+shambles	n	mess
+shameful	a	disgraceful
+shameless	a	without shame
+shamelessly	r	without shame
+shanty	n	rough hut
+shapeless	a	without form
+shapely	a	well-formed
+shard	n	broken piece
+sharply	r	suddenly
+sharpness	n	-
+sharpshooter	n	expert shot
+shatter	v	break
+shawl	n	shoulder cloth
+sheaf	n	bundle
+shears	n	large scissors
+sheath	n	knife cover
+sheathe	v	put in its cover
+shed	*	-
+shed	v	get rid of
+shed	n	small storage building
+sheen	n	shine
+sheepish	a	embarrassed
+sheepishly	r	with embarrassment
+sheer	a	complete
+sheik	n	Arab chief
+sheikh	n	Arab chief
+shenanigan	n	trick
+shepherd	n	person tending sheep
+sheriff	n	county police chief
+shiftless	a	lazy
+shifty	a	dishonest
+shilling	n	old British coin
+shimmer	v	shine softly
+shimmery	a	softly shining
+shin	n	front of the leg
+shingle	*	-
+shingle	n	roof tile
+shipwreck	n	sunken ship
+shirk	v	avoid
+shiver	v	shake
+shiver	n	shake
+shock	*	-
+shoddy	a	badly made
+shortcoming	n	fault
+shortcut	n	quicker way
+shortly	r	soon
+shortsighted	a	not thinking ahead
+shove	v	push
+shovel	n	digging tool
+showman	n	entertainer
+showy	a	attracting attention
+shrapnel	n	bits of a shell
+shred	v	tear
+shred	n	small strip
+shrew	n	bad-tempered woman
+shrewd	a	clever
+shrewdly	r	cleverly
+shriek	v	scream
+shriek	n	scream
+shrill	a	high and sharp
+shrilly	r	in a high voice
+shrine	n	holy place
+shrink	v	draw back
+shrive	v	hear a confession
+shrivel	v	dry up
+shroud	v	cover
+shroud	n	cloth for the dead
+shrub	n	bush
+shrug	v	raise the shoulders
+shrug	n	raising the shoulders
+shrunken	a	smaller
+shuck	v	take the shell off
+shudder	v	shake
+shudder	n	shake
+shuffle	v	drag the feet
+shun	v	avoid
+shush	v	silence
+shutter	n	window cover
+shyly	r	timidly
+shyness	n	-
+sickening	a	disgusting
+sickle	n	curved blade
+sickly	a	often ill
+sideboard	n	dining cabinet
+sidekick	n	companion
+sideshow	n	smaller show
+sidestep	v	avoid
+sideways	r	to the side
+sidle	v	move sideways
+siege	n	surrounding attack
+sieve	n	strainer
+sift	v	sort
+sigh	v	breathe out loudly
+sigh	n	long breath
+sightless	a	blind
+silently	r	without a sound
+silhouette	n	dark outline
+silken	a	soft and smooth
+silky	a	soft and smooth
+sill	n	window ledge
+silly	a	foolish
+silt	n	river mud
+silvery	a	like silver
+simmer	v	boil gently
+simper	v	smile in a silly way
+simper	n	silly smile
+simpleton	n	fool
+simultaneous	a	at the same time
+simultaneously	r	at the same time
+sincere	a	honest
+sincerely	r	honestly
+sincerity	n	honesty
+sinew	n	tendon
+sinewy	a	lean and strong
+sinful	a	wicked
+singe	v	burn slightly
+singsong	a	rising and falling
+singular	a	remarkable
+singularity	n	-
+sinister	a	threatening
+sink	*	-
+sinuous	a	winding
+sip	v	drink a little
+siphon	v	draw off
+siren	n	warning sound
+sizable	a	fairly large
+sizeable	a	fairly large
+sizzle	v	hiss
+skein	n	length of yarn
+skeletal	a	very thin
+skeptic	n	doubter
+skeptical	a	doubtful
+skeptically	r	doubtfully
+sketchy	a	incomplete
+skewer	v	pierce
+skewer	n	long pin for meat
+skid	v	slide
+skilful	a	skilled
+skim	v	pass lightly over
+skimp	v	use too little
+skinny	a	very thin
+skip	v	jump
+skirmish	n	small fight
+skitter	v	run lightly
+skittish	a	easily frightened
+skulk	v	hide and sneak
+skull	n	head bones
+skylight	n	roof window
+skyward	r	toward the sky
+slab	n	thick flat piece
+slack	a	loose
+slacken	v	loosen
+slake	v	satisfy
+slam	v	shut loudly
+slander	n	harmful lie
+slanderous	a	falsely harmful
+slanted	a	sloping
+slap	v	hit
+slapdash	a	careless
+slash	v	cut violently
+slate	*	-
+slate	n	dark flat stone
+slather	v	spread thickly
+slattern	n	dirty woman
+slaughter	v	kill
+slaughter	n	killing
+slaver	n	-
+slavish	a	blindly obedient
+slay	v	kill
+slayer	n	killer
+sleazy	a	dishonest
+sledge	n	snow vehicle
+sleek	a	smooth and shiny
+sleepily	r	tiredly
+sleepless	a	-
+sleet	n	icy rain
+sleigh	n	snow carriage
+slender	a	slim
+sleuth	n	detective
+slews	n	-
+slick	a	smooth
+slight	v	insult
+slight	a	small
+slightly	r	a little
+slimy	a	wet and slippery
+slingshot	n	toy for shooting stones
+slink	v	move secretly
+slip	*	-
+slip	v	slide
+slippery	a	hard to hold
+slipshod	a	careless
+slit	v	cut
+slit	n	narrow cut
+slither	v	slide
+sliver	n	thin piece
+slob	n	lazy dirty person
+slog	v	work hard
+sloop	n	small sailing ship
+slop	v	spill
+slope	n	hillside
+slopped	a	-
+sloppy	a	careless
+slosh	v	splash about
+sloth	n	laziness
+slothful	a	lazy
+slouch	v	sit bent over
+slough	n	swamp
+slovenly	a	untidy
+slowly	r	not fast
+sluggish	a	slow
+slumber	v	sleep
+slumber	n	sleep
+slump	v	fall heavily
+slur	v	speak unclearly
+slur	n	insult
+slurp	v	drink noisily
+slurred	a	unclear
+slush	v	-
+slush	n	melting snow
+slushy	a	-
+sly	a	cunning
+slyly	r	cunningly
+smack	v	slap
+smack	n	slap
+smartly	r	quickly
+smashed	a	broken
+smashing	a	excellent
+smelly	a	-
+smelter	n	-
+smirk	v	smile smugly
+smirk	n	smug smile
+smite	v	strike
+smith	n	metal worker
+smitten	a	in love
+smock	n	loose shirt
+smoky	a	full of smoke
+smolder	v	burn slowly
+smooching	n	kissing
+smoothness	n	-
+smother	v	choke
+smoulder	v	burn slowly
+smouldering	a	burning slowly
+smudge	n	dirty mark
+smug	a	self-satisfied
+smuggle	v	bring in secretly
+smuggler	n	secret importer
+smugly	r	in a self-pleased way
+smut	n	dirty matter
+smutty	a	indecent
+snag	n	small problem
+snap	v	break
+snapshot	n	quick photo
+snare	n	trap
+snarl	v	growl
+snarl	n	growl
+snatch	v	grab
+snazzy	a	stylish
+sneak	v	move secretly
+sneer	v	mock
+sneer	n	scornful smile
+sneeze	v	blow through the nose
+snicker	v	laugh rudely
+snide	a	mocking
+sniff	v	smell
+sniffle	v	sniff
+snigger	v	laugh rudely
+snip	v	cut
+snob	n	person acting superior
+snobbish	a	looking down on others
+snoop	v	spy
+snooty	a	looking down on others
+snooze	v	nap
+snore	v	breathe noisily asleep
+snort	v	breathe out noisily
+snot	n	nose mucus
+snotty	a	rude
+snout	n	animal's nose
+snub	v	ignore
+snuffle	v	breathe noisily
+snug	a	warm and comfortable
+snuggle	v	cuddle
+snugly	r	warmly
+soaked	a	very wet
+soar	v	fly high
+sob	v	cry
+sob	n	cry
+sober	v	make serious
+sober	a	not drunk
+soberly	r	seriously
+sobriety	n	being sober
+sobriquet	n	nickname
+sociable	a	friendly
+sodden	a	soaked
+sodding	a	-
+softly	r	quietly
+softness	n	-
+soggy	a	wet and soft
+soiled	a	dirty
+sojourn	v	stay for a time
+sojourn	n	short stay
+solace	n	comfort
+sole	*	-
+solely	r	only
+solemn	a	serious
+solemnity	n	seriousness
+solemnly	r	seriously
+solicitous	a	caring
+solicitude	n	caring concern
+soliloquy	n	speech to oneself
+solitary	a	alone
+solitude	n	being alone
+soloist	n	-
+solution	n	-
+somber	a	gloomy
+somberly	r	gloomily
+sombre	a	gloomy
+somehow	r	in some way
+somersault	n	head-over-heels roll
+sonorous	a	deep and loud
+soot	n	black chimney dust
+soothe	v	calm
+soothing	a	calming
+soothsayer	n	fortune teller
+sooty	a	black with soot
+sophisticated	a	worldly
+soporific	a	causing sleep
+sopping	a	very wet
+soppy	a	too sentimental
+sorcerer	n	wizard
+sorceress	n	witch
+sorcery	n	magic
+sordid	a	dirty
+sorely	r	very much
+soreness	n	pain
+sorrow	n	sadness
+sorrowful	a	sad
+sot	n	drunkard
+soulful	a	full of feeling
+soulless	a	without feeling
+sound	*	-
+soundless	a	silent
+soundlessly	r	silently
+souse	v	soak
+souvenir	n	thing kept as memory
+sovereign	n	ruler
+soy	n	-
+soybean	n	-
+spacious	a	roomy
+spade	*	-
+spangle	v	-
+spar	*	-
+spar	v	fight
+sparing	a	using little
+sparingly	r	in small amounts
+spark	n	bit of fire
+sparkle	v	shine
+sparse	a	thin
+spartan	a	very plain
+spasm	n	sudden tightening
+spasmodic	a	in short bursts
+spastic	a	-
+spatter	v	splash
+spear	v	stab
+specimen	n	example
+specious	a	false
+speck	n	tiny spot
+speckle	v	-
+speckle	n	small spot
+speckled	a	spotted
+specs	n	glasses
+spectacle	n	impressive sight
+spectacles	n	glasses
+spectacular	a	amazing
+spectator	n	watcher
+specter	n	ghost
+spectral	a	ghostly
+spectre	n	ghost
+speechless	a	unable to speak
+spell	*	-
+spellbinding	a	fascinating
+spellbound	a	fascinated
+spendthrift	a	wasteful
+spew	v	pour out
+sphincter	n	-
+sphinx	n	lion with a human head
+spick	a	-
+spill	v	pour
+spindle	n	spinning rod
+spindly	a	long and thin
+spineless	a	cowardly
+spinster	n	unmarried woman
+spiny	a	covered in spines
+spire	n	church tower top
+spirited	a	lively
+spit	*	-
+spite	n	ill will
+spiteful	a	wanting to hurt
+spitefully	r	meanly
+splash	v	scatter water
+splashy	a	showy
+splay	v	spread out
+spleen	n	bad temper
+splendid	a	magnificent
+splendidly	r	wonderfully
+splendor	n	great beauty
+splendour	n	great beauty
+splint	n	support for a bone
+splinter	n	sharp piece of wood
+splinters	n	sharp bits of wood
+splutter	v	speak in bursts
+spoil	*	-
+spoils	n	stolen goods
+spoke	*	-
+spongy	a	soft and wet
+spool	n	reel
+sporadic	a	now and then
+sporadically	r	now and then
+sportive	a	playful
+spotless	a	perfectly clean
+spotty	a	uneven
+spouse	n	husband or wife
+sprain	v	twist
+sprawl	v	spread out
+sprawling	a	spreading out
+spree	n	burst of activity
+sprightly	a	lively
+spring	*	-
+springboard	n	-
+sprinkle	v	scatter
+sprint	v	run fast
+sprite	n	fairy
+sprout	v	grow
+spry	a	active
+spunky	a	brave
+spur	*	-
+spur	n	heel spike
+spurious	a	false
+spurn	v	reject
+spurring	v	-
+spurt	v	burst out
+sputter	v	make popping sounds
+squabble	v	quarrel
+squabble	n	quarrel
+squad	n	small group
+squalid	a	dirty
+squall	v	cry loudly
+squall	n	sudden storm
+squalor	n	filth
+squander	v	waste
+squarely	r	directly
+squash	*	-
+squash	v	crush
+squat	v	crouch
+squatter	n	illegal occupant
+squawk	v	cry harshly
+squeak	v	make a high sound
+squeal	v	scream
+squeamish	a	easily sickened
+squeeze	v	press
+squelch	v	make a sucking sound
+squint	v	narrow the eyes
+squire	n	country gentleman
+squirm	v	twist about
+squish	v	crush
+squishy	a	soft and wet
+stable	n	horse building
+staff	*	-
+stagger	v	walk unsteadily
+stagnant	a	not moving
+stagnate	v	stop growing
+staid	a	dull
+staircase	n	-
+stairway	n	set of steps
+stake	*	-
+stale	a	not fresh
+stalemate	n	deadlock
+stalk	*	-
+stalk	v	follow secretly
+stall	*	-
+stall	v	delay
+stallion	n	male horse
+stalwart	a	loyal
+stamina	n	lasting strength
+stammer	v	stutter
+stammer	n	stutter
+stampede	n	mad rush
+stance	n	position
+standoff	n	deadlock
+standoffish	a	unfriendly
+standstill	n	complete stop
+staple	*	-
+starboard	n	right side of a ship
+stare	n	long look
+staring	a	wide-eyed
+stark	a	bare
+starless	a	without stars
+starlit	a	lit by stars
+startle	v	surprise
+startled	a	surprised
+startling	a	very surprising
+starvation	n	dying of hunger
+starve	v	go hungry
+stately	a	grand
+statesman	n	political leader
+statuesque	a	tall and graceful
+stature	n	height
+staunch	a	loyal
+staunchly	r	loyally
+steadfast	a	loyal
+steadily	r	without stopping
+stealthily	r	secretly
+stealthy	a	secret
+steamship	n	-
+steamy	a	hot and damp
+steed	n	horse
+steely	a	hard
+steep	*	-
+steep	a	rising sharply
+steepen	v	become steeper
+steeple	n	church tower
+stem	*	-
+stench	n	bad smell
+stepmother	n	father's new wife
+sterile	a	lifeless
+sterilize	v	make germ-free
+stern	a	strict
+sternly	r	strictly
+steward	n	manager
+stewed	a	cooked slowly
+stick	*	-
+stiffen	v	make stiff
+stiffly	r	not in a relaxed way
+stifle	v	hold back
+stifled	a	held back
+stifling	a	hard to breathe in
+stigma	n	mark of shame
+stigmatize	v	mark as shameful
+stile	n	steps over a fence
+stiletto	n	thin dagger
+stillness	n	calm
+stilt	n	walking pole
+stilted	a	unnatural
+sting	v	hurt
+stinger	n	-
+stingy	a	not generous
+stink	v	smell bad
+stink	n	bad smell
+stinting	a	-
+stipulation	n	condition
+stir	v	move a little
+stirrup	n	rider's foot loop
+stocky	a	short and strong
+stodgy	a	heavy and dull
+stoic	a	not complaining
+stoically	r	without complaint
+stoker	n	furnace worker
+stolid	a	showing no feeling
+stolidly	r	without feeling
+stomp	v	walk heavily
+stony	a	cold
+stooge	n	puppet
+stool	*	-
+stool	n	backless seat
+stoop	*	-
+stoop	v	bend down
+stoop	n	bent posture
+stooped	a	bent
+storied	a	famous
+stormy	a	-
+story	*	-
+stoup	n	basin
+stout	a	fat
+stoutly	r	firmly
+stow	v	pack away
+straddle	v	stand across
+straggle	v	fall behind
+straggler	n	one who falls behind
+straggly	a	untidy
+straightforward	a	simple
+strain	n	stress
+strained	a	tense
+strait	*	-
+strait	n	narrow sea passage
+strand	*	-
+strangely	r	oddly
+stranger	n	unknown person
+strangle	v	choke
+strangled	a	choked
+strapping	*	-
+strapping	a	big and strong
+stratagem	n	trick
+stratified	a	layered
+stratify	v	-
+stratum	n	layer
+straw	n	dried stalks
+streak	n	line
+strenuous	a	needing great effort
+strenuously	r	with great effort
+strew	v	scatter
+stride	v	walk with long steps
+stride	n	long step
+strife	n	conflict
+striking	a	very noticeable
+stringent	a	strict
+stringy	a	like string
+strive	v	try hard
+stroke	*	-
+stroll	v	walk slowly
+stroll	n	slow walk
+stronghold	n	fortress
+strut	v	walk proudly
+stubble	n	short beard
+stubborn	a	refusing to change
+stubbornly	r	refusing to change
+stubbornness	n	refusal to change
+stubby	a	short and thick
+stud	*	-
+studious	a	hardworking
+studiously	r	with great care
+stuffy	a	lacking fresh air
+stultify	v	make dull
+stumble	v	trip
+stump	n	what is left
+stun	v	shock
+stung	a	-
+stunned	a	shocked
+stunning	a	very beautiful
+stunted	a	not fully grown
+stupefaction	n	amazement
+stupefied	a	dazed
+stupefy	v	daze
+stupefying	a	stunning
+stupendous	a	amazing
+stupor	n	dazed state
+sturdy	a	strong
+stutter	v	speak with difficulty
+sty	n	pig pen
+stymie	v	block
+suave	a	charming
+subdue	v	control
+subdued	a	quiet
+subhuman	a	-
+subjugate	v	conquer
+subjugated	a	conquered
+sublime	a	wonderful
+submerge	v	sink
+submissive	a	obedient
+submit	v	give in
+suborn	v	bribe
+subsequently	r	later
+subservient	a	too obedient
+subside	v	calm down
+subsist	v	barely live
+subsistence	n	bare living
+subsume	v	-
+subterfuge	n	trick
+subtle	a	hard to notice
+subtly	r	in a way hard to notice
+subversion	n	secret overthrow
+subversive	a	rebellious
+succulent	a	juicy
+succumb	v	give in
+suckle	v	feed at the breast
+suffocate	v	choke
+suffrage	n	right to vote
+suffuse	v	spread through
+suggestively	r	hintingly
+suit	*	-
+suitably	r	properly
+suitor	n	man courting a woman
+sulk	v	be silently angry
+sulkily	r	in silent anger
+sulky	a	silently angry
+sullen	a	silently angry
+sullenly	r	in silent anger
+sulphur	n	yellow chemical
+sultan	n	Muslim ruler
+sultry	a	hot and damp
+summarily	r	without delay
+summit	n	top
+summon	v	call
+summons	n	order to appear
+sumptuous	a	rich
+sunburnt	a	burned by the sun
+sunder	v	split
+sundown	n	sunset
+sundown	a	-
+sundry	a	various
+sunken	a	hollow
+sunless	a	dark
+sunny	a	full of sunshine
+superb	a	excellent
+superficial	a	shallow
+superficially	r	on the surface
+superfluous	a	unnecessary
+superimpose	v	lay on top
+superlative	a	best
+supernatural	a	beyond nature
+superstition	n	belief in magic
+supervise	v	watch over
+supper	n	evening meal
+supplant	v	take the place of
+supple	a	flexible
+supplicant	n	person begging
+supplication	n	begging
+supposedly	r	as is believed
+suppress	v	hold back
+supremely	r	extremely
+surcoat	n	outer coat
+surfeit	n	too much
+surge	v	rush
+surge	n	sudden rise
+surly	a	bad-tempered
+surmise	v	guess
+surmount	v	overcome
+surpass	v	go beyond
+surreal	a	dreamlike
+surrender	v	give up
+surreptitious	a	secret
+surreptitiously	r	secretly
+susceptibility	n	weakness
+suspense	n	anxious waiting
+suspiciously	r	without trust
+sustenance	n	food
+susurration	n	whispering
+swagger	v	walk boldly
+swagger	n	bold walk
+swain	n	boyfriend
+swallow	*	-
+swamp	n	wet land
+swampy	a	wet and muddy
+swarm	v	crowd
+swarm	n	large group
+swashbuckling	a	wildly adventurous
+swat	v	hit
+swatch	n	piece of cloth
+swath	n	broad strip
+swathe	v	wrap
+sway	v	swing
+swear	v	promise
+sweat	n	body moisture
+sweep	v	brush
+swell	v	grow bigger
+swelter	v	suffer from heat
+sweltering	a	very hot
+swerve	v	turn suddenly
+swift	a	fast
+swiftly	r	fast
+swill	v	drink greedily
+swindle	v	cheat
+swindler	n	cheat
+swine	n	pigs
+swirl	v	spin
+swish	v	move with a soft sound
+swivel	v	turn round
+swollen	a	puffed up
+swoon	v	faint
+swoon	n	faint
+swoop	v	dive
+swordsman	n	-
+sycophant	n	flatterer
+syllable	n	part of a word
+symmetry	n	balanced form
+sympathetic	a	understanding
+sympathetically	r	with understanding
+sympathise	v	feel for
+sympathize	v	feel for
+syncope	n	-
+syrupy	a	thick and sweet
+tabard	n	short loose coat
+tablecloth	n	-
+taboo	n	forbidden thing
+tacit	a	understood without words
+tacitly	r	without words
+taciturn	a	saying little
+tacky	a	in bad taste
+tact	n	sensitivity
+tactful	a	careful not to offend
+tactfully	r	carefully
+tactless	a	thoughtless
+tadpole	n	young frog
+tale	n	story
+talisman	n	lucky object
+talkative	a	chatty
+talon	n	bird's claw
+tam	n	-
+tamp	v	press down
+tangible	a	real
+tangle	n	knotted mass
+tangled	a	twisted together
+tankard	n	beer mug
+tanned	a	brown from the sun
+tantalising	a	tempting
+tantalize	v	tempt
+tantalizing	a	tempting
+tantamount	a	equal
+tantamount	r	equal
+tantrum	n	fit of temper
+tap	*	-
+taper	v	narrow
+taper	n	thin candle
+tapestry	n	woven picture
+tar	n	black sticky stuff
+tardy	a	late
+tarnish	v	stain
+tarry	v	delay
+tart	*	-
+tart	n	small pie
+tassel	n	hanging bunch of threads
+tasteless	a	without flavor
+tatter	v	tear
+tattered	a	torn
+tatters	n	torn pieces
+tattle	v	tell on someone
+tatty	a	shabby
+taunt	v	tease
+taunt	n	insult
+taunting	a	mocking
+tauntingly	r	mockingly
+taut	a	tight
+tavern	n	bar
+tawdry	a	cheap
+tawny	a	yellowish brown
+tear	*	-
+teardrop	n	-
+tearful	a	crying
+tearfully	r	crying
+teary	a	crying
+tec	n	-
+technologist	n	-
+tedious	a	boring
+tediously	r	boringly
+teeming	a	crowded
+teeny	a	tiny
+teeter	v	wobble
+teetotal	a	never drinking alcohol
+telecasting	n	-
+telepathy	n	mind reading
+telltale	a	giving a secret away
+temerity	n	boldness
+temperament	n	nature
+temperamental	a	moody
+temperance	n	not drinking alcohol
+temperate	a	mild
+tempestuous	a	stormy
+temple	*	-
+tempt	v	attract
+temptation	n	urge to do wrong
+tempting	a	attractive
+tenable	a	defensible
+tenacious	a	not letting go
+tenacity	n	firm hold
+tenant	n	renter
+tendentious	a	strongly biased
+tender	*	-
+tender	a	gentle
+tenderly	r	lovingly
+tenderness	n	gentleness
+tendril	n	curling stem
+tenement	n	crowded flats
+tenor	*	-
+tenor	n	high male voice
+tense	a	nervous
+tensely	r	nervously
+tentative	a	unsure
+tentatively	r	unsurely
+tenuous	a	weak
+tepid	a	slightly warm
+termagant	n	scolding woman
+terminal	*	-
+terrace	n	raised flat area
+terrain	n	land
+terrify	v	frighten badly
+terrifying	a	very frightening
+terse	a	short
+tersely	r	briefly
+testament	n	proof
+testy	a	easily annoyed
+tether	n	animal's rope
+thane	n	nobleman
+thankfully	r	luckily
+thankless	a	not appreciated
+thatch	n	straw roof
+theft	n	stealing
+thence	r	from there
+thereafter	r	after that
+thereby	r	in that way
+therein	r	in that
+thickened	a	made thick
+thicket	n	dense bushes
+thief	n	robber
+thigh	n	upper leg
+thimble	n	sewing finger cap
+thinker	n	person who thinks
+thirst	n	need to drink
+thirsty	a	needing a drink
+thirties	n	-
+thither	r	to that place
+thorn	n	sharp plant point
+thorny	a	difficult
+thoroughfare	n	main road
+thoroughly	r	completely
+thoughtfully	r	thinking deeply
+thoughtless	a	unkind
+thrall	n	slave
+thrash	v	beat
+threadbare	a	worn thin
+threateningly	r	in a frightening way
+thresh	v	beat out grain
+thrice	r	three times
+thrifty	a	careful with money
+throb	v	beat
+throbbing	a	beating
+throng	v	crowd
+throng	n	crowd
+throttle	v	choke
+thrum	v	hum
+thrush	n	brown singing bird
+thrust	v	push
+thud	v	hit dully
+thud	n	dull sound
+thug	n	violent man
+thumb	n	short thick finger
+thump	v	hit
+thumping	a	beating hard
+thunder	v	make a loud noise
+thunderous	a	very loud
+thunderstruck	a	amazed
+thus	r	in this way
+thwart	v	prevent
+thwarted	a	prevented
+thyme	n	garden herb
+tiara	n	small crown
+tick	*	-
+tickle	v	touch to cause laughter
+ticklish	a	sensitive to touch
+tidbit	n	small tasty piece
+tidings	n	news
+tidy	a	neat
+tier	n	level
+tiered	a	in layers
+till	*	-
+tilt	v	lean
+timid	a	shy
+timidly	r	shyly
+tincture	n	medicine in alcohol
+tinge	n	slight color
+tingle	v	prickle
+tingling	a	prickling
+tinker	v	try to repair
+tinkle	v	ring lightly
+tinny	a	thin and metallic
+tint	n	shade of color
+tip	*	-
+tipple	v	drink alcohol
+tippler	n	drinker
+tippy	a	-
+tipsy	a	slightly drunk
+tiptoe	v	walk quietly
+tirade	n	angry speech
+tire	*	-
+tirelessly	r	without rest
+tiresome	a	boring
+titan	n	giant
+tithe	n	church tax
+titillating	a	mildly exciting
+titter	v	giggle
+toad	n	frog-like animal
+toady	v	flatter
+toady	n	flatterer
+toast	*	-
+toil	v	work hard
+toil	n	hard work
+toilet	n	-
+token	n	sign
+tolerable	a	bearable
+toll	*	-
+toll	n	cost
+tomb	n	grave
+tomboy	n	boyish girl
+tombstone	n	stone on a grave
+tome	n	large book
+tonelessly	r	without expression
+toothless	a	without teeth
+top	*	-
+topmost	a	highest
+topple	v	fall over
+tor	n	rocky hill
+torch	n	burning stick
+torment	v	torture
+torment	n	great pain
+torpor	n	sleepy inactivity
+torrent	n	rushing flood
+torrid	a	very hot
+torso	n	upper body
+tort	n	-
+tortuous	a	winding
+torturing	a	-
+toss	v	throw
+toss	n	throw
+tote	v	carry
+totter	v	walk unsteadily
+touchstone	n	standard
+touchy	a	easily offended
+tousle	v	mess up
+tousled	a	untidy
+tow	v	pull
+townsfolk	n	people of a town
+toxic	a	poisonous
+tractable	a	easily managed
+tradesman	n	shopkeeper
+traduce	v	insult
+tragic	a	very sad
+trailblazer	n	pioneer
+traipse	v	walk wearily
+trait	n	personal quality
+traitor	n	betrayer
+tramp	n	homeless wanderer
+trample	v	step on heavily
+trance	n	dreamlike state
+tranquil	a	peaceful
+tranquility	n	calm
+transact	v	do business
+transcend	v	go beyond
+transcendent	a	beyond ordinary limits
+transcendental	a	beyond experience
+transfigure	v	make more beautiful
+transfix	v	hold still
+transfixed	a	unable to move
+transgress	v	break a rule
+transgression	n	sin
+transience	n	shortness
+transient	a	short-lived
+transitory	a	short-lived
+translucent	a	partly see-through
+transmute	v	change completely
+transparent	a	see-through
+trappings	n	outer signs
+traumatized	a	badly shocked
+traverse	v	cross
+travesty	n	mockery
+treacherous	a	dangerous
+treachery	n	betrayal
+tread	v	step
+treason	n	betrayal of a country
+treasure	v	value highly
+treasured	a	precious
+tremble	v	shake
+tremendous	a	huge
+tremor	n	shake
+tremulous	a	trembling
+trench	n	long ditch
+trenchant	a	sharp
+trencher	n	wooden plate
+trepidation	n	fear
+trespass	v	enter illegally
+trespasser	n	person entering illegally
+tress	n	long hair
+tresses	n	long hair
+trestle	n	table support
+tribesman	n	-
+tribulation	n	great trouble
+tribunal	n	court
+tribute	n	show of respect
+trickery	n	cheating
+trickle	v	flow slowly
+trickle	n	thin flow
+trickster	n	cheat
+trifle	n	small matter
+trifling	a	unimportant
+trill	n	quick high sound
+trilled	a	-
+trinket	n	cheap ornament
+trip	*	-
+trite	a	unoriginal
+triumphant	a	victorious
+triumphantly	r	with victory
+trivial	a	unimportant
+troll	n	ugly giant
+trollop	n	immoral woman
+trophy	n	prize
+trot	v	run slowly
+trouble	v	worry
+troublesome	a	causing problems
+trough	n	animals' food box
+trounce	v	defeat easily
+troupe	n	group of performers
+trousers	n	pants
+trove	n	hidden treasure
+truce	n	pause in fighting
+truculent	a	ready to fight
+trudge	v	walk heavily
+truly	r	really
+trumpet	n	brass horn
+truncheon	n	short club
+trundle	v	roll heavily
+trunk	*	-
+trunk	n	main stem
+trussed	a	tied up
+trusty	a	reliable
+tryst	n	lovers' meeting
+tsar	n	Russian emperor
+tubby	a	fat
+tuck	v	fold in
+tuft	n	small bunch
+tufted	a	-
+tug	v	pull
+tum	n	stomach
+tumble	v	fall
+tumult	n	noisy confusion
+tumultuous	a	wild and noisy
+tuneful	a	pleasant to hear
+tunic	n	long shirt
+turban	n	head wrap
+turbid	a	muddy
+turbulent	a	stormy
+tureen	n	soup dish
+turgid	a	swollen
+turmoil	n	great confusion
+turpitude	n	wickedness
+turret	n	small tower
+tusk	n	long pointed tooth
+tutor	n	private teacher
+tuxedo	n	man's evening suit
+twee	a	too sweet
+tweedy	a	-
+twiddle	v	twist about
+twig	n	small branch
+twilight	n	time after sunset
+twine	v	twist together
+twinge	n	sudden pain
+twinkle	v	sparkle
+twinkle	n	sparkle
+twirl	v	spin
+twist	v	bend
+twisted	a	bent
+twit	n	fool
+twitch	v	jerk
+twitch	n	jerk
+tycoon	n	rich businessman
+tyrannical	a	cruel
+tyranny	n	cruel rule
+tyrant	n	cruel ruler
+ubiquitous	a	everywhere
+ugliness	n	-
+ugly	a	not pretty
+unabashed	a	not ashamed
+unabashedly	r	without shame
+unabated	a	not weaker
+unaccompanied	a	alone
+unaccustomed	a	not used to
+unadulterated	a	pure
+unafraid	a	fearless
+unalloyed	a	pure
+unalterable	a	fixed
+unanimously	r	with all agreeing
+unannounced	a	without warning
+unanswerable	a	beyond reply
+unappreciated	a	not valued
+unapproachable	a	unfriendly
+unasked	a	not invited
+unassailable	a	impossible to attack
+unassuming	a	modest
+unattached	a	single
+unattainable	a	out of reach
+unawares	r	by surprise
+unbalanced	a	mad
+unbearable	a	too painful
+unbearably	r	too painfully
+unbelieving	a	without faith
+unbend	v	relax
+unblinking	a	staring
+unbound	a	not tied
+unbounded	a	limitless
+unbowed	a	not defeated
+unbridled	a	uncontrolled
+unbuckle	v	undo
+unburden	v	free
+unburied	a	-
+unbuttoned	a	open
+uncannily	r	strangely
+uncanny	a	strange
+unceasingly	r	without stopping
+unceremonious	a	rudely sudden
+uncertainly	r	without being sure
+unchanging	a	always the same
+uncharacteristic	a	not typical
+uncharitable	a	unkind
+unchecked	a	not stopped
+uncivil	a	rude
+uncivilized	a	savage
+unclean	a	dirty
+unclothed	a	naked
+uncomfortably	r	not at ease
+uncomplicated	a	simple
+uncompromising	a	firm
+unconcerned	a	not worried
+unconquered	a	not defeated
+unconscious	a	not awake
+unconsciously	r	without knowing
+uncontrollable	a	wild
+uncontrollably	r	without control
+unconvincing	a	hard to believe
+uncooperative	a	not helpful
+uncork	v	open
+uncouth	a	rude
+uncritical	a	accepting everything
+unctuous	a	falsely kind
+uncultured	a	without taste
+undaunted	a	not afraid
+undecided	a	not sure
+undeniably	r	certainly
+undergrowth	n	low bushes
+underhand	a	dishonest
+underhanded	a	dishonest
+undermine	v	weaken
+undernourished	a	underfed
+underside	n	bottom
+undersized	a	too small
+understated	a	not showy
+understudy	n	-
+undertake	v	take on
+undertaker	n	funeral director
+undertone	n	low voice
+undervalue	v	rate too low
+underway	a	in progress
+underworld	n	world of the dead
+undeserved	a	not earned
+undesired	a	not wanted
+undetected	a	not noticed
+undeterred	a	not discouraged
+undiminished	a	as strong as ever
+undisciplined	a	uncontrolled
+undisguised	a	open
+undisputed	a	accepted by all
+undistinguished	a	ordinary
+undoing	n	ruin
+undoubtedly	r	certainly
+undrinkable	a	not fit to drink
+undulate	v	wave
+undying	a	endless
+unearth	v	dig up
+unearthly	a	strange
+unease	n	worry
+uneasily	r	nervously
+uneasy	a	worried
+unemotional	a	without feeling
+unencumbered	a	free of burdens
+unending	a	endless
+unenthusiastic	a	not eager
+unenviable	a	unpleasant
+unequivocal	a	very clear
+unequivocally	r	clearly
+unerring	a	always right
+unerringly	r	without mistakes
+uneventful	a	without incident
+unexceptional	a	ordinary
+unexciting	a	dull
+unexpectedly	r	by surprise
+unexplored	a	-
+unfailing	a	constant
+unfaltering	a	steady
+unfamiliar	a	not known
+unfasten	v	undo
+unfastened	a	undone
+unfathomable	a	not understandable
+unfavorable	a	bad
+unfeeling	a	cruel
+unfettered	a	free
+unflagging	a	tireless
+unflappable	a	always calm
+unflinching	a	fearless
+unflinchingly	r	without fear
+unforeseeable	a	impossible to predict
+unforeseen	a	not expected
+unforgivable	a	beyond pardon
+unformed	a	without shape
+unfulfilled	a	-
+unfurl	v	open out
+ungainly	a	clumsy
+ungainly	r	clumsily
+ungovernable	a	wild
+ungrateful	a	not thankful
+unhampered	a	free
+unhelpful	a	-
+unheralded	a	without warning
+unhinge	v	drive mad
+unhinged	a	mad
+unhurried	a	slow
+unhurriedly	r	slowly
+unhurt	a	not injured
+unicorn	n	one-horned horse
+unidentifiable	a	not recognizable
+unimaginable	a	beyond belief
+unimpeachable	a	beyond blame
+unimpeded	a	not blocked
+unimpressive	a	ordinary
+unimproved	a	-
+uninhabitable	a	not fit to live in
+uninhabited	a	empty of people
+uninhibited	a	not shy
+uninspiring	a	dull
+unintelligible	a	not understandable
+unintentional	a	not meant
+unintentionally	r	by accident
+uninvited	a	not asked
+uninviting	a	unattractive
+uninvolved	a	not taking part
+unkempt	a	untidy
+unkind	a	mean
+unkindly	r	in a mean way
+unknowable	a	beyond knowing
+unknowing	a	not aware
+unknowingly	r	without knowing
+unleash	v	release
+unlikable	a	not pleasant
+unlit	a	dark
+unmistakable	a	very clear
+unmoved	a	not affected
+unmoving	a	still
+unnerve	v	frighten
+unnerved	a	frightened
+unnerving	a	frightening
+unnoticed	a	not seen
+unobserved	a	not seen
+unobtainable	a	out of reach
+unobtrusive	a	not noticeable
+unobtrusively	r	without being noticed
+unoccupied	a	empty
+unparalleled	a	without equal
+unpardonable	a	beyond pardon
+unperturbed	a	calm
+unplanned	a	by chance
+unprecedented	a	never done before
+unprepared	a	not ready
+unpretentious	a	modest
+unprincipled	a	without morals
+unquenchable	a	never satisfied
+unquestionable	a	certain
+unquestioning	a	blindly accepting
+unquiet	a	restless
+unravel	v	come apart
+unreadable	a	hard to understand
+unrefined	a	coarse
+unrelenting	a	not stopping
+unremarkable	a	ordinary
+unremitting	a	never stopping
+unrepentant	a	not sorry
+unrequited	a	not returned
+unreserved	a	complete
+unresponsive	a	not reacting
+unrest	n	public trouble
+unrestrained	a	uncontrolled
+unrewarding	a	without benefit
+unroll	v	open out
+unruffled	a	calm
+unruly	a	hard to control
+unsaid	a	not spoken
+unsatisfactory	a	not good enough
+unsatisfied	a	not content
+unsavory	a	unpleasant
+unscathed	a	unhurt
+unscramble	v	make clear
+unscrupulous	a	dishonest
+unseasonable	a	wrong for the season
+unseat	v	push from power
+unseemly	a	improper
+unselfish	a	generous
+unsentimental	a	without soft feelings
+unsettle	v	worry
+unsettling	a	worrying
+unshakable	a	firm
+unshaven	a	needing a shave
+unsightly	a	ugly
+unsophisticated	a	simple
+unsound	a	not reliable
+unsparing	a	merciless
+unspeakable	a	too terrible for words
+unspent	a	not used
+unspoiled	a	still beautiful
+unspoken	a	not said
+unstated	a	not said
+unsteadily	r	shakily
+unsteady	a	shaky
+unsuited	a	not right
+unsung	a	not praised
+unsurpassed	a	best
+unsuspected	a	not guessed
+unsuspecting	a	not aware
+unswerving	a	steady
+untarnished	a	spotless
+untended	a	not cared for
+unthinkingly	r	without thought
+untidy	a	messy
+untie	v	loosen
+untied	a	loose
+untimely	a	too early
+untold	a	too many to count
+untouchable	a	out of reach
+untoward	a	unexpected and bad
+untried	a	not tested
+untroubled	a	calm
+untrustworthy	a	not reliable
+unveil	v	reveal
+unwarranted	a	not justified
+unwary	a	careless
+unwavering	a	steady
+unwaveringly	r	steadily
+unwelcome	a	not wanted
+unwieldy	a	hard to handle
+unwilling	a	not wanting to
+unwillingly	r	against one's will
+unwise	a	foolish
+unwitting	a	not aware
+unwittingly	r	without knowing
+unworthy	a	not deserving
+unwrap	v	open
+unwritten	a	not written down
+upbeat	a	cheerful
+upbraid	v	scold
+upbringing	n	way one was raised
+upend	v	turn over
+upfront	a	honest
+upheaval	n	great change
+uphold	v	support
+uplifted	a	raised
+uppermost	a	highest
+uppity	a	self-important
+upright	a	standing straight
+upright	r	standing straight
+uproar	n	noisy protest
+uproarious	a	very funny
+uproot	v	pull up
+upscale	a	expensive
+upstage	v	draw attention from
+upstart	n	newly powerful person
+uptake	n	-
+uptight	a	nervous
+upturned	a	turned up
+urbane	a	polished
+urchin	n	ragged child
+urge	v	push
+urgency	n	need for speed
+urgent	a	needing quick action
+urgently	r	needing quick action
+urinate	v	pass water
+urn	n	vase for ashes
+usher	v	lead in
+usurp	v	seize
+usurper	n	one who seizes power
+utensil	n	kitchen tool
+utter	v	say
+utter	a	complete
+utterance	n	something said
+utterly	r	completely
+vacant	a	empty
+vacantly	r	with an empty look
+vacate	v	leave
+vacillate	v	hesitate
+vacillating	a	hesitating
+vacuous	a	empty
+vagabond	n	homeless wanderer
+vagary	n	odd change
+vagrant	n	homeless person
+vague	a	unclear
+vaguely	r	not clearly
+vagueness	n	-
+vain	a	too proud
+vainglorious	a	boastful
+vainly	r	without success
+vale	n	valley
+valet	n	man's servant
+valiant	a	brave
+valiantly	r	bravely
+valor	n	courage
+valorous	a	brave
+valour	n	courage
+valueless	a	worthless
+vampire	n	blood-drinking monster
+vandal	n	person who destroys
+vanish	v	disappear
+vanity	n	too much pride
+vanquish	v	defeat
+vantage	n	good viewing position
+vapid	a	dull
+vapor	n	steam
+vapour	n	steam
+variously	r	in different ways
+varlet	n	rascal
+varnish	n	clear shiny paint
+vas	n	-
+vassal	n	servant of a lord
+vast	a	huge
+vastly	r	very much
+vat	n	large tank
+vault	*	-
+vault	n	underground room
+veer	v	turn suddenly
+vehement	a	forceful
+vehemently	r	forcefully
+veil	n	face covering
+velvet	n	soft thick cloth
+velvety	a	soft
+vendetta	n	blood feud
+vendor	n	seller
+veneer	n	thin surface
+venerable	a	respected
+venerate	v	respect deeply
+veneration	n	deep respect
+vengeance	n	revenge
+vengeful	a	wanting revenge
+venison	n	deer meat
+venom	n	poison
+venomous	a	poisonous
+vent	*	-
+vent	v	let out
+venture	v	dare to go
+veranda	n	covered porch
+verandah	n	covered porch
+verbatim	r	word for word
+verbiage	n	too many words
+verbose	a	wordy
+verdant	a	green
+verge	n	edge
+verily	r	truly
+veritable	a	real
+verity	n	truth
+vermin	n	pests
+vernal	a	of spring
+veronica	n	-
+verse	n	poetry
+vertiginous	a	dizzyingly high
+vertigo	n	dizziness
+verve	n	liveliness
+vessel	*	-
+vessel	n	ship
+vestibule	n	entrance hall
+vestige	n	last trace
+vestment	n	priest's robe
+vex	v	annoy
+vexed	a	annoyed
+vial	n	small bottle
+vibrant	a	lively
+vibrate	v	shake
+vicar	n	priest
+vicarious	a	felt through another
+vice	*	-
+vice	n	bad habit
+viceroy	n	king's governor
+vicinity	n	nearby area
+vicious	a	cruel
+viciously	r	cruelly
+vicissitude	n	change of fortune
+victor	n	winner
+victorious	a	winning
+victuals	n	food
+vie	v	compete
+vigil	n	night watch
+vigilance	n	watchfulness
+vigilant	a	watchful
+vigilantly	r	watchfully
+vignette	n	short scene
+vigor	n	energy
+vigorous	a	energetic
+vigorously	r	with energy
+vigour	n	energy
+vile	a	disgusting
+vilify	v	speak badly of
+villa	n	large country house
+villain	n	bad person
+vindicate	v	prove right
+vindictive	a	wanting revenge
+vine	n	climbing plant
+vineyard	n	land for growing grapes
+vino	n	wine
+violate	v	break
+violently	r	with great force
+violet	a	purple
+viper	n	poisonous snake
+virago	n	bad-tempered woman
+virgin	n	person new to sex
+virile	a	manly
+virtually	r	almost
+virtue	n	goodness
+virtuous	a	morally good
+virulent	a	very harmful
+visage	n	face
+viscous	a	thick and sticky
+visibly	r	clearly
+visor	n	face guard
+vista	n	wide view
+vitality	n	energy
+vitrify	v	turn to glass
+vitriol	n	bitter abuse
+vituperation	n	bitter abuse
+vivacious	a	lively
+vivid	a	bright
+vividly	r	very clearly
+vixen	n	female fox
+vocalist	n	singer
+vocation	n	calling
+vociferous	a	loud
+void	n	emptiness
+volatile	a	changeable
+vole	n	small mouse-like animal
+volition	n	will
+voluminous	a	very large
+voluptuous	a	full-figured
+voracious	a	very hungry
+voraciously	r	hungrily
+vortex	n	whirlpool
+votary	n	devoted follower
+vouchsafe	v	grant
+vow	v	promise
+vow	n	solemn promise
+voyage	n	long journey
+vulgar	a	rude
+vulnerable	a	easily hurt
+vulture	n	bird eating the dead
+wacky	a	crazy
+wad	n	thick pile
+wadding	n	padding
+waddle	v	walk like a duck
+wade	v	walk through water
+wads	n	-
+waft	v	float
+wager	n	bet
+waggery	n	joking
+waggle	v	shake from side to side
+wagon	n	cart
+waif	n	homeless child
+wail	v	cry loudly
+wail	n	long cry
+wainscot	n	wooden wall panels
+waist	n	middle of the body
+waistcoat	n	sleeveless jacket
+wake	*	-
+wakeful	a	unable to sleep
+wallop	v	hit hard
+wallow	v	roll about
+waltz	v	dance
+wan	a	pale
+wand	n	magic stick
+wane	v	grow smaller
+waning	a	getting smaller
+wanly	r	weakly
+wanton	a	reckless
+wantonness	n	recklessness
+warble	v	sing like a bird
+ward	*	-
+ward	v	keep
+warden	n	guard
+wardrobe	n	clothes cupboard
+ware	n	goods
+warfare	n	war
+warily	r	carefully
+warlike	a	aggressive
+warlock	n	male witch
+warmly	r	kindly
+warp	v	twist
+warrior	n	fighter
+wart	n	skin lump
+wary	a	careful
+washroom	n	toilet
+wasp	n	stinging insect
+wassail	v	drink healths
+wasteful	a	using too much
+wastrel	n	good-for-nothing
+watchful	a	alert
+watchman	n	guard
+waterlogged	a	soaked
+watery	n	-
+watery	a	like water
+waver	v	hesitate
+wax	*	-
+waxed	a	-
+waylay	v	stop on the way
+wayside	n	side of the road
+wayward	a	hard to control
+weakling	n	weak person
+weal	n	raised mark
+wealth	n	riches
+wean	v	take off mother's milk
+wearily	r	tiredly
+weariness	n	tiredness
+weary	a	tired
+weasel	n	small hunting animal
+weathered	a	worn
+weave	v	lace together
+wedge	n	thick-ended piece
+wedged	a	stuck
+weed	n	unwanted plant
+weedy	a	thin and weak
+weep	v	cry
+weepy	a	tearful
+weighing	n	-
+weighty	a	heavy
+weird	a	strange
+weirdly	r	strangely
+weirdo	n	strange person
+welcoming	a	friendly
+welfare	n	well-being
+well	*	-
+wellness	n	health
+welt	n	raised mark
+wench	n	girl
+wend	v	go slowly
+wether	n	male sheep
+whack	v	hit hard
+whaler	n	whale-hunting ship
+wham	v	-
+wham	n	-
+wharf	n	dock
+whatnot	n	-
+whatsoever	r	at all
+wheedle	v	coax
+wheeze	v	breathe noisily
+whelp	n	puppy
+whence	r	from where
+whereby	r	by which
+wherein	r	in which
+whereupon	r	after which
+wherry	n	rowing boat
+whet	v	sharpen
+whiff	n	slight smell
+whim	n	sudden wish
+whimper	v	cry softly
+whimper	n	soft cry
+whimsical	a	playful
+whimsically	r	playfully
+whine	v	complain
+whine	n	complaining sound
+whinny	v	neigh
+whiny	a	complaining
+whip	v	beat
+whippersnapper	n	cheeky young person
+whir	v	buzz
+whirl	v	spin
+whirl	n	spin
+whirlpool	n	spinning water
+whirlwind	n	spinning wind
+whisk	v	take quickly
+whisker	n	face hair
+whisper	v	speak softly
+whisper	n	soft voice
+whitewash	v	paint white
+whitewashed	a	painted white
+whitewater	n	-
+whitish	a	nearly white
+whittle	v	carve
+wholehearted	a	sincere
+wholeheartedly	r	completely
+wholesaler	n	-
+wholly	r	completely
+whoosh	v	rush with a hiss
+whop	v	-
+whore	n	prostitute
+wick	n	candle string
+wicked	a	evil
+wickedness	n	evil
+wicker	n	woven twigs
+widow	n	woman whose husband died
+widower	n	man whose wife died
+wield	v	handle
+wig	n	false hair
+wigged	a	-
+wilderness	n	wild land
+wildly	r	in an uncontrolled way
+wile	v	pass time
+wile	n	trick
+wilful	a	deliberate
+willful	a	deliberate
+willfully	r	on purpose
+willingly	r	gladly
+willow	n	drooping tree
+willowy	a	tall and slender
+willpower	n	self-control
+wilt	v	droop
+wily	a	cunning
+wince	v	draw back in pain
+wince	n	look of pain
+winch	n	lifting machine
+wind	*	-
+windblown	a	blown by the wind
+windfall	n	unexpected money
+windswept	a	very windy
+winery	n	wine farm
+wink	v	shut one eye
+wink	n	closing of one eye
+winsome	a	charming
+wintry	a	cold
+wiry	a	thin but strong
+wisdom	n	good judgment
+wishful	a	hoping
+wisp	n	thin piece
+wispy	a	thin
+wistful	a	sadly longing
+wistfully	r	with sad longing
+wit	n	clever humor
+witch	n	woman with magic
+withdraw	v	pull back
+wither	v	dry up
+withered	a	dried up
+withering	a	scornful
+witheringly	r	scornfully
+withers	n	horse's shoulders
+withhold	v	keep back
+withstand	v	resist
+witless	a	foolish
+witty	a	clever and funny
+wiz	n	-
+wizard	n	man with magic
+wizened	a	wrinkled
+wobble	v	move unsteadily
+woe	n	great sadness
+woeful	a	very sad
+woefully	r	very badly
+wok	n	-
+wold	n	high open land
+womanhood	n	being a woman
+womb	n	place where babies grow
+wonderfully	r	very well
+wonderland	n	land of marvels
+wondrous	a	wonderful
+wont	n	habit
+wont	a	used to
+woo	v	court
+wooden	a	stiff
+woodland	n	forest
+woozy	a	dizzy
+wordless	a	silent
+wordlessly	r	silently
+workforce	n	workers
+workhouse	n	home for the poor
+workmanlike	a	well done
+workmanship	n	skill
+worrisome	a	causing worry
+worshipful	a	adoring
+worshipper	n	person who prays
+wound	*	-
+wrack	v	torture
+wraith	n	ghost
+wrangle	v	argue
+wrath	n	great anger
+wrathful	a	very angry
+wreak	v	cause
+wreath	n	ring of flowers
+wreathe	v	surround
+wreck	n	ruined thing
+wrench	v	twist
+wrench	n	turning tool
+wrest	v	pull away
+wrestle	v	struggle
+wretch	n	miserable person
+wretched	a	miserable
+wretchedly	r	miserably
+wriggle	v	twist about
+wring	v	twist
+wrinkle	v	crease
+wrinkle	n	crease
+wrinkled	a	creased
+wrist	n	joint above the hand
+writhe	v	twist in pain
+wroth	a	angry
+wrought	a	made
+wry	a	dryly humorous
+wryly	r	with dry humor
+yacht	n	pleasure boat
+yam	n	sweet potato
+yammer	v	complain loudly
+yank	v	pull
+yap	v	bark sharply
+yard	*	-
+yarn	*	-
+yarn	n	thread
+yaw	v	turn from side to side
+yawn	v	open the mouth sleepily
+yearling	n	year-old animal
+yearlong	a	lasting a year
+yearn	v	long
+yearning	n	strong desire
+yelp	v	cry out
+yelp	n	sharp cry
+yen	*	-
+yeoman	n	small farmer
+yeomanry	n	-
+yew	n	evergreen tree
+yield	v	give in
+yoke	*	-
+yoke	n	ox collar
+yokel	n	country person
+yolk	n	yellow of an egg
+yonder	r	over there
+youngster	n	child
+youthful	a	young
+yowl	v	howl
+zany	a	crazy
+zeal	n	enthusiasm
+zealot	n	extreme believer
+zealous	a	eager
+zealously	r	eagerly
+zenith	n	highest point
+zephyr	n	light wind
+zest	n	great enjoyment
+zigzag	v	turn left and right
+zigzag	n	line with sharp turns
+zither	n	stringed instrument

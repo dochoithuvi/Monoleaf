@@ -23,6 +23,7 @@
 #include "assets/lang_config.h"
 #include "assets/lang_reader.h"
 #include "boards/common/storage/sd_access.h"
+#include "infra/storage/sd_data_layout.h"
 #include "infra/storage/sd_paths.h"
 #include "business/reader/book_cover_sidecar.h"
 #include "business/reader/monoleaf_epub_jobs.h"
@@ -218,6 +219,58 @@ void BookRunPostOpenWork() {
     }
 }
 
+// 打开路径统一补旁路封面，供书架/详情/目录取用（失败不阻断阅读）
+// Monoleaf: after the first page. Decoding a cover took card and processor from it.
+static void SaveCoverOfOpenBook(const std::string& path, BookFormat format) {
+    if (format != BookFormat::kEbook && format != BookFormat::kEpub) {
+        return;
+    }
+    TaskExecutor::Schedule(
+        [path, format] {
+            char sidecar[SD_FILE_PATH_CAPACITY];
+            if (!BookCoverSidecarPath(path.c_str(), sidecar, sizeof(sidecar)) || access(sidecar, R_OK) == 0) {
+                return;
+            }
+            if (format == BookFormat::kEpub) {
+                MonoleafSaveEpubCoverSidecar(path.c_str());
+            } else {
+                SaveBookCoverSidecar(path.c_str());
+            }
+        },
+        TaskDomain::Storage);
+}
+
+// Monoleaf: the digest of the whole file, for a book that was opened for the first time. It reads for a second or more, so
+// it starts when the reader has settled, and ends as soon as this book is left.
+static constexpr uint32_t kCompleteRecordAfterMs = 4000;
+static lv_timer_t* s_complete_record = nullptr;
+static uint32_t s_complete_token = 0;
+
+static void CompleteRecordLater() {
+    s_complete_token = Book_State().reader.open_token.load();
+    if (s_complete_record) {
+        lv_timer_reset(s_complete_record);
+        return;
+    }
+    s_complete_record = lv_timer_create(
+        [](lv_timer_t* timer) {
+            s_complete_record = nullptr;
+            lv_timer_delete(timer);
+            const auto& reader = Book_State().reader;
+            if (s_complete_token != reader.open_token.load() || !reader.session || !reader.session->IsOpen() ||
+                reader.standby_paused) {
+                return;
+            }
+            TaskExecutor::Schedule(
+                [path = reader.session->Info().path, token = s_complete_token] {
+                    SdDataCompleteBookRecord(path.c_str(),
+                                             [token] { return token != Book_State().reader.open_token.load(); });
+                },
+                TaskDomain::Image);
+        },
+        kCompleteRecordAfterMs, nullptr);
+}
+
 static void RunPostOpenWork() {
     s_post_open.pending = false;
     if (s_post_open.fallback) {
@@ -229,6 +282,8 @@ static void RunPostOpenWork() {
         return;
     }
     HomeMinimal_PrewarmCover(s_post_open.path, s_post_open.title, s_post_open.author);
+    SaveCoverOfOpenBook(s_post_open.path, st.reader.session->Info().format);
+    CompleteRecordLater();
     MonoleafKosyncAskForPosition();
     MonoleafExportBookmarks();
     DictionaryLookForFiles();
@@ -272,22 +327,6 @@ void OpenBookWorker(void* arg) {
                 st.reader.session->SetOpenProgress(OnOpenProgress, reinterpret_cast<void*>(static_cast<uintptr_t>(ctx->token)));
                 ok = st.reader.session->Open(ctx->info);
                 st.reader.session->SetOpenProgress(nullptr, nullptr);
-                // 打开路径统一补旁路封面，供书架/详情/目录取用（失败不阻断阅读）
-                if (ok && ctx->token == st.reader.open_token.load() &&
-                    (ctx->info.format == BookFormat::kEbook || ctx->info.format == BookFormat::kEpub)) {
-                    char sidecar[SD_FILE_PATH_CAPACITY];
-                    if (BookCoverSidecarPath(ctx->info.path.c_str(), sidecar, sizeof(sidecar)) && access(sidecar, R_OK) != 0) {
-                        const std::string book_path = ctx->info.path;
-                        const bool epub = ctx->info.format == BookFormat::kEpub;
-                        TaskExecutor::Schedule([book_path, epub] {
-                            if (epub) {
-                                MonoleafSaveEpubCoverSidecar(book_path.c_str());
-                            } else {
-                                SaveBookCoverSidecar(book_path.c_str());
-                            }
-                        }, TaskDomain::Storage);
-                    }
-                }
             }
 
         } catch (const std::bad_alloc&) {
@@ -471,6 +510,7 @@ void QueueReaderOpen() {
     const auto& shelf = Book_State().shelf;
     const bool known = shelf.selected >= 0 && shelf.selected < static_cast<int>(shelf.books.size());
     const std::string path = known ? shelf.books[static_cast<size_t>(shelf.selected)].path : std::string();
+    HomeMinimal_PauseCovers();  // the book is waited for, they are not
     HoldOpeningPicture(IsKeptBook(path));
     OpeningPageBegin(path);
     s_open_queued = true;

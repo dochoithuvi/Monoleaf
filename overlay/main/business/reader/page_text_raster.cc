@@ -3,9 +3,11 @@
  * @brief 阅读正文页预渲 L8，供单张 lv_image 走 PARTIAL 上屏（避免逐字 I1 blend）
  */
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <esp_heap_caps.h>
@@ -606,6 +608,49 @@ static bool HitWordPart(const std::vector<LetterSpot>& spots, size_t i) {
            HitWordLetter(spots[i - 1].cp) && HitWordLetter(spots[i + 1].cp);
 }
 
+// How wide a hint is in the font of the hints. A word that comes up again keeps its hint, and a page is drawn again for
+// each change of its text, so the widths of the last hints are kept. Only one page is prepared at a time; the lock is for
+// whoever else may ask.
+class HintWidths {
+public:
+    template <class Measure>
+    int Of(const lv_font_t* font, const char* text, Measure measure) {
+        uint64_t key = 0xCBF29CE484222325u;
+        const auto mix = [&key](uint32_t byte) { key = (key ^ byte) * 0x100000001B3u; };
+        for (const char* at = text; *at; ++at) {
+            mix(static_cast<uint8_t>(*at));
+        }
+        for (auto part : {static_cast<uint32_t>(reinterpret_cast<uintptr_t>(font)), static_cast<uint32_t>(font->line_height)}) {
+            for (int i = 0; i < 4; ++i, part >>= 8) {
+                mix(part & 0xFF);
+            }
+        }
+        const size_t slot = (key >> 32) % kept_.size();
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (kept_[slot].width > 0 && kept_[slot].key == key) {
+                return kept_[slot].width;
+            }
+        }
+        const int width = measure();
+        if (width > 0) {  // 0: it could not be measured now
+            std::lock_guard<std::mutex> lock(mutex_);
+            kept_[slot] = {key, width};
+        }
+        return width;
+    }
+
+private:
+    struct Kept {
+        uint64_t key = 0;
+        int width = 0;
+    };
+    std::mutex mutex_;
+    std::array<Kept, 128> kept_;
+};
+
+static HintWidths s_hint_widths;
+
 // Word hints of one page. Each row looks at the rows before it only, so the first rows of a page are drawn the same
 // alone as with the rest of it.
 class HintWriter {
@@ -728,11 +773,13 @@ private:
     }
 
     int Width(const char* text) const {
-        int end = 0;
-        std::vector<LetterSpot> none;
-        RasterImage empty;
-        return DrawUtf8Line(empty, hints_.font, 0, 0, text, false, &end, false, false, nullptr, TextLineSpacing{}, 0, 0,
-                            nullptr, nullptr, &none) ? end : 0;
+        return s_hint_widths.Of(hints_.font, text, [&] {
+            int end = 0;
+            std::vector<LetterSpot> none;
+            RasterImage empty;
+            return DrawUtf8Line(empty, hints_.font, 0, 0, text, false, &end, false, false, nullptr, TextLineSpacing{}, 0, 0,
+                                nullptr, nullptr, &none) ? end : 0;
+        });
     }
 
     // Over the middle of the word; to the right of the hint before it; or its first part alone; or not at all.

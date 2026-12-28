@@ -826,16 +826,25 @@ static void PostFirstPictureReady(uint32_t epoch) {
         if(s.screen && static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data))==s_cover_epoch.load())EndFirstPictureWait();
     },reinterpret_cast<void*>(static_cast<uintptr_t>(epoch)));
 }
+// Until the page is on its way to the panel, or `rounds` of 10 ms.
+static void WaitForPagePicture(const CoverJob& job,int rounds) {
+    for(int i=0;i<rounds&&frame_hold::frames.load()==job.frame&&!job.Cancelled();++i)vTaskDelay(pdMS_TO_TICKS(10));
+}
 static void RunCoverJob(const CoverJob& job) {
-    for(int i=0;i<30&&job.drawn_first&&frame_hold::frames.load()==job.frame&&!job.Cancelled();++i)vTaskDelay(pdMS_TO_TICKS(10));
+    if(job.drawn_first)WaitForPagePicture(job,30);
     const int64_t started_us=esp_timer_get_time();
     const auto elapsed_ms=[started_us]{return static_cast<int>((esp_timer_get_time()-started_us)/1000);};
     CoverStats stats;
     bool new_metadata=false;
     int updates=0,first_ms=0,quick_ms=0;
+    bool page_drawn=false;
     std::unique_ptr<LibraryCoverBatch> batch;
     const bool finished=cover_page::Run(static_cast<int>(job.paths.size()),
         [&](int i,bool may_open_book){
+            if(may_open_book&&!page_drawn){
+                WaitForPagePicture(job,50);  // reading a book takes the card and a processor from the page itself
+                page_drawn=true;
+            }
             LibraryCoverResult result;
             result.row=i;
             const auto step=LoadCover(job,job.paths[i],job.shown[i],may_open_book,result,stats,new_metadata);
@@ -1917,7 +1926,6 @@ lv_obj_t* MonoleafLibrary_Create() {
     lv_obj_set_style_pad_hor(root, MlD(16), 0);
     lv_obj_set_style_pad_row(root, MlD(6), 0);
 
-    MlAtelierArt(root,true,0);
     // Editorial header.
     auto* header = MlRow(root, 0);
     lv_obj_set_size(header, LV_PCT(100), MlD(50));

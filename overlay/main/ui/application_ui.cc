@@ -35,7 +35,6 @@
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/apps/book/book_nav.h"
-#include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/book_screen.h"
 #include "ui/common/widgets/screen_frontlight.h"
 #include "ui/apps/settings/network/network_screen.h"
@@ -278,7 +277,6 @@ static void QueueDropNotice(const char* text) {
 
 void UiInitializeApplications() {
     ApTransferSetReceivedHook(QueueDropNotice);
-    BookInstallMissingFontHint();
     ScreenSetReaderFontGesture(BookScreen::FontEdgeGesture);
     DisplayUiConfigure({CreateStartupPage, BookScreen::PreparePowerOff, IsPageWaveVisible});
     ScreenConfigureNavigation({HomeScreen::Create, PrepareApplicationNavigation, StandbyPresentation::IsActive,
