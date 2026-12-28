@@ -89,8 +89,12 @@ for _, name, length, digest in offered:
     assert len(data) == int(length) and hashlib.sha256(data).hexdigest() == digest, name
 stems = {name.split(".")[0] for _, name, _, _ in offered}
 assert {p.name for p in sets.iterdir()} == {line[1] for line in offered} | {f"{stem}-LICENSE.txt" for stem in stems} | {"catalog.txt"}
-for stem in stems:
-    assert (sets / f"{stem}-LICENSE.txt").read_bytes().rstrip() in (sets / f"{stem}.dict").read_bytes(), stem
+for _, name, _, _ in offered:
+    if name.endswith((".dict", ".hints")):
+        assert (sets / f"{name.split('.')[0]}-LICENSE.txt").read_bytes().rstrip() in (sets / name).read_bytes(), name
+# The lists of word hints have the names that the reader looks for.
+hints = (root / "business/reader/monoleaf_word_hints.h").read_text().split("kListFiles[] = {", 1)[1].split("}", 1)[0]
+assert {line[1] for line in offered if line[1].endswith(".hints")} == {part.strip(' "') for part in hints.split(",")}
 nav = (root / "ui/apps/book/book_nav.cc").read_text()
 assert "ScreenNavigateTo(MonoleafFontStore_Create, ResumeReadingSettings);" in nav
 assert "OpenReadingFontStore();" in sheet

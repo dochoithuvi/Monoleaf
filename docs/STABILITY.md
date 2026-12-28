@@ -350,7 +350,7 @@ To record on a device, from the log:
 
 Not reached by this: a cover that is seen for the first time has to be decoded (1.2 to 1.6 s in the Library), the first page of a book that was never opened, a page with pictures, and another font or size (1.1 to 1.4 s with the panel in the log of 1.8.2). Nothing above was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 
-## Next version: word hints, and what the log of 1.8.4 showed
+## 1.8.5 — a freeze, word hints, and what the log of 1.8.4 showed
 
 **Word hints.** A short meaning in small letters above the rare words of an English book: Aa › Settings › More settings › Word hints, off at first, with Few, Medium or Many of them, in English or Vietnamese. They come from a list on the card (`Dictionaries/Word-Hints-English.hints`, 0.5 MB, 35,336 words; `Word-Hints-Vietnamese.hints`, 1 MB, 51,492 words) that is read once into PSRAM and stays there while hints are on. `tools/build_word_hints.py` makes the lists from WordNet, the Vietnamese Wiktionary and word frequencies.
 
