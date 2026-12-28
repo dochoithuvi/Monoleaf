@@ -646,6 +646,15 @@ static void DisplayImageDither(lv_event_t* e){
 static void DisplayImages(lv_event_t* e){
     BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
 }
+static void DisplayDecorativeArt(lv_event_t* e){
+    const bool hidden=lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED);
+    if(!UiSetDecorativeArtHidden(hidden)){
+        lv_obj_set_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED,!hidden);
+        ScreenShowToast("Could not save artwork setting.");
+        return;
+    }
+    lv_async_call([](void*){ShowAtelierCategory(kDisplayPage);},nullptr);
+}
 static lv_obj_t* DisplayChoice(lv_obj_t* row,const char* text,bool active,lv_event_cb_t cb,int value){
     auto* button=MlPillButton(row,text,active,46,cb,reinterpret_cast<void*>(static_cast<intptr_t>(value)));
     lv_obj_set_width(button,0);lv_obj_set_flex_grow(button,1);
@@ -733,6 +742,8 @@ static void DisplayPictures(lv_obj_t* page){
     lv_obj_set_state(tones,LV_STATE_CHECKED,MonoleafImageDither());
     auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
+    auto* decorative=SettingsCreateToggle(images,"Hide decorative artwork",DisplayDecorativeArt);
+    lv_obj_set_state(decorative,LV_STATE_CHECKED,UiDecorativeArtHidden());
     SettingsCreateSectionHint(section,"Sharp UI text smooths the letters of the menus. Smooth image tones keeps the detail of dark pictures.");
 }
 static void DisplayMore(lv_obj_t* page){DisplayRows(page,{SettingsTab::kFont,SettingsTab::kScreen});}
@@ -813,7 +824,7 @@ static void ShowHome(){
     AtelierTitle("Settings");
     auto* banner=MlBox(s_ui.content_page,false);
     lv_obj_set_size(banner,LV_PCT(100),MlD(86));
-    MlAtelierFirmwareArt(banner);
+    if (!UiDecorativeArtHidden()) MlAtelierFirmwareArt(banner);
     auto* brand=MlLabel(banner,kMlWordmark,MlText::Hero);
     lv_obj_set_pos(brand,MlD(12),MlD(10));
     char edition[64];

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <new>
 #include "infra/image/raster_image.h"
+#include "infra/storage/settings.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "business/reader/monoleaf_epub_import.h"
 #include "ui/home/monoleaf_opds_ui.h"
@@ -34,6 +35,16 @@ static constexpr const char* kTag = "MlUi";
 
 lv_coord_t MlD(int value) {
     return static_cast<lv_coord_t>((value * LV_HOR_RES + 180) / 360);
+}
+
+bool UiDecorativeArtHidden() {
+    Settings settings("display");
+    return settings.GetBool("hide_decorative_art", false);
+}
+
+bool UiSetDecorativeArtHidden(bool hidden) {
+    Settings settings("display", true);
+    return settings.SetBool("hide_decorative_art", hidden) && settings.Commit();
 }
 
 // Shared native-pixel L8 artwork; no full-screen bitmap and no image assets in flash.
@@ -309,8 +320,10 @@ static lv_obj_t* CreateTransferLanding() {
     auto* root=MlBox(scr,false);
     lv_obj_set_pos(root,0,status.height);
     lv_obj_set_size(root,LV_HOR_RES,LV_VER_RES-status.height);
-    MlAtelierArt(root,true,0);
-    MlAtelierArt(root,false,LV_VER_RES-status.height-260);
+    if (!UiDecorativeArtHidden()) {
+        MlAtelierArt(root,true,0);
+        MlAtelierArt(root,false,LV_VER_RES-status.height-260);
+    }
     auto* col=MlColumn(root,16);
     lv_obj_set_pos(col,MlD(18),MlD(18));
     lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
