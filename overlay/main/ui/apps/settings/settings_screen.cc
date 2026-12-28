@@ -647,9 +647,9 @@ static void DisplayImages(lv_event_t* e){
     BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
 }
 static void DisplayDecorativeArt(lv_event_t* e){
-    const bool hidden=lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED);
-    if(!UiSetDecorativeArtHidden(hidden)){
-        lv_obj_set_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED,!hidden);
+    const bool enabled=lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED);
+    if(!UiSetDecorativeArtHidden(!enabled)){
+        lv_obj_set_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED,!enabled);
         ScreenShowToast("Could not save artwork setting.");
         return;
     }
@@ -742,8 +742,8 @@ static void DisplayPictures(lv_obj_t* page){
     lv_obj_set_state(tones,LV_STATE_CHECKED,MonoleafImageDither());
     auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
-    auto* decorative=SettingsCreateToggle(images,"Hide decorative artwork",DisplayDecorativeArt);
-    lv_obj_set_state(decorative,LV_STATE_CHECKED,UiDecorativeArtHidden());
+    auto* decorative=SettingsCreateToggle(images,"Decorative artwork",DisplayDecorativeArt);
+    lv_obj_set_state(decorative,LV_STATE_CHECKED,!UiDecorativeArtHidden());
     SettingsCreateSectionHint(section,"Sharp UI text smooths the letters of the menus. Smooth image tones keeps the detail of dark pictures.");
 }
 static void DisplayMore(lv_obj_t* page){DisplayRows(page,{SettingsTab::kFont,SettingsTab::kScreen});}

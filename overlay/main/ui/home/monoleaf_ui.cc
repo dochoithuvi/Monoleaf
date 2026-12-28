@@ -39,12 +39,12 @@ lv_coord_t MlD(int value) {
 
 bool UiDecorativeArtHidden() {
     Settings settings("display");
-    return settings.GetBool("hide_decorative_art", false);
+    return !settings.GetBool("art_enabled", true);
 }
 
 bool UiSetDecorativeArtHidden(bool hidden) {
     Settings settings("display", true);
-    return settings.SetBool("hide_decorative_art", hidden) && settings.Commit();
+    return settings.SetBool("art_enabled", !hidden) && settings.Commit();
 }
 
 // Shared native-pixel L8 artwork; no full-screen bitmap and no image assets in flash.
