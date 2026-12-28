@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.8.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.5)**
+> **Updating to [Monoleaf 1.8.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.6)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -45,8 +45,8 @@ If you had already chosen a Home before 1.7.5, the page does not appear. Leaving
 | --- | --- |
 | Home | Cover, title, author, progress, reading time and streak, with shortcuts that line up with the device buttons. |
 | Reader | Adjustable fonts, spacing, margins, text weight, hyphenation, italic and bold words and reading information. |
-| Dictionary | Hold a word in a book to see what it means. Download English–Vietnamese or WordNet 3.1 in Settings → Home & library → Get dictionaries, or copy your own StarDict files to `Dictionaries` on the card. |
-| Word hints | A short meaning in small letters above the rare words of an English book, in English or Vietnamese. Download a list in Settings → Home & library → Get dictionaries, then choose Few, Medium or Many in Aa → Settings → More settings → Word hints. Off at first. |
+| Dictionary | Hold a word in a book to see what it means. Download English–Vietnamese, English–Spanish or WordNet 3.1 in Settings → Home & library → Get dictionaries, or copy your own StarDict files to `Dictionaries` on the card. |
+| Word hints | A short meaning in small letters above the rare words of an English book, in English, Vietnamese or Spanish. Download a list in Settings → Home & library → Get dictionaries, then choose Few, Medium or Most in Aa → Settings → More settings → Word hints. Off at first. |
 | Library | Books and audiobooks with cover thumbnails, or books as a plain list of titles, authors and progress (Settings → Home & library → Library view). |
 | One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it at the first start or in Settings → Home & library. |
 | Audiobooks | Local MP3 files, one folder for each book (`Author/Book` works too), with the cover from the MP3 file or a picture in the folder, seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
@@ -121,6 +121,7 @@ Only the reading position is synced, not books or settings. With a CrossPoint Sy
 
 | Version | Highlights |
 | --- | --- |
+| [1.8.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.6) | An English–Spanish dictionary and word hints in Spanish, a line that ties each hint to its word, Few, Medium or Most of them, and about 1,250 common words added to English–Vietnamese. |
 | [1.8.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.5) | Fixes a freeze of 1.8.4 after a change of font or layout, adds short meanings above the rare words of English books, and draws less when you try another font. |
 | [1.8.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.4) | Hold a word to look it up, with English–Vietnamese and WordNet dictionaries to download, a book opens with the page you left, and waking up shows your page first. |
 | [1.8.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.3) | Upload a whole folder over Wi-Fi, bookmarks are also a Markdown file on the card and can go to CrossPoint Sync, and the front light has − and + buttons and a warmth slider in Settings. |
