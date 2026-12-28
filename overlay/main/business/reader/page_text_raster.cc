@@ -628,8 +628,12 @@ public:
             sentence_ = item.chapter_title;
             return true;
         }
-        const int above = font->line_height / 10;  // what the hint uses of the row of the letters
-        const int top = row.line_y + above - static_cast<int>(hints_.font->line_height);
+        // From the letters upwards: a gap, the line over the word, the hint. In a font whose letters fill the row the hint
+        // moves down on them rather than up into the row before.
+        const int letters_top = row.line_y + InkTop(font, 'd');
+        const int mark = letters_top - 3;
+        const int top = std::max(mark - kPeak - 1 - Baseline(hints_.font) - hints_.font->line_height / 16,
+                                 static_cast<int>(row.top) - InkTop(hints_.font, 0x1EA4));
         int free_x = INT32_MIN / 2;  // where the next hint of this row may begin
         for (size_t i = 0; i < spots.size();) {
             if (!HitWordPart(spots, i)) {
@@ -651,6 +655,8 @@ public:
                 bool stopped = false;
                 if (Write(img, hint.text, spots[i].x0, spots[end - 1].x1, top, free_x, antialias, cancelled, stopped)) {
                     seen_.push_back(hint.id);
+                    Mark(img, spots[i].x0, spots[end - 1].x1, std::max(mark, top + Baseline(hints_.font) + kPeak + 1),
+                         letters_top, antialias);
                 }
                 if (stopped) {
                     return false;
@@ -696,6 +702,30 @@ private:
         return hints_.list->Find(word, hint) && hint.rare <= most_ && !(capital && hint.name) && hint.text[0] != 0;
     }
 
+    static int Baseline(const lv_font_t* font) { return font->line_height - font->base_line; }
+
+    // Where the ink of a letter begins below the top of its line.
+    static int InkTop(const lv_font_t* font, uint32_t letter) {
+        lv_font_glyph_dsc_t glyph{};
+        return lv_font_get_glyph_dsc(font, &glyph, letter, 0) && glyph.box_h > 0 ? Baseline(font) - glyph.box_h - glyph.ofs_y : 0;
+    }
+
+    // A thin line over the whole word with a peak in the middle: this hint belongs to this word.
+    static void Mark(RasterImage& img, int x0, int x1, int y, int below, bool antialias) {
+        if (y >= below || y >= img.height || x1 - x0 < 4 * kPeak) {
+            return;
+        }
+        const uint8_t ink = antialias ? 0x50 : 0;
+        const int middle = (x0 + x1) / 2;
+        for (int x = std::max(x0, 0); x < std::min(x1, static_cast<int>(img.width)); ++x) {
+            const int up = std::max(0, kPeak - std::abs(x - middle));
+            if (y - up >= 0) {
+                uint8_t& pixel = img.pixels[static_cast<size_t>(y - up) * img.width + x];
+                pixel = std::min(pixel, ink);
+            }
+        }
+    }
+
     int Width(const char* text) const {
         int end = 0;
         std::vector<LetterSpot> none;
@@ -715,7 +745,7 @@ private:
             const int over = std::min(x + width, x1) - std::max(x, x0);
             if (width > 0 && x + width <= page && over * 2 >= std::min(width, x1 - x0)) {
                 stopped = !DrawUtf8Line(img, hints_.font, x, top, shown.c_str(), false, nullptr, false, antialias, nullptr,
-                                        TextLineSpacing{}, 0, 0, cancelled);
+                                        TextLineSpacing{}, 0, kHintWeight * (hints_.font->line_height < 32), cancelled);
                 free_x = x + width + hints_.font->line_height / 2;
                 return !stopped;
             }
@@ -726,6 +756,9 @@ private:
             shown.resize(comma);
         }
     }
+
+    static constexpr int kPeak = 4;
+    static constexpr int kHintWeight = 3;  // the smallest size is in the firmware in one weight only: made bolder here
 
     const PageHints& hints_;
     const int most_;

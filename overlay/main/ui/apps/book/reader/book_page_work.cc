@@ -43,7 +43,7 @@ bool StartReaderPageWork(std::unique_ptr<ReaderPageResult> result) {
     work->style.hint_room = work->result->cursor->HintRoom();
     if (work->style.hint_room > 0) {
         // The letters of the interface, which are in the firmware: no file is read for them.
-        const auto size = static_cast<uint16_t>(ml_hints::HintSize(work->font->line_height));
+        const auto size = static_cast<uint16_t>(ml_hints::HintFont(work->font->line_height));
         work->hint_font = fontpack_lv_font_get(size, 2);
         work->hint_list = BookReaderPrefsTextValue(BookTextOption::HintLanguage);
     }

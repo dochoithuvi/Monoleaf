@@ -11,7 +11,7 @@ A list is read by business/reader/monoleaf_word_hints.h:
   "MLHINTS1", then little-endian u32: words, blocks, bytes of words, bytes of texts, FNV-1a of these numbers and of all that follows
   blocks of 16 words: u32 where each begins in the words
   words, sorted by bytes: u8 letters shared with the word before (0 for the first of a block), u8 further letters, these
-  letters, u8 how rare (1 the rarest ... 3; bit 7: also a name), u24 where its text begins
+  letters, u8 how rare (1 the rarest ... 4; bit 7: also a name), u24 where its text begins
   texts, UTF-8, each ended by a zero byte; the first one names the sources and the licence
 """
 from collections import defaultdict
@@ -27,8 +27,9 @@ import zipfile
 BLOCK = 16
 KINDS = (("noun", "n"), ("verb", "v"), ("adj", "a"), ("adv", "r"))
 # A word is this rare when its Zipf frequency (10 to the power of it: times in a billion words) is below ...
-RARE = (2.75, 3.25, 3.75)
+RARE = (2.75, 3.25, 3.75, 4.5)
 MOST_LETTERS = {"vi": 20, "en": 25}
+MOST_DEFINITION = 32
 
 
 def unpack(raw: bytes):
@@ -259,6 +260,16 @@ class Vietnamese:
                 yield i, short
 
 
+# A long definition may end before one of these words, by part of speech: "small shallow dish | for holding a cup".
+# What comes after "of", "to" or a preposition that belongs to a verb or an adjective cannot go.
+CUT_BEFORE = {"n": set("that which who whose where when for with used having made by from in on at usually especially typically often "
+                       "such worn covering consisting containing characterized intended designed located".split()),
+              "v": set("by with in when while as so usually especially often".split()), "a": set("especially usually often as".split())}
+CUT_BEFORE["r"] = CUT_BEFORE["a"]
+# A definition that is cut may not hold one of these, whose own words would be missing, nor end with one of those.
+OPEN = set("that which who whose where when while is are to be being having either both not".split())
+NO_END = set("a an the be being very any some its his their one more less another all part and or of to in on at by from for with as "
+             "into than usually especially often such used".split())
 VAGUE = set("express move change act make be have get do communicate treat cause give go say use put take person artifact whole "
             "object thing substance matter organism food device instrument structure place part unit group work".split())
 
@@ -267,6 +278,30 @@ class English:
     def __init__(self, net: WordNet, zipf):
         self.net, self.zipf = net, zipf
 
+    @staticmethod
+    def shorter(gloss: str, kind: str):
+        """A definition, or a beginning of it that says enough by itself, or None."""
+        text = re.sub(r"^(\([^)]*\)\s*)+", "", gloss)
+        text = re.split(r"; |: ", text)[0]
+        whole = not re.search(r"\([^)]*\)?.*\w", text)  # words in brackets cut it, too
+        text = re.split(r"\s*\(", text)[0].strip(" ;:,\"")
+        text = re.sub(r"^(a|an|the|to|of or) ", "", text)
+        if re.search(r"\b(usage|in combination|e\.g\.?|i\.e\.?)(\W|$)|\b(much|with|for|in|the|a|or|and)$", text) or \
+                (kind != "v" and text.endswith(" of")):
+            return None
+        if re.match(r"(any|one|either|each) of |.*\b(terms?|name|word|abbreviation) (for|of|used)\b", text):
+            return None
+        words = text.split()
+        if len(text) <= MOST_DEFINITION:
+            return text if words and (whole or (len(words) > 1 and words[-1] not in NO_END)) else None
+        for end in range(len(words) - 1, 1, -1):  # one word would say too little, or something else
+            part, last = " ".join(words[:end]), words[end - 1]
+            if len(part) > MOST_DEFINITION or not (last.endswith(",") or words[end] in CUT_BEFORE[kind]):
+                continue
+            if last.strip(",") not in NO_END and not re.search(r"(ed|ing)$", last) and not OPEN & set(words[:end]):
+                return part.strip(",")
+        return None
+
     def hint(self, word: str, kind: str):
         own = self.zipf(word)
         stem = word[:5]
@@ -274,6 +309,8 @@ class English:
             words, pointers, gloss = self.net.synsets[sense]
             if word not in words:
                 continue  # the name
+            if re.search(r"\b(obscene|vulgar|offensive|slurs?|disparaging|derogatory)\b", gloss):
+                return None  # nothing to print over a page
 
             def usable(names, least, of=(sense,)):
                 # Only words that mostly mean this: "blow" also means "squander", but nobody would think of it.
@@ -291,9 +328,8 @@ class English:
             found = usable([n for x in near for n in self.net.synsets[x][0]], max(own + 0.8, 3.8), near)
             if found:
                 return found
-            definition = re.split(r"; |\(", gloss)[0].strip(" ;:,")
-            definition = re.sub(r"^(a|an|the|of or|of) ", "", definition)
-            if len(definition) <= MOST_LETTERS["en"] and stem not in definition:
+            definition = self.shorter(gloss, kind)
+            if definition and stem not in definition:
                 return definition
             wider = [(k, at) for sign, at, k in pointers if sign == "@"]
             found = usable([n for x in wider for n in self.net.synsets[x][0]], max(own + 0.5, 3.4), wider)
@@ -435,7 +471,7 @@ def main(dictionary: Path, princeton: Path, wheel: Path, folder: Path):
         name = {"vi": "Word-Hints-Vietnamese", "en": "Word-Hints-English"}[language]
         (folder / f"{name}.hints").write_bytes(data)
         (folder / f"{name}-LICENSE.txt").write_text(about + "\n", encoding="utf-8")
-        by_level = [sum(1 for _, r in entries.values() if r & 0x7F == i) for i in (1, 2, 3)]
+        by_level = [sum(1 for _, r in entries.values() if r & 0x7F == i) for i in range(1, len(RARE) + 1)]
         print(f"{name}: {len(entries)} words {by_level}, {len(data)} bytes")
 
 

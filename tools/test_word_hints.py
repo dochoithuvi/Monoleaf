@@ -50,6 +50,7 @@ static bool Glyph(const lv_font_t* f,lv_font_glyph_dsc_t* d,uint32_t c){
     const int k=f->line_height>30?2:1;const bool space=c==' ';
     *d={f,uint16_t(6*k),uint16_t(space?0:5*k),uint16_t(space?0:8*k),0,0,c};return true;}
 static std::string hinted;
+static bool High(const lv_font_t* f,lv_font_glyph_dsc_t* d,uint32_t c){Glyph(f,d,c);if(d->box_h)d->box_h=32;return true;}
 static const void* Bitmap(lv_font_glyph_dsc_t* d,lv_draw_buf_t* b){
     if(d->box_w==5)hinted+=char(d->cp);
     for(int y=0;y<d->box_h;++y)std::memset(b->data+y*b->header.stride,d->box_w==5?200:255,d->box_w);
@@ -99,7 +100,7 @@ int main(int argc,char** argv){
         assert(MakeTextLineLayout(&book,1100,0,false,48,20).count==MakeTextLineLayout(&book,1100,0,false,48).count);
         int before=99;for(int gap=0;gap<=48;++gap){const int c=MakeTextLineLayout(&book,1100,0,false,gap,20).count;assert(c<=before);before=c;}
     }
-    for(int height=20;height<100;++height)assert(HintRoom(height)<height&&HintSize(height)<height);
+    for(int height=21;height<100;++height)assert(HintRoom(height)<height&&HintSize(height)<height&&(HintFont(height)&0x7fff)==HintSize(height));
 
     // Which words. Rare enough, once on a page, not in names, titles, pieces of words or another language.
     assert(Hints({Line("the gaunt man",true)})=="thin");
@@ -129,11 +130,26 @@ int main(int argc,char** argv){
     for(int row=0;row<3;++row){
         const int line=top+layout.TextOffset(row);
         for(int y=top;y<top+layout.CellHeight(row);++y)for(int x=0;x<600;++x){
-            const size_t i=y*600+x;if(none.pixels[i]!=with.pixels[i])assert(y>=line-20&&y<line+4&&none.pixels[i]==255);}
+            const size_t i=y*600+x;if(none.pixels[i]!=with.pixels[i])assert(y>=line-20&&y<line+16&&none.pixels[i]==255);}
         top+=layout.CellHeight(row);}
     // The middle of "thin" (4 letters of 6) is the middle of "gaunt" (letters 2-6 of 12).
-    {int x0=999,x1=-1;for(int y=0;y<layout.TextOffset(0)+4;++y)for(int x=0;x<140;++x)if(with.pixels[y*600+x]!=none.pixels[y*600+x]){x0=std::min(x0,x);x1=std::max(x1,x);}
+    {int x0=999,x1=-1;for(int y=0;y<layout.TextOffset(0)+7;++y)for(int x=0;x<140;++x)if(with.pixels[y*600+x]!=none.pixels[y*600+x]){x0=std::min(x0,x);x1=std::max(x1,x);}
      assert(x0>=24&&x1<84&&std::abs((x0+x1)/2-54)<=2);}
+    // Over the whole word, right above its letters (which begin 16 below the top of their line), a line with a peak; over no other word.
+    {const int y=layout.TextOffset(0)+13;for(int x=0;x<600;++x){const bool over=x>=24&&x<84&&std::abs(x-54)>3;
+        if(x<150&&std::abs(x-54)>3)assert((with.pixels[y*600+x]==0x50)==over);}
+     assert(with.pixels[(y-4)*600+54]<=0x50&&with.pixels[y*600+54]==255);}
+    {RasterImage black;TextStyle s;s.justify=false;s.indent_chars=0;s.hints=3;s.hint_room=20;hinted.clear();
+     assert(RasterPageTextToL8(page,&book,10,0,600,900,0,black,false,nullptr,s,nullptr,PageHints{&list,&small}));
+     assert(std::all_of(black.pixels.begin(),black.pixels.end(),[](uint8_t p){return p==0||p==255;})&&black.pixels[(layout.TextOffset(0)+13)*600+30]==0);}
+    // Letters as high as their line: the hint stays below the row before, and the line over the word goes before it covers a letter.
+    {TextStyle s;s.justify=false;s.indent_chars=0;s.hint_room=20;RasterImage a,b;s.hints=0;const lv_font_t high{40,8,High,Bitmap,nullptr};
+     Page p;p.items={Line("xxxx",true),Line("a gaunt man")};p.items[0].text="he sat by.";p.items[1].para_indent=true;
+     assert(RasterPageTextToL8(p,&high,0,0,600,900,0,a,true,nullptr,s,nullptr,PageHints{&list,&small}));s.hints=3;
+     assert(RasterPageTextToL8(p,&high,0,0,600,900,0,b,true,nullptr,s,nullptr,PageHints{&list,&small}));
+     const auto rows=MakeTextLineLayout(&high,900,0,false,-1,20);bool any=false;
+     for(size_t i=0;i<a.pixels.size();++i)if(a.pixels[i]!=b.pixels[i]){any=true;const int y=int(i/600)-rows.CellHeight(0);assert(y>=0&&y<=rows.TextOffset(1)&&a.pixels[i]==255);}
+     assert(any);}
     // At the edges of the page a hint stays on it; one without room is left out or shown without its second part.
     assert(Hints({Line("bleak",true)},3,72)=="gloomy,bare"&&Hints({Line("bleak",true)},3,60)=="gloomy"&&Hints({Line("bleak",true)},3,30)=="");
     assert(Hints({Line("bleak dire",true)})=="gloomy,baredreadful,bad"&&Hints({Line("bleak dire",true)},3,130)=="gloomy,baredreadful"&&
@@ -220,6 +236,9 @@ prefs = (reader / "book_reader_prefs.cc").read_text()
 for key in ("word_hints", "hint_language"):
     assert config.count(f'"{key}"') == 1 and prefs.count(f'"{key}"') == 1, key
 hints_h = (reader / "monoleaf_word_hints.h").read_text()
+most = int(re.search(r"kMostHints = (\d+);", hints_h)[1])
+from build_word_hints import RARE  # noqa: E402
+assert len(RARE) == most and f'"word_hints", 0, 0, {most})' in config, "the highest amount of hints is not kept"
 sheet = (main / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
 turn = sheet[sheet.index("static void SheetHintAmount("):sheet.index("static int AtelierValue(")]
 assert turn.index("ListsOnCard()==0") < turn.index("BookReaderPrefsSetTextValue(BookTextOption::Hints,amount)")

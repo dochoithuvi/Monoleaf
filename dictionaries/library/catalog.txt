@@ -7,7 +7,7 @@ family|English (WordNet 3.1)|Definitions, synonyms
 file|WordNet.dict|14665172|0cc1c3c217724c7a23ac42c0b2d4fda3f1414823e0d2a50402bdc7df32ad1127
 file|WordNet.idx|1658228|de4a96dfa3747ce811e7874c45daeb76568b5b9e956b0b9523731f362b56a6bd
 file|WordNet.ifo|237|a95fe3db51ddc7815f5e500421433fcd7eac4959da793bbdf77043772131a988
-family|Word hints in English|Short meanings above rare words, 35,336 words
-file|Word-Hints-English.hints|510964|acca4f0122e5d50b5fe4037b6fd9e672352578968c9c594f61432beb37091501
-family|Word hints in Vietnamese|Short meanings above rare words, 51,492 words
-file|Word-Hints-Vietnamese.hints|967700|aa45e4e09e14e6e40d57cd3bb64cb7b40160dbf916288d7dc4fb64080b1ab964
+family|Word hints in English|Short meanings above rare words, 52,058 words
+file|Word-Hints-English.hints|887338|33722eff22aa55c2fde23bd019131bcd7dc12a5bc56054643ed9371da3c00dc1
+family|Word hints in Vietnamese|Short meanings above rare words, 62,143 words
+file|Word-Hints-Vietnamese.hints|1107681|f27ad94b9546559f81eae18d9b4de4c3deacceb11cf81e0b49970928db602aca

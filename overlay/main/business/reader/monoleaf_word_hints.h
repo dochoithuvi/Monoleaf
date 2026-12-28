@@ -18,14 +18,14 @@
 
 namespace ml_hints {
 
-inline constexpr int kMostHints = 3;  // of the setting: 0 off, 1 few, 2 medium, 3 many
+inline constexpr int kMostHints = 4;  // of the setting: 0 off, 1 few, 2 medium, 3 many, 4 most
 inline constexpr size_t kHeaderBytes = 28, kBlockWords = 16;
 inline constexpr size_t kMaxFileBytes = 4 * 1024 * 1024;
 
 struct Hint {
     const char* text = nullptr;  // inside the list, ends with a zero byte
     uint32_t id = 0;             // the same for words with the same text
-    uint8_t rare = 0;            // 1 the rarest ... 3
+    uint8_t rare = 0;            // 1 the rarest ... 4
     bool name = false;           // also a name, as "grace"
 };
 
@@ -207,12 +207,18 @@ inline bool EnglishText(std::string_view text) {
 
 /** @brief The size of the letters of a hint over text of this line height: about half, of the sizes in the firmware. */
 constexpr int HintSize(int line_height) {
-    return line_height < 40 ? 18 : line_height < 62 ? 25 : 30;
+    return line_height < 54 ? 18 : line_height < 72 ? 23 : 30;
+}
+
+/** @brief The bold letters of that size, by the name the font has in the firmware. 18 is there in one weight only. */
+constexpr int HintFont(int line_height) {
+    const int size = HintSize(line_height);
+    return size == 18 ? size : size | 0x8000;
 }
 
 /** @brief What the line of a hint needs above the letters of the text, whose accents it may use a part of. */
 constexpr int HintRoom(int line_height) {
-    return HintSize(line_height) * 23 / 25;
+    return HintSize(line_height) + 2;
 }
 
 /** @brief The list for hints in this language (0 English, 1 Vietnamese), read from the card when it is not in memory.
