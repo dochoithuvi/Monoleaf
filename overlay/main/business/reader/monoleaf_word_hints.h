@@ -221,8 +221,27 @@ constexpr int HintRoom(int line_height) {
     return HintSize(line_height) + 2;
 }
 
-/** @brief The list for hints in this language (0 English, 1 Vietnamese), read from the card when it is not in memory.
- *  When only the other one is on the card, that one. Null: none. For a task that may read the card. */
+/** @brief File names of the lists by language (0 English, 1 Vietnamese, 2 Spanish), in the folder of the dictionaries. */
+inline constexpr const char* kListFiles[] = {"Word-Hints-English.hints", "Word-Hints-Vietnamese.hints", "Word-Hints-Spanish.hints"};
+inline constexpr int kLists = sizeof(kListFiles) / sizeof(kListFiles[0]);
+
+/** @brief The languages in the order they are tried in: the chosen one, then the others. */
+constexpr int InTurn(int chosen, int turn) {
+    return turn == 0 ? chosen : turn <= chosen ? turn - 1 : turn;
+}
+
+/** @brief The language the hints are in, with one bit for each list on the card. */
+constexpr int Shown(int chosen, unsigned on_card) {
+    for (int turn = 0; turn < kLists; ++turn) {
+        if ((on_card >> InTurn(chosen, turn) & 1u) != 0) {
+            return InTurn(chosen, turn);
+        }
+    }
+    return chosen;
+}
+
+/** @brief The list for hints in this language, read from the card when it is not in memory.
+ *  When it is not on the card, the first of the others. Null: none. For a task that may read the card. */
 std::shared_ptr<const List> UseList(int language);
 
 /** @brief Give the memory back. */
@@ -233,9 +252,5 @@ void LookForLists();
 
 /** @brief One bit for each language with a list, as LookForLists found them. */
 unsigned ListsOnCard();
-
-/** @brief File names of the lists by language, in the folder of the dictionaries. */
-inline constexpr const char* kListFiles[] = {"Word-Hints-English.hints", "Word-Hints-Vietnamese.hints"};
-inline constexpr int kLists = sizeof(kListFiles) / sizeof(kListFiles[0]);
 
 }  // namespace ml_hints

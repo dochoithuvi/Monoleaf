@@ -223,13 +223,14 @@ static void Dictionaries(const std::string& served){
 }
 // The published sets, read by the code of the device: common words of a book, and no more than a few reads for each.
 static void Published(const std::string& served){
-    sim::library=served;auto list=Sets("English-Vietnamese");assert(list.ok&&list.families.size()>=2&&list.used=="English-Vietnamese");
-    assert(list.families[0].set=="English-Vietnamese"&&list.families[1].set=="WordNet"&&list.installed[0]&&list.installed[1]);
-    for(const char* set:{"English-Vietnamese","WordNet"}){
+    sim::library=served;auto list=Sets("English-Vietnamese");assert(list.ok&&list.families.size()>=3&&list.used=="English-Vietnamese");
+    const char* const sets[]={"English-Vietnamese","English-Spanish","WordNet"};
+    for(int i=0;i<3;++i)assert(list.families[i].set==sets[i]&&list.installed[i]);
+    for(const char* set:sets){
         StarDict d;d.Use(StarDict::Find(DictionaryFolder(),nullptr,set));DictionaryEntry e;
         for(const char* w:{"house","Houses","went","better","children","running","happily","ephemeral","well-known","May","thought","women","told","leaves","sat","colour","ma'am"}){
             assert(d.Lookup(w,e)==DictionaryResult::kFound&&!e.text.empty()&&e.text.size()<=StarDict::kMaxTextBytes+5&&d.IndexReads()<=24);}
-        assert(d.Lookup("went",e)==DictionaryResult::kFound&&e.word=="went"&&e.text.size()>1000);  // with the entry of go
+        assert(d.Lookup("went",e)==DictionaryResult::kFound&&e.word=="went"&&e.text.size()>300);  // with the entry of go
         assert(d.Lookup("xqzzt",e)==DictionaryResult::kNoEntry&&d.Lookup("00-database-info",e)==DictionaryResult::kFound);
     }
     std::cout<<"PASS the published dictionaries\n";
@@ -275,7 +276,7 @@ int main(int,char** argv){
     std::cout<<"PASS Get fonts: list, checks, cancel, resume and replace\n";
     Dictionaries(argv[2]);
     // As if they had been downloaded: the same folder, only linked.
-    for(const auto& n:{"English-Vietnamese","WordNet"})for(const char* e:{".dict",".idx",".ifo"})assert(symlink((std::string(argv[3])+"/"+n+e).c_str(),(std::string(DictionaryFolder())+"/"+n+e).c_str())==0);
+    for(const auto& n:{"English-Vietnamese","English-Spanish","WordNet"})for(const char* e:{".dict",".idx",".ifo"})assert(symlink((std::string(argv[3])+"/"+n+e).c_str(),(std::string(DictionaryFolder())+"/"+n+e).c_str())==0);
     Published(argv[3]);
 }
 """

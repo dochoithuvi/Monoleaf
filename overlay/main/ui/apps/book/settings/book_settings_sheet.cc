@@ -656,9 +656,7 @@ static const char* SettingsPageTitle(int page) {
 
 // The language the hints are in: the chosen one, or the one that is on the card.
 static int HintLanguage() {
-    const int chosen = BookReaderPrefsTextValue(BookTextOption::HintLanguage);
-    const unsigned lists = ml_hints::ListsOnCard();
-    return lists == 0 || (lists >> chosen & 1) != 0 ? chosen : 1 - chosen;
+    return ml_hints::Shown(BookReaderPrefsTextValue(BookTextOption::HintLanguage), ml_hints::ListsOnCard());
 }
 
 static int TextValue(BookTextOption option) {
@@ -1809,8 +1807,9 @@ static void BuildSheetSettings(lv_obj_t* body) {
         const int amounts[] = {0, 1, 2, 3, 4};
         static_assert(std::size(amounts) == ml_hints::kMostHints + 1);
         SettingsRow(body, "Hints on a page", ml_hints::kMostHints + 1, HintAmounts(), SheetHintAmount, amounts, TextValue(BookTextOption::Hints));
-        const char* languages[] = {"English", "Vietnamese"};
-        const int values[] = {0, 1};
+        const char* languages[] = {"English", "Vietnamese", "Spanish"};
+        const int values[] = {0, 1, 2};
+        static_assert(std::size(languages) == ml_hints::kLists && std::size(values) == ml_hints::kLists);
         SettingsRow(body, "Hints in", ml_hints::kLists, languages, SheetHintLanguage, values, HintLanguage());
         const auto& session = Book_State().reader.session;
         const bool other = session && session->IsOpen() && !session->TakesHints();

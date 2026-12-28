@@ -92,7 +92,8 @@ std::shared_ptr<const Kept> Read(int language) {
 std::shared_ptr<const List> UseList(int language) try {
     language = std::clamp(language, 0, kLists - 1);
     std::lock_guard<std::mutex> lock(s_mutex);
-    for (const int one : {language, kLists - 1 - language}) {
+    for (int turn = 0; turn < kLists; ++turn) {
+        const int one = InTurn(language, turn);
         if (s_kept && s_language == one) {
             return {s_kept, &s_kept->list};
         }

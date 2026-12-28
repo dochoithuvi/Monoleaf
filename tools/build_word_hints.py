@@ -1,10 +1,13 @@
 """Build dictionaries/library/Word-Hints-*.hints: the short meanings that the reader writes above rare English words.
 
-Usage: build_word_hints.py <English-Vietnamese.dict> <wn3.1.dict.tar.gz> <wordfreq-3.1.1-py3-none-any.whl> <output folder>
+Usage: build_word_hints.py <English-Vietnamese.dict> <wn3.1.dict.tar.gz> <wordfreq-3.1.1-py3-none-any.whl> <eng-spa.tei>
+                           <wn-data-spa.tab> <wn-data-eng.tab> <output folder>
 
 - How common a word is: wordfreq 3.1.1 of Robyn Speer (data CC BY-SA 4.0).
 - Vietnamese: the first fitting meaning of the English-Vietnamese set of this library (CC BY-SA 4.0). Its .idx is next to it.
 - English: a more common word with the same or a wider meaning, else a short definition, from WordNet 3.1.
+- Spanish: what the English-Spanish dictionary of WikDict in FreeDict (from Wiktionary, CC BY-SA 4.0) and the Spanish WordNet
+  of the Multilingual Central Repository 3.0 (CC BY 3.0, wn-data-spa.tab of github.com/omwn/omw-data) have in common first.
 - Which part of speech a word mostly has, and which word an inflected form belongs to: WordNet 3.1.
 
 A list is read by business/reader/monoleaf_word_hints.h:
@@ -17,18 +20,21 @@ A list is read by business/reader/monoleaf_word_hints.h:
 from collections import defaultdict
 from pathlib import Path
 import gzip
+import hashlib
 import math
 import re
 import struct
 import sys
 import tarfile
+import unicodedata
+import xml.etree.ElementTree
 import zipfile
 
 BLOCK = 16
 KINDS = (("noun", "n"), ("verb", "v"), ("adj", "a"), ("adv", "r"))
 # A word is this rare when its Zipf frequency (10 to the power of it: times in a billion words) is below ...
 RARE = (2.75, 3.25, 3.75, 4.5)
-MOST_LETTERS = {"vi": 20, "en": 25}
+MOST_LETTERS = {"vi": 20, "en": 25, "es": 24}
 MOST_DEFINITION = 32
 
 
@@ -68,10 +74,10 @@ def unpack(raw: bytes):
     return read(0)[0]
 
 
-def frequencies(wheel: Path) -> dict:
+def frequencies(wheel: Path, language: str = "en") -> dict:
     """word -> times in a billion"""
     with zipfile.ZipFile(wheel) as archive:
-        packed = unpack(gzip.decompress(archive.read("wordfreq/data/large_en.msgpack.gz")))
+        packed = unpack(gzip.decompress(archive.read(f"wordfreq/data/large_{language}.msgpack.gz")))
     assert packed[0]["format"] == "cB"
     # List number i has the words with a frequency of -i centibels.
     return {word: 10 ** (9 - i / 100) for i, words in enumerate(packed[1:]) for word in words}
@@ -340,7 +346,149 @@ class English:
         return None
 
 
+def wikdict(source: Path):
+    """(word, part of speech, sounds, [(translations, definitions)]) of each entry of a dictionary of FreeDict, in its order"""
+    tei = "{http://www.tei-c.org/ns/1.0}"
+    for _, entry in xml.etree.ElementTree.iterparse(source):
+        if entry.tag != tei + "entry":
+            continue
+        senses = []
+        for sense in entry.findall(tei + "sense"):
+            texts = [" ".join((q.text or "").replace("\\", "").split()) for q in sense.findall(f"{tei}cit/{tei}quote")]
+            about = [" ".join((d.text or "").split()) for d in sense.iter(tei + "def")]
+            senses.append((list(dict.fromkeys(t for t in texts if t)), [a for a in about if a]))
+        yield (entry.findtext(f"{tei}form/{tei}orth"), entry.findtext(f"{tei}gramGrp/{tei}pos") or "",
+               [p.text for p in entry.iter(tei + "pron") if p.text], [s for s in senses if s[0]])
+        entry.clear()
+
+
+class Spanish:
+    """A translation is the better the more speaks for it: the first meanings in WordNet have it, it is among the first ones of
+    a meaning in WikDict, whose definition is like the one in WordNet, and it is a common Spanish word."""
+    KINDS = {"n": "n", "v": "v", "adj": "a", "adv": "r"}
+    RUDE = re.compile(r"\b(put[ao]s?|mierd\w*|coños?|foll\w+|jod\w+|pollas?|mari[ck]\w*|cabr[oó]n\w*|vergas?|chochos?|tet(a|as|ona)|"
+                      r"culos?|pendej\w*|zorras?|ching\w+|cag\w+|pinches?|conchas?|carajos?|bolleras?|sudacas?|pedos?|cacas?|"
+                      r"pis|rameras?|furcias?|huevas|negratas?)\b")
+    NO_END = set("a al de del en con por para que y o un una el la los las lo su como sin sobre".split())
+
+    def __init__(self, dictionary: Path, spanish: Path, english: Path, net: WordNet, often: dict):
+        self.net, self.often = net, often
+        self.words = defaultdict(lambda: defaultdict(list))  # word -> part of speech -> [(translations, definitions)]
+        for word, kind, _, senses in wikdict(dictionary):
+            if kind in self.KINDS:
+                self.words[word][self.KINDS[kind]] += senses
+        # The Spanish words have the numbers of WordNet 3.0. The meanings with the same words are the same in 3.1; when there
+        # are several of them, and as many as before, they are still in the same order.
+        names, before, now = defaultdict(set), defaultdict(list), defaultdict(list)
+        for number, what, text in self.lines(english):
+            if what == "lemma":
+                names[number].add(text.lower().replace("_", " "))
+        for number, words in sorted(names.items()):
+            before[number[-1].replace("s", "a"), frozenset(words)].append(number)
+        for sense, (words, _, _) in sorted(net.synsets.items()):
+            now[sense[0], frozenset(w.lower() for w in words)].append(sense)
+        same = {number: sense for key, numbers in before.items() if len(numbers) == len(now[key])
+                for number, sense in zip(numbers, now[key])}
+        self.synsets, self.used_as = defaultdict(list), defaultdict(set)  # used_as: Spanish word -> its parts of speech
+        count = 0
+        for number, what, text in self.lines(spanish):
+            if what.endswith("lemma"):
+                count += 1
+                self.used_as[text.replace("_", " ")].add(number[-1].replace("s", "a"))
+                if number in same:
+                    self.synsets[same[number]].append(text.replace("_", " "))
+        self.matched = (len(same), len(names), sum(len(x) for x in self.synsets.values()), count)
+
+    @staticmethod
+    def lines(source: Path):
+        for line in source.read_text(encoding="utf-8").splitlines():
+            fields = line.split("\t")
+            if not line.startswith("#") and len(fields) >= 3:
+                yield fields[0], fields[1], fields[-1].strip()
+
+    @staticmethod
+    def start(gloss: str) -> str:
+        return re.sub(r"\W+", " ", re.split(r'; "|"', gloss)[0]).strip().lower()
+
+    def common(self, text: str) -> float:
+        """How common a Spanish word is, 0 ... 1; the rarest word of several counts."""
+        parts = [p for p in re.findall(r"[^\W\d_]+", text.lower()) if len(p) > 2] or [text.lower()]
+        return min(max(math.log10(self.often.get(p, 1)) - 1, 0) for p in parts) / 4
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+
+    def usable(self, text: str) -> bool:
+        parts = text.lower().split()
+        return (1 < len(text) <= MOST_LETTERS["es"] and len(parts) <= 4 and not re.search(r"[\d()\[\]{}<>|/=;:*]", text)
+                and text[-1] not in ".-" and text[0] != "-" and not self.RUDE.search(text.lower())
+                and parts[-1] not in self.NO_END)
+
+    def senses(self, word: str, kind: str) -> list:
+        return [s for s in self.net.uses.get(word, {}).get(kind, []) if word in self.net.synsets[s][0]]  # not the name
+
+    def votes(self, word: str, kind: str) -> dict:
+        """Spanish word -> how much the Spanish WordNet speaks for it"""
+        out = defaultdict(float)
+        for sense, share in zip(self.senses(word, kind), (2.0, 1.2, 0.6, 0.3)):
+            for text in self.synsets.get(sense, []):
+                out[text] = max(out[text], share)
+        return out
+
+    def usual(self, word: str, kind: str, texts: list, definitions: list) -> float:
+        """How usual this meaning is. WikDict has them by the alphabet."""
+        said = set(re.findall(r"[a-z]{4,}", " ".join(definitions).lower()))
+        alike = 0
+        for sense, share in zip(self.senses(word, kind), (1.0, 0.5, 0.3, 0.2)):
+            about = set(re.findall(r"[a-z]{4,}", self.start(self.net.synsets[sense][2])))
+            alike = max(alike, share * len(said & about) / max(3, min(len(said), len(about))))
+        return 1.5 * alike + 0.2 * min(len(definitions), 4) + 0.08 * min(len(texts), 6)
+
+    def hint(self, word: str, kind: str):
+        if any(re.search(r"\b(obscene|vulgar|offensive|slurs?|disparaging|derogatory)\b", self.net.synsets[s][2])
+               for s in self.senses(word, kind)[:2]):
+            return None
+        score, sense_of = self.votes(word, kind), {}
+        for order, (texts, definitions) in enumerate(self.words.get(word, {}).get(kind, [])):
+            if any(re.search(r"\b(vulgar|slurs?|offensive|penis|vagina|sexual intercourse)\b", d) for d in definitions):
+                continue
+            usual = self.usual(word, kind, texts, definitions)
+            for place, text in enumerate(texts):
+                worth = 1.5 + usual - min(place, 5) * 0.25
+                if text not in sense_of or worth > sense_of[text][0]:
+                    sense_of[text] = (worth, order)
+        def other_kind(text):  # "alegría" is no meaning of an adjective
+            return text in self.used_as and kind not in self.used_as[text]
+
+        known = {t: w + score.get(t, 0) - other_kind(t) for t, (w, _) in sense_of.items() if self.usable(t)}
+        # The Spanish WordNet was made with programs in part: alone it counts only for words that the dictionary lacks.
+        rated = sorted(((worth + 2.4 * self.common(t) - 0.4 * t.count(" "), t) for t, worth in (known or score).items()
+                        if self.usable(t) and (known or self.common(t) > 0)), reverse=True)
+        if not rated or rated[0][0] < 1.2:
+            return None
+        best = rated[0][1]
+        if self.plain(best) == word:
+            return None  # the reader knows it
+        # A second word of the same meaning makes it clearer when both are short.
+        for worth, text in rated[1:4] if known else ():
+            if worth > rated[0][0] * 0.6 and len(best) + len(text) + 2 <= 18 and text[:4].lower() != best[:4].lower() and \
+                    sense_of[text][1] == sense_of[best][1]:
+                return f"{best}, {text}"
+        return best
+
+
 CREDITS = {
+    "es": "English-Spanish word hints for Monoleaf, made with tools/build_word_hints.py of "
+          "https://github.com/dochoithuvi/Monoleaf. Licence: Creative Commons Attribution-ShareAlike 4.0 International "
+          "(https://creativecommons.org/licenses/by-sa/4.0/), without any warranty.\n\n"
+          "Meanings, chosen and shortened, from two sources. First, the English-Spanish FreeDict+WikDict dictionary, Copyright "
+          "(C) 2014-2026 Karl Bartel (WikDict, http://www.wikdict.com/), Copyright (C) 2002-2026 Wiktionary contributors "
+          "(https://www.wiktionary.org/, through DBnary, http://kaiko.getalp.org/about-dbnary/), CC BY-SA 4.0. Second, the "
+          "Spanish WordNet of the Multilingual Central Repository 3.0 (http://adimen.si.ehu.es/web/MCR/), CC BY 3.0 "
+          "(https://creativecommons.org/licenses/by/3.0/): Aitor Gonzalez-Agirre, Egoitz Laparra and German Rigau, "
+          "Multilingual Central Repository version 3.0, GWC 2012; as in the Open Multilingual Wordnet "
+          "(https://github.com/omwn/omw-data).\n\n",
     "vi": "English-Vietnamese word hints for Monoleaf, made with tools/build_word_hints.py of "
           "https://github.com/dochoithuvi/Monoleaf. Licence: Creative Commons Attribution-ShareAlike 4.0 International "
           "(https://creativecommons.org/licenses/by-sa/4.0/), without any warranty.\n\n"
@@ -386,9 +534,11 @@ def pack(entries: dict, about: str) -> bytes:
     return b"MLHINTS1" + numbers + struct.pack("<I", total) + body
 
 
-def lists(dictionary: Path, princeton: Path, wheel: Path) -> dict:
+def lists(dictionary: Path, princeton: Path, wheel: Path, tei: Path, spanish_net: Path, english_net: Path) -> dict:
     """language -> {word: (text, how rare)}"""
     often, net, viet = frequencies(wheel), WordNet(princeton), vietnamese(dictionary)
+    spanish = Spanish(tei, spanish_net, english_net, net, frequencies(wheel, "es"))
+    print("Meanings of WordNet 3.0 found in 3.1: %d of %d; with them Spanish words: %d of %d" % spanish.matched)
     simple = re.compile(r"[a-z]+(?:['-][a-z]+)*\Z")
     forms = defaultdict(dict)  # form -> part of speech -> word
     for form in often:
@@ -426,13 +576,21 @@ def lists(dictionary: Path, princeton: Path, wheel: Path) -> dict:
                     return found
         return None
 
-    out = {"vi": {}, "en": {}}
-    candidates = {w for w in set(net.uses) | set(viet) | set(forms) if simple.match(w) and 3 <= len(w) <= 24 and w in often}
+    def spanish_hint(word, kinds):
+        for kind in kinds:
+            found = spanish.hint(word, kind)
+            if found:
+                return found
+        return None
+
+    out = {"vi": {}, "en": {}, "es": {}}
+    candidates = {w for w in set(net.uses) | set(viet) | set(spanish.words) | set(forms) if simple.match(w) and 3 <= len(w) <= 24 and w in often}
     for word in candidates:
         own_kinds = net.kinds(word)
         bases = forms.get(word, {})
-        for language, hint in (("vi", viet_hint), ("en", english_hint)):
-            known = [k for k in dict.fromkeys(k for k, _ in viet.get(word, []) if k)] if language == "vi" else []
+        for language, hint in (("vi", viet_hint), ("en", english_hint), ("es", spanish_hint)):
+            known = [k for k in dict.fromkeys(k for k, _ in viet.get(word, []) if k)] if language == "vi" else \
+                list(spanish.words.get(word, ())) if language == "es" else []
             text = None
             # "reeling" is mostly "reel" and only then a word of its own.
             verb_form = bases.get("v") if re.search(r"(ed|ing)$", word) or word in net.exceptions else None
@@ -457,23 +615,38 @@ def lists(dictionary: Path, princeton: Path, wheel: Path) -> dict:
             if level == 9:
                 continue
             name = word in net.names
-            if name and not net.common(word) and language == "en":
+            if name and not net.common(word) and language != "vi":
                 continue
             out[language][word] = (text, level | (0x80 if name else 0))
     return out
 
 
-def main(dictionary: Path, princeton: Path, wheel: Path, folder: Path):
+def catalog(path: Path, lines: list, before: str = ""):
+    """Put the lines of one set, the first of them "family|name|note", in place of those that the catalogue has for it."""
+    old = path.read_text(encoding="utf-8").splitlines()
+    name = "|".join(lines[0].split("|")[:2]) + "|"
+    begin = next((i for i, line in enumerate(old) if line.startswith(name)), None)
+    if begin is None:
+        begin = end = next((i for i, line in enumerate(old) if before and line.startswith(before)), len(old))
+    else:
+        end = next((i for i in range(begin + 1, len(old)) if old[i].startswith("family|")), len(old))
+    path.write_text("\n".join(old[:begin] + lines + old[end:]) + "\n", encoding="utf-8")
+
+
+def main(dictionary: Path, princeton: Path, wheel: Path, tei: Path, spanish_net: Path, english_net: Path, folder: Path):
     folder.mkdir(parents=True, exist_ok=True)
-    for language, entries in lists(dictionary, princeton, wheel).items():
+    for language, entries in lists(dictionary, princeton, wheel, tei, spanish_net, english_net).items():
         about = CREDITS[language] + SOURCES
         data = pack(entries, about)
-        name = {"vi": "Word-Hints-Vietnamese", "en": "Word-Hints-English"}[language]
+        name = {"vi": "Word-Hints-Vietnamese", "en": "Word-Hints-English", "es": "Word-Hints-Spanish"}[language]
         (folder / f"{name}.hints").write_bytes(data)
         (folder / f"{name}-LICENSE.txt").write_text(about + "\n", encoding="utf-8")
+        if (folder / "catalog.txt").exists():
+            catalog(folder / "catalog.txt", [f"family|Word hints in {name[11:]}|Short meanings above rare words, {len(entries):,} words",
+                                             f"file|{name}.hints|{len(data)}|{hashlib.sha256(data).hexdigest()}"])
         by_level = [sum(1 for _, r in entries.values() if r & 0x7F == i) for i in range(1, len(RARE) + 1)]
         print(f"{name}: {len(entries)} words {by_level}, {len(data)} bytes")
 
 
 if __name__ == "__main__":
-    main(*(Path(a) for a in sys.argv[1:5]))
+    main(*(Path(a) for a in sys.argv[1:8]))

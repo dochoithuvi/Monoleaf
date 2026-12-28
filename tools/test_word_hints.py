@@ -194,8 +194,16 @@ int main(int,char** argv){
     DropList();memory=false;assert(!UseList(0)&&!UseList(1));memory=true;assert(!UseList(0));LookForLists();assert(Has(0,"gaunt"));
     DropList();fs::resize_file(en,fs::file_size(en)-1);LookForLists();assert(Has(0,"only")&&!Has(0,"gaunt"));
     DropList();fs::resize_file(en,10);fs::resize_file(vi,kMaxFileBytes+1);LookForLists();assert(!UseList(0));
+    // Three languages: without the chosen one the first of the others, the same that the settings show as chosen.
+    for(int chosen=0;chosen<kLists;++chosen)for(unsigned there=0;there<1u<<kLists;++there){
+        for(int i=0;i<kLists;++i){fs::remove(folder+"/"+kListFiles[i]);if(there>>i&1)fs::copy_file(i==chosen?good:other,folder+"/"+kListFiles[i]);}
+        DropList();LookForLists();assert(ListsOnCard()==there);const int shown=Shown(chosen,there);
+        assert((shown==chosen)==(there==0||(there>>chosen&1)!=0)&&shown>=0&&shown<kLists&&(there==0||(there>>shown&1)!=0));
+        assert(Has(chosen,"gaunt")==(shown==chosen&&there!=0)&&Has(chosen,"only")==(shown!=chosen));
+        allocations=0;UseList(chosen);assert(allocations==0);}
+    for(int i=0;i<kLists;++i)fs::remove(folder+"/"+kListFiles[i]);
     // Several tasks at once.
-    fs::remove(en);fs::remove(vi);fs::copy_file(good,en);fs::copy_file(other,vi);LookForLists();
+    fs::copy_file(good,en);fs::copy_file(other,vi);DropList();LookForLists();
     std::vector<std::thread> tasks;for(int i=0;i<4;++i)tasks.emplace_back([i]{for(int k=0;k<40;++k){const int l=(i+k)%2;assert(Has(l,l?"only":"gaunt"));if(k%7==0)LookForLists();if(k%11==0)DropList();}});
     for(auto& t:tasks)t.join();
     std::cout<<"PASS word hints: the lists on the card\n";
@@ -248,8 +256,31 @@ session = (reader / "book_session.cc").read_text()
 assert re.search(r"if \(const int room = HintRoom\(\)\) \{\s*h = h \* 131u \+ 0x484E5431u;", session), "the kept pages of a book do not know about the hints"
 # The names of the lists are the same for the builder, the reader and the download page.
 builder = (root / "tools/build_word_hints.py").read_text()
-for name in ("Word-Hints-English", "Word-Hints-Vietnamese"):
+names = ("Word-Hints-English", "Word-Hints-Vietnamese", "Word-Hints-Spanish")
+assert f'"hint_language", 0, 0, {len(names) - 1})' in config, "the last language of hints is not kept"
+for name in names:
     assert f'"{name}.hints"' in hints_h and f'"{name}"' in builder, name
+
+# The builder. A definition is cut only where the rest says enough.
+from build_word_hints import English, Spanish  # noqa: E402
+for gloss, kind, short in (("a small shallow dish for holding a cup at the table", "n", "small shallow dish"), ("having no hair; bare", "a", "having no hair"),
+                           ("(usually followed by `of') a very large quantity of", "n", None)):
+    assert English.shorter(gloss, kind) == short, (gloss, English.shorter(gloss, kind))
+
+
+class Net:  # one adjective, one meaning
+    uses = {"bleak": {"a": ["s"]}, "puma": {"n": ["p"]}, "rude": {"a": ["r"]}}
+    synsets = {"s": (["bleak"], [], "offering little or no hope"), "p": (["puma"], [], "large American feline"),
+               "r": (["rude"], [], "an obscene word")}
+
+
+spanish = Spanish.__new__(Spanish)
+spanish.net, spanish.often = Net(), {"desolado": 1000, "sombrío": 2000, "alegría": 90000, "puma": 500, "león": 9000}
+spanish.synsets, spanish.used_as = {"s": ["sombrío"]}, {"alegría": {"n"}, "sombrío": {"a"}}
+spanish.words = {"bleak": {"a": [(["alegría"], ["cheerless"]), (["desolado", "de", "sombrío"], ["without hope", "bare"])]},
+                 "puma": {"n": [(["puma"], ["large feline"])]}, "rude": {"a": [(["grosero"], ["bad"])]}}
+assert spanish.hint("bleak", "a") == "sombrío, desolado"
+assert spanish.hint("puma", "n") is None and spanish.hint("rude", "a") is None and spanish.hint("nothing", "n") is None
 
 with tempfile.TemporaryDirectory() as folder:
     folder = Path(folder)

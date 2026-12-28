@@ -1,0 +1,7 @@
+English-Spanish word hints for Monoleaf, made with tools/build_word_hints.py of https://github.com/dochoithuvi/Monoleaf. Licence: Creative Commons Attribution-ShareAlike 4.0 International (https://creativecommons.org/licenses/by-sa/4.0/), without any warranty.
+
+Meanings, chosen and shortened, from two sources. First, the English-Spanish FreeDict+WikDict dictionary, Copyright (C) 2014-2026 Karl Bartel (WikDict, http://www.wikdict.com/), Copyright (C) 2002-2026 Wiktionary contributors (https://www.wiktionary.org/, through DBnary, http://kaiko.getalp.org/about-dbnary/), CC BY-SA 4.0. Second, the Spanish WordNet of the Multilingual Central Repository 3.0 (http://adimen.si.ehu.es/web/MCR/), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/): Aitor Gonzalez-Agirre, Egoitz Laparra and German Rigau, Multilingual Central Repository version 3.0, GWC 2012; as in the Open Multilingual Wordnet (https://github.com/omwn/omw-data).
+
+Forms, parts of speech and the usual meaning of a word: WordNet 3.1, Copyright 2011 by Princeton University (https://wordnet.princeton.edu/license-and-commercial-use).
+
+How common a word is: wordfreq 3.1.1 by Robyn Speer (https://github.com/rspeer/wordfreq), data under CC BY-SA 4.0, from many sources, among them Google Books Ngrams (http://books.google.com/ngrams), Wikipedia, the Leeds Internet Corpus, ParaCrawl, OpenSubtitles (http://www.opensubtitles.org/) through OPUS, and the freely available word lists SUBTLEX by Marc Brysbaert et al. (http://crr.ugent.be/programs-data/subtitle-frequencies).

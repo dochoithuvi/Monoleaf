@@ -375,7 +375,7 @@ enum class BookTextOption {
     MarginRight,      // 右边距
     Weight,           // Monoleaf: thickness of the letters, 0..kReaderWeightMax
     Hints,            // Monoleaf: short meanings above rare words, 0 (off)..ml_hints::kMostHints
-    HintLanguage,     // Monoleaf: of these meanings, 0 English, 1 Vietnamese
+    HintLanguage,     // Monoleaf: of these meanings, 0 English, 1 Vietnamese, 2 Spanish
     Count,            // 参数数量
 };
 
