@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.8.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.7)**
+> **Updating to [Monoleaf 1.8.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.9)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -50,7 +50,7 @@ If you had already chosen a Home before 1.7.5, the page does not appear. Leaving
 | Library | Books and audiobooks with cover thumbnails, or books as a plain list of titles, authors and progress (Settings → Home & library → Library view). |
 | One book | Optional Home and Library style: the time and reading streak, one large cover with the pages still to read beside it, and nine covers to a Library page. Choose it at the first start or in Settings → Home & library. |
 | Audiobooks | Local MP3 files, one folder for each book (`Author/Book` works too), with the cover from the MP3 file or a picture in the folder, seeking, 15 s back and 30 s ahead, 0.75× to 2× speed, sleep timer and resume. |
-| Sleep | Calendar date, reading summary, current book and progress. |
+| Sleep | Calendar date, reading summary, current book and progress. Or the cover of the book you are reading, or your own picture (JPG or PNG): **Settings → Display → Sleep screen**. |
 | Import | USB or Wi-Fi transfer, microSD scan, and OPDS catalogs (Project Gutenberg and Unglue.it by default). |
 | Sync | KOReader-compatible reading-position sync. |
 
@@ -121,6 +121,8 @@ Only the reading position is synced, not books or settings. With a CrossPoint Sy
 
 | Version | Highlights |
 | --- | --- |
+| [1.8.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.9) | A choice in Settings keeps its outline when another one is chosen, and the page of pictures shows all its small pictures first. |
+| [1.8.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.8) | A sleep screen of your choice: Monoleaf, the cover of your book or your own picture, over the whole screen; arrows between pictures; a renamed or moved book keeps its place. |
 | [1.8.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.7) | New English word hints for about 7,300 words of stories, in the form of the word; a new book is no longer read to its end before the first page; less waiting in Aa and Library. |
 | [1.8.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.6) | An English–Spanish dictionary and word hints in Spanish, a line that ties each hint to its word, Few, Medium or Most of them, and about 1,250 common words added to English–Vietnamese. |
 | [1.8.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.5) | Fixes a freeze of 1.8.4 after a change of font or layout, adds short meanings above the rare words of English books, and draws less when you try another font. |
