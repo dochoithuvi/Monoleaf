@@ -71,6 +71,7 @@ static void MlActivityRecent(std::vector<std::string>&){}
 struct RecentCoverResult;
 static void ReadRecentCover(const std::string&,const struct ::stat&,bool,size_t,int64_t,uint32_t,RecentCoverResult&);
 ''' + chunk("static void RecentCoverFrame(", "/* ---------- Điều hướng") \
+    + chunk("static std::atomic<bool> s_covers_paused{false};", "static std::string s_pending_hero;") \
     + chunk("struct CoverResult {", "// The saved cover file beside the book") \
     + chunk("static bool HeroMatches(", "static void FreeCoverImage(") \
     + chunk("static bool ShowCachedHero() {", "// At power-on the cover is often decoded") \
@@ -144,6 +145,11 @@ int main(){
     Leave();s_kept_recents=decltype(s_kept_recents){};Home();
     {auto running=std::move(tasks);tasks.clear();for(auto& f:running)f();}
     Leave();Run();Home();assert(Shown(s.recent_covers[0])==33);Run();
+    // A book opens while the covers of the one before it are still being loaded: they stop, and the next page asks again.
+    style=HomeStyle::Minimal;s_kept_recents=decltype(s_kept_recents){};Leave();WarmRecentCovers("e");assert(tasks.size()==1);
+    decodes=0;HomeMinimal_PauseCovers();Run();assert(decodes==0);WarmRecentCovers("e");Run();assert(decodes==0);
+    s_covers_paused=false;WarmRecentCovers("e");{const CoverPause pause;assert(!pause.Hit());HomeMinimal_PauseCovers();s_covers_paused=false;assert(pause.Hit());}
+    Run();assert(decodes==3);
     // The other styles have no recent covers: nothing is read for them.
     Leave();style=HomeStyle::OneBook;s_kept_recents=decltype(s_kept_recents){};WarmRecentCovers("e");assert(tasks.empty());
     // The store keeps the newest, once per book.

@@ -11,7 +11,15 @@ home = (ROOT / "ui/home/home_minimal.cc").read_text()
 request = home[home.index("static void RequestHero("):home.index("void HomeMinimal_PrewarmCover(")]
 jobs = (ROOT / "business/reader/monoleaf_epub_jobs.cc").read_text()
 library = (ROOT / "ui/home/monoleaf_library.cc").read_text()
-assert "epub.DecodeCoverImageToL8(max_w,max_h,result->image)" in request
+assert "epub.DecodeCoverImageToL8(max_w,max_h,result->image,&s_covers_paused)" in request
+# A book that opens ends the decode, and that is not remembered as a cover that cannot be read.
+assert "else if(!pause.Hit()){\n                                MlCoverMemoNoteFailed(" in request
+opening = (ROOT / "ui/apps/book/reader/book_open_worker.cc").read_text()
+opening = opening[opening.index("void QueueReaderOpen() {"):]
+assert opening.index("HomeMinimal_PauseCovers();") < opening.index("HoldOpeningPicture(")
+for again in ("void HomeMinimal_PrewarmCover(", "void HomeMinimal_Build("):
+    body = home[home.index(again):]
+    assert "s_covers_paused.store(false);" in body[:body.index(";", body.index(";") + 1) + 1], again
 assert "if(gen==s_cover_gen.load())SaveBookCoverSidecarFromL8" in request
 assert "options.generation=&s_cover_epoch;" in library and "options.abort=&job.control->abort;" in library
 assert "EpubCoverGenerationChanged(options)" in jobs
@@ -95,7 +103,7 @@ assert "s.cover_retry_us=result->final?INT64_MAX:" in apply, "no timer retries f
 
 # 1.6.2: a saved cover is posted before the book is opened for its title and author, and the text that comes later
 # reaches the screen and the cached cover.
-later = request.index("if(details_later)LoadHeroDetails(path,mount);")
+later = request.index("if(details_later&&!pause.Hit())LoadHeroDetails(path,mount);")
 assert request.index("ScreenLvAsync(ApplyCover,raw)") < later
 assert "details_later=info.format==BookFormat::kEpub&&author.empty()&&!result->image.empty();" in request
 details = home[home.index("struct HeroDetails {"):home.index("// Warm the next Home/standby after the reader")]

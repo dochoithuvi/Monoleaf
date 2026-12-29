@@ -1210,7 +1210,8 @@ void LvAdapterEpdiy::PrepareWallpaperOverlay() {
     if (!powering_off_) {
         KeepWakeFrame();
     }
-    if (WallpaperFrame_HasBase() || (!Wallpaper_IsOverlay(true) && !Wallpaper_IsOverlay(false))) {
+    const bool sleep_overlay = Wallpaper_HasStandbySelection() && Wallpaper_IsOverlay(true);
+    if (WallpaperFrame_HasBase() || (!sleep_overlay && !Wallpaper_IsOverlay(false))) {
         return;
     }
     const bool deferred = s_defer_standby_commit.exchange(true);

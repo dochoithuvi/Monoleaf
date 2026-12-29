@@ -20,6 +20,17 @@ assert power.index("UiPinPowerOffCover(") < power.index(": power_hw_prepare_powe
 assert "HomeMinimal_AttachPoweredOffCover(cover, path" in standby
 assert "HomeMinimal_ClearStandbyCover();" in standby
 
+# The reader waits for the record of a new book, so the book is not read to its end for it.
+prepare = sd[sd.index("bool SdDataPrepareBookRecord("):]
+prepare = prepare[:prepare.index("\n}\n")]
+assert "{SdDataNewBookKey(), relative, fingerprint, size, source_stat.st_mtime, {}}" in prepare
+assert prepare.count("SdDataFullFingerprint(") == 1
+worker = (root / "overlay/main/ui/apps/book/reader/book_open_worker.cc").read_text()
+later = worker[worker.index("static void RunPostOpenWork() {"):]
+assert later.index("SaveCoverOfOpenBook(") < later.index("CompleteRecordLater();")
+opening = worker[worker.index("void OpenBookWorker("):worker.index("void QueueReaderOpen() {")]
+assert "SaveBookCoverSidecar" not in opening and "SaveEpubCoverSidecar" not in opening
+
 def chunk(text, first, last):
     return text[text.index(first):text.index(last, text.index(first))]
 
@@ -33,6 +44,7 @@ source = r'''
 #include <dirent.h>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -41,6 +53,7 @@ source = r'''
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 namespace fs=std::filesystem;
 static std::string books,state;
 #define SD_PATH_BOOKS books.c_str()
@@ -49,6 +62,9 @@ static std::string books,state;
 #define ESP_LOGW(...)
 static std::mutex s_book_records;
 static bool quiescing=false;
+static unsigned card=1;
+static unsigned SdAccessMountGeneration(){return card;}
+static int64_t esp_timer_get_time(){return 0;}
 struct SdAccessTransaction { explicit operator bool() const{return !quiescing;} };
 static bool SdAccessIsQuiescing(){return quiescing;}
 static const char* kReadingSuffixes[]={".pos",".bmk"};
@@ -71,22 +87,30 @@ struct SdBookRecord {
 static constexpr char kSdBookProgressFile[]="/reading.pos";
 static void vTaskDelay(int){}
 static bool SdDataEnsureParent(const std::string& path){std::error_code ec;fs::create_directories(fs::path(path).parent_path(),ec);return !ec;}
-static bool SdDataRecoverMovedBookRecord(const char*,std::string&,bool=false);
+bool SdDataRecoverMovedBookRecord(const char*,std::string&,bool=false);
+static void SdDataNoteSize(uint64_t);
+static void SdDataNoteDigest(const SdBookRecord&);
+static unsigned records_read=0;
 static bool SdDataWriteBookMetadata(const std::string& dir,const SdBookRecord& r){
+    SdDataNoteSize(r.file_size);
+    SdDataNoteDigest(r);
     std::ofstream out(dir+"/meta");
     out<<std::quoted(r.key)<<' '<<std::quoted(r.relative_path)<<' '<<std::quoted(r.fingerprint)
        <<' '<<r.file_size<<' '<<r.mtime<<' '<<std::quoted(r.full_fingerprint);
     return bool(out);
 }
 static SdBookRecordStatus SdDataReadBookRecord(const std::string& dir,SdBookRecord& r){
+    ++records_read;
     std::ifstream in(dir+"/meta");
     if(!in)return SdBookRecordStatus::Missing;
     return (in>>std::quoted(r.key)>>std::quoted(r.relative_path)>>std::quoted(r.fingerprint)
            >>r.file_size>>r.mtime>>std::quoted(r.full_fingerprint))?SdBookRecordStatus::Ok:SdBookRecordStatus::Invalid;
 }
-''' + chunk(sd, "static bool SdDataExists(", "static bool SdDataEnds(") + chunk(sd,"static bool SdDataRelative(","static std::string SdDataHex(") + chunk(sd,"static std::string SdDataRecordDirectory(","static std::string SdDataRecordFile(") + chunk(sd,"static bool SdDataIsCover(","static const char* SdDataBookRoot(") + chunk(sd,"static std::string SdDataStoredPath(","static bool SdDataEnsureParent(") + chunk(sd,"static std::string SdDataBookFingerprint(","// Full verification") + r'''
+''' + chunk(sd,"struct SdDataKnownSizes {","static bool SdDataExists(") + chunk(sd, "static bool SdDataExists(", "static bool SdDataEnds(") + chunk(sd,"static bool SdDataRelative(","static std::string SdDataHex(") + chunk(sd,"static std::string SdDataRecordDirectory(","static std::string SdDataRecordFile(") + chunk(sd,"static bool SdDataIsCover(","static const char* SdDataBookRoot(") + chunk(sd,"static std::string SdDataStoredPath(","static bool SdDataEnsureParent(") + chunk(sd,"static std::string SdDataBookFingerprint(","// Full verification") + r'''
 // Host stub verifies all content; firmware uses streaming SHA-256.
-static std::string SdDataFullFingerprint(const char* path,uint64_t size){
+static unsigned full_reads=0;
+static std::string SdDataFullFingerprint(const char* path,uint64_t size,const std::function<bool()>& stop={}){
+    ++full_reads;if(stop&&stop())return {};
     if(size<=3072||size>8*1024*1024||quiescing)return {};
     std::ifstream f(path,std::ios::binary);
     std::string bytes((std::istreambuf_iterator<char>(f)),{});
@@ -102,6 +126,7 @@ static std::string Read(const std::string& path){
     return std::string(std::istreambuf_iterator<char>(in),{});
 }
 static std::string Book(const std::string& rel){return books+"/"+rel;}
+static bool IsNew(const std::string& rel){return SdDataBookIsNew(Book(rel).c_str());}
 static std::string Record(const std::string& rel){return SdDataRecordDirectory(rel,SdDataKey(rel));}
 static void MakeOld(const std::string& rel,const std::string& content,bool keep=false){
     Write(Book(rel),content);
@@ -120,7 +145,7 @@ static void Reset(const std::string& base){
     fs::create_directories(books);fs::create_directories(state);
 }
 struct lv_obj_t{};
-struct RasterImage{int id;};
+struct RasterImage{int id;int width=0,height=0;};
 struct Hero{std::string path;unsigned mount=0;std::shared_ptr<RasterImage> image;std::string title,author;};
 static Hero s_hero;
 static unsigned mount_generation=0;
@@ -136,7 +161,18 @@ static std::string small_path;static std::shared_ptr<RasterImage> small;
 static std::string known_title,known_author;
 static std::string TitleFromPath(const char* path){return std::string("file ")+path;}
 static std::string KnownTitle(const std::string& path,std::string* author){*author=known_author;return known_title.empty()?TitleFromPath(path.c_str()):known_title;}
-static bool AttachHeroImage(lv_obj_t*,const std::shared_ptr<RasterImage>& p,int,int){
+static std::string home_book;static std::string LatestPath(){return home_book;}
+static bool enlarged=false;
+// 1.8.8: the sleep cover fills the panel when it is of a shape close to it; the real rules are in test_picture_copy.py.
+static bool MlFillsFrame(int w,int h,int max_w,int max_h){
+    if(w<=0||h<=0||max_w<=0||max_h<=0)return false;
+    const int64_t wide=int64_t(w)*max_h,tall=int64_t(h)*max_w;
+    return wide>=tall?(wide-tall)*1000<=130*2*wide:(tall-wide)*1000<=130*2*tall;}
+static bool fill_fails=false;
+static bool MlFitToScreen(const RasterImage& source,int max_w,int max_h,RasterImage& out){
+    if(fill_fails)return false;out=source;out.id=source.id+1000;out.width=max_w;out.height=max_h;return true;}
+static bool AttachHeroImage(lv_obj_t*,const std::shared_ptr<RasterImage>& p,int,int,bool enlarge=false){
+    enlarged=enlarge;
     attached=p;return bool(p);
 }
 ''' + chunk(home,"struct CoverPin {","static bool HeroMatches(") + r'''
@@ -202,6 +238,90 @@ int main(int argc,char** argv){
     assert(SdDataWriteBookMetadata(Record("a/old.epub"),verified));
     auto collision=big;collision[2000]='x';Write(Book("b/new.epub"),collision);
     assert(!SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true));
+    // What an open looks at: the records of other names only when one of them is of a book of this length.
+    Reset(base);++card;MakeOld("a/old.epub",content);MakeOld("a/other.epub","small");Write(Book("b/new.epub"),std::string(5000,'n'));
+    records_read=0;assert(!SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true)&&records_read==2);
+    ++card;SdDataLearnBookSizes();assert(s_known_sizes.whole&&s_known_sizes.sizes.size()==2);
+    records_read=0;SdDataLearnBookSizes();assert(records_read==0);  // once for a card
+    assert(!SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true)&&records_read==0);
+    // The length of a record written since counts too, and a record of this length is still found.
+    MakeOld("c/later.epub",std::string(5000,'n'));
+    assert(SdDataReadBookRecord(Record("c/later.epub"),verified)==SdBookRecordStatus::Ok);
+    verified.full_fingerprint=SdDataFullFingerprint(Book("b/new.epub").c_str(),5000);
+    assert(SdDataWriteBookMetadata(Record("c/later.epub"),verified));
+    assert(SdDataRecoverMovedBookRecord(Book("b/new.epub").c_str(),former,true)&&former==Book("c/later.epub"));
+    // Another card: nothing is known about it, so everything is looked at again.
+    ++card;assert(!SdDataNoRecordOfSize(1));SdDataLearnBookSizes();assert(SdDataNoRecordOfSize(1));
+    quiescing=true;++card;SdDataLearnBookSizes();assert(!SdDataNoRecordOfSize(1));quiescing=false;
+
+    // The digest of the whole file comes after the open, and only for the file and the record that were read.
+    Reset(base);++card;MakeOld("a/first.epub",content,true);
+    const auto complete=[&](const std::function<bool()>& stop){return SdDataCompleteBookRecord(Book("a/first.epub").c_str(),stop);};
+    const auto digest=[&]{SdBookRecord r;assert(SdDataReadBookRecord(Record("a/first.epub"),r)==SdBookRecordStatus::Ok);return r.full_fingerprint;};
+    assert(!complete({})&&digest().empty());  // the date of the file is not the one of the record
+    const auto date=[&]{struct stat st{};assert(!::stat(Book("a/first.epub").c_str(),&st));
+        SdBookRecord r;SdDataReadBookRecord(Record("a/first.epub"),r);r.mtime=st.st_mtime;assert(SdDataWriteBookMetadata(Record("a/first.epub"),r));};
+    date();
+    assert(!complete([]{return true;})&&digest().empty());  // the book was left
+    // Meanwhile the record changed: it stays as it is.
+    assert(!complete([&]{SdBookRecord r;SdDataReadBookRecord(Record("a/first.epub"),r);r.key="another";
+        return !SdDataWriteBookMetadata(Record("a/first.epub"),r);})&&digest().empty());
+    assert(complete([]{return false;})&&digest()==SdDataFullFingerprint(Book("a/first.epub").c_str(),content.size()));
+    assert(Read(Record("a/first.epub")+"/reading.pos")=="progress");
+    full_reads=0;assert(complete({})&&full_reads==0);  // once for a book
+    quiescing=true;assert(!complete({}));quiescing=false;
+    assert(!SdDataCompleteBookRecord(Book("none.epub").c_str(),{}));
+
+    // 1.8.8: a book that was left before its digest was made gets it later, on a quiet Home. Renamed or moved after that,
+    // it keeps its place and bookmarks. Without it the record cannot be told from another book of the same length.
+    const auto brief=[&](const std::string& rel){
+        Write(Book(rel),content);struct stat st{};assert(!::stat(Book(rel).c_str(),&st));
+        fs::create_directories(Record(rel));
+        assert(SdDataWriteBookMetadata(Record(rel),{"brief",rel,SdDataBookFingerprint(Book(rel).c_str(),content.size()),
+                                                    content.size(),static_cast<int64_t>(st.st_mtime),{}}));
+        Write(Record(rel)+"/reading.pos","place");};
+    Reset(base);++card;brief("a/brief.epub");assert(SdDataHasUndigestedBooks());
+    fs::create_directories(books+"/b");fs::rename(Book("a/brief.epub"),Book("b/brief renamed.epub"));
+    assert(!SdDataRecoverMovedBookRecord(Book("b/brief renamed.epub").c_str(),former,true));  // what 1.8.7 did
+    Reset(base);++card;brief("a/brief.epub");
+    SdDataCompleteBookRecords([]{return true;});assert(SdDataHasUndigestedBooks());  // a book is opened: later
+    quiescing=true;SdDataCompleteBookRecords({});quiescing=false;assert(SdDataHasUndigestedBooks());
+    SdDataCompleteBookRecords([]{return false;});assert(!SdDataHasUndigestedBooks());
+    {SdBookRecord r;assert(SdDataReadBookRecord(Record("a/brief.epub"),r)==SdBookRecordStatus::Ok&&!r.full_fingerprint.empty());}
+    fs::create_directories(books+"/b");fs::rename(Book("a/brief.epub"),Book("b/brief renamed.epub"));
+    assert(SdDataRecoverMovedBookRecord(Book("b/brief renamed.epub").c_str(),former,true)&&former==Book("a/brief.epub"));
+    assert(Read(Record("b/brief renamed.epub")+"/reading.pos")=="place");
+    // A book that is gone, or whose record already has it, leaves the list; a small one never was in it.
+    Reset(base);++card;brief("a/gone.epub");fs::remove(Book("a/gone.epub"));
+    full_reads=0;SdDataCompleteBookRecords({});assert(!SdDataHasUndigestedBooks()&&full_reads==0);
+    Reset(base);++card;Write(Book("a/small.epub"),"tiny");fs::create_directories(Record("a/small.epub"));
+    assert(SdDataWriteBookMetadata(Record("a/small.epub"),{"s","a/small.epub","f",4,0,{}})&&!SdDataHasUndigestedBooks());
+    // Learnt from the records of a card as well, after a start.
+    Reset(base);++card;brief("a/learnt.epub");++card;assert(!SdDataHasUndigestedBooks());
+    SdDataLearnBookSizes();assert(SdDataHasUndigestedBooks());
+
+    // A book nothing was ever saved for: one look at the folders instead of one for each name a file of it could have.
+    Reset(base);Write(Book("a/New one.epub"),content);Write(Book("a/other.epub"),content);Write(Book("a/other.epub.pos"),"x");
+    assert(IsNew("a/New one.epub")&&!IsNew("a/other.epub"));
+    fs::remove_all(state);assert(IsNew("a/New one.epub"));fs::create_directories(state);  // a card that was never used
+    // Its record, also one without anything in it.
+    fs::create_directories(Record("a/New one.epub"));assert(!IsNew("a/New one.epub"));
+    // Every older place and name, whatever the capital letters: these are the names the import looks for.
+    const auto id=SdDataKey("a/New one.epub");
+    for(const std::string stem:{Book("a/New one.epub"),Book("a/NEW ONE.EPUB"),state+"/"+id,state+"/"+id.substr(0,1)+"/"+id})
+        for(const auto* suffix:kReadingSuffixes)for(const auto* tail:kRecoveryTails){
+            Reset(base);Write(Book("a/New one.epub"),content);assert(IsNew("a/New one.epub"));
+            Write(stem+suffix+tail,"x");assert(!IsNew("a/New one.epub"));
+        }
+    // Something that only looks like one of them.
+    Reset(base);Write(Book("a/New one.epub"),content);Write(Book("a/New one.epub.pos.txt"),"x");Write(Book("a/New one.epub2.pos"),"x");
+    Write(state+"/"+id.substr(0,1)+"/"+id+"0.bmk","x");assert(IsNew("a/New one.epub"));
+    // Letters whose capitals are not compared here: any such file sends it the usual way.
+    Write(Book("b/Sách.epub"),content);assert(IsNew("b/Sách.epub"));
+    Write(Book("b/SÁCH.epub.bmk.previous"),"x");assert(!IsNew("b/Sách.epub"));
+    quiescing=true;assert(!IsNew("a/New one.epub"));quiescing=false;assert(!SdDataBookIsNew("/elsewhere/book.epub"));
+    for(int i=0;i<4100;++i)std::ofstream(Book("a/f"+std::to_string(i)));assert(!IsNew("a/New one.epub"));  // bounded
+
     // A standby frame is retained across the SD generation changes. Matching stays strict for pages that go on to look at
     // the card; asleep and switched off, the cover kept for the same book is shown.
     lv_obj_t obj;latest="book";mount_generation=1;
@@ -232,13 +352,32 @@ int main(int argc,char** argv){
     assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
     HomeMinimal_PinPowerOffCover(false);assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
     s_hero.image.reset();HomeMinimal_PinPowerOffCover(false);assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
+    // The sleep screen that is a cover: only one that is sharp enough, enlarged, and kept for the power-off screen as well.
+    home_book=latest="book";s_hero.mount=mount_generation;s_hero.image=std::make_shared<RasterImage>(RasterImage{50,684,1000});
+    // 1.8.8: it fills the panel, cut evenly; when that cannot be made, whole as before; a square one stays whole.
+    ++mount_generation;assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==1050&&enlarged);
+    fill_fails=true;assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==50&&enlarged);fill_fails=false;
+    {auto keep=s_hero.image;s_hero.image=std::make_shared<RasterImage>(RasterImage{54,862,862});
+     assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==54);s_hero.image=keep;}
+    assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==1050);
+    HomeMinimal_PinPowerOffCover(true);++mount_generation;assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)&&attached->id==50&&!enlarged);
+    HomeMinimal_ClearStandbyCover();HomeMinimal_ClearPowerOffCover();
+    s_hero.image=std::make_shared<RasterImage>(RasterImage{51,228,300});assert(HomeMinimal_AttachSleepCover(&obj,684,1216));
+    s_hero.image=std::make_shared<RasterImage>(RasterImage{52,140,200});assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
+    // The book read last is not the one Home shows (an audiobook was played since): the cover of Home.
+    s_hero.image=std::make_shared<RasterImage>(RasterImage{53,600,900});latest="other";small_path="other";
+    small=std::make_shared<RasterImage>(RasterImage{8,140,200});
+    assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==1053);
+    home_book="other";assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
+    small.reset();latest=home_book="book";HomeMinimal_ClearStandbyCover();s_hero.image.reset();
+    assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
     // Names: the Library's, then those that came with the cover, then the name of the file.
     std::string title,author;s_hero.title="Cover title";s_hero.author="Cover author";
     HomeMinimal_BookNames("book",title,author);assert(title=="Cover title"&&author=="Cover author");
     known_title="Real title";known_author="Real author";
     HomeMinimal_BookNames("book",title,author);assert(title=="Real title"&&author=="Real author");
     known_title.clear();known_author.clear();HomeMinimal_BookNames("other",title,author);assert(title=="file other"&&author.empty());
-    std::cout<<"PASS: external move, bookmarks/recovery tails, existing-record protection, duplicate/ambiguous/content mismatch, bounded scan, SD quiesce; shutdown cover snapshots and stale-cache protection\n";
+    std::cout<<"PASS: external move, bookmarks/recovery tails, existing-record protection, duplicate/ambiguous/content mismatch, bounded scan, SD quiesce, digest and lengths of the records; shutdown cover snapshots and stale-cache protection\n";
 }
 '''
 # ESP-IDF's header provides logging macros; our host stub no-ops them.

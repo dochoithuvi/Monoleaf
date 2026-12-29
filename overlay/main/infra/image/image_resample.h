@@ -24,6 +24,13 @@
 #else
 #define MONOLEAF_RESAMPLE_OPTIMIZE_O3
 #endif
+// A small function that a loop above calls for each pixel. Without this it stays a real call where the file has an
+// optimize pragma of its own, as image_stream.cc does: the compiler takes the two for functions of different settings.
+#if defined(__GNUC__)
+#define MONOLEAF_PIXEL_INLINE __attribute__((always_inline))
+#else
+#define MONOLEAF_PIXEL_INLINE
+#endif
 
 /**
  * @brief Exact unsigned division by a divisor chosen at run time, using one multiplication per division.
@@ -44,7 +51,7 @@ struct ImageReciprocal {
         return value;
     }
 
-    uint32_t Divide(uint32_t numerator) const {
+    MONOLEAF_PIXEL_INLINE uint32_t Divide(uint32_t numerator) const {
         return static_cast<uint32_t>((static_cast<uint64_t>(numerator) * multiplier) >> shift);
     }
 };

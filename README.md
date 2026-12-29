@@ -31,7 +31,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** — ESP3
 | Reader | Readerly R typography, configurable spacing, margins and text weight, word-aware Latin-script wrapping, italic and bold words of EPUB books, and adjustable reading information. |
 | Library | Browse books and audiobooks with cover thumbnails. |
 | Audiobooks | Play local MP3 files, drag to seek, skip back 15 seconds or ahead 30 seconds, and adjust playback speed from 0.75× to 2×. Set a sleep timer or resume the last chapter. |
-| Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. |
+| Sleep | Large calendar date, reading summary, current book and progress; no frozen clock. Or the cover of the book you are reading, or your own picture (JPG or PNG), on its own or over the page you read: **Settings → Display → Sleep screen**. |
 | Settings | Connections (Wi-Fi and Bluetooth, with the page turner and USB), Display, Buttons, Sync, Import, System and Software update as separate categories. |
 | Import | Transfer files over USB or Wi-Fi, scan the microSD card, or browse OPDS catalogs. |
 | Sync | KOReader-compatible reading-position synchronization with confirmed upload status. |

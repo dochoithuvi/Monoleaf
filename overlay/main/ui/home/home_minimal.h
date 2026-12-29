@@ -41,6 +41,8 @@ void HomeMinimal_BuildKeyRows(lv_obj_t* page);
 bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
 // All cover snapshot functions require the display lock; no SD access or decoding.
 bool HomeMinimal_AttachStandbyCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
+// The cover of the book that is being read, enlarged to the frame. False when none is in memory that is sharp enough.
+bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h);
 void HomeMinimal_ClearStandbyCover();
 void HomeMinimal_PinPowerOffCover(bool from_standby);
 bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
@@ -59,6 +61,9 @@ void HomeMinimal_PrepareFirstCover();
  */
 bool HomeMinimal_TakeFirstCover(int max_ms);
 
+// UI task: a book is about to be opened. Covers of Home that are being decoded stop; they are asked for again when Home is
+// built or with HomeMinimal_PrewarmCover.
+void HomeMinimal_PauseCovers();
 // Call on UI task after reader first page is presented; no synchronous SD I/O.
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author);
 // UI task: a book is on screen again after a standby. Asks for its cover when there is none for the next standby.
@@ -70,6 +75,8 @@ bool HomeMinimal_IsClassic();
 bool HomeMinimal_IsOneBook();
 // UI task: the next Home asks for its cover again, at the size the new style shows.
 void HomeMinimal_OnStyleChanged();
+// UI task: another sleep screen was chosen. For the cover, the one in memory is loaded again as large as the panel.
+void HomeMinimal_OnSleepScreenChanged();
 // UI task: the last book is ready to be opened; the first page of the Library is prepared next, without waiting for the
 // next look of the timer.
 void HomeMinimal_GetReadyNext();

@@ -11,8 +11,8 @@ family|English (WordNet 3.1)|Definitions, synonyms
 file|WordNet.dict|14665172|0cc1c3c217724c7a23ac42c0b2d4fda3f1414823e0d2a50402bdc7df32ad1127
 file|WordNet.idx|1658228|de4a96dfa3747ce811e7874c45daeb76568b5b9e956b0b9523731f362b56a6bd
 file|WordNet.ifo|237|a95fe3db51ddc7815f5e500421433fcd7eac4959da793bbdf77043772131a988
-family|Word hints in English|Short meanings above rare words, 52,058 words
-file|Word-Hints-English.hints|887338|33722eff22aa55c2fde23bd019131bcd7dc12a5bc56054643ed9371da3c00dc1
+family|Word hints in English|Short meanings above rare words, 18,210 words
+file|Word-Hints-English.hints|313482|7dbd330ee96cd0af15d937ef110b919f84dff895cfc191c162e957500794ab22
 family|Word hints in Vietnamese|Short meanings above rare words, 63,834 words
 file|Word-Hints-Vietnamese.hints|1136946|2cb3a4a7eefbde9e0bca5a8fe6dde6e4c967b4ba5b03c38952eab7585fa669b6
 family|Word hints in Spanish|Short meanings above rare words, 61,929 words

@@ -18,6 +18,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <unistd.h>
+#include <utility>
 #include <mutex>
 #include "ui/common/widgets/screen_frontlight.h"
 #include <sys/stat.h>
@@ -31,6 +32,8 @@
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
 #include "business/reader/epub_document.h"
+#include "infra/monoleaf_status_prefs.h"
+#include "business/reader/monoleaf_picture_copy.h"
 #include "infra/monoleaf_version.h"
 #include "infra/storage/settings.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
@@ -51,6 +54,7 @@
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
 #include "ui/common/drawing/font/font_awesome.h"
+#include "ui/common/drawing/font/ui_fonts_monoleaf.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -60,6 +64,7 @@
 #include "ui/home/monoleaf_fonts.h"
 #include "ui/home/monoleaf_font_fallback.h"
 #include "business/reader/book_reader_prefs.h"
+#include "infra/storage/sd_data_layout.h"
 #include "infra/storage/sd_paths.h"
 #include "ui/home/monoleaf_ui.h"
 #include "ui/home/monoleaf_one_book.h"
@@ -135,6 +140,16 @@ bool HomeMinimal_IsOneBook(){return BookHomeSnapshotHomeStyle()==HomeStyle::OneB
 static std::atomic<bool> s_loading{false};
 static std::atomic<int64_t> s_retry_at{0};
 static std::atomic<uint32_t> s_cover_gen{0}; // latest cover request, survives screen changes
+// Monoleaf: while a book opens no cover is decoded. A decode that was ended says nothing about the cover: it is not
+// remembered as one that cannot be read, and Home or the page after the first one of the book asks again.
+static std::atomic<bool> s_covers_paused{false};
+static std::atomic<uint32_t> s_cover_pauses{0};
+struct CoverPause{
+    const uint32_t pauses=s_cover_pauses.load();  // before the other one: HomeMinimal_PauseCovers sets them the other way round
+    const bool at_start=s_covers_paused.load();
+    bool Hit()const{return at_start||s_covers_paused.load()||pauses!=s_cover_pauses.load();}
+};
+void HomeMinimal_PauseCovers(){s_covers_paused.store(true);s_cover_pauses.fetch_add(1);}
 static std::string s_pending_hero;
 static unsigned s_pending_mount=0;
 static int64_t s_pending_until=0;
@@ -271,14 +286,48 @@ static void SetOneBookCardTitle(const std::string& title){
     lv_obj_set_height(s.fallback,std::clamp<lv_coord_t>(measured.y,1,limit));
     lv_label_set_text(s.fallback,title.c_str());
 }
+// Below the title: the author and the percentage. The line about a new release takes the place of the author while it shows.
+static void PlaceOneBookDetails(){
+    if(!s.one||!s.title)return;
+    const bool caption=!lv_obj_has_flag(s.title,LV_OBJ_FLAG_HIDDEN);
+    const int y=one_book::DetailY(caption?static_cast<int>(lv_obj_get_style_height(s.title,LV_PART_MAIN)):0);
+    const bool notice=s.notice&&!lv_obj_has_flag(s.notice,LV_OBJ_FLAG_HIDDEN);
+    if(s.percent)lv_obj_set_y(s.percent,y);
+    if(s.notice)lv_obj_set_y(s.notice,y);
+    if(!s.author)return;
+    if(caption){
+        lv_obj_set_pos(s.author,one_book::kMargin,
+                       y+(one_book::kDetailH-static_cast<int>(lv_obj_get_style_height(s.author,LV_PART_MAIN)))/2);
+        lv_obj_set_width(s.author,one_book::kTitleW-one_book::kPercentW);
+    }
+    lv_obj_set_flag(s.author,LV_OBJ_FLAG_HIDDEN,caption&&notice);
+}
+// The size in which the whole title is seen, beginning with that of Classic. Only a title too long for all of them is cut.
+static void SetOneBookTitle(const std::string& title){
+    if(!s.title)return;
+    static constexpr struct{MlText text;int lines;} kSizes[]={
+        {MlText::Page,1},{MlText::Hero,2},{MlText::Title,2},{MlText::BodyBold,3}};
+    const auto letter=lv_obj_get_style_text_letter_space(s.title,LV_PART_MAIN);
+    const auto gap=lv_obj_get_style_text_line_space(s.title,LV_PART_MAIN);
+    const lv_font_t* font=nullptr;
+    lv_point_t measured{};
+    int limit=1;
+    for(const auto& size:kSizes){
+        font=MlFont(size.text);
+        limit=std::min<int>(one_book::kTitleMaxH,size.lines*font->line_height+(size.lines-1)*gap);
+        lv_text_get_size(&measured,title.c_str(),font,letter,gap,one_book::kTitleW,LV_TEXT_FLAG_NONE);
+        if(measured.y<=limit)break;
+    }
+    lv_obj_set_style_text_font(s.title,font,0);
+    lv_obj_set_height(s.title,std::clamp<int>(measured.y,1,std::max(1,limit)));
+    lv_label_set_text(s.title,title.c_str());
+    PlaceOneBookDetails();
+}
 // A cover arrived: the card, with its title and author, gives way to the cover and the caption below it.
 static void ShowOneBookCover(){
     if(!s.one)return;
     if(s.title)lv_obj_clear_flag(s.title,LV_OBJ_FLAG_HIDDEN);
-    if(s.author){
-        lv_obj_set_pos(s.author,one_book::kMargin,one_book::kAuthorY);
-        lv_obj_set_width(s.author,one_book::kPanelW-2*one_book::kMargin);
-    }
+    PlaceOneBookDetails();
     RefreshPageEdges();
 }
 struct CoverPin {
@@ -302,12 +351,12 @@ static void RemoveCoverImage(lv_obj_t* box) {
 static void FreeCoverImage(lv_event_t* e) {
     delete static_cast<std::shared_ptr<RasterImage>*>(lv_event_get_user_data(e));
 }
-static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>& cached,int max_w,int max_h) {
+static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>& cached,int max_w,int max_h,bool enlarge=false) {
     if(!parent||!cached||max_w<=0||max_h<=0||cached->width<=0||cached->height<=0)return false;
     // The current book must fill its available frame even when an EPUB embeds
     // a small cover or the shared hero was warmed at a smaller resolution.
     // Keep the previous no-upscale policy for recent/standby/power-off covers.
-    const int scale_limit=parent==s.cover?4096:256;
+    const int scale_limit=enlarge||parent==s.cover?4096:256;
     int scale=std::max(1,std::min({scale_limit,max_w*256/cached->width,max_h*256/cached->height}));
     // LVGL scales an image by picking single source pixels (image anti-aliasing is off at this colour depth).
     // A cover that has to shrink is averaged down once instead; one that has to grow is interpolated below.
@@ -369,6 +418,29 @@ bool HomeMinimal_AttachStandbyCover(lv_obj_t* parent,const std::string& path,int
     try{s_standby_pin={path,image};}catch(const std::bad_alloc&){}
     return true;
 }
+bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h) {
+    HomeMinimal_ClearStandbyCover();
+    auto path=BookHomeSnapshotLoadLatestAbsPath();
+    auto image=CoverInMemory(path);
+    if(!image||image->width*3<max_w){  // an audiobook was played last, or only the small picture of Home is left
+        path=LatestPath();
+        image=CoverInMemory(path);
+    }
+    if(!image||image->width*3<max_w)return false;
+    // 1.8.8: the panel is filled and the cover cut evenly at two sides, unless more than kMlFillMaxCutPermille of a side
+    // would go (a square cover); that one stays whole, as large as the panel allows.
+    bool filled=false;
+    if(MlFillsFrame(image->width,image->height,max_w,max_h)){
+        try{
+            auto fill=std::make_shared<RasterImage>();
+            filled=MlFitToScreen(*image,max_w,max_h,*fill)&&AttachHeroImage(parent,fill,max_w,max_h,true);
+        }catch(const std::bad_alloc&){filled=false;}
+    }
+    if(!filled&&!AttachHeroImage(parent,image,max_w,max_h,true))return false;
+    ESP_LOGI(kTag,"sleep cover %dx%d filled=%d",image->width,image->height,filled?1:0);
+    try{s_standby_pin={path,image};}catch(const std::bad_alloc&){}
+    return true;
+}
 void HomeMinimal_PinPowerOffCover(bool from_standby){
     HomeMinimal_ClearPowerOffCover();
     try{
@@ -395,7 +467,7 @@ void HomeMinimal_BookNames(const std::string& path,std::string& title,std::strin
 // titles that would overflow two lines or the available Home geometry.
 static void SetHomeTitle(const std::string& title) {
     if(s.one){
-        if(s.title)lv_label_set_text(s.title,title.c_str());
+        SetOneBookTitle(title);
         SetOneBookCardTitle(title);
         return;
     }
@@ -543,6 +615,10 @@ static void LoadHeroDetails(const std::string& path,unsigned mount){
 static void RequestHero(const std::string& path,int max_w,int max_h,
                         const std::string& title={},const std::string& author={}){
     if(path.empty()||max_w<=0||max_h<=0||HeroMatches(path))return;
+    // The sleep screen that is a cover needs it as large as the panel. Home scales the same picture down.
+    // 1.8.8: wider than the panel, so that a 2:3 cover fills it without being enlarged (811 x 1216); within what the PNG
+    // decoder gives at most.
+    if(MonoleafSleepScreen()==MlSleepScreen::Cover){max_w=kMlPictureCopyW;max_h=kMlPictureCopyH;}
     const auto mount=SdAccessMountGeneration();
     const auto now=esp_timer_get_time();
     if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until&&
@@ -565,6 +641,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             while(seen<gen&&!s_hero_finished.compare_exchange_weak(seen,gen)){}
         }} finished{gen};
         if(gen!=s_cover_gen.load()){ESP_LOGI(kTag,"hero task gen=%u dropped (newer request)",static_cast<unsigned>(gen));return;}
+        const CoverPause pause;
         const int64_t started=esp_timer_get_time();
         const char* outcome="no_cover";
         auto result=std::unique_ptr<CoverResult>(new(std::nothrow) CoverResult);
@@ -613,19 +690,19 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                 // A saved cover is shown at once; opening the book for its title and author comes after it.
                 details_later=info.format==BookFormat::kEpub&&author.empty()&&!result->image.empty();
                 if(details_later&&title.empty())result->title.clear();
-                if(info.format==BookFormat::kEpub&&result->image.empty()){
+                if(info.format==BookFormat::kEpub&&result->image.empty()&&!pause.Hit()){
                     EpubDocument epub;
                     if(epub.Open(path.c_str(),false)){
                         if(!epub.Title().empty())result->title=epub.Title();
                         if(!epub.Author().empty())result->author=epub.Author();
                         if(result->image.empty()&&!known_missing){
                             decoded=true;
-                            epub.DecodeCoverImageToL8(max_w,max_h,result->image);
+                            epub.DecodeCoverImageToL8(max_w,max_h,result->image,&s_covers_paused);
                             if(!result->image.empty()){
                                 if(gen==s_cover_gen.load())SaveBookCoverSidecarFromL8(path.c_str(),result->image);
                                 MlCoverMemoNoteDecoded(path,static_cast<uint64_t>(st.st_size),st.st_mtime,
                                                        result->image.width,result->image.height,max_w,max_h);
-                            }else{
+                            }else if(!pause.Hit()){
                                 MlCoverMemoNoteFailed(path,static_cast<uint64_t>(st.st_size),st.st_mtime,
                                                       epub.CoverHref().empty());
                                 known_missing=MlCoverMemoFind(path,static_cast<uint64_t>(st.st_size),st.st_mtime,memo)&&
@@ -640,7 +717,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                         // The saved cover beside the book, even when smaller than the frame (Home scales it up),
                         // without opening the book a second time.
                         if(LoadSavedCover(path,max_w,max_h,result->image))outcome="saved";
-                    }else{
+                    }else if(!pause.Hit()){
                         // The shared loader keeps the memo for other formats itself.
                         BookCoverLoader_LoadBookDetailCover(info,max_w,max_h,result->image,ThumbnailFit::Contain);
                         if(result->image.empty())
@@ -659,6 +736,7 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
             }
         }
         if(!result->image.empty()){if(std::strcmp(outcome,"saved")!=0)outcome="ok";result->final=true;}
+        else if(!result->final&&pause.Hit())outcome="paused";
         ESP_LOGI(kTag,"hero cover %s %dx%d wait=%lldms card=%lldms decode=%lldms",outcome,result->image.width,
                  result->image.height,static_cast<long long>((started-queued)/1000),
                  static_cast<long long>(card_wait_us/1000),static_cast<long long>((esp_timer_get_time()-started)/1000));
@@ -667,11 +745,12 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
         AtelierBindCover(cover.pixels.data(),cover.pixels.size(),cover.width,cover.height);
         auto* raw=result.release();
         if(!ScreenIsUp()||!ScreenLvAsync(ApplyCover,raw))KeepEarlyCover(raw);
-        if(details_later)LoadHeroDetails(path,mount);
+        if(details_later&&!pause.Hit())LoadHeroDetails(path,mount);
     },TaskDomain::Image);
     if(!scheduled){s_pending_hero.clear();s_pending_until=0;ESP_LOGW(kTag,"hero request not scheduled");}
 }
 void HomeMinimal_PrewarmCover(const std::string& path,const std::string& title,const std::string& author){
+    s_covers_paused.store(false);
     MonoleafLibrary_NoteBook(path,title,author);
     if(HomeMinimal_IsOneBook())RequestHero(path,one_book::kCoverW,one_book::kCoverH,title,author);
     else RequestHero(path,416,592,title,author);
@@ -873,6 +952,7 @@ static void RefreshNotice(){
         lv_label_set_text(lv_obj_get_child(s.notice,0),text.c_str());
     }
     lv_obj_set_flag(s.notice,LV_OBJ_FLAG_HIDDEN,!show);
+    PlaceOneBookDetails();
 }
 
 static void OnTimer(lv_timer_t*) {
@@ -1186,7 +1266,9 @@ static void WarmRecentCovers(const std::string& open_path){
     if(missing.empty())return;
     const auto mount=SdAccessMountGeneration();
     TaskExecutor::Schedule([missing=std::move(missing),mount,w,h]{
+        const CoverPause pause;
         for(const auto& path:missing){
+            if(pause.Hit())return;
             auto result=std::unique_ptr<RecentCoverResult>(new(std::nothrow) RecentCoverResult);
             if(!result)return;
             result->mount=mount;result->path=path;result->w=w;result->h=h;
@@ -1302,8 +1384,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     lv_obj_set_pos(s.fallback,kCardPad-3,84);  // inside the card's 3 px border
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(s.cover);
     lv_obj_add_event_cb(s.cover,s.path.empty()?OnImportClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
-    s.title=MlLabel(root,"",MlText::Hero,kPanelW-2*kMargin-kPercentW,LV_LABEL_LONG_DOT);
-    lv_obj_set_height(s.title,lv_font_get_line_height(MlFont(MlText::Hero)));
+    s.title=MlLabel(root,"",MlText::Page,kTitleW,LV_LABEL_LONG_DOT);
     lv_obj_set_pos(s.title,kMargin,kCaptionY);lv_obj_add_flag(s.title,LV_OBJ_FLAG_HIDDEN);
     s.author=MlLabel(root,s.path.empty()?"Tap to import.":audio?MlAudioSubtitle(s.path).c_str():by.c_str(),MlText::Body,
                      kCoverW-2*kCardPad,LV_LABEL_LONG_DOT);
@@ -1320,7 +1401,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     s.streak_number=MlLabel(s.streak,"",MlText::MetaBold);
     s.streak_caption=MlLabel(s.streak,"reading streak",MlText::Meta);
     lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
-    AddNotice(root,0,kNoticeY,kPanelW,kNoticeH,LV_ALIGN_LEFT_MID,kMargin);
+    AddNotice(root,0,DetailY(0),kPanelW-kMargin-kPercentW,kNoticeH,LV_ALIGN_LEFT_MID,kMargin);
     for(int i=0;i<3;++i){
         const Box place=KeyWord(i);
         auto* word=MlBox(root,false);
@@ -1334,7 +1415,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     }
     if(s.path.empty())return;
     s.percent=MlLabel(root,"--",MlText::HeroLight,kPercentW);
-    lv_obj_set_pos(s.percent,kPanelW-kMargin-kPercentW,kCaptionY);
+    lv_obj_set_pos(s.percent,kPanelW-kMargin-kPercentW,DetailY(0));
     lv_obj_set_style_text_align(s.percent,LV_TEXT_ALIGN_RIGHT,0);
     for(auto*& edge:s.page_edges)edge=MlBox(root,true);
     RefreshPageEdges();
@@ -1497,6 +1578,24 @@ void HomeMinimal_BuildKeyRows(lv_obj_t* page) {
     },LV_EVENT_DELETE,nullptr);
 }
 
+// 1.8.8: the digest of the whole file for books opened only briefly (see SdDataCompleteBookRecords). It reads up to 8 MB
+// of a book, so it waits for a quiet Home and stops when a book is opened or the card is put away. Cleanup queue: neither
+// the covers (Image) nor the settings (Storage) wait for it.
+static void CompleteBookRecordsSoon(){
+    const uint32_t pauses=s_cover_pauses.load();
+    TaskExecutor::Schedule([pauses]{
+        SdDataCompleteBookRecords([pauses]{return pauses!=s_cover_pauses.load()||s_covers_paused.load();});
+    },TaskDomain::Cleanup);
+}
+static lv_timer_t* s_records_timer=nullptr;
+static void CompleteBookRecordsLater(){
+    if(s_records_timer){lv_timer_reset(s_records_timer);return;}
+    s_records_timer=lv_timer_create([](lv_timer_t* timer){
+        s_records_timer=nullptr;
+        lv_timer_delete(timer);
+        CompleteBookRecordsSoon();
+    },5000,nullptr);
+}
 static void InstallFontsOnce() {
     const unsigned generation = SdAccessMountGeneration();
     if (generation != 0 && generation == s_fonts_checked_generation) {
@@ -1516,9 +1615,24 @@ static void InstallFontsOnce() {
                 if (!reading_path.empty()) {
                     MlPrewarmReaderFallbacks(reading_path.c_str());
                 }
+                SdDataLearnBookSizes();
+                CompleteBookRecordsSoon();
             },
             TaskDomain::Storage)) {
         s_fonts_checked_generation = 0;
+    }
+}
+
+// Once after a start, when Home had the time to be drawn: the first page of the settings then has its letters in memory.
+static void WarmLettersOnce() {
+    static bool asked = false;
+    if (std::exchange(asked, true)) {
+        return;
+    }
+    auto* timer = lv_timer_create([](lv_timer_t*) { TaskExecutor::Schedule(UiFontWarmLetters, TaskDomain::Image); }, 1000,
+                                  nullptr);
+    if (timer) {
+        lv_timer_set_repeat_count(timer, 1);
     }
 }
 
@@ -1526,6 +1640,8 @@ static UiPageLifecycle s_page;  // tells when the device goes to sleep
 
 void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     HomeMinimal_Stop();
+    s_covers_paused.store(false);
+    CompleteBookRecordsLater();
     BindingDispatchSetHomeShortcutHandler(HomeMinimal_HandleBottomKey);
     const lv_coord_t width = LV_HOR_RES;
     const lv_coord_t height = LV_VER_RES - status_height;
@@ -1565,6 +1681,7 @@ void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     RefreshNotice();
     LoadKeymap();
     InstallFontsOnce();
+    WarmLettersOnce();
     // Mỗi lần về trang chủ (tối đa 15 giây một lần, và ngay khi thẻ vừa gắn lại / vừa rút khỏi máy tính):
     // tìm .epub và phông chữ ở mọi thư mục trên thẻ và đưa vào đúng chỗ.
     MonoleafScheduleEpubImport(15000, OnImported);
@@ -1579,6 +1696,17 @@ void HomeMinimal_OnStyleChanged() {
     s_hero=HeroCache{};
     s_pending_hero.clear();
     s_cover_gen.fetch_add(1);
+}
+
+void HomeMinimal_OnSleepScreenChanged() {
+    if(MonoleafSleepScreen()!=MlSleepScreen::Cover)return;  // a cover that is larger than Home needs is no harm
+    const auto path=LatestPath();
+    if(path.empty())return;
+    std::string author;
+    const auto title=KnownTitle(path,&author);
+    HomeMinimal_OnStyleChanged();
+    s_covers_paused.store(false);
+    RequestHero(path,DISPLAY_WIDTH,DISPLAY_HEIGHT,title,author);
 }
 
 void HomeMinimal_Stop() {

@@ -40,6 +40,9 @@ void ShowLayoutPicture(const char* why);
  *        chapter and the fonts that are made ready wait for it: they ask the same font and memory for their letters.
  */
 bool TextPictureUnderWay();
+/** @brief UI task: the same until the panel has shown it. The work that would share the card and the processors with the
+ *         panel waits for this one; it ends by itself. */
+bool TextPictureNotSeen();
 
 /** @brief 排版提示是否忙碌 */
 bool IsLayoutHintBusy();

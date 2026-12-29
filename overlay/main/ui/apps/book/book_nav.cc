@@ -1180,6 +1180,12 @@ void PollReaderPageWork() {
         navigation_wait = "layout";
         return;
     }
+    // Monoleaf: the text above the sheet was just made and goes to the panel. The rows behind the sheet, which nobody sees,
+    // are drawn after that and not next to it.
+    if (from_preview && st.reader.text_outdated && TextPictureUnderWay()) {
+        navigation_wait = "picture";
+        return;
+    }
     std::unique_ptr<ReaderPageResult> result;
     if (pending_kind == BookNavKind::kDelta) {
         const auto found = std::find_if(prefetched.begin(), prefetched.end(),

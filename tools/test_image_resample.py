@@ -57,7 +57,7 @@ assert "band(nullptr, heap_caps_free)" in stream  # freed on every path out of t
 # PNG: averaged for pictures; an overlay with its own alpha plane keeps the sampled path (the planes must agree).
 assert re.search(r"if \(!alpha && \(dst_w != static_cast<int>\(s\.width\) \|\| dst_h != static_cast<int>\(s\.height\)\) &&\s+"
                  r"s\.height <= UINT16_MAX && FirmwarePsramCanAllocate", stream)
-assert "const size_t row_storage_bytes = row_bytes * 2 + 1;" in stream
+assert "const size_t row_storage_bytes = (row_bytes + 1) * 2;" in stream
 assert "gray_row && s.scaler.Begin(" in stream and "s.gray = gray_row.get();" in stream
 assert "FirmwarePsramCanAllocate(band_bytes, size_t(ctx.out_w) * 6)" in stream
 assert "if (s.gray) {" in stream and "PngRowToGray(s, row" in stream

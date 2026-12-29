@@ -131,7 +131,7 @@ assert "MonoleafKosyncOnBookOpened();" in done, "KOReader sync keeps its place (
 assert "MonoleafKosyncAskForPosition" not in done, "asking the server took part of the first page's time"
 # The timer comes first after 3 s, page or not. A published page is only waited for until it is drawn.
 look = worker[worker.index("static void OnPostOpenTimer(lv_timer_t*) {"):worker.index("static UiModal s_window_modal;")]
-assert "s_reader_paint.seq.load() != s_reader_paint.done.load() || TextPictureUnderWay()" in look
+assert "s_reader_paint.seq.load() != s_reader_paint.done.load() || TextPictureNotSeen()" in look
 assert "if (!Book_State().reader.standby_paused && !(s_post_open.published && drawing)) {\n        RunPostOpenWork();" in look
 published = worker[worker.index("void BookRunPostOpenWork() {"):worker.index("static void RunPostOpenWork() {")]
 assert "if (!s_post_open.pending || s_post_open.published) {\n        return;" in published, "once for each book"

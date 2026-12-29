@@ -48,7 +48,7 @@ assert "RefreshClock" not in home[home.index("static void BuildAtelier("):]
 # The streak shares the clock's line at the right margin, and the page about a new release is one line that starts hidden.
 assert "lv_obj_align(s.streak,LV_ALIGN_TOP_RIGHT,-kMargin,kClockY);" in one
 assert one.index("s.streak=MlRow(root,4);") < one.index("if(s.path.empty())return;")
-assert "AddNotice(root,0,kNoticeY,kPanelW,kNoticeH," in one
+assert "AddNotice(root,0,DetailY(0),kPanelW-kMargin-kPercentW,kNoticeH," in one
 # Audio is the fourth word of the line, spaced like the others, and the Audio page draws the same line.
 assert "MonoleafLibrary_OneBookWords(root, s.filter," in grid and "lv_obj_set_pos(search, kMargin, kPagerY);" in grid
 assert 'names[kWords] = {"Books", "Authors", "Collections", "Audio"}' in library
@@ -157,9 +157,14 @@ int main() {
     }
     // Clock, cover, title, author and words follow each other down the page without touching (42 and 30 px fonts).
     assert(kClockY >= 0 && kClockY + 50 <= kCoverY);
-    assert(kCoverY + kCoverH < kCaptionY && kCaptionY + 62 <= kAuthorY && kAuthorY + 50 <= kPagerY);
-    // The line about a new release lies between the author and the words, and is tall enough to touch.
-    assert(kNoticeY >= kAuthorY + 38 && kNoticeH >= 70 && kNoticeY + kNoticeH <= kPagerY);
+    assert(kCoverY + kCoverH < kCaptionY && kTitleW == kPanelW - 2 * kMargin);
+    // Line heights of the fonts on the device: one line of 78, two of 59 or 48, three of 43 px. The line below the title
+    // follows it, clear of the words, and the note about a new release in it is tall enough to touch.
+    for (const int title : {0, 78, 2 * 59, 2 * 48, 3 * 43}) {
+        assert(title <= kTitleMaxH && DetailY(title) == kCaptionY + title);
+        assert(kDetailH >= 59 && kNoticeH >= 70 && DetailY(title) + kDetailH <= kPagerY && DetailY(title) + kNoticeH <= kPagerY);
+    }
+    assert(DetailY(1000) == DetailY(kTitleMaxH));
     // One word per front key: on the panel, apart, tall and wide enough to touch, and over its own key.
     const int key_x[] = {70, 439, 614};
     for (int i = 0; i < 3; ++i) {

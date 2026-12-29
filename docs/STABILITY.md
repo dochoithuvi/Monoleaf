@@ -393,3 +393,114 @@ Not done: hints by how a word is used in its sentence, hiding single words, and 
 - A dictionary and one list are used at a time. Another language on the card costs neither memory nor time.
 
 To record on a device: the points on hints under 1.8.5 again, with the new letters; the line over a word with Crisp text and with anti-aliasing; "Most" on a page full of rare words; each of the three languages with and without its list on the card; a long press on an inflected English word with the Spanish set ("went", "women", "running"); Spanish accents and ñ in a hint and on the card of the dictionary. Apart from the power above, nothing here was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## 1.8.7 — better English hints, and less waiting
+
+The panel needs about 0.65 to 0.77 s for one picture; that part is the same as before.
+
+**English word hints.** `dictionaries/additions/Word-Hints-English.txt` has a meaning for about 7,300 words of stories, written with the help of a language model, each with its part of speech. The builder puts them into the form of the word ("loathed": "hated", "cottages": "small houses", "drifted": "moved apart") and only then looks in WordNet: for one easier word of the same meaning, a definition of at most three words, or "kind of" for a thing. A word whose senses are far apart ("bark", "bolt") has no hint, nor has one for which only a vague verb is known. The list has 18,210 forms instead of 52,058, so fewer words of a page have one. Vietnamese and Spanish are unchanged.
+
+- The device reads the list from the card: it has to be downloaded again. 1.8.5 and 1.8.6 can use it too.
+
+**The first open of a new book.** Read from the code, not measured: before the first page the whole file of a new book, up to 8 MB, was read for its SHA-256, and each part of the record was looked for on the card. Now a book is opened with its length and the digest is made 4 s after the first page. The cover jobs of Home wait while a book opens; those of the Library stop when it is left. The log has `perf open stages lock= position= record= book= page= marks= total=` and `opf ok … opf_ms= toc_ms=`.
+
+**Aa.** The page that is seen is drawn before the pages of the chapter are counted; the widths of hints are kept; a font that is not used any more is closed later. The tabs of Settings are built once and then shown and hidden (`perf build tab= page= ms= kept=`).
+
+**Home, Settings, Library.** The letters of the built-in fonts are drawn into their cache in the background after the first Home (`UiFont operation=warm letters= ms=`). The Library opens a book for its cover only after its own page is on the panel, and stops when it is left.
+
+**save_progress.** The 808 ms were the wait in the queue of a background task. No tap waits for it: the reader only puts the place into the queue, and the lock is not held while the card is written.
+
+**Removed.** The drawings on OPDS, Library and Get fonts, which white boxes cut into (they stay on Home, standby and Import), and the notice about a font that is not complete. The font engine of the vendor checks that there is a callback before it calls it; what is drawn for a missing letter does not change.
+
+To record on a device, with the log on:
+
+- Five books that were never opened, one of them larger than 8 MB and one with a long table of contents: tap to first page, and the two lines above. The same five again.
+- Restart within 4 s after opening a new book, then open it again: place, bookmarks and statistics are right.
+- A new book opened while the Library still looks for covers; back to the Library: the covers go on.
+- Aa: another font, size and style ten times each, with hints Off and Most; each tab of Settings three times; close with a tap on the page.
+- Settings and each of its pages within 5 s after the start, and again after a minute. The first turn of the pages in OPDS, Library and Get fonts.
+- Free PSRAM and the largest free block after an hour, compared with 1.8.6.
+- A page with "recently", "hated" and names of one syllable, with each of the three levels.
+
+Nothing above was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## After 1.8.7 — a trial build: a picture for the sleep screen, and what the log of 1.8.7 showed
+
+**Sleep screen.** Settings, Display has a row that opens the picture page of the vendor and comes back. Until now that page was only reached from the reading settings, as a background. "Use for sleep" then asks for the whole screen or for the picture over the page; "Clear selection" goes back to the standard one. Pictures are in `metalio/e-ink/wallpaper/`, where Drop puts a .jpg or .png.
+
+**From the log of 1.8.7 on a device** (one device, few samples each):
+
+| Action | Until seen |
+| --- | --- |
+| A book that is kept, again | 825 ms |
+| Wake to the page | 787 to 793 ms |
+| A word in the dictionary | 984 ms |
+| Library | 900 to 1,095 ms |
+| A new book of 4.3 MB, first open | 1,853 ms (about 3,100 ms before 1.8.7) |
+
+The panel takes about 690 ms of each of these. There is no sample of a change of font or size with 1.8.7.
+
+- New book: place 100 ms and record 484 ms of the 814 ms before the page. Up to sixty names were looked for on the card, each missing one about 6 ms. Three folders are now listed once (`SdDataBookIsNew`); when anything in them could be the place or the bookmarks of the book, or a list cannot be read to its end, each name is looked for as before. The record is written, synced and read back as before.
+- New book: the panel took about 820 ms, not 690, while the cover for Home was read and decoded. That work now waits until the page is seen, 1.5 s at most.
+- Library: a second small picture followed the first 84 to 107 ms later when it was not known how far a book had been read. That is now looked up ahead for the first page and for the pages next to the one on screen. The covers of the next page that the card has come before a book without one is opened.
+- OPDS: a failed download writes its reason to the log, `operation=download result=failed reason=`, without the address. A 403 without a login is no longer called a missing password.
+
+Seen in the log and not changed: free internal DMA memory went down to 0 to 2 KB, and one allocation of 32 KB failed, while Wi-Fi was on and a cover was decoded right after a book had been opened.
+
+To record on a device, with the log on:
+
+- Five books never opened before: tap to first page, and `perf open stages`. One of them copied from a computer together with its old .pos and .bmk files: place and bookmarks are there. One moved to another folder on a computer: the same.
+- A new book, left within a second and opened again; the device put to sleep within a second: place and cover on Home are right.
+- Library right after the start, again after a minute, and five pages forward and back.
+- A picture for the sleep screen: a photo from a phone, a small PNG, one with transparency; full screen and over the page; sleep from Home and from a book, wake, restart; the picture deleted from the card while chosen; Clear selection.
+- An OPDS download that fails, and its line in the log.
+
+**Second trial build: pictures of the sleep screen page, and the title in One book.** From the log of the first one (one device, PNG pictures of 684 x 1216 with transparency, more than 1 MB each): the picture was shown and removed in three sleeps; the first page of nine pictures took 16 to 17 s, 1.4 to 2.1 s for each; every new visit took that again.
+
+- A finished small picture is kept in the cache folder of the card, like a Library cover: about 60 KB, for one version (size and date) of the file. Later visits read it. Those that are ready come in the first picture of the page, which waits 0.5 s at most for them (`perf thumbs items= memory= saved= missing= ms=`).
+- Pictures of the next page are no longer decoded while the page on the screen waits for its own: only one PNG is decoded at a time.
+- PNG: the pixels are the same (`tools/test_png_rows.py`). The loops of the row filters and of the grey values had a call for each byte or pixel, because the file has a compiler setting of its own; the decoder rested 10 ms for every 32 rows and again for each part of such a row, now after 100 ms of work; the file is read 32 KB at a time.
+- zlib is compiled with -O2 instead of for size. Books and every PNG use it. `overlay/main/CMakeLists.txt` is a copy of the upstream file with this one addition and has to be imported again when the upstream pin moves; so have `wallpaper_list.cc` and `wallpaper_thumbs.cc`.
+- One book: the title has the full width and is shown whole: one line in the size of Classic, else two smaller ones, else three in the size of the text. The author and the percentage share the line below it; a note about a new release takes the place of the author until it was opened.
+
+To record: the page with new pictures, `perf thumbs decoded=`; left and opened again, and after a restart, `saved=`; a picture replaced by another of the same name; turning pages while pictures are still decoded; opening one before all are there; opening a book for the first time and a long chapter (zlib); One book with a title of one, two, three and more lines, without a cover, with an audiobook, and with a new release waiting.
+
+The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+**Third trial build: the small pictures were not kept.** The log of the second one (same device and pictures) has `memory=0 saved=0 missing=9` for every visit of a full page, also right after `decoded=9 of=9`. A picture took 1.1 to 1.7 s instead of 1.4 to 2.1 s, a page of nine 12 to 14 s instead of 16 to 17 s, and again with every visit.
+
+- Cause: the small picture for the card was taken from the cache in memory, and that cache takes nothing while another task holds the right to fill caches. The directory reader holds it while it prepares the next pages at the lowest priority, so for as long as pictures are decoded. Only the last page, which has no next one, kept its three. The host test had a cache that takes everything.
+- Now the picture itself is written to the card, also when the page was left while it was decoded. `perf thumbs decoded= of= stored=` says how many were. The host test has a cache that refuses.
+- `perf png kb= read= inflate= rows=` says for each PNG where its time went.
+
+To record: `stored=` equal to `decoded=` on a full page, then `saved=9 missing=0` on the next visit and after a restart, with the time from the tap to the picture.
+
+**Fourth trial build: which sleep screen, and arrows for many pictures.**
+
+- Settings, Display, "Sleep screen": Monoleaf (date and reading), Book cover, or My picture. Without a choice it is as before: the picture when one was chosen, Monoleaf otherwise. Choosing another one keeps the picture for later, and choosing a picture for sleep on the picture page switches to it. My picture without a picture opens that page.
+- Book cover: whole, as large as the screen allows, on the background. It is the cover that is in memory for Home, now loaded as large as the panel while this choice is set, because the card and the decoder are not used on the way to sleep. A book without a cover, or one that is not in memory in a size of at least a third of the width, gets the Monoleaf screen. The power-off screen is unchanged.
+- The picture page has an arrow at each side of the page number when there is a page to go to. A single picture has the same arrows, with "12/24" between them, across the pages of the list; the page keys do the same. Back from a picture goes to its page and not to the first one. No arrows while pictures are selected or one is adjusted, and no step while one is being set, saved or deleted.
+- A single picture is decoded while the panel shows its page, not after that.
+
+To record: each of the three with sleep from Home and from a book, wake, restart; Book cover with a book with a large cover, a small one and none, an audiobook, and right after a new book was opened (`sleep cover`); free PSRAM with it; Home after it was chosen (`perf` line of Home, because it scales a larger cover down); a full screen and a transparent picture, another screen chosen and the picture chosen again; the arrows with 1, 9, 10 and 30 pictures, one page further from the last picture of a page, during standby, and with the card taken out; time from the tap to the next picture.
+
+## 1.8.8 — the sleep screen fills the panel, pictures are decoded once, renamed books keep their place
+
+Built on the fourth trial build. The user tried that one on the reader: the cover did not fill the screen, and pictures were still slow to open. No log of it. Nothing below was measured on a reader yet. The panel's waveforms, voltages, timing, full-refresh interval and the partition layout are unchanged.
+
+**Book cover and My picture fill the panel.** The picture is enlarged until it covers 684 x 1216 and cut evenly at the two sides that are too long, when no more than 13 % of a side goes: 2:3 loses 7.8 % at the left and at the right, 5:8 5 %, 3:4 12.5 %. A square cover, or a picture of another shape, stays whole as before. While Book cover is chosen, Home keeps the cover in a box of 862 x 1216 (811 x 1216 for 2:3, about 1 MB of PSRAM instead of 0.7 MB), so that it is not enlarged for the panel; 862 x 1216 stays within the 1 MB that the PNG decoder gives at most. A cover kept smaller by an earlier version is decoded once more. When the filled picture cannot be made (memory), the cover is shown whole as in 1.8.7. `sleep cover WxH filled=`.
+
+**A picture is decoded once.** `business/reader/monoleaf_picture_copy.cc`: the first time a picture of the wallpaper folder is decoded, it is decoded whole within 862 x 1216 and kept in the cache folder of the card (`.../cache/pictures`, about 1 MB each, at most 30; the oldest go). The single picture and the sleep screen read it, and scale or fill from it. A PNG is unpacked whole even for its small picture, so the page of pictures keeps the copy while it makes the small one; a JPEG small picture is decoded small as before. After the small pictures of a page, each picture of the page is kept, one after another; while a picture is looked at, the one after it and the one before it. Another page, opening a picture, leaving the page or sleep stop that at once; the picture that is asked for goes before it.
+- A copy is used only for the same file length and date, with the size and a sum of its pixels in a trailer after them: a copy that is cut short, damaged, of a replaced picture or of another card is not used, and the original is decoded as before. A full card keeps no copy and shows the picture all the same. A deleted picture takes its copy with it. Nothing changes the picture itself. The sleep screen's task reads the card while it is put away (it holds a permit) and never writes there.
+- `ui/apps/standby/standby_wallpaper.cc` is now a copy of the upstream file with this change, to be imported again when the upstream pin moves.
+- `perf picture copy= WxH decode= kept= ms=`, `perf standby picture copy= ms=`, `perf pictures kept= of= ms=`.
+
+**Renamed or moved books keep their place.** Since 1.8.7 a new record is written without the digest of the whole file, which is added 4 s after the first page if the book is still open. A record without it cannot be told from another book of the same length under another name, so a book left within about 5 s and then renamed or moved on a computer started again at page 1 without its bookmarks. Now each record that still waits for it (from the opens, and from the records of the card after a start) gets it in the background on a quiet Home, 5 s after Home is shown, one book after another; opening a book or sleep stops it, and it goes on the next time. Books over 8 MB never had the digest and still do not. `operation=complete_books done= dropped= ms=`.
+
+To record on a device, with the log on:
+
+- Book cover with a 2:3, a 5:8, a 3:4 and a square cover, a book without one and an audiobook; sleep from Home and from a book; the title on the cover is not cut badly; free PSRAM while Book cover is chosen, compared with 1.8.7.
+- My picture full screen with a picture of the panel's shape, a 2:3 photo, a landscape one; the overlay mode unchanged.
+- The picture page: first visit of a page of PNG and of JPEG pictures (`perf thumbs`, `perf pictures`), then a picture opened (`perf picture copy=1`), the arrows to the next and the one before, and sleep with it (`perf standby picture copy=1`). The time from the tap to the picture.
+- A picture replaced by another of the same name, a picture deleted, a card nearly full.
+- A book opened for the first time and left within 2 s, Home for 10 s (`complete_books`), then renamed on a computer: place and bookmarks are there. The same without the 10 s on Home: it is not, as before.

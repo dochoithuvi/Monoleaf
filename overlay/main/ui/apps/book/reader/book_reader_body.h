@@ -27,9 +27,6 @@ void RenderReaderPage();
 /** @brief Monoleaf: shows this picture where RenderReaderPage() puts a page of text. @return false when it does not fit. */
 bool ShowReaderPicture(RasterImage&& picture);
 
-/** @brief 启动时登记阅读字体和界面字库的缺字提示，一次开机只提示一次。 */
-void BookInstallMissingFontHint();
-
 /** @brief 清除旧正文，在阅读内容区显示加载提示，不遮挡阅读菜单 */
 void ShowReaderPageLoading();
 

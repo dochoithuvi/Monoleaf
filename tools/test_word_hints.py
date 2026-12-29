@@ -5,6 +5,7 @@ Off, a page must be what it was: the same lines, the same pixels. No claim about
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -46,7 +47,9 @@ using namespace ml_hints;
 static std::vector<uint8_t> Load(const char* path){
     std::vector<uint8_t> d;FILE* f=fopen(path,"rb");assert(f);uint8_t b[4096];size_t n;while((n=fread(b,1,sizeof b,f))>0)d.insert(d.end(),b,b+n);fclose(f);return d;}
 // The letters of the book are blocks of 12 pixels, those of a hint of 6. `hinted`: the letters of hints, without spaces.
+static int letters_asked=0;  // of the font of the hints
 static bool Glyph(const lv_font_t* f,lv_font_glyph_dsc_t* d,uint32_t c){
+    letters_asked+=f->line_height!=40;
     const int k=f->line_height>30?2:1;const bool space=c==' ';
     *d={f,uint16_t(6*k),uint16_t(space?0:5*k),uint16_t(space?0:8*k),0,0,c};return true;}
 static std::string hinted;
@@ -60,7 +63,7 @@ static PageItem Line(const std::string& text,bool para=false){
     PageItem i;i.text=text;i.para_indent=para;return i;}
 static List list;
 static RasterImage Draw(const Page& page,int amount,int width=600,int room=20,bool with=true,TextStyle style={}){
-    style.justify=false;style.indent_chars=0;style.hints=amount;style.hint_room=room;hinted.clear();RasterImage out;
+    style.justify=false;style.indent_chars=0;style.hints=amount;style.hint_room=room;hinted.clear();letters_asked=0;RasterImage out;
     assert(RasterPageTextToL8(page,&book,10,0,width,900,0,out,true,nullptr,style,nullptr,PageHints{with?&list:nullptr,&small}));return out;}
 static std::string Hints(std::vector<PageItem> items,int amount=3,int width=600){
     Page p;p.items=std::move(items);Draw(p,amount,width);return hinted;}
@@ -156,6 +159,12 @@ int main(int argc,char** argv){
     assert(Hints({Line("bleak",true)},3,72)=="gloomy,bare"&&Hints({Line("bleak",true)},3,60)=="gloomy"&&Hints({Line("bleak",true)},3,30)=="");
     assert(Hints({Line("bleak dire",true)})=="gloomy,baredreadful,bad"&&Hints({Line("bleak dire",true)},3,130)=="gloomy,baredreadful"&&
            Hints({Line("bleak dire",true)},3,120)=="gloomy,bare");
+    // The width of a hint is looked at once: a page drawn again asks for the letters of a hint only to draw them.
+    {Page p;p.items={Line("a waa wood",true)};Draw(p,3);const int first=letters_asked;Draw(p,3);const auto a=letters_asked;const auto again=Draw(p,3);
+     assert(a<first&&letters_asked==a&&hinted=="textaa"&&again.pixels==Draw(p,3).pixels);
+     // Another font of the hints has widths of its own.
+     static const lv_font_t wide{32,3,Glyph,Bitmap,nullptr};TextStyle s;s.justify=false;s.indent_chars=0;s.hints=3;s.hint_room=20;RasterImage out;letters_asked=0;
+     assert(RasterPageTextToL8(p,&book,10,0,600,900,0,out,true,nullptr,s,nullptr,PageHints{&list,&wide})&&letters_asked>a);}
     // The first rows alone, as above an open sheet, are the first rows of the whole page.
     for(size_t count=1;count<3;++count){Page part;part.items.assign(page.items.begin(),page.items.begin()+count);const auto p=Draw(part,3);
         assert(std::equal(p.pixels.begin(),p.pixels.end(),with.pixels.begin()));}
@@ -267,11 +276,94 @@ assert f'"hint_language", 0, 0, {len(names) - 1})' in config, "the last language
 for name in names:
     assert f'"{name}.hints"' in hints_h and f'"{name}"' in builder, name
 
-# The builder. A definition is cut only where the rest says enough.
-from build_word_hints import English, Spanish  # noqa: E402
-for gloss, kind, short in (("a small shallow dish for holding a cup at the table", "n", "small shallow dish"), ("having no hair; bare", "a", "having no hair"),
-                           ("(usually followed by `of') a very large quantity of", "n", None)):
-    assert English.shorter(gloss, kind) == short, (gloss, English.shorter(gloss, kind))
+# The builder. English: what was written for a word comes first, in the form of the word.
+from collections import defaultdict  # noqa: E402
+
+import english_hint_forms as forms  # noqa: E402
+from build_word_hints import MOST_LETTERS, RUDE, VAGUE, WRITTEN, English, Spanish, Written  # noqa: E402
+
+assert English.definition("having no hair; bare") == "having no hair" and English.definition("a young cow") == "young cow"
+for gloss in ("a small shallow dish for holding a cup at the table", "(usually followed by `of') a very large quantity of", "hairless"):
+    assert English.definition(gloss) is None, gloss  # a part of a definition says something else
+
+EMPTY = set("alter remove travel transfer change move act make be have get do give go use put take thing person perform become touch "
+            "connect separate turn affect work process".split())  # one of these alone says nothing
+assert EMPTY <= VAGUE, EMPTY - VAGUE
+written = Written(WRITTEN)  # refuses a line that is not well formed, a word that is there twice, and a long meaning
+assert sum(text != "-" for kinds in written.words.values() for text in kinds.values()) >= 1500
+for word, kinds in written.words.items():
+    assert re.fullmatch(r"[a-z]{3,}", word), word
+    for kind, text in kinds.items():
+        assert text == "-" or re.fullmatch(r"[A-Za-z]+([ '-][A-Za-z]+|' [a-z]+)*", text), (word, text)
+        assert kind != "*" or text == "-", (word, "one word for senses that are far apart")
+        assert text not in EMPTY and text != word and not RUDE & set(text.split()), (word, text)
+
+often = defaultdict(lambda: 1000, {"sadnesses": 0, "plenties": 0})
+for form, base, kind, irregular, text in (
+        ("drifted", "drift", "v", False, "moved apart"), ("absorbing", "absorb", "v", False, "engrossing"), ("loathed", "loathe", "v", False, "hated"),
+        ("loathes", "loathe", "v", False, "hates"), ("wept", "weep", "v", True, "cried"), ("forsaken", "forsake", "v", True, "abandoned"),
+        ("flung", "fling", "v", True, "threw"), ("cottages", "cottage", "n", False, "small houses"), ("beggars", "beggar", "n", False, "people who beg"),
+        ("nephews", "nephew", "n", False, "sibling's sons"), ("sorrows", "sorrow", "n", False, "sadness"),
+        ("gloomier", "gloomy", "a", False, "darker"), ("weariest", "weary", "a", False, "most tired"), ("uglier", "ugly", "a", False, "less pretty")):
+    assert forms.fit(written.words[base][kind], form, base, kind, irregular, often) == text, \
+        (form, forms.fit(written.words[base][kind], form, base, kind, irregular, often))
+for verb, form, right in (("stop", "ing", "stopping"), ("open", "past", "opened"), ("admit", "past", "admitted"), ("lie", "ing", "lying"), ("carry", "s", "carries"),
+                          ("quit", "ing", "quitting"), ("wait", "past", "waited"), ("see", "ing", "seeing"), ("go", "s", "goes"), ("make", "ing", "making"),
+                          ("break", "participle", "broken"), ("rebuild", "past", "rebuilt"), ("agree", "past", "agreed"), ("play", "past", "played"),
+                          ("visit", "ing", "visiting"), ("dye", "ing", "dyeing"), ("fix", "past", "fixed"), ("chew", "ing", "chewing")):
+    assert forms.verb(verb, form) == right, (verb, form, forms.verb(verb, form))
+for noun, right in (("woman", "women"), ("story", "stories"), ("wish", "wishes"), ("knife", "knives"), ("day", "days"), ("housewife", "housewives")):
+    assert forms.plural(noun) == right, (noun, forms.plural(noun))
+
+# The list itself, as it is downloaded. "drifted" and the others were wrong, or not in their form, in 1.8.6.
+def listed_words(raw: bytes) -> dict:
+    count, blocks, size, _ = struct.unpack_from("<4I", raw, 8)
+    at, texts, before, out = 28 + 4 * blocks, 28 + 4 * blocks + size, b"", {}
+    for _ in range(count):
+        word = before[:raw[at]] + raw[at + 2:at + 2 + raw[at + 1]]
+        at += 2 + raw[at + 1]
+        text = texts + int.from_bytes(raw[at + 1:at + 4], "little")
+        out[word.decode()] = raw[text:raw.index(b"\0", text)].decode(), raw[at]
+        at, before = at + 4, word
+    return out
+
+
+english = listed_words((root / "dictionaries/library/Word-Hints-English.hints").read_bytes())
+for word, text in {"lately": "recently", "drifted": "moved apart", "absorb": "engross", "absorbed": "engrossed", "loathed": "hated", "loathing": "hatred",
+                   "aghast": "horrified", "thieves": "robbers", "glanced": "looked quickly", "wretchedly": "miserably", "wearier": "more tired",
+                   "rifled": "searched and robbed", "beholden": "owing thanks"}.items():
+    assert english[word][0] == text, (word, english[word])
+for word in "bark barks sole soles pines bolts temple want removed altered fork baggage".split():
+    assert word not in english, (word, english[word])
+for word, (text, _) in english.items():
+    assert re.fullmatch(r"[A-Za-z]{2}.*", text), (word, text)  # "-" stands for none
+    assert text not in EMPTY and not RUDE & set(text.split()) and len(text) <= MOST_LETTERS["en"], (word, text)
+    assert text.split()[0] not in ("alter", "alters", "altered", "travel", "travels", "traveled", "remove", "removes", "removed"), (word, text)
+# The list is of today's words: whoever changes those builds the list again.
+others = []
+for word, kinds in written.words.items():
+    if word in english and "*" not in kinds and len(kinds) == 1 and not word.endswith(("s", "ed", "ing")):
+        others.append(word) if english[word][0] not in kinds.values() else None
+assert len(others) < 20, others  # nouns that are nearly always verbs, and the other way round
+
+
+class Pairs:  # words with one sense, senses that belong together, and senses that are far apart
+    uses = {"ember": {"n": ["e"]}, "bank": {"n": ["b1", "b2"]}, "leap": {"v": ["l1", "l2"]}, "hare": {"n": ["h"]}, "blow": {"v": ["w"]}, "spend": {"v": ["w"]},
+            "coal": {"n": ["e"]}, "jump": {"v": ["l1"]}, "shore": {"n": ["b1"]}, "animal": {"n": ["x"]}, "young": {"a": ["y"]}, "alter": {"v": ["w"]}}
+    synsets = {"e": (["ember", "coal"], [], "a hot piece"), "b1": (["bank", "shore"], [], "sloping land"), "b2": (["bank"], [], "a money house"),
+               "l1": (["leap", "jump"], [], "spring from the ground"), "l2": (["leap", "jump"], [], "pass abruptly"), "h": (["hare"], [("@", "x", "n")], "swift long-eared mammal"),
+               ("n", "x"): (["animal"], [], ""), "w": (["alter", "blow"], [], "change")}
+    mostly = {"coal": {"e"}, "shore": {"b1"}, "jump": {"l1"}, "animal": {("n", "x")}, "alter": {"w"}}
+    sense_counts, counts, things, exceptions = {("bank", "n"): {1: 10, 2: 9}}, defaultdict(int), {"h"}, {}
+    kinds = staticmethod(lambda word: list(Pairs.uses.get(word, {})))
+
+
+common = {"ember": 2, "bank": 3, "leap": 3, "hare": 2, "blow": 3}
+builder_of = English(Pairs(), lambda w: common.get(w, 5), Written.__new__(Written), often)
+builder_of.written.words = {"loathe": {"v": "hate"}, "bark": {"*": "-", "v": "make a dog sound"}, "gloomy": {"a": "dark"}, "weary": {"a": "tired"}}
+assert [builder_of.found(w, k) for w, k in (("ember", "n"), ("bank", "n"), ("leap", "v"), ("hare", "n"), ("blow", "v"))] == ["coal", None, "jump", "kind of animal", None]
+assert builder_of.form("loathed", {"v": "loathe"}) == "hated" and builder_of.form("barked", {"v": "bark"}) == "made a dog sound"
+assert builder_of.form("barks", {"n": "bark", "v": "bark"}) is None and builder_of.alone("bark") is None
 
 
 class Net:  # one adjective, one meaning

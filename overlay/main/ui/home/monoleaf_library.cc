@@ -702,6 +702,7 @@ struct CoverJob {
     CoverSize size{};
     bool group = false;
     bool only_missing = false;  // getting ready: make what the card does not have yet, and keep nothing in memory
+    bool progress = false;      // getting ready: the page also shows how far each book was read
     std::vector<std::string> paths, next, previous;  // the page on screen and its neighbours
     std::vector<ShownCover> shown;
     bool drawn_first = false;  // every cover is on the page: the card is left alone until it is given to the panel
@@ -826,16 +827,63 @@ static void PostFirstPictureReady(uint32_t epoch) {
         if(s.screen && static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data))==s_cover_epoch.load())EndFirstPictureWait();
     },reinterpret_cast<void*>(static_cast<uintptr_t>(epoch)));
 }
+// How far the books of a page that is not shown yet were read. A page that has to look for it is drawn twice, and the second
+// picture comes before the panel has started with the first: 0.1 s more until it is seen.
+static void ReadProgressAhead(const CoverJob& job,const std::vector<std::string>& paths) {
+    for(const auto& path:paths){
+        BookSession::ProgressPeek peek;
+        if(path.empty()||BookProgressCacheTryGet(path.c_str(),peek))continue;
+        SdAccessTransaction transaction;
+        if(!transaction||SdAccessIsQuiescing()||job.Cancelled())return;
+        peek=BookSession::PeekProgress(path.c_str());
+        BookSession::ProgressPeek newer;
+        if(!BookProgressCacheTryGet(path.c_str(),newer))BookProgressCacheUpsert(path.c_str(),peek);
+    }
+}
+// Until the page is on its way to the panel, or `rounds` of 10 ms.
+static void WaitForPagePicture(const CoverJob& job,int rounds) {
+    for(int i=0;i<rounds&&frame_hold::frames.load()==job.frame&&!job.Cancelled();++i)vTaskDelay(pdMS_TO_TICKS(10));
+}
 static void RunCoverJob(const CoverJob& job) {
-    for(int i=0;i<30&&job.drawn_first&&frame_hold::frames.load()==job.frame&&!job.Cancelled();++i)vTaskDelay(pdMS_TO_TICKS(10));
+    if(job.drawn_first)WaitForPagePicture(job,30);
     const int64_t started_us=esp_timer_get_time();
     const auto elapsed_ms=[started_us]{return static_cast<int>((esp_timer_get_time()-started_us)/1000);};
     CoverStats stats;
     bool new_metadata=false;
     int updates=0,first_ms=0,quick_ms=0;
+    bool page_drawn=false;
     std::unique_ptr<LibraryCoverBatch> batch;
+    CoverStats ahead;
+    // The next page, then the previous one, so that turning to it shows its covers at once. Only while all of them fit in
+    // memory together, or they would push out the page on screen.
+    const auto read_ahead=[&](bool may_open_book){
+        job.control->prefetching.store(true);
+        const size_t each=static_cast<size_t>(job.size.w)*job.size.h;
+        size_t pages=job.paths.size();
+        bool stopped=false;
+        for(const auto* page:{&job.next,&job.previous}){
+            pages+=page->size();
+            if(stopped||!ListThumbnailsFit(pages*each))break;
+            for(const auto& path:*page){
+                if(job.control->no_prefetch.load()){stopped=true;break;}
+                LibraryCoverResult unused;
+                // Books of the page before were opened when it was shown.
+                if(LoadCover(job,path,{},may_open_book&&page==&job.next,unused,ahead,new_metadata)==cover_page::Step::Stop){
+                    stopped=true;break;
+                }
+            }
+            if(!stopped&&!job.group&&job.progress)ReadProgressAhead(job,*page);
+        }
+        job.control->prefetching.store(false);
+    };
     const bool finished=cover_page::Run(static_cast<int>(job.paths.size()),
         [&](int i,bool may_open_book){
+            if(may_open_book&&!page_drawn){
+                WaitForPagePicture(job,50);  // reading a book takes the card and a processor from the page itself
+                page_drawn=true;
+                // A book takes a second or two, and turning the page ends it: what is quick for the next page comes before.
+                read_ahead(false);
+            }
             LibraryCoverResult result;
             result.row=i;
             const auto step=LoadCover(job,job.paths[i],job.shown[i],may_open_book,result,stats,new_metadata);
@@ -860,23 +908,7 @@ static void RunCoverJob(const CoverJob& job) {
     ESP_LOGI("MlPerf","library covers page=%u kept=%d memory=%d tile=%d saved=%d book=%d first=%dms quick=%dms all=%dms updates=%d",
              static_cast<unsigned>(job.paths.size()),stats.shown,stats.memory,stats.tile,stats.saved,stats.book,first_ms,
              quick_ms,elapsed_ms(),updates);
-    // The next page, then the previous one, so that turning to it shows its covers at once. Only while all of them fit in
-    // memory together, or they would push out the page on screen.
-    job.control->prefetching.store(true);
-    const size_t each=static_cast<size_t>(job.size.w)*job.size.h;
-    size_t pages=job.paths.size();
-    CoverStats ahead;
-    bool stopped=false;
-    for(const auto* page:{&job.next,&job.previous}){
-        pages+=page->size();
-        if(stopped||!ListThumbnailsFit(pages*each))break;
-        for(const auto& path:*page){
-            if(job.control->no_prefetch.load()){stopped=true;break;}
-            LibraryCoverResult unused;
-            // Books of the page before were opened when it was shown.
-            if(LoadCover(job,path,{},page==&job.next,unused,ahead,new_metadata)==cover_page::Step::Stop){stopped=true;break;}
-        }
-    }
+    read_ahead(true);
     if(ahead.tile||ahead.saved||ahead.book)ESP_LOGI("MlPerf","library covers ahead tile=%d saved=%d book=%d until=%dms",
                                                     ahead.tile,ahead.saved,ahead.book,elapsed_ms());
     SaveTiles(job,stats);
@@ -924,6 +956,7 @@ static void LoadVisibleCovers() {
     job.epoch=s_cover_epoch.load();
     job.size=LibraryCoverSize(s.one);
     job.group=group_covers;
+    job.progress=!s.one;  // that grid shows covers only
     s_cover_control=std::make_shared<CoverControl>();
     job.control=s_cover_control;
     const bool waits=WaitsForCovers(job);
@@ -1739,6 +1772,7 @@ static void RunReadyJob(const CoverJob& job) {
         done.finished = cover_page::Run(static_cast<int>(job.paths.size()), load, [] {},
                                         [] { return esp_timer_get_time(); }, [] { return false; }, [] {});
     }
+    if (job.progress && done.finished) ReadProgressAhead(job, job.paths);
     done.titles = new_metadata;
     done.worked = new_metadata || stats.book > 0;
     if (!job.only_missing || done.worked || stats.saved) {
@@ -1810,6 +1844,7 @@ void MonoleafLibrary_GetReady() {
             return;
         }
         job.only_missing = !ListThumbnailsFit(job.paths.size() * job.size.w * job.size.h);
+        job.progress = !HomeMinimal_IsOneBook();
     } else if (s_ready.next < s_ready.rest.size()) {
         const auto first = s_ready.rest.begin() + s_ready.next;
         job.paths.assign(first, first + std::min(kReadyBatch, s_ready.rest.size() - s_ready.next));
@@ -1917,7 +1952,6 @@ lv_obj_t* MonoleafLibrary_Create() {
     lv_obj_set_style_pad_hor(root, MlD(16), 0);
     lv_obj_set_style_pad_row(root, MlD(6), 0);
 
-    MlAtelierArt(root,true,0);
     // Editorial header.
     auto* header = MlRow(root, 0);
     lv_obj_set_size(header, LV_PCT(100), MlD(50));

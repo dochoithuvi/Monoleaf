@@ -41,6 +41,8 @@ static int64_t s_text_from_us = 0;
 static mlperf::Stat s_text_of = mlperf::Stat::TapText;
 static constexpr int64_t kTextPictureUs = 400 * 1000;  // whatever happens to the picture, the other work then goes on
 static int64_t s_text_until_us = 0;
+static constexpr int64_t kTextSeenUs = 1500 * 1000;
+static int64_t s_text_seen_until_us = 0;               // the picture is not seen yet; 0 when nobody will tell
 static uint32_t s_text_frames = 0;                     // frames the panel had been given when the text was ready
 
 void HoldLayoutPicture() {
@@ -56,6 +58,7 @@ void HoldOpeningPicture(bool kept) {
 }
 
 static void LogTextSeen() {
+    s_text_seen_until_us = 0;
     OpeningPageSeen();
     const int64_t took = esp_timer_get_time() - s_text_from_us;
     mlperf::Record(s_text_of, took);
@@ -65,6 +68,10 @@ static void LogTextSeen() {
 
 bool TextPictureUnderWay() {
     return s_text_until_us != 0 && frame_hold::frames.load() == s_text_frames && esp_timer_get_time() < s_text_until_us;
+}
+
+bool TextPictureNotSeen() {
+    return TextPictureUnderWay() || (s_text_seen_until_us != 0 && esp_timer_get_time() < s_text_seen_until_us);
 }
 
 void ShowLayoutPicture(const char* why) {
@@ -81,6 +88,7 @@ void ShowLayoutPicture(const char* why) {
     if (std::strcmp(why, "text") == 0 || std::strcmp(why, "last_page") == 0) {
         s_text_picture.Bind(Book_State().reader.content, {}, true);
         s_text_picture.DeferDetails(LogTextSeen);
+        s_text_seen_until_us = s_text_from_us + kTextSeenUs;
     }
     // What the sheet has to change goes out in the same picture.
     if (Book_State().reader.read_chrome == BookUiState::ReadChrome::kSettings &&

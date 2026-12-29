@@ -76,8 +76,10 @@ source = r'''
 #include <new>
 #include <string>
 #define ESP_LOGE(...) ((void)0)
+#define ESP_LOGW(tag, ...) (++warned, (void)tag)
+static int warned = 0; static const char* kTag = "t";
 struct OpdsCatalog {}; struct OpdsPage { bool ok = false; std::string error, url; };
-struct OpdsDownloadResult { bool ok = false; std::string error; };
+struct OpdsDownloadResult { bool ok = false; std::string error; bool cancelled = false; };
 namespace ml_opds { struct Entry {};
 static std::string ParseOpenSearch(const std::string&, const std::string&) { return "t"; }
 static std::string BuildSearchUrl(const std::string& s, const std::string& t) { return s + t; } }
@@ -88,7 +90,7 @@ static bool ReadBody(int, Http&, std::string&, std::string&) { return true; }
 static bool no_memory = true;
 static OpdsPage FetchPage(const OpdsCatalog&, const std::string& url) { if (no_memory) throw std::bad_alloc(); return {true, "", url}; }
 static OpdsDownloadResult DownloadNow(const OpdsCatalog&, const ml_opds::Entry&, const std::function<void(int, uint64_t)>&) {
-    if (no_memory) { throw std::bad_alloc(); } return {true, ""}; }
+    if (no_memory) { throw std::bad_alloc(); } return {true, "", false}; }
 static std::atomic<bool> s_downloading{false};
 ''' + feed_job + download_job + r'''
 int main() {
@@ -97,7 +99,7 @@ int main() {
     FeedJob{{}, "u", {}, {}, {}, keep}(); assert(answers == 1 && !page.ok && !page.error.empty());
     s_downloading = true;
     DownloadJob{{}, {}, {}, [&](OpdsDownloadResult r) { ++answers; got = std::move(r); }}();
-    assert(answers == 2 && !got.ok && !got.error.empty() && !s_downloading);
+    assert(answers == 2 && !got.ok && !got.error.empty() && !s_downloading && warned == 1);  // the log says why
     no_memory = false;
     FeedJob{{}, "u", {}, {}, {}, keep}(); assert(page.ok && page.url == "u");
     FeedJob{{}, "u", "s=", {}, "x", keep}(); assert(page.ok && page.url == "s=x");

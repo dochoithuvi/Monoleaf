@@ -197,6 +197,12 @@ int main(){
     now_us+=1000000;assert(!TextPictureUnderWay());ShowLayoutPicture("text");assert(TextPictureUnderWay());
     now_us+=200000;assert(TextPictureUnderWay());frame_hold::Drawn();assert(!TextPictureUnderWay());
     ShowLayoutPicture("text");now_us+=399000;assert(TextPictureUnderWay());now_us+=2000;assert(!TextPictureUnderWay());
+    // The work after a book was opened waits until its page is seen, and ends waiting when nobody tells.
+    now_us+=5000000;assert(!TextPictureNotSeen());
+    HoldOpeningPicture(true);now_us+=300000;ShowLayoutPicture("text");frame_hold::Drawn();
+    assert(!TextPictureUnderWay()&&TextPictureNotSeen());now_us+=690000;assert(TextPictureNotSeen());Seen();assert(!TextPictureNotSeen());
+    HoldOpeningPicture(true);ShowLayoutPicture("text");now_us+=1499000;assert(TextPictureNotSeen());now_us+=2000;assert(!TextPictureNotSeen());
+    HoldOpeningPicture(true);ShowLayoutPicture("failed");frame_hold::Drawn();assert(!TextPictureNotSeen());  // nobody will tell
     std::cout<<"font change ok\n";
 }
 """
@@ -265,7 +271,7 @@ for layer in ("business", "infra"):
 # 1.8.1: Settings > Display is made whole. A second picture for its lower part kept the next tap waiting for the panel.
 display = part(screen, "static void BuildAtelierDisplay(lv_obj_t* page){", "\n}")
 assert re.findall(r"(\w+)\(page\);", display) == [
-    "DisplayLight", "DisplayRefresh", "DisplayTextEdges", "DisplayPictures", "DisplayMore"]
+    "DisplayLight", "DisplaySleep", "DisplayRefresh", "DisplayTextEdges", "DisplayPictures", "DisplayMore"]
 assert "lv_timer_create" not in part(screen, "static void DisplayMore(", "static void ShowAtelierCategory(int cat){")
 # A page that had to wait for the panel says in the log which picture it waited for.
 assert "frame_hold::LogWait(TAG, built_us);" in part(screen, "static void PageBuilt(", "\n}")

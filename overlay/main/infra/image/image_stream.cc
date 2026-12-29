@@ -11,6 +11,7 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_memory_utils.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -394,6 +395,8 @@ struct ImageStreamPngStream {
     ImageDecodeError* error = nullptr;      // 调用方接收的失败原因
     uint32_t row_index = 0;
     size_t row_fill = 0;
+    int64_t read_us = 0, inflate_us = 0, rows_us = 0;  // where the time of a picture went, for the log
+    TickType_t rested = 0;  // when other tasks last had the processor
     // Monoleaf: area-averaged output. Every source row is converted to grey and pushed through the scaler.
     ImageAreaScaler scaler;
     uint8_t* gray = nullptr;  // one source row as grey over white (width bytes); null keeps nearest sampling
@@ -407,57 +410,57 @@ static void PngStreamFree(ImageStreamPngStream& s) {
     s.prev = s.cur = s.pal = s.gray = nullptr;
 }
 
-static uint8_t Paeth(uint8_t a, uint8_t b, uint8_t c) {
-    const int p = static_cast<int>(a) + static_cast<int>(b) - static_cast<int>(c);
-    const int pa = std::abs(p - static_cast<int>(a));
-    const int pb = std::abs(p - static_cast<int>(b));
-    const int pc = std::abs(p - static_cast<int>(c));
-    if (pa <= pb && pa <= pc) {
-        return a;
-    }
-    if (pb <= pc) {
-        return b;
-    }
-    return c;
+MONOLEAF_PIXEL_INLINE static inline unsigned Paeth(int a, int b, int c) {
+    const int up = b - c, left = a - c, both = up + left;
+    const int pa = up < 0 ? -up : up, pb = left < 0 ? -left : left, pc = both < 0 ? -both : both;
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 
-static bool PngUnfilterRow(uint8_t* row, const uint8_t* prev, int row_bytes, int bpp, uint8_t filter) {
-    uint8_t* data = row + 1;
+// Monoleaf: each channel is followed by itself, so that its left and upper left values stay in registers. A wallpaper has
+// some 3 MB of these bytes. This file is compiled for size (see the top), the loops below are not.
+MONOLEAF_RESAMPLE_OPTIMIZE_O3 static bool PngUnfilterRow(uint8_t* row, const uint8_t* prev, int row_bytes, int bpp,
+                                                         uint8_t filter) {
+    uint8_t* const data = row + 1;
     const int n = row_bytes;
     switch (filter) {
         case 0:
-            break;
+            return true;
         case 1:
             for (int i = bpp; i < n; ++i) {
                 data[i] = static_cast<uint8_t>(data[i] + data[i - bpp]);
             }
-            break;
+            return true;
         case 2:
             if (prev) {
                 for (int i = 0; i < n; ++i) {
                     data[i] = static_cast<uint8_t>(data[i] + prev[i]);
                 }
             }
-            break;
+            return true;
         case 3:
-            for (int i = 0; i < n; ++i) {
-                const uint8_t left = (i >= bpp) ? data[i - bpp] : 0;
-                const uint8_t up = prev ? prev[i] : 0;
-                data[i] = static_cast<uint8_t>(data[i] + ((left + up) / 2));
+            for (int channel = 0; channel < bpp; ++channel) {
+                unsigned left = 0;
+                for (int i = channel; i < n; i += bpp) {
+                    const unsigned up = prev ? prev[i] : 0;
+                    left = (data[i] + ((left + up) >> 1)) & 255;
+                    data[i] = static_cast<uint8_t>(left);
+                }
             }
-            break;
+            return true;
         case 4:
-            for (int i = 0; i < n; ++i) {
-                const uint8_t left = (i >= bpp) ? data[i - bpp] : 0;
-                const uint8_t up = prev ? prev[i] : 0;
-                const uint8_t up_left = (prev && i >= bpp) ? prev[i - bpp] : 0;
-                data[i] = static_cast<uint8_t>(data[i] + Paeth(left, up, up_left));
+            for (int channel = 0; channel < bpp; ++channel) {
+                unsigned left = 0, up_left = 0;
+                for (int i = channel; i < n; i += bpp) {
+                    const unsigned up = prev ? prev[i] : 0;
+                    left = (data[i] + Paeth(static_cast<int>(left), static_cast<int>(up), static_cast<int>(up_left))) & 255;
+                    up_left = up;
+                    data[i] = static_cast<uint8_t>(left);
+                }
             }
-            break;
+            return true;
         default:
             return false;
     }
-    return true;
 }
 
 static bool PngCancelled(const ImageStreamPngStream& s) {
@@ -466,10 +469,10 @@ static bool PngCancelled(const ImageStreamPngStream& s) {
 
 // Monoleaf: one whole source row as grey composited over white, for the area-averaged scaler. The arithmetic per
 // pixel is the same as in SamplePngRowToL8 below; the colour type is tested once per row instead of once per pixel.
-static bool PngRowToGray(const ImageStreamPngStream& s, const uint8_t* p, uint8_t* gray) {
+MONOLEAF_RESAMPLE_OPTIMIZE_O3 static bool PngRowToGray(const ImageStreamPngStream& s, const uint8_t* p, uint8_t* gray) {
     const int width = static_cast<int>(s.width);
-    const auto over_white = [](unsigned value, unsigned alpha) {
-        return static_cast<uint8_t>((value * alpha + 255 * (255 - alpha) + 127) / 255);
+    const auto over_white = [](unsigned value, unsigned alpha) MONOLEAF_PIXEL_INLINE {
+        return static_cast<uint8_t>(alpha == 255 ? value : (value * alpha + 255 * (255 - alpha) + 127) / 255);
     };
     if (s.color_type == 3) {
         if (s.pal == nullptr) {
@@ -514,8 +517,8 @@ static bool PngRowToGray(const ImageStreamPngStream& s, const uint8_t* p, uint8_
     // 16 bits per channel: reduced to 8 bits exactly as the sampled path does.
     const int channels = s.bpp / 2;
     for (int x = 0; x < width; ++x, p += s.bpp) {
-        const auto raw = [p](int channel) { return (unsigned(p[channel * 2]) << 8) | p[channel * 2 + 1]; };
-        const auto sample = [&raw](int channel) { return (raw(channel) + 128) / 257; };
+        const auto raw = [p](int channel) MONOLEAF_PIXEL_INLINE { return (unsigned(p[channel * 2]) << 8) | p[channel * 2 + 1]; };
+        const auto sample = [&raw](int channel) MONOLEAF_PIXEL_INLINE { return (raw(channel) + 128) / 257; };
         unsigned value, alpha = 255;
         if (channels <= 2) {
             value = sample(0);
@@ -610,7 +613,10 @@ static bool PngEmitFullRows(ImageStreamPngStream& s, RasterImage& out) {
         if (!SamplePngRowToL8(s, s.cur + 1, static_cast<int>(s.row_index), out)) {
             return false;
         }
-        std::memcpy(s.prev, s.cur + 1, static_cast<size_t>(s.row_bytes));
+        // The row that is done becomes the one before; its place is behind its filter byte.
+        uint8_t* const next = s.prev - 1;
+        s.prev = s.cur + 1;
+        s.cur = next;
         s.row_index++;
         s.row_fill = 0;
     }
@@ -649,7 +655,10 @@ static bool PngFeed(ImageStreamPngStream& s, const uint8_t* data, size_t len, bo
         s.z.avail_in = static_cast<uInt>(in_left);
         s.z.next_out = rows_done ? &excess : s.cur + s.row_fill;
         s.z.avail_out = static_cast<uInt>(capacity);
+        const int64_t before = esp_timer_get_time();
         const int zret = inflate(&s.z, finish ? Z_FINISH : Z_NO_FLUSH);
+        const int64_t unpacked = esp_timer_get_time();
+        s.inflate_us += unpacked - before;
         const size_t took = in_left - s.z.avail_in;
         in_off += took;
         const size_t got = capacity - s.z.avail_out;
@@ -668,12 +677,15 @@ static bool PngFeed(ImageStreamPngStream& s, const uint8_t* data, size_t len, bo
         if (!PngEmitFullRows(s, out)) {
             return false;
         }
+        s.rows_us += esp_timer_get_time() - unpacked;
         if (zret == Z_STREAM_END) {
             s.z_end = true;
             return s.row_index == s.height && s.row_fill == 0 && in_off == len;
         }
-        if ((s.row_index & 31) == 0 && got != 0) {
+        // Monoleaf: every 32 rows, and again for each part of such a row, was a tenth to a third of a second for a picture.
+        if (xTaskGetTickCount() - s.rested >= pdMS_TO_TICKS(100)) {
             vTaskDelay(1);
+            s.rested = xTaskGetTickCount();
         }
         if (in_off >= len && (!finish || got == 0)) {
             break;
@@ -820,6 +832,7 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
         }
         return true;
     };
+    size_t packed = 0;
     bool got_ihdr = false;
     bool done = false;
     bool ok = true;
@@ -915,7 +928,7 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
             const size_t output_bytes = size_t(dst_w) * dst_h;
             const bool size_rejected = dst_w <= 0 || dst_h <= 0 || dst_w > UINT16_MAX || dst_h > UINT16_MAX ||
                                        (!original_size && output_bytes > kMaxPngOutput);
-            const size_t row_storage_bytes = row_bytes * 2 + 1;
+            const size_t row_storage_bytes = (row_bytes + 1) * 2;
             const size_t planes = alpha ? 2 : 1;
             if (size_rejected || output_bytes > (SIZE_MAX - row_storage_bytes) / planes) {
                 if (error) {
@@ -943,8 +956,8 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
                 ok = false;
                 break;
             }
-            s.prev = row_buffer.get();
-            s.cur = row_buffer.get() + row_bytes;
+            s.prev = row_buffer.get() + 1;
+            s.cur = row_buffer.get() + row_bytes + 1;
             std::memset(s.prev, 0, row_bytes);
 
             if (!AllocRasterL8(out, dst_w, dst_h) ||
@@ -957,6 +970,7 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
                 break;
             }
             got_ihdr = true;
+            s.rested = xTaskGetTickCount();
             // Monoleaf: shrunk pictures are averaged. Overlays keep their separate alpha plane and the sampled
             // path, as does anything the scaler cannot take (too tall, or no working memory).
             if (!alpha && (dst_w != static_cast<int>(s.width) || dst_h != static_cast<int>(s.height)) &&
@@ -1043,7 +1057,11 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
                     break;
                 }
                 const size_t n = left > kChunkIo ? kChunkIo : left;
-                if (!read(ctx, io, n)) {
+                const int64_t asked = esp_timer_get_time();
+                const bool got_input = read(ctx, io, n);
+                s.read_us += esp_timer_get_time() - asked;
+                packed += n;
+                if (!got_input) {
                     ok = false;
                     break;
                 }
@@ -1074,6 +1092,10 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
 
     const uint32_t rows = s.row_index;
     const uint32_t h = s.height;
+    if (done) {
+        ESP_LOGI(TAG, "perf png kb=%u read=%dms inflate=%dms rows=%dms", unsigned(packed / 1024),
+                 int(s.read_us / 1000), int(s.inflate_us / 1000), int(s.rows_us / 1000));
+    }
     PngStreamFree(s);
 
     if (!ok || !done || !got_ihdr || !s.z_end || PngCancelled(s) || out.empty() || rows != h) {
@@ -1244,6 +1266,12 @@ bool DecodePngFileToL8(const char* path, int max_w, int max_h, RasterImage& out,
         }
         return false;
     }
+    constexpr size_t kPngFileBuffer = 32 * 1024;
+    std::unique_ptr<char, decltype(&heap_caps_free)> buffer(
+        FirmwarePsramCanAllocate(kPngFileBuffer, kPngWorkspaceBytes)
+            ? static_cast<char*>(heap_caps_aligned_calloc(64, 1, kPngFileBuffer, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT))
+            : nullptr,
+        heap_caps_free);
     std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(path, "rb"), std::fclose);
     if (!file) {
         CaptureStorageError(storage_error, StorageStage::Open, errno);
@@ -1251,6 +1279,11 @@ bool DecodePngFileToL8(const char* path, int max_w, int max_h, RasterImage& out,
             *error = ImageDecodeError::kFileIo;
         }
         return false;
+    }
+    // Monoleaf: the card is asked for 32 KB at a time. Without the memory for it the C library keeps its own small buffer.
+    // Freed after the file is closed.
+    if (buffer) {
+        std::setvbuf(file.get(), buffer.get(), _IOFBF, kPngFileBuffer);
     }
     ImageStreamPngFile input{file.get(), storage_error, cancelled, context};
     const bool ok =

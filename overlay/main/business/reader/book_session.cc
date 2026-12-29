@@ -2098,6 +2098,21 @@ bool BookSession::Open(const BookInfo& info) {
 }
 
 bool BookSession::OpenImpl(const BookInfo& info) {
+    // Monoleaf: what an open that took long was waiting for, in one line.
+    struct Stages {
+        int64_t from_us = esp_timer_get_time(), last_us = from_us;
+        int ms[6] = {};  // the lock, the position, the record, the book, the page, the bookmarks
+        int next = 0;
+        void Done() {
+            const int64_t now = esp_timer_get_time();
+            ms[next++] = static_cast<int>((now - last_us) / 1000);
+            last_us = now;
+        }
+        ~Stages() {
+            ESP_LOGI(TAG, "perf open stages lock=%d position=%d record=%d book=%d page=%d marks=%d total=%d", ms[0], ms[1], ms[2],
+                     ms[3], ms[4], ms[5], static_cast<int>((esp_timer_get_time() - from_us) / 1000));
+        }
+    } stages;
     Close();
     close_progress_queued_ = true;
     last_progress_pct_ = -1;
@@ -2106,6 +2121,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
     struct stat source_stat{};
     bool have_source_stat = false;
     bool matched_fingerprint = false;
+    bool nothing_saved = false;
     PosFileData position;
     auto status = SdBookRecordStatus::Missing;
     std::string moved_from;
@@ -2120,19 +2136,25 @@ bool BookSession::OpenImpl(const BookInfo& info) {
             ESP_LOGE(TAG, "book open inspect failed errno=%d", errno);
             return false;
         }
+        stages.Done();
         have_source_stat = true;
-        const auto previous_path = ProgressPath(info.path.c_str());
-        status = LoadPosFile(previous_path.c_str(), position);
+        // Monoleaf: nothing was saved for a new book, so its place and bookmarks are not looked for, here and below.
+        nothing_saved = SdDataBookIsNew(info.path.c_str());
+        if (!nothing_saved) {
+            status = LoadPosFile(ProgressPath(info.path.c_str()).c_str(), position);
+        }
         if (status == SdBookRecordStatus::Missing &&
             SdDataRecoverMovedBookRecord(info.path.c_str(), moved_from, true)) {
             status = LoadPosFile(ProgressPath(info.path.c_str()).c_str(), position);
         }
+        nothing_saved = nothing_saved && moved_from.empty();  // else the record of the book under its former name was found
         const bool legacy_matches = status != SdBookRecordStatus::Ok || !position.has_source_anchor ||
                                     (position.file_size == static_cast<uint64_t>(source_stat.st_size) &&
                                      position.mtime == source_stat.st_mtime && position.format == static_cast<uint32_t>(info.format));
         const bool import_progress = legacy_matches && status != SdBookRecordStatus::Invalid;
-        if (!SdDataPrepareBookRecord(info.path.c_str(), source_stat.st_size, import_progress, legacy_matches,
-                                     matched_fingerprint)) {
+        stages.Done();
+        if (!SdDataPrepareBookRecord(info.path.c_str(), source_stat.st_size, import_progress && !nothing_saved,
+                                     legacy_matches && !nothing_saved, matched_fingerprint)) {
             error_ = BookReadError::kFileIo;
             return false;
         }
@@ -2142,7 +2164,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         info_.file_size = source_stat.st_size;
         info_.mtime = source_stat.st_mtime;
     }
-    if (!matched_fingerprint) {
+    if (!matched_fingerprint && !nothing_saved) {
         status = LoadPosFile(ProgressPath(info_.path.c_str()).c_str(), position);
     }
     if (status == SdBookRecordStatus::Invalid) {
@@ -2160,6 +2182,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         return false;
     }
     display_title_ = info.title;
+    stages.Done();
     bool ok = false;
     if (info.format == BookFormat::kTxt) {
         ok = OpenTxt(info.path.c_str(), info_.file_size, position);
@@ -2174,6 +2197,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
     if (!ok) {
         return false;
     }
+    stages.Done();
     source_chapter_count_ = chapter_count_;
     open_ = true;
     structure_pending_ = !txt_empty_;
@@ -2235,6 +2259,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
             return false;
         }
     }
+    stages.Done();
     struct stat completed_stat{};
     if (stat(info.path.c_str(), &completed_stat) != 0 ||
         (have_source_stat && (source_stat.st_size != completed_stat.st_size ||
@@ -2244,6 +2269,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         return false;
     }
     bookmarks_.Load(info.path, info_.file_size, info_.mtime, static_cast<uint32_t>(info.format), matched_fingerprint);
+    stages.Done();
     close_progress_queued_ = false;
     ReportOpenProgress(100);
     return true;

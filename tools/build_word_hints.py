@@ -5,7 +5,9 @@ Usage: build_word_hints.py <English-Vietnamese.dict> <wn3.1.dict.tar.gz> <wordfr
 
 - How common a word is: wordfreq 3.1.1 of Robyn Speer (data CC BY-SA 4.0).
 - Vietnamese: the first fitting meaning of the English-Vietnamese set of this library (CC BY-SA 4.0). Its .idx is next to it.
-- English: a more common word with the same or a wider meaning, else a short definition, from WordNet 3.1.
+- English: what was written for it in dictionaries/additions/Word-Hints-English.txt, put into the form of the word; else, from
+  WordNet 3.1, a more common word with the same or a wider meaning, or a definition of at most three words. Nothing when the
+  word has meanings that are far apart.
 - Spanish: what the English-Spanish dictionary of WikDict in FreeDict (from Wiktionary, CC BY-SA 4.0) and the Spanish WordNet
   of the Multilingual Central Repository 3.0 (CC BY 3.0, wn-data-spa.tab of github.com/omwn/omw-data) have in common first.
 - Which part of speech a word mostly has, and which word an inflected form belongs to: WordNet 3.1.
@@ -30,12 +32,14 @@ import unicodedata
 import xml.etree.ElementTree
 import zipfile
 
+import english_hint_forms as forms
+
 BLOCK = 16
 KINDS = (("noun", "n"), ("verb", "v"), ("adj", "a"), ("adv", "r"))
 # A word is this rare when its Zipf frequency (10 to the power of it: times in a billion words) is below ...
 RARE = (2.75, 3.25, 3.75, 4.5)
 MOST_LETTERS = {"vi": 20, "en": 25, "es": 24}
-MOST_DEFINITION = 32
+WRITTEN = Path(__file__).resolve().parents[1] / "dictionaries/additions/Word-Hints-English.txt"
 
 
 def unpack(raw: bytes):
@@ -105,8 +109,8 @@ class WordNet:
                     self.synsets[kind, record[0]] = (words, pointers, gloss.strip())
                     if record[2] == "s":
                         self.satellites.add((kind, record[0]))
-                    # animal, artifact, body, food, object, person, plant, substance
-                    if kind == "n" and record[1] in ("05", "06", "08", "13", "17", "18", "20", "27"):
+                    # animal, artifact, body, food, object, plant, substance
+                    if kind == "n" and record[1] in ("05", "06", "08", "13", "17", "20", "27"):
                         self.things.add((kind, record[0]))
                     self.names.update(w.lower() for w in words if w[:1].isupper() and " " not in w)
                 for line in read("index." + title).splitlines():
@@ -122,12 +126,14 @@ class WordNet:
                     for base in bases:
                         if "_" not in form + base:
                             self.exceptions[form].setdefault(kind, base)
-            counts = defaultdict(int)
+            counts, by_sense = defaultdict(int), defaultdict(dict)
             for line in read("cntlist.rev").splitlines() if "dict/cntlist.rev" in tar.getnames() else ():
-                sense, _, count = line.split()
+                sense, number, count = line.split()
                 lemma, rest = sense.split("%")
-                counts[lemma, {"1": "n", "2": "v", "3": "a", "4": "r", "5": "a"}[rest[0]]] += int(count)
-        self.counts = counts
+                kind = {"1": "n", "2": "v", "3": "a", "4": "r", "5": "a"}[rest[0]]
+                counts[lemma, kind] += int(count)
+                by_sense[lemma, kind][int(number)] = int(count)
+        self.counts, self.sense_counts = counts, by_sense
 
     def common(self, word: str) -> bool:
         """Has a meaning that is no name."""
@@ -266,83 +272,149 @@ class Vietnamese:
                 yield i, short
 
 
-# A long definition may end before one of these words, by part of speech: "small shallow dish | for holding a cup".
-# What comes after "of", "to" or a preposition that belongs to a verb or an adjective cannot go.
-CUT_BEFORE = {"n": set("that which who whose where when for with used having made by from in on at usually especially typically often "
-                       "such worn covering consisting containing characterized intended designed located".split()),
-              "v": set("by with in when while as so usually especially often".split()), "a": set("especially usually often as".split())}
-CUT_BEFORE["r"] = CUT_BEFORE["a"]
-# A definition that is cut may not hold one of these, whose own words would be missing, nor end with one of those.
+# A definition with one of these needs more words than a hint has.
 OPEN = set("that which who whose where when while is are to be being having either both not".split())
-NO_END = set("a an the be being very any some its his their one more less another all part and or of to in on at by from for with as "
-             "into than usually especially often such used".split())
-VAGUE = set("express move change act make be have get do communicate treat cause give go say use put take person artifact whole "
-            "object thing substance matter organism food device instrument structure place part unit group work".split())
+# These say too little by themselves.
+VAGUE = set("""express move change act make be have get do communicate treat cause give go say use put take person artifact whole
+            object thing substance matter organism food device instrument structure place part unit group work alter
+            remove travel transfer perform undergo process become touch connect separate convey supply provide form
+            produce create handle hold keep set turn come pass cover fill force bring show tell speak talk state
+            think judge evaluate interact behave affect influence modify increase decrease decline reduce occur
+            happen exist include contain consist involve possess someone somebody something anything anyone worker
+            official employee maker expert specialist leader man woman adult people wee jack harry just region area
+            location district activity event action condition quality property attribute relation measure system
+            equipment material product creation body tissue covering container fabric implement tool mechanism
+            facility building room document writing statement message symbol amount number quantity time period day
+            occasion feeling status position course line point way ways type kind sort class member collection shape
+            figure surface end side top piece section organization institution company business unfortunate traveler
+            academic stuff individual commodity ware support vehicle machine compound chemical element mixture
+            passage opening extent protection obstruction setup agent works physic station kitchen market plan job
+            fixture supporter""".split())
+
+# Nothing to print over a page.
+RUDE = set("ass arse asshole dumbass fuck screw piss pissed john porn whore bitch bastard bum shit crap prick cock tits".split())
+
+
+class Written:
+    """The meanings that were written for Monoleaf: word -> part of speech -> meaning, "-" for none. "*": the word itself."""
+
+    def __init__(self, source: Path):
+        self.words = defaultdict(dict)
+        for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+            if line and not line.startswith("#"):
+                word, kind, text = line.split("\t")
+                if kind not in ("n", "v", "a", "r", "*") or kind in self.words[word] or not 0 < len(text) <= MOST_LETTERS["en"]:
+                    raise ValueError(f"{source.name}:{number}: {line}")
+                self.words[word][kind] = text
+
+    def far_apart(self, word: str) -> bool:
+        return "*" in self.words.get(word, {})
 
 
 class English:
-    def __init__(self, net: WordNet, zipf):
-        self.net, self.zipf = net, zipf
+    def __init__(self, net: WordNet, zipf, written: Written, often: dict):
+        self.net, self.zipf, self.written, self.often = net, zipf, written, often
 
     @staticmethod
-    def shorter(gloss: str, kind: str):
-        """A definition, or a beginning of it that says enough by itself, or None."""
-        text = re.sub(r"^(\([^)]*\)\s*)+", "", gloss)
-        text = re.split(r"; |: ", text)[0]
-        whole = not re.search(r"\([^)]*\)?.*\w", text)  # words in brackets cut it, too
-        text = re.split(r"\s*\(", text)[0].strip(" ;:,\"")
+    def definition(gloss: str):
+        """A definition of at most three words, or None. A part of a longer one says something else."""
+        text = re.split(r"; |: ", re.sub(r"^(\([^)]*\)\s*)+", "", gloss))[0].strip(" ;:,\"")
         text = re.sub(r"^(a|an|the|to|of or) ", "", text)
-        if re.search(r"\b(usage|in combination|e\.g\.?|i\.e\.?)(\W|$)|\b(much|with|for|in|the|a|or|and)$", text) or \
-                (kind != "v" and text.endswith(" of")):
-            return None
-        if re.match(r"(any|one|either|each) of |.*\b(terms?|name|word|abbreviation) (for|of|used)\b", text):
-            return None
-        words = text.split()
-        if len(text) <= MOST_DEFINITION:
-            return text if words and (whole or (len(words) > 1 and words[-1] not in NO_END)) else None
-        for end in range(len(words) - 1, 1, -1):  # one word would say too little, or something else
-            part, last = " ".join(words[:end]), words[end - 1]
-            if len(part) > MOST_DEFINITION or not (last.endswith(",") or words[end] in CUT_BEFORE[kind]):
-                continue
-            if last.strip(",") not in NO_END and not re.search(r"(ed|ing)$", last) and not OPEN & set(words[:end]):
-                return part.strip(",")
-        return None
+        return text if re.fullmatch(r"[a-z]+( [a-z]+){1,2}", text) else None
 
-    def hint(self, word: str, kind: str):
-        own = self.zipf(word)
-        stem = word[:5]
-        for order, sense in enumerate(self.net.uses[word][kind][:2]):
+    def near(self, a, b) -> bool:
+        """Do two meanings belong together? A word, a wider meaning or a telling word of the definition in common."""
+        def around(sense):
             words, pointers, gloss = self.net.synsets[sense]
-            if word not in words:
-                continue  # the name
-            if re.search(r"\b(obscene|vulgar|offensive|slurs?|disparaging|derogatory)\b", gloss):
-                return None  # nothing to print over a page
+            wider = {(k, at) for sign, at, k in pointers if sign in "@&"}
+            return {w.lower() for w in words}, wider | {sense}, \
+                {w[:6] for w in re.findall(r"[a-z]{5,}", re.sub(r'".*', "", gloss)) if w not in VAGUE and w not in OPEN}
+        first, second = around(a), around(b)
+        return len(first[0] & second[0]) > 1 or bool(first[1] & second[1]) or bool(first[2] & second[2])
 
-            def usable(names, least, of=(sense,)):
-                # Only words that mostly mean this: "blow" also means "squander", but nobody would think of it.
-                names = [n for n in names if self.net.mostly.get(n, set()) & set(of) and n not in VAGUE]
-                names = [n for n in names if n != word and n.islower() and not n.startswith(stem) and len(n) <= MOST_LETTERS["en"]]
-                names = [n for n in names if not (" " in n and len(n) > 14)]
-                rated = [(min(self.zipf(part) for part in n.split()), n) for n in names]
-                rated = [r for r in rated if r[0] >= least]
-                return max(rated)[1] if rated else None
+    def one_sense(self, word: str, kind: str) -> bool:
+        """Does the first meaning stand for what the word means in a book?"""
+        senses, counts = self.net.uses[word][kind], self.net.sense_counts.get((word, kind), {})
+        total = sum(counts.values())
+        if len(senses) == 1:
+            return True
+        if total < 5:
+            return self.near(senses[0], senses[1])
+        return counts.get(1, 0) >= 0.7 * total or all(self.near(senses[0], sense) for i, sense in enumerate(senses[1:], 2)
+                                                      if counts.get(i, 0) >= 0.2 * total)
 
-            found = usable(words, max(own + 0.8, 3.6))
-            if found:
-                return found
-            near = [(k, at) for sign, at, k in pointers if sign == "&" and sense in self.net.satellites]
-            found = usable([n for x in near for n in self.net.synsets[x][0]], max(own + 0.8, 3.8), near)
-            if found:
-                return found
-            definition = self.shorter(gloss, kind)
-            if definition and stem not in definition:
-                return definition
-            wider = [(k, at) for sign, at, k in pointers if sign == "@"]
-            found = usable([n for x in wider for n in self.net.synsets[x][0]], max(own + 0.5, 3.4), wider)
-            if found and kind == "v":
-                return found
-            if found and sense in self.net.things:
-                return "kind of " + found if len(found) <= 14 else found
+    def usual_kind(self, word: str):
+        """Its part of speech, when it mostly has one."""
+        kinds = self.net.kinds(word)
+        total = sum(self.net.counts[word, k] for k in kinds)
+        return kinds[0] if len(kinds) == 1 or total and self.net.counts[word, kinds[0]] >= 0.7 * total else None
+
+    def found(self, word: str, kind: str):
+        """A meaning from WordNet: one easier word, else at most three."""
+        if self.written.far_apart(word) or kind not in self.net.uses.get(word, {}) or not self.one_sense(word, kind):
+            return None
+        own, stem, sense = self.zipf(word), word[:5], self.net.uses[word][kind][0]
+        words, pointers, gloss = self.net.synsets[sense]
+        if word not in words or re.search("fuck|shit|asshole", word) or re.search(r"\b(obscene|vulgar|offensive|slurs?|disparaging|derogatory)\b", gloss):
+            return None  # the name, or nothing to print over a page
+
+        def usable(names, least, of=(sense,)):
+            # Only words that mostly mean this: "blow" also means "squander", but nobody would think of it.
+            names = [n for n in names if self.net.mostly.get(n, set()) & set(of) and n not in VAGUE | RUDE and self.usual_kind(n) == kind]
+            names = [n for n in names if re.fullmatch(r"[a-z]{3,}", n) and not n.startswith(stem) and n[:5] != stem and len(n) <= MOST_LETTERS["en"]]
+            rated = [(self.zipf(n), n) for n in names if self.zipf(n) >= least]
+            return max(rated)[1] if rated else None
+
+        text = usable(words, max(own + 0.8, 3.6))
+        if text:
+            return text
+        text = self.definition(gloss)
+        if text and stem not in text and len(text) <= MOST_LETTERS["en"] and self.plain(text, own, kind):
+            return text
+        # "Kind of bone" tells enough about a thing. Of what people do, and of qualities, a wider word tells too little.
+        wider = [(k, at) for sign, at, k in pointers if sign == "@"]
+        text = usable([n for x in wider for n in self.net.synsets[x][0]], max(own + 0.8, 3.8), wider) if sense in self.net.things else None
+        return "kind of " + text if text and len(text) <= 14 and text not in word else None  # "racehorse" says it itself
+
+    def plain(self, text: str, own: float, kind: str) -> bool:
+        words = text.split()
+        head = words[0] if kind == "v" else words[-1]
+        return not (set(words) & (VAGUE | RUDE) or OPEN & set(words)) and min(self.zipf(w) for w in words) >= max(own + 0.3, 3.8) and \
+            (kind not in "nv" or kind in self.net.uses.get(head, {})) and not re.search(r"(^any | any |ly$)", text)
+
+    def alone(self, word: str):
+        """What is written over the word itself."""
+        own, kinds = self.written.words.get(word, {}), self.net.kinds(word)
+        if "*" in own:
+            return None
+        if own:
+            first = next((k for k in kinds if k in own), next(iter(own)))
+            # What was written for a verb is not said of a word that is nearly always a noun.
+            if kinds and first != kinds[0] and self.net.counts[word, first] < 0.1 * self.net.counts[word, kinds[0]] - 0.4:
+                return self.found(word, kinds[0])
+            return own[first] if own[first] != "-" else None
+        if word.endswith("ly") and kinds and kinds[0] == "r":
+            for base in (word[:-2], word[:-3] + "y", word[:-1] + "e", word[:-4]):
+                if "a" in self.written.words.get(base, {}) and len(base) > 2:
+                    return forms.adverb(self.written.words[base]["a"], self.often)
+        kind = self.usual_kind(word)
+        return self.found(word, kind) if kind else None
+
+    def form(self, word: str, bases: dict):
+        """What is written over a form of another word."""
+        usual = [k for base in bases.values() for k in self.net.kinds(base)]
+        for kind, base in sorted(bases.items(), key=lambda x: usual.index(x[0]) if x[0] in usual else 9):
+            if base == word:
+                continue
+            own = self.written.words.get(base, {})
+            if "*" in own and (kind != "v" or word.endswith("s")):
+                return None
+            text = own.get(kind) or (self.found(base, kind) if not own or kind in usual[:1] else None)
+            if text and text != "-":
+                text = forms.fit(text, word, base, kind, word in self.net.exceptions, self.often)
+                return text if len(text) <= MOST_LETTERS["en"] else None
+            if usual and kind == usual[0]:
+                return None  # not the meaning of another part of speech
         return None
 
 
@@ -499,7 +571,8 @@ CREDITS = {
     "en": "English word hints for Monoleaf, made with tools/build_word_hints.py of "
           "https://github.com/dochoithuvi/Monoleaf. Licence: Creative Commons Attribution-ShareAlike 4.0 International "
           "(https://creativecommons.org/licenses/by-sa/4.0/), without any warranty; for the meanings also the licence of "
-          "WordNet.\n\nMeanings, shortened: WordNet 3.1.\n\n",
+          "WordNet.\n\nMeanings: written for Monoleaf with the help of a language model "
+          "(dictionaries/additions/Word-Hints-English.txt), and WordNet 3.1, shortened.\n\n",
 }
 SOURCES = ("Forms, parts of speech and the usual meaning of a word: WordNet 3.1, Copyright 2011 by Princeton University "
            "(https://wordnet.princeton.edu/license-and-commercial-use).\n\n"
@@ -541,22 +614,22 @@ def lists(dictionary: Path, princeton: Path, wheel: Path, tei: Path, spanish_net
     spanish = Spanish(tei, spanish_net, english_net, net, frequencies(wheel, "es"))
     print("Meanings of WordNet 3.0 found in 3.1: %d of %d; with them Spanish words: %d of %d" % spanish.matched)
     simple = re.compile(r"[a-z]+(?:['-][a-z]+)*\Z")
-    forms = defaultdict(dict)  # form -> part of speech -> word
+    inflected = defaultdict(dict)  # form -> part of speech -> word
     for form in often:
         if simple.match(form) and len(form) > 2:
             bases = net.bases(form)
             if bases:
-                forms[form] = bases
+                inflected[form] = bases
     family = defaultdict(float)  # a word is as common as all its forms together
     for word in set(net.uses) | set(viet):
         family[word] += often.get(word, 0)
-    for form, bases in forms.items():
+    for form, bases in inflected.items():
         for base in set(bases.values()) - {form}:
             family[base] += often[form] / len(set(bases.values()))
 
     def zipf(word):
         return math.log10(max(family.get(word, 0), often.get(word, 0), 1))
-    english, vietnam = English(net, zipf), Vietnamese(viet, net)
+    english, vietnam = English(net, zipf, Written(WRITTEN), often), Vietnamese(viet, net)
 
     def rare(word):
         z = zipf(word)
@@ -569,14 +642,6 @@ def lists(dictionary: Path, princeton: Path, wheel: Path, tei: Path, spanish_net
                 return found
         return None
 
-    def english_hint(word, kinds):
-        for kind in kinds:
-            if kind in net.uses.get(word, {}):
-                found = english.hint(word, kind)
-                if found:
-                    return found
-        return None
-
     def spanish_hint(word, kinds):
         for kind in kinds:
             found = spanish.hint(word, kind)
@@ -585,26 +650,32 @@ def lists(dictionary: Path, princeton: Path, wheel: Path, tei: Path, spanish_net
         return None
 
     out = {"vi": {}, "en": {}, "es": {}}
-    candidates = {w for w in set(net.uses) | set(viet) | set(spanish.words) | set(forms) if simple.match(w) and 3 <= len(w) <= 24 and w in often}
+    candidates = {w for w in set(net.uses) | set(viet) | set(spanish.words) | set(inflected) | set(english.written.words) if simple.match(w) and 3 <= len(w) <= 24 and w in often}
     for word in candidates:
         own_kinds = net.kinds(word)
-        bases = forms.get(word, {})
-        for language, hint in (("vi", viet_hint), ("en", english_hint), ("es", spanish_hint)):
+        bases = inflected.get(word, {})
+        for language, hint in (("vi", viet_hint), ("en", None), ("es", spanish_hint)):
             known = [k for k in dict.fromkeys(k for k, _ in viet.get(word, []) if k)] if language == "vi" else \
                 list(spanish.words.get(word, ())) if language == "es" else []
             text = None
             # "reeling" is mostly "reel" and only then a word of its own.
             verb_form = bases.get("v") if re.search(r"(ed|ing)$", word) or word in net.exceptions else None
+            of_its_own = not hint and any(text != "-" for text in english.written.words.get(word, {}).values())
+            if verb_form and not hint and (word.endswith("s") or of_its_own):
+                verb_form = None  # "thieves" are not what somebody does, and "beholden" has a meaning of its own
             # "jagged" is more common than "jag": a word of its own.
             own_word = own_kinds and often[word] > 1.5 * often.get(verb_form or "", 0)
             if verb_form and verb_form != word and not net.counts[word, "a"] and not net.counts[word, "n"] and not own_word:
-                level, text = rare(verb_form), hint(verb_form, "v")
+                level, text = rare(verb_form), hint(verb_form, "v") if hint else english.form(word, {"v": verb_form})
                 if not level:
                     continue
-            if text is None and (own_kinds or known):
+            if text is None and (own_kinds or known or not hint and word in english.written.words):
                 level = rare(word)
-                text = hint(word, own_kinds + [k for k in known if k not in own_kinds])
-            if text is None and not own_word:
+                text = hint(word, own_kinds + [k for k in known if k not in own_kinds]) if hint else english.alone(word)
+            if text is None and not own_word and not hint and not english.written.far_apart(word):
+                level = max((rare(b) or 9 for b in bases.values() if b != word), default=0)
+                text = english.form(word, bases) if level and level != 9 else None
+            elif text is None and not own_word and hint:
                 for kind, base in bases.items():
                     if base != word and (level := rare(base)):
                         text = hint(base, kind)
@@ -612,7 +683,7 @@ def lists(dictionary: Path, princeton: Path, wheel: Path, tei: Path, spanish_net
             if text is None or not level or text.lower() == word:
                 continue
             # A form is never rarer than its word.
-            level = max([level] + [rare(b) or 9 for b in bases.values()])
+            level = max([level] + [rare(b) or 9 for b in bases.values() if not of_its_own])
             if level == 9:
                 continue
             name = word in net.names

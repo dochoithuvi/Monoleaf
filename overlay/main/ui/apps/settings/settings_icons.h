@@ -57,6 +57,9 @@ inline constexpr Stroke kClock[] = {ML_A(120, 120, 95, 0, 360), ML_L(120, 60, 12
 inline constexpr Stroke kLog[] = {ML_BOX(45, 25, 195, 215), ML_L(80, 80, 160, 80), ML_L(80, 120, 160, 120),
                                   ML_L(80, 160, 130, 160), ML_END};
 
+inline constexpr Stroke kPicture[] = {ML_BOX(25, 45, 215, 195), ML_A(80, 95, 18, 0, 360), ML_L(25, 175, 95, 125),
+                                      ML_L(95, 125, 125, 150), ML_L(125, 150, 165, 105), ML_L(165, 105, 215, 155), ML_END};
+
 inline constexpr Stroke kBook[] = {ML_BOX(50, 25, 190, 215), ML_L(82, 25, 82, 215), ML_L(110, 75, 162, 75),
                                    ML_L(110, 110, 162, 110), ML_END};
 

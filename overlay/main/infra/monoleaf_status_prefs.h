@@ -16,10 +16,12 @@ inline std::atomic<int> battery_percent{-1};
 inline std::atomic<int> ui_antialias{-1};
 inline std::atomic<int> image_dither{-1};
 inline std::atomic<int> library_list{-1};
+inline std::atomic<int> sleep_screen{-1};
 inline constexpr const char* kBatteryPercentKey = "bat_pct";
 inline constexpr const char* kUiAntialiasKey = "ui_aa";
 inline constexpr const char* kImageDitherKey = "img_dither";
 inline constexpr const char* kLibraryListKey = "lib_list";
+inline constexpr const char* kSleepScreenKey = "sleep_mode";
 }  // namespace monoleaf_status_detail
 
 /** Battery percentage next to the battery icon. Off by default: less to look at while reading. */
@@ -105,6 +107,38 @@ inline void MonoleafSetLibraryList(bool list) {
     library_list.store(list ? 1 : 0, std::memory_order_relaxed);
     Settings settings("monoleaf", true);
     settings.SetInt(kLibraryListKey, list ? 1 : 0);
+}
+
+/** What the sleep screen shows. */
+enum class MlSleepScreen : int {
+    Monoleaf = 0,  // the date and the book that is being read
+    Cover = 1,     // the cover of that book, as large as the screen allows
+    Picture = 2,   // the picture chosen for sleep; Monoleaf while none is chosen
+};
+
+/** Picture until something else is chosen: as before there was a choice, when a picture alone decided. */
+inline MlSleepScreen MonoleafSleepScreen() {
+    using namespace monoleaf_status_detail;
+    int value = sleep_screen.load(std::memory_order_relaxed);
+    if (value < 0) {
+        Settings settings("monoleaf");
+        value = settings.GetInt(kSleepScreenKey, static_cast<int>(MlSleepScreen::Picture));
+        if (value < static_cast<int>(MlSleepScreen::Monoleaf) || value > static_cast<int>(MlSleepScreen::Picture)) {
+            value = static_cast<int>(MlSleepScreen::Picture);
+        }
+        sleep_screen.store(value, std::memory_order_relaxed);
+    }
+    return static_cast<MlSleepScreen>(value);
+}
+
+inline void MonoleafSetSleepScreen(MlSleepScreen mode) {
+    using namespace monoleaf_status_detail;
+    if (MonoleafSleepScreen() == mode) {
+        return;
+    }
+    sleep_screen.store(static_cast<int>(mode), std::memory_order_relaxed);
+    Settings settings("monoleaf", true);
+    settings.SetInt(kSleepScreenKey, static_cast<int>(mode));
 }
 
 /** The dictionary to look words up in: its path below /Dictionaries, without the extension. Empty: the first by name. */
