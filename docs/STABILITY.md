@@ -474,3 +474,12 @@ The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
 - `perf png kb= read= inflate= rows=` says for each PNG where its time went.
 
 To record: `stored=` equal to `decoded=` on a full page, then `saved=9 missing=0` on the next visit and after a restart, with the time from the tap to the picture.
+
+**Fourth trial build: which sleep screen, and arrows for many pictures.**
+
+- Settings, Display, "Sleep screen": Monoleaf (date and reading), Book cover, or My picture. Without a choice it is as before: the picture when one was chosen, Monoleaf otherwise. Choosing another one keeps the picture for later, and choosing a picture for sleep on the picture page switches to it. My picture without a picture opens that page.
+- Book cover: whole, as large as the screen allows, on the background. It is the cover that is in memory for Home, now loaded as large as the panel while this choice is set, because the card and the decoder are not used on the way to sleep. A book without a cover, or one that is not in memory in a size of at least a third of the width, gets the Monoleaf screen. The power-off screen is unchanged.
+- The picture page has an arrow at each side of the page number when there is a page to go to. A single picture has the same arrows, with "12/24" between them, across the pages of the list; the page keys do the same. Back from a picture goes to its page and not to the first one. No arrows while pictures are selected or one is adjusted, and no step while one is being set, saved or deleted.
+- A single picture is decoded while the panel shows its page, not after that.
+
+To record: each of the three with sleep from Home and from a book, wake, restart; Book cover with a book with a large cover, a small one and none, an audiobook, and right after a new book was opened (`sleep cover`); free PSRAM with it; Home after it was chosen (`perf` line of Home, because it scales a larger cover down); a full screen and a transparent picture, another screen chosen and the picture chosen again; the arrows with 1, 9, 10 and 30 pictures, one page further from the last picture of a page, during standby, and with the card taken out; time from the tap to the next picture.

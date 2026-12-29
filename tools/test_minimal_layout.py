@@ -35,7 +35,7 @@ for token in ("w=368*width/684;h=522*height/1216;", "ReadingCoverFrame(width,hei
     assert token in home, token
 assert 145+522<685 and 685+84<775 and 775+32<810 and 825+5<854
 assert 922+284<=1216 and 36+2*210+192<=684-36 and 2*158+368==684
-assert "scale_limit=parent==s.cover?4096:256" in home
+assert "scale_limit=enlarge||parent==s.cover?4096:256" in home
 for w,h in ((180,270),(328,470),(416,592),(800,1200),(600,400),(400,600)):
     for mw,mh in ((364,518),(416,592)):
         scale=max(1,min(4096,mw*256//w,mh*256//h))

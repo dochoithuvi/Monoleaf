@@ -143,7 +143,7 @@ static void Reset(const std::string& base){
     fs::create_directories(books);fs::create_directories(state);
 }
 struct lv_obj_t{};
-struct RasterImage{int id;};
+struct RasterImage{int id;int width=0,height=0;};
 struct Hero{std::string path;unsigned mount=0;std::shared_ptr<RasterImage> image;std::string title,author;};
 static Hero s_hero;
 static unsigned mount_generation=0;
@@ -159,7 +159,10 @@ static std::string small_path;static std::shared_ptr<RasterImage> small;
 static std::string known_title,known_author;
 static std::string TitleFromPath(const char* path){return std::string("file ")+path;}
 static std::string KnownTitle(const std::string& path,std::string* author){*author=known_author;return known_title.empty()?TitleFromPath(path.c_str()):known_title;}
-static bool AttachHeroImage(lv_obj_t*,const std::shared_ptr<RasterImage>& p,int,int){
+static std::string home_book;static std::string LatestPath(){return home_book;}
+static bool enlarged=false;
+static bool AttachHeroImage(lv_obj_t*,const std::shared_ptr<RasterImage>& p,int,int,bool enlarge=false){
+    enlarged=enlarge;
     attached=p;return bool(p);
 }
 ''' + chunk(home,"struct CoverPin {","static bool HeroMatches(") + r'''
@@ -311,6 +314,20 @@ int main(int argc,char** argv){
     assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
     HomeMinimal_PinPowerOffCover(false);assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
     s_hero.image.reset();HomeMinimal_PinPowerOffCover(false);assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
+    // The sleep screen that is a cover: only one that is sharp enough, enlarged, and kept for the power-off screen as well.
+    home_book=latest="book";s_hero.mount=mount_generation;s_hero.image=std::make_shared<RasterImage>(RasterImage{50,684,1000});
+    ++mount_generation;assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==50&&enlarged);
+    HomeMinimal_PinPowerOffCover(true);++mount_generation;assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)&&attached->id==50&&!enlarged);
+    HomeMinimal_ClearStandbyCover();HomeMinimal_ClearPowerOffCover();
+    s_hero.image=std::make_shared<RasterImage>(RasterImage{51,228,300});assert(HomeMinimal_AttachSleepCover(&obj,684,1216));
+    s_hero.image=std::make_shared<RasterImage>(RasterImage{52,140,200});assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
+    // The book read last is not the one Home shows (an audiobook was played since): the cover of Home.
+    s_hero.image=std::make_shared<RasterImage>(RasterImage{53,600,900});latest="other";small_path="other";
+    small=std::make_shared<RasterImage>(RasterImage{8,140,200});
+    assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==53);
+    home_book="other";assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
+    small.reset();latest=home_book="book";HomeMinimal_ClearStandbyCover();s_hero.image.reset();
+    assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
     // Names: the Library's, then those that came with the cover, then the name of the file.
     std::string title,author;s_hero.title="Cover title";s_hero.author="Cover author";
     HomeMinimal_BookNames("book",title,author);assert(title=="Cover title"&&author=="Cover author");

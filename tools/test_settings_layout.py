@@ -99,10 +99,14 @@ assert len(re.search(r'kIdleStandbyNvsKey = "(\w+)"', policy)[1]) <= 15, "NVS ke
 assert "BOARD_IDLE_TO_STANDBY_SECONDS" not in power and "SetIdleToStandbySec(sec)" in power
 print("PASS light sleep: 1, 2 or 5 minutes, saved, 5 by default")
 
-# The picture of the sleep screen is chosen from the first row group of Display, on the page that comes back to it.
-light = screen[screen.index("static void DisplayLight("):screen.index("static void DisplayRefresh(")]
-assert light.index("CreateHomeRow(group,SettingsTab::kFrontlight);") < light.index('"Sleep screen"')
-assert "Wallpaper_HasStandbySelection()" in light and "ScreenNavigateTo(WallpaperScreen::CreateForReading);" in light
+# The sleep screen is chosen below the light on Display: Monoleaf, the cover or a picture, from the page that comes back to it.
+sleep = screen[screen.index("static void OpenSleepPictures("):screen.index("static void DisplayRefresh(")]
+assert "DisplayLight(page);DisplaySleep(page);DisplayRefresh(page);" in screen
+assert "ScreenNavigateTo(WallpaperScreen::CreateForReading);" in sleep
+assert 'names[]={"Monoleaf","Book cover","My picture"}' in sleep, "in the order of MlSleepScreen"
+pick = sleep[sleep.index("static void SelectSleepScreen("):sleep.index("static void DisplaySleep(")]
+assert pick.index("Wallpaper_GetStandbyFilename().empty()") < pick.index("MonoleafSetSleepScreen(mode);"), \
+    "without a picture the choice waits until one is chosen"
 words = (root.parents[2] / "assets/lang_home.cc").read_text()
 for name, text in (("WALLPAPER_SET_STANDBY", "Use for sleep"), ("WALLPAPER_STANDBY_ON", "Sleep selected")):
     assert re.search(rf'X\({name}, "[^"]*", "{text}"\)', words), name

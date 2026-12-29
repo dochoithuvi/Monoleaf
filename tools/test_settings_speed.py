@@ -271,7 +271,7 @@ for layer in ("business", "infra"):
 # 1.8.1: Settings > Display is made whole. A second picture for its lower part kept the next tap waiting for the panel.
 display = part(screen, "static void BuildAtelierDisplay(lv_obj_t* page){", "\n}")
 assert re.findall(r"(\w+)\(page\);", display) == [
-    "DisplayLight", "DisplayRefresh", "DisplayTextEdges", "DisplayPictures", "DisplayMore"]
+    "DisplayLight", "DisplaySleep", "DisplayRefresh", "DisplayTextEdges", "DisplayPictures", "DisplayMore"]
 assert "lv_timer_create" not in part(screen, "static void DisplayMore(", "static void ShowAtelierCategory(int cat){")
 # A page that had to wait for the panel says in the log which picture it waited for.
 assert "frame_hold::LogWait(TAG, built_us);" in part(screen, "static void PageBuilt(", "\n}")

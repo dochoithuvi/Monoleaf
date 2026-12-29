@@ -699,15 +699,31 @@ static void DisplayRows(lv_obj_t* page,std::initializer_list<SettingsTab> tabs){
     auto* group=SettingsCreateListGroup(page);AtelierGroup(group);
     for(auto id:tabs)CreateHomeRow(group,id);
 }
-// The light, and the picture of the sleep screen: the same page that offers a background for reading, back to this one.
 static void DisplayLight(lv_obj_t* page){
     auto* section=SettingsCreateSection(page);
     auto* group=SettingsCreateListGroup(section);AtelierGroup(group);
     CreateHomeRow(group,SettingsTab::kFrontlight);
-    AddIcon(SettingsCreateListRow(group,"Sleep screen",Wallpaper_HasStandbySelection()?"My picture":"Standard",[](lv_event_t*){
-        ScreenNavigateTo(WallpaperScreen::CreateForReading);
-    }),settings_icons::kPicture,kIconSize);
-    SettingsCreateSectionHint(section,"Your own picture: send a .jpg or .png with Drop, then choose it here.");
+}
+// The page that offers a background for reading as well; it comes back to this one.
+static void OpenSleepPictures(lv_event_t*){ScreenNavigateTo(WallpaperScreen::CreateForReading);}
+static void SelectSleepScreen(lv_event_t* e){
+    const auto mode=static_cast<MlSleepScreen>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    // No picture yet: choosing one there is what makes it the sleep screen.
+    if(mode==MlSleepScreen::Picture&&Wallpaper_GetStandbyFilename().empty()){OpenSleepPictures(e);return;}
+    if(mode!=MonoleafSleepScreen()){MonoleafSetSleepScreen(mode);HomeMinimal_OnSleepScreenChanged();}
+    ShowChosen(e);
+}
+static void DisplaySleep(lv_obj_t* page){
+    auto* sleep=SettingsCreateSection(page,"Sleep screen");
+    auto* row=MlRow(sleep,4);lv_obj_set_width(row,LV_PCT(100));
+    // Without a chosen picture the usual screen is what is shown.
+    const auto mode=Wallpaper_HasStandbySelection()?MlSleepScreen::Picture:
+        MonoleafSleepScreen()==MlSleepScreen::Cover?MlSleepScreen::Cover:MlSleepScreen::Monoleaf;
+    const char* names[]={"Monoleaf","Book cover","My picture"};
+    for(int i=0;i<3;++i)DisplayChoice(row,names[i],static_cast<int>(mode)==i,SelectSleepScreen,i);
+    auto* group=SettingsCreateListGroup(sleep);AtelierGroup(group);
+    AddIcon(SettingsCreateListRow(group,"Choose a picture","",OpenSleepPictures),settings_icons::kPicture,kIconSize);
+    SettingsCreateSectionHint(sleep,"Book cover shows the book you are reading. Your own picture: send a .jpg or .png with Drop, then choose it here.");
 }
 // Names and order of the choices are the ones of the quick panel and of the reading settings.
 static void DisplayRefresh(lv_obj_t* page){
@@ -750,7 +766,7 @@ static void DisplayMore(lv_obj_t* page){DisplayRows(page,{SettingsTab::kFont,Set
 // Made whole at once: the lower part takes 20 ms, and a picture of its own for it keeps the panel busy for 0.8 s, just when
 // the next tap comes.
 static void BuildAtelierDisplay(lv_obj_t* page){
-    DisplayLight(page);DisplayRefresh(page);DisplayTextEdges(page);DisplayPictures(page);DisplayMore(page);
+    DisplayLight(page);DisplaySleep(page);DisplayRefresh(page);DisplayTextEdges(page);DisplayPictures(page);DisplayMore(page);
 }
 static void ShowAtelierCategory(int cat){
     if(cat<0||cat>=kUpdatePage)return;

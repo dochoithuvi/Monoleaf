@@ -16,6 +16,7 @@
 #include "ui/common/drawing/ui_layout.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/home/home_minimal.h"
+#include "infra/monoleaf_status_prefs.h"
 #include "sysmgmt/power/standby_presentation.h"
 #include "ui/home/monoleaf_ui.h"
 #include "business/reader/book_home_snapshot.h"
@@ -224,6 +225,25 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
     lv_obj_set_style_margin_top(hint, MlD(72), 0);
 }
 
+// The cover alone, whole and as large as the screen allows.
+static bool StandbyCover_BuildUi(lv_obj_t* root) {
+    auto* frame = MlBox(root, false);
+    lv_obj_set_size(frame, LV_HOR_RES, LV_VER_RES);
+    lv_obj_set_pos(frame, 0, 0);
+    if (!HomeMinimal_AttachSleepCover(frame, LV_HOR_RES, LV_VER_RES)) {
+        lv_obj_delete(frame);
+        return false;
+    }
+    lv_obj_set_style_bg_color(root, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_all(root, 0, 0);
+    lv_obj_set_style_border_width(root, 0, 0);
+    lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    StandbyClassic_todos.clear();
+    StandbyClassic_State().date_lbl = nullptr;
+    return true;
+}
+
 void UiPinPowerOffCover() {
     HomeMinimal_PinPowerOffCover(StandbyPresentation::IsActive());
 }
@@ -240,7 +260,10 @@ void MonoleafPoweredOff_BuildUi(lv_obj_t* root) {
 
 void StandbyClassic_BuildUi(lv_obj_t* root) {
 #if METALIO_MINIMAL_UI
-    StandbyMinimal_BuildUi(root);
+    // No book yet, or one without a cover: the usual sleep screen.
+    if (MonoleafSleepScreen() != MlSleepScreen::Cover || !StandbyCover_BuildUi(root)) {
+        StandbyMinimal_BuildUi(root);
+    }
     return;
 #endif
     lv_obj_set_style_bg_color(root, UiColorBackground(), 0);

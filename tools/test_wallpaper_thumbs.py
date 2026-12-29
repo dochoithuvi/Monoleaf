@@ -9,11 +9,11 @@ ROOT = Path(__file__).resolve().parents[1] / "overlay/main"
 listing = (ROOT / "ui/apps/wallpaper/wallpaper_list.cc").read_text()
 meta = listing[listing.index("static void WallpaperDirectoryMetadata("):listing.index("static void WallpaperDirectoryTick(")]
 assert "Decode" not in meta, "the page on the screen does not wait for pictures of the next one"
-tick = listing[listing.index("static void WallpaperDirectoryTick("):listing.index("static void RequestWallpaperDirectory(")]
+tick = listing[listing.index("static void WallpaperDirectoryTick("):listing.index("static void RequestWallpaperDirectory(bool refresh) {")]
 assert tick.index("EndPageHold();") < tick.index("RebuildListPage();", tick.index("EndPageHold();"))
-request = listing[listing.index("static void RequestWallpaperDirectory("):listing.index("static lv_obj_t* FindCell(")]
+request = listing[listing.index("static void RequestWallpaperDirectory(bool refresh) {"):listing.index("static lv_obj_t* FindCell(")]
 assert request.index("CancelThumbFill();") < request.index("frame_hold::Begin(kPageHoldMs);")
-assert "EndPageHold();" in listing[listing.index("void CancelWallpaperDirectory() {"):][:200]
+assert "EndPageHold();" in listing[listing.index("void CancelWallpaperDirectory() {"):][:600]
 
 STUB = r'''#pragma once
 #include <atomic>

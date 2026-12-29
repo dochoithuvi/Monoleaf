@@ -32,6 +32,7 @@
 #include "business/reader/book_home_snapshot.h"
 #include "business/reader/book_library.h"
 #include "business/reader/epub_document.h"
+#include "infra/monoleaf_status_prefs.h"
 #include "infra/monoleaf_version.h"
 #include "infra/storage/settings.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
@@ -349,12 +350,12 @@ static void RemoveCoverImage(lv_obj_t* box) {
 static void FreeCoverImage(lv_event_t* e) {
     delete static_cast<std::shared_ptr<RasterImage>*>(lv_event_get_user_data(e));
 }
-static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>& cached,int max_w,int max_h) {
+static bool AttachHeroImage(lv_obj_t* parent,const std::shared_ptr<RasterImage>& cached,int max_w,int max_h,bool enlarge=false) {
     if(!parent||!cached||max_w<=0||max_h<=0||cached->width<=0||cached->height<=0)return false;
     // The current book must fill its available frame even when an EPUB embeds
     // a small cover or the shared hero was warmed at a smaller resolution.
     // Keep the previous no-upscale policy for recent/standby/power-off covers.
-    const int scale_limit=parent==s.cover?4096:256;
+    const int scale_limit=enlarge||parent==s.cover?4096:256;
     int scale=std::max(1,std::min({scale_limit,max_w*256/cached->width,max_h*256/cached->height}));
     // LVGL scales an image by picking single source pixels (image anti-aliasing is off at this colour depth).
     // A cover that has to shrink is averaged down once instead; one that has to grow is interpolated below.
@@ -413,6 +414,19 @@ bool HomeMinimal_AttachStandbyCover(lv_obj_t* parent,const std::string& path,int
     HomeMinimal_ClearStandbyCover();
     const auto image=CoverInMemory(path);
     if(!AttachHeroImage(parent,image,max_w,max_h))return false;
+    try{s_standby_pin={path,image};}catch(const std::bad_alloc&){}
+    return true;
+}
+bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h) {
+    HomeMinimal_ClearStandbyCover();
+    auto path=BookHomeSnapshotLoadLatestAbsPath();
+    auto image=CoverInMemory(path);
+    if(!image||image->width*3<max_w){  // an audiobook was played last, or only the small picture of Home is left
+        path=LatestPath();
+        image=CoverInMemory(path);
+    }
+    if(!image||image->width*3<max_w||!AttachHeroImage(parent,image,max_w,max_h,true))return false;
+    ESP_LOGI(kTag,"sleep cover %dx%d",image->width,image->height);
     try{s_standby_pin={path,image};}catch(const std::bad_alloc&){}
     return true;
 }
@@ -590,6 +604,8 @@ static void LoadHeroDetails(const std::string& path,unsigned mount){
 static void RequestHero(const std::string& path,int max_w,int max_h,
                         const std::string& title={},const std::string& author={}){
     if(path.empty()||max_w<=0||max_h<=0||HeroMatches(path))return;
+    // The sleep screen that is a cover needs it as large as the panel. Home scales the same picture down.
+    if(MonoleafSleepScreen()==MlSleepScreen::Cover){max_w=DISPLAY_WIDTH;max_h=DISPLAY_HEIGHT;}
     const auto mount=SdAccessMountGeneration();
     const auto now=esp_timer_get_time();
     if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until&&
@@ -1647,6 +1663,17 @@ void HomeMinimal_OnStyleChanged() {
     s_hero=HeroCache{};
     s_pending_hero.clear();
     s_cover_gen.fetch_add(1);
+}
+
+void HomeMinimal_OnSleepScreenChanged() {
+    if(MonoleafSleepScreen()!=MlSleepScreen::Cover)return;  // a cover that is larger than Home needs is no harm
+    const auto path=LatestPath();
+    if(path.empty())return;
+    std::string author;
+    const auto title=KnownTitle(path,&author);
+    HomeMinimal_OnStyleChanged();
+    s_covers_paused.store(false);
+    RequestHero(path,DISPLAY_WIDTH,DISPLAY_HEIGHT,title,author);
 }
 
 void HomeMinimal_Stop() {
