@@ -70,12 +70,14 @@ inline bool DecodeImageFileToL8(const char* path, int w, int h, RasterImage& out
     ++decodes; if (on_decode) on_decode();
     if (std::string(path) == "/bad") { *e = ImageDecodeError::kFailed; return false; }
     out.width = w; out.height = h; out.pixels.assign(size_t(w) * h, uint8_t(path[1])); return true; }
-// 1.8.8: a PNG is decoded once at the size of the panel and kept; each picture of the page is kept after the small ones.
-inline int whole_loads = 0; inline std::vector<std::string> made; inline std::function<void(bool (*)(void*), void*)> on_make;
-inline bool MlPictureDecodedWhole(const char* path) { const std::string p = path; return p.size() > 4 && p.substr(p.size() - 4) == ".png"; }
-inline bool MlPictureLoad(const char* path, RasterImage& out, bool (*)(void*), void*, ImageDecodeError*, StorageError*, bool* = nullptr) {
+// 1.8.9: a small picture comes from the kept copy when there is one; each picture of the page is kept after the small ones.
+inline int whole_loads = 0; inline std::string kept_copy; inline std::vector<std::string> made; inline std::function<void(bool (*)(void*), void*)> on_make;
+struct MlPictureKey { std::string path; };
+inline bool MlPictureKeyOf(const char* path, MlPictureKey& key) { key.path = path; return true; }
+inline bool MlPictureCopyLoad(const MlPictureKey& key, RasterImage& out) {
     if (tile_open) std::abort();
-    ++whole_loads; out.width = 862; out.height = 1216; out.pixels.assign(size_t(862) * 1216, uint8_t(path[1])); return true; }
+    if (key.path != kept_copy) return false;
+    const auto& path = key.path; ++whole_loads; out.width = 862; out.height = 1216; out.pixels.assign(size_t(862) * 1216, uint8_t(path[1])); return true; }
 inline bool ScaleRasterToFit(const RasterImage& src, int w, int h, RasterImage& out) {
     out.width = w; out.height = h; out.pixels.assign(size_t(w) * h, src.pixels[0]); return true; }
 inline bool MlPictureMakeCopy(const char* path, bool (*cancelled)(void*), void* context) {
@@ -142,9 +144,9 @@ int main() {
     // No access to the card for the small file: decoded as before, not kept.
     card_ready = false; Files({"/a"}); ScheduleThumbFill(); Worker(); while (Step()) {}
     assert(s.list.thumbs[0] && card.size() == kept + 1);
-    // 1.8.8: a PNG is decoded whole once, kept, and made small from that; then every picture of the page is kept for the
-    // single picture and the sleep screen. Another page, or a picture that is opened, ends that at once.
-    card_ready = true; memory.clear(); card.clear(); decodes = 0; whole_loads = 0; made.clear();
+    // 1.8.9: a picture with a kept copy is made small from that, another is decoded small; then every picture of the page is
+    // kept for the single picture and the sleep screen. Another page, or a picture that is opened, ends that at once.
+    card_ready = true; memory.clear(); card.clear(); decodes = 0; whole_loads = 0; made.clear(); kept_copy = "/p.png";
     Files({"/p.png", "/j.jpg"}); ScheduleThumbFill(); Worker(); while (Step()) {}
     assert(whole_loads == 1 && decodes == 1 && s.list.thumbs[0] && s.list.thumbs[0]->width == FrameInner(104, 2));
     assert(s.list.thumbs[0]->pixels[0] == 'p' && card.size() == 2);

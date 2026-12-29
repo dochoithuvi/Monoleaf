@@ -123,10 +123,6 @@ void Prune(const char* kept) try {
 } catch (const std::bad_alloc&) {
 }
 
-bool EndsWith(const char* text, const char* end) {
-    const size_t a = std::strlen(text), b = std::strlen(end);
-    return a >= b && strcasecmp(text + a - b, end) == 0;
-}
 
 }  // namespace
 
@@ -264,8 +260,6 @@ bool MlPictureMakeCopy(const char* path, ImageDecodeCancelled cancelled, void* c
 } catch (const std::bad_alloc&) {
     return false;
 }
-
-bool MlPictureDecodedWhole(const char* path) { return path && EndsWith(path, ".png"); }
 
 bool MlFillsFrame(int w, int h, int max_w, int max_h) {
     if (w <= 0 || h <= 0 || max_w <= 0 || max_h <= 0) return false;

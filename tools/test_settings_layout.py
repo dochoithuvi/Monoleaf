@@ -57,6 +57,10 @@ sheet = (root.parents[1] / "apps/book/settings/book_settings_sheet.cc").read_tex
 assert '{"Clear","Balanced","Fast"}' in screen and '{"Clear","Balanced","Fast"}' in quick
 for text in (screen, sheet):
     assert '{"Crisp","Strong","Medium","Light"}' in text and "Text edges" in text and "Anti-aliasing" not in text
+# 1.8.9: a choice keeps its outline when another one is chosen: ShowChosen only swaps the colors.
+choice = screen.split("static lv_obj_t* DisplayChoice(", 1)[1].split("\n}", 1)[0]
+assert "lv_obj_set_style_border_width(button," in choice and "lv_obj_set_style_border_color(button,UiColorForeground(),0);" in choice
+assert "MlPillButton(" not in screen.replace(choice, ""), "every pill of Settings is made by DisplayChoice"
 assert "kRowHeight = UiSy(64)" in common and "UiSy(51)" not in common
 assert "std::clamp<int>(left/" in screen
 # The first page has the letters and icons of the pages inside: SettingsCreateListRow sets the text, one constant the icons.

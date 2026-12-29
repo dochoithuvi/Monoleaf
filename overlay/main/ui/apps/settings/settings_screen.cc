@@ -652,6 +652,9 @@ static lv_obj_t* DisplayChoice(lv_obj_t* row,const char* text,bool active,lv_eve
     auto* button=MlPillButton(row,text,active,46,cb,reinterpret_cast<void*>(static_cast<intptr_t>(value)));
     lv_obj_set_width(button,0);lv_obj_set_flex_grow(button,1);
     lv_obj_set_style_pad_hor(button,MlD(4),0);
+    // Also the chosen one: ShowChosen only changes the colors, and without it the outline was missing once another was chosen.
+    lv_obj_set_style_border_color(button,UiColorForeground(),0);
+    lv_obj_set_style_border_width(button,std::max<lv_coord_t>(2,MlD(1)),0);
     lv_obj_set_style_text_font(lv_obj_get_child(button,0),MlFont(MlText::BodyBold),0);
     return button;
 }

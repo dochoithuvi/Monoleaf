@@ -51,9 +51,6 @@ bool MlPictureLoad(const char* path, RasterImage& out, ImageDecodeCancelled canc
 /** @brief Only make the copy, when there is none yet. True when one is there afterwards. */
 bool MlPictureMakeCopy(const char* path, ImageDecodeCancelled cancelled = nullptr, void* context = nullptr);
 
-/** @brief Whether decoding this file for a small picture would cost as much as decoding it whole (PNG). */
-bool MlPictureDecodedWhole(const char* path);
-
 /** @brief At most this much is cut from each side to fill the panel; a picture of another shape is shown whole. */
 constexpr int kMlFillMaxCutPermille = 130;
 

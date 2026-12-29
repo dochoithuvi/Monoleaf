@@ -33,8 +33,8 @@ assert applied.rstrip().endswith("PrepareNeighbours(msg->index);"), "neighbours 
 assert "CancelNeighbours();" in between(preview, "void ClosePreview() {", "\n}\n")
 thumbs = (ROOT / "ui/apps/wallpaper/thumbs/wallpaper_thumbs.cc").read_text()
 run = between(thumbs, "static void RunThumbWork(", "\nstatic void ThumbFillTask")
-assert run.index("MlPictureDecodedWhole(item.path)") < run.index("MlPictureLoad(item.path, whole, cancelled, &cancel")
-assert "DecodeImageFileToL8(item.path, work->decode_w, work->decode_h" in run, "a JPEG small picture as before"
+assert run.index("MlPictureCopyLoad(key, whole)") < run.index("DecodeImageFileToL8(item.path, work->decode_w, work->decode_h")
+assert "MlPictureLoad(" not in run, "the small pictures of the page do not wait for the large copies"
 fill = between(thumbs, "void ScheduleThumbFill() try {", "\n} catch")
 assert fill.count("SchedulePagePictures();") == 3
 active = (ROOT / "business/wallpaper/wallpaper_active.cc").read_text()
@@ -210,7 +210,6 @@ int main() {
     assert(MlFitToScreen(source, 684, 1216, out) && out.width == 600 && g_scales == scales);  // not enlarged
     source.width = 684; source.height = 1216; source.pixels.assign(684 * 1216, 5);
     assert(MlFitToScreen(source, 684, 1216, out) && out.pixels == source.pixels && g_fills == 1);
-    assert(MlPictureDecodedWhole("/x/A.PNG") && !MlPictureDecodedWhole("/x/a.jpg"));
     std::puts("PASS picture copies: kept, used, refused when stale, cut short, damaged, cancelled; limited; fill rules");
 }
 '''

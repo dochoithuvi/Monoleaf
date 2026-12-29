@@ -259,20 +259,20 @@ static void RunThumbWork(WallpaperThumbsThumbFillWork* work) {
         StorageError storage_error; // 文件访问错误
         ImageDecodeError error = ImageDecodeError::kNone;
         bool ok = false;
-        if (MlPictureDecodedWhole(item.path)) {
-            // Monoleaf: a PNG is unpacked whole even for its small picture. It is kept at the size of the panel as well,
-            // for the single picture and the sleep screen.
+        // Monoleaf: made from the kept copy when there is one. Otherwise only the small picture is decoded here: the copy, which
+        // costs more, is made by SchedulePagePictures once the whole page is on the panel.
+        if (MlPictureKey key; MlPictureKeyOf(item.path, key)) {
             RasterImage whole;
-            if (MlPictureLoad(item.path, whole, cancelled, &cancel, &error, &storage_error)) {
-                if (whole.width <= work->decode_w && whole.height <= work->decode_h) {
-                    *img = std::move(whole);
-                } else if (!ScaleRasterToFit(whole, work->decode_w, work->decode_h, *img)) {
-                    img->Reset();
-                    error = ImageDecodeError::kNoMemory;
-                }
+            if (!MlPictureCopyLoad(key, whole)) {
+                img->Reset();
+            } else if (whole.width <= work->decode_w && whole.height <= work->decode_h) {
+                *img = std::move(whole);
+            } else if (!ScaleRasterToFit(whole, work->decode_w, work->decode_h, *img)) {
+                img->Reset();
             }
             ok = !img->empty();
-        } else {
+        }
+        if (!ok) {
             ok = DecodeImageFileToL8(item.path, work->decode_w, work->decode_h, *img, cancelled, &cancel, &error,
                                      &storage_error) &&
                  !img->empty();

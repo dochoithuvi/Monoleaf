@@ -504,3 +504,12 @@ To record on a device, with the log on:
 - The picture page: first visit of a page of PNG and of JPEG pictures (`perf thumbs`, `perf pictures`), then a picture opened (`perf picture copy=1`), the arrows to the next and the one before, and sleep with it (`perf standby picture copy=1`). The time from the tap to the picture.
 - A picture replaced by another of the same name, a picture deleted, a card nearly full.
 - A book opened for the first time and left within 2 s, Home for 10 s (`complete_books`), then renamed on a computer: place and bookmarks are there. The same without the 10 s on Home: it is not, as before.
+
+## After 1.8.8: outline of a choice, small pictures first (trial build)
+
+From a video and a log of 1.8.8 on the reader.
+
+- Settings, Display and Home & library: the choice that was set when the page opened lost its outline once another one was chosen ("My picture", "Clear" in the video). It was made without one, and only the colors were swapped afterwards. Every choice has the outline now; on the chosen one it is black on black.
+- The page of pictures: 1.8.8 made the large copy of each PNG before its small picture was shown. In the log that took 1.9 to 3.0 s for each new picture, of which 0.3 to 0.5 s was after the decoding. The small picture is decoded small again and shown first; the copies are made after the whole page, as the other pictures already were. That decodes a new PNG twice, once in the background. A small picture is made from the copy when there is one.
+
+To record: each row of choices, forth and back; the first visit of a page of PNG pictures (`perf thumbs decoded=`), then without touching it (`perf pictures kept=`), paging quickly, and a picture opened before its copy was made.
