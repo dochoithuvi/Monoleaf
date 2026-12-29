@@ -35,6 +35,7 @@
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_layout.h"
 #include "ui/common/widgets/screen_options.h"
 #include "ui/common/widgets/screen_text.h"
