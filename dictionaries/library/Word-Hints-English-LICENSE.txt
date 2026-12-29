@@ -1,6 +1,6 @@
 English word hints for Monoleaf, made with tools/build_word_hints.py of https://github.com/dochoithuvi/Monoleaf. Licence: Creative Commons Attribution-ShareAlike 4.0 International (https://creativecommons.org/licenses/by-sa/4.0/), without any warranty; for the meanings also the licence of WordNet.
 
-Meanings, shortened: WordNet 3.1.
+Meanings: written for Monoleaf with the help of a language model (dictionaries/additions/Word-Hints-English.txt), and WordNet 3.1, shortened.
 
 Forms, parts of speech and the usual meaning of a word: WordNet 3.1, Copyright 2011 by Princeton University (https://wordnet.princeton.edu/license-and-commercial-use).
 
