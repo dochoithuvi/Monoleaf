@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.8.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.6)**
+> **Updating to [Monoleaf 1.8.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.7)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -121,6 +121,7 @@ Only the reading position is synced, not books or settings. With a CrossPoint Sy
 
 | Version | Highlights |
 | --- | --- |
+| [1.8.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.7) | New English word hints for about 7,300 words of stories, in the form of the word; a new book is no longer read to its end before the first page; less waiting in Aa and Library. |
 | [1.8.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.6) | An English–Spanish dictionary and word hints in Spanish, a line that ties each hint to its word, Few, Medium or Most of them, and about 1,250 common words added to English–Vietnamese. |
 | [1.8.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.5) | Fixes a freeze of 1.8.4 after a change of font or layout, adds short meanings above the rare words of English books, and draws less when you try another font. |
 | [1.8.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.4) | Hold a word to look it up, with English–Vietnamese and WordNet dictionaries to download, a book opens with the page you left, and waking up shows your page first. |
