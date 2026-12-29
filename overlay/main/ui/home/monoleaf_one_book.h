@@ -10,11 +10,15 @@ namespace one_book {
 
 inline constexpr int kPanelW = 684, kPanelH = 1216, kMargin = 36;
 
-// Home: the time and the reading streak, one cover, the page edges still to read beside it, two lines of text, and the words of the front keys.
+// Home: the time and the reading streak, one cover, the page edges still to read beside it, the title in up to three lines, the author, and the words of the front keys.
 inline constexpr int kClockY = 20, kClockW = 160;
 inline constexpr int kCoverW = 548, kCoverH = 822, kCoverY = 78;
-inline constexpr int kCaptionY = 924, kAuthorY = 990, kPercentW = 140;
-inline constexpr int kNoticeY = 1032, kNoticeH = 76;  // "Update 1.6.5 available", only when there is one
+inline constexpr int kCaptionY = 908, kPercentW = 140;
+// The whole title: one line in the size that Classic begins with, or two smaller ones, or three in the size of the text.
+inline constexpr int kTitleW = kPanelW - 2 * kMargin, kTitleMaxH = 129;
+inline constexpr int kDetailH = 59, kNoticeH = 70;  // the line of the author, or "Update 1.6.5 available", and the percentage
+/** @brief Top of the line below a title that is `title_h` high; 0 while the title is on the card and not here. */
+inline int DetailY(int title_h) { return kCaptionY + std::clamp(title_h, 0, kTitleMaxH); }
 inline constexpr int kCardPad = 56;
 inline constexpr int kEdges = 12, kEdgePitch = 5, kEdgeW = 2, kEdgeGap = 4, kEdgeInset = 6;
 

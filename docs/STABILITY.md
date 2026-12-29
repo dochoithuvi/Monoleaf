@@ -455,4 +455,14 @@ To record on a device, with the log on:
 - A picture for the sleep screen: a photo from a phone, a small PNG, one with transparency; full screen and over the page; sleep from Home and from a book, wake, restart; the picture deleted from the card while chosen; Clear selection.
 - An OPDS download that fails, and its line in the log.
 
+**Second trial build: pictures of the sleep screen page, and the title in One book.** From the log of the first one (one device, PNG pictures of 684 x 1216 with transparency, more than 1 MB each): the picture was shown and removed in three sleeps; the first page of nine pictures took 16 to 17 s, 1.4 to 2.1 s for each; every new visit took that again.
+
+- A finished small picture is kept in the cache folder of the card, like a Library cover: about 60 KB, for one version (size and date) of the file. Later visits read it. Those that are ready come in the first picture of the page, which waits 0.5 s at most for them (`perf thumbs items= memory= saved= missing= ms=`).
+- Pictures of the next page are no longer decoded while the page on the screen waits for its own: only one PNG is decoded at a time.
+- PNG: the pixels are the same (`tools/test_png_rows.py`). The loops of the row filters and of the grey values had a call for each byte or pixel, because the file has a compiler setting of its own; the decoder rested 10 ms for every 32 rows and again for each part of such a row, now after 100 ms of work; the file is read 32 KB at a time.
+- zlib is compiled with -O2 instead of for size. Books and every PNG use it. `overlay/main/CMakeLists.txt` is a copy of the upstream file with this one addition and has to be imported again when the upstream pin moves; so have `wallpaper_list.cc` and `wallpaper_thumbs.cc`.
+- One book: the title has the full width and is shown whole: one line in the size of Classic, else two smaller ones, else three in the size of the text. The author and the percentage share the line below it; a note about a new release takes the place of the author until it was opened.
+
+To record: the page with new pictures, `perf thumbs decoded=`; left and opened again, and after a restart, `saved=`; a picture replaced by another of the same name; turning pages while pictures are still decoded; opening one before all are there; opening a book for the first time and a long chapter (zlib); One book with a title of one, two, three and more lines, without a cover, with an audiobook, and with a new release waiting.
+
 None of the changes was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.

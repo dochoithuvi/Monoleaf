@@ -284,14 +284,48 @@ static void SetOneBookCardTitle(const std::string& title){
     lv_obj_set_height(s.fallback,std::clamp<lv_coord_t>(measured.y,1,limit));
     lv_label_set_text(s.fallback,title.c_str());
 }
+// Below the title: the author and the percentage. The line about a new release takes the place of the author while it shows.
+static void PlaceOneBookDetails(){
+    if(!s.one||!s.title)return;
+    const bool caption=!lv_obj_has_flag(s.title,LV_OBJ_FLAG_HIDDEN);
+    const int y=one_book::DetailY(caption?static_cast<int>(lv_obj_get_style_height(s.title,LV_PART_MAIN)):0);
+    const bool notice=s.notice&&!lv_obj_has_flag(s.notice,LV_OBJ_FLAG_HIDDEN);
+    if(s.percent)lv_obj_set_y(s.percent,y);
+    if(s.notice)lv_obj_set_y(s.notice,y);
+    if(!s.author)return;
+    if(caption){
+        lv_obj_set_pos(s.author,one_book::kMargin,
+                       y+(one_book::kDetailH-static_cast<int>(lv_obj_get_style_height(s.author,LV_PART_MAIN)))/2);
+        lv_obj_set_width(s.author,one_book::kTitleW-one_book::kPercentW);
+    }
+    lv_obj_set_flag(s.author,LV_OBJ_FLAG_HIDDEN,caption&&notice);
+}
+// The size in which the whole title is seen, beginning with that of Classic. Only a title too long for all of them is cut.
+static void SetOneBookTitle(const std::string& title){
+    if(!s.title)return;
+    static constexpr struct{MlText text;int lines;} kSizes[]={
+        {MlText::Page,1},{MlText::Hero,2},{MlText::Title,2},{MlText::BodyBold,3}};
+    const auto letter=lv_obj_get_style_text_letter_space(s.title,LV_PART_MAIN);
+    const auto gap=lv_obj_get_style_text_line_space(s.title,LV_PART_MAIN);
+    const lv_font_t* font=nullptr;
+    lv_point_t measured{};
+    int limit=1;
+    for(const auto& size:kSizes){
+        font=MlFont(size.text);
+        limit=std::min<int>(one_book::kTitleMaxH,size.lines*font->line_height+(size.lines-1)*gap);
+        lv_text_get_size(&measured,title.c_str(),font,letter,gap,one_book::kTitleW,LV_TEXT_FLAG_NONE);
+        if(measured.y<=limit)break;
+    }
+    lv_obj_set_style_text_font(s.title,font,0);
+    lv_obj_set_height(s.title,std::clamp<int>(measured.y,1,std::max(1,limit)));
+    lv_label_set_text(s.title,title.c_str());
+    PlaceOneBookDetails();
+}
 // A cover arrived: the card, with its title and author, gives way to the cover and the caption below it.
 static void ShowOneBookCover(){
     if(!s.one)return;
     if(s.title)lv_obj_clear_flag(s.title,LV_OBJ_FLAG_HIDDEN);
-    if(s.author){
-        lv_obj_set_pos(s.author,one_book::kMargin,one_book::kAuthorY);
-        lv_obj_set_width(s.author,one_book::kPanelW-2*one_book::kMargin);
-    }
+    PlaceOneBookDetails();
     RefreshPageEdges();
 }
 struct CoverPin {
@@ -408,7 +442,7 @@ void HomeMinimal_BookNames(const std::string& path,std::string& title,std::strin
 // titles that would overflow two lines or the available Home geometry.
 static void SetHomeTitle(const std::string& title) {
     if(s.one){
-        if(s.title)lv_label_set_text(s.title,title.c_str());
+        SetOneBookTitle(title);
         SetOneBookCardTitle(title);
         return;
     }
@@ -889,6 +923,7 @@ static void RefreshNotice(){
         lv_label_set_text(lv_obj_get_child(s.notice,0),text.c_str());
     }
     lv_obj_set_flag(s.notice,LV_OBJ_FLAG_HIDDEN,!show);
+    PlaceOneBookDetails();
 }
 
 static void OnTimer(lv_timer_t*) {
@@ -1320,8 +1355,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     lv_obj_set_pos(s.fallback,kCardPad-3,84);  // inside the card's 3 px border
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(s.cover);
     lv_obj_add_event_cb(s.cover,s.path.empty()?OnImportClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
-    s.title=MlLabel(root,"",MlText::Hero,kPanelW-2*kMargin-kPercentW,LV_LABEL_LONG_DOT);
-    lv_obj_set_height(s.title,lv_font_get_line_height(MlFont(MlText::Hero)));
+    s.title=MlLabel(root,"",MlText::Page,kTitleW,LV_LABEL_LONG_DOT);
     lv_obj_set_pos(s.title,kMargin,kCaptionY);lv_obj_add_flag(s.title,LV_OBJ_FLAG_HIDDEN);
     s.author=MlLabel(root,s.path.empty()?"Tap to import.":audio?MlAudioSubtitle(s.path).c_str():by.c_str(),MlText::Body,
                      kCoverW-2*kCardPad,LV_LABEL_LONG_DOT);
@@ -1338,7 +1372,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     s.streak_number=MlLabel(s.streak,"",MlText::MetaBold);
     s.streak_caption=MlLabel(s.streak,"reading streak",MlText::Meta);
     lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
-    AddNotice(root,0,kNoticeY,kPanelW,kNoticeH,LV_ALIGN_LEFT_MID,kMargin);
+    AddNotice(root,0,DetailY(0),kPanelW-kMargin-kPercentW,kNoticeH,LV_ALIGN_LEFT_MID,kMargin);
     for(int i=0;i<3;++i){
         const Box place=KeyWord(i);
         auto* word=MlBox(root,false);
@@ -1352,7 +1386,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     }
     if(s.path.empty())return;
     s.percent=MlLabel(root,"--",MlText::HeroLight,kPercentW);
-    lv_obj_set_pos(s.percent,kPanelW-kMargin-kPercentW,kCaptionY);
+    lv_obj_set_pos(s.percent,kPanelW-kMargin-kPercentW,DetailY(0));
     lv_obj_set_style_text_align(s.percent,LV_TEXT_ALIGN_RIGHT,0);
     for(auto*& edge:s.page_edges)edge=MlBox(root,true);
     RefreshPageEdges();
