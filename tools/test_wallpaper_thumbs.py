@@ -70,6 +70,18 @@ inline bool DecodeImageFileToL8(const char* path, int w, int h, RasterImage& out
     ++decodes; if (on_decode) on_decode();
     if (std::string(path) == "/bad") { *e = ImageDecodeError::kFailed; return false; }
     out.width = w; out.height = h; out.pixels.assign(size_t(w) * h, uint8_t(path[1])); return true; }
+// 1.8.8: a PNG is decoded once at the size of the panel and kept; each picture of the page is kept after the small ones.
+inline int whole_loads = 0; inline std::vector<std::string> made; inline std::function<void(bool (*)(void*), void*)> on_make;
+inline bool MlPictureDecodedWhole(const char* path) { const std::string p = path; return p.size() > 4 && p.substr(p.size() - 4) == ".png"; }
+inline bool MlPictureLoad(const char* path, RasterImage& out, bool (*)(void*), void*, ImageDecodeError*, StorageError*, bool* = nullptr) {
+    if (tile_open) std::abort();
+    ++whole_loads; out.width = 862; out.height = 1216; out.pixels.assign(size_t(862) * 1216, uint8_t(path[1])); return true; }
+inline bool ScaleRasterToFit(const RasterImage& src, int w, int h, RasterImage& out) {
+    out.width = w; out.height = h; out.pixels.assign(size_t(w) * h, src.pixels[0]); return true; }
+inline bool MlPictureMakeCopy(const char* path, bool (*cancelled)(void*), void* context) {
+    if (on_make) { on_make(cancelled, context); }
+    if (cancelled && cancelled(context)) return false;
+    made.push_back(path); return true; }
 struct ScreenUiCompletion { ScreenUiCompletion* next = nullptr; void (*apply)(ScreenUiCompletion*) = nullptr; };
 inline std::vector<ScreenUiCompletion*> done;
 inline void ScreenCompleteWork(ScreenUiCompletion* c, bool = false) { done.push_back(c); }
@@ -130,11 +142,29 @@ int main() {
     // No access to the card for the small file: decoded as before, not kept.
     card_ready = false; Files({"/a"}); ScheduleThumbFill(); Worker(); while (Step()) {}
     assert(s.list.thumbs[0] && card.size() == kept + 1);
+    // 1.8.8: a PNG is decoded whole once, kept, and made small from that; then every picture of the page is kept for the
+    // single picture and the sleep screen. Another page, or a picture that is opened, ends that at once.
+    card_ready = true; memory.clear(); card.clear(); decodes = 0; whole_loads = 0; made.clear();
+    Files({"/p.png", "/j.jpg"}); ScheduleThumbFill(); Worker(); while (Step()) {}
+    assert(whole_loads == 1 && decodes == 1 && s.list.thumbs[0] && s.list.thumbs[0]->width == FrameInner(104, 2));
+    assert(s.list.thumbs[0]->pixels[0] == 'p' && card.size() == 2);
+    assert((made == std::vector<std::string>{"/p.png", "/j.jpg"}));
+    made.clear(); Files({"/p.png", "/j.jpg"}); ScheduleThumbFill(); CancelThumbFill(); Worker(); while (Step()) {}
+    assert(made.empty());  // the page was left before its turn
+    int checks = 0;
+    on_make = [&](bool (*cancelled)(void*), void* context) {
+        assert(!cancelled(context));
+        s.decode_paused = true; assert(cancelled(context)); s.decode_paused = false;  // asleep
+        s.epoch.fetch_add(1); assert(cancelled(context)); s.epoch.fetch_sub(1);       // the page was closed
+        ++checks; };
+    made.clear(); Files({"/p.png"}); ScheduleThumbFill(); Worker(); while (Step()) {}
+    assert(made.size() == 1 && checks == 1); on_make = nullptr;
     std::puts("PASS wallpaper thumbnails: decoded once, then read from the card and in the first frame");
 }
 '''
 headers = ["esp_log.h", "esp_timer.h", "boards/common/storage/sd_access.h", "sysmgmt/tasks/task_executor.h",
            "business/reader/list_thumbnail_cache.h", "business/reader/monoleaf_cover_tile.h", "business/reader/reader.h",
+           "business/reader/monoleaf_picture_copy.h",
            "ui/apps/wallpaper/wallpaper_list.h", "ui/apps/wallpaper/wallpaper_screen_priv.h",
            "ui/apps/wallpaper/thumbs/wallpaper_thumb_priority.h", "ui/common/runtime/lvgl/ui_dispatch.h"]
 with tempfile.TemporaryDirectory() as tmp:

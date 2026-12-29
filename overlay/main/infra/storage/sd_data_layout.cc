@@ -35,6 +35,9 @@ struct SdDataKnownSizes {
     unsigned mount = 0;
     bool whole = false;  // every record of this card was looked at
     std::vector<uint64_t> sizes;
+    // 1.8.8: records still without the digest of the whole file, by the book's path below SD_PATH_BOOKS. Such a book loses
+    // its place and bookmarks when it is renamed or moved, so SdDataCompleteBookRecords adds the digest in the background.
+    std::vector<std::string> undigested;
 };
 static SdDataKnownSizes s_known_sizes;  // under s_book_records
 
@@ -56,6 +59,27 @@ static void SdDataNoteSize(uint64_t size) {
     } catch (const std::bad_alloc&) {
         known.whole = false;
         known.mount = 0;  // looked for again
+    }
+}
+
+static constexpr uint64_t kSdDataFullDigestMax = 8 * 1024 * 1024;  // as SdDataFullFingerprint
+static constexpr size_t kSdDataUndigestedMax = 256;
+
+// The record as it was just read or written: does it still wait for its digest?
+static void SdDataNoteDigest(const SdBookRecord& record) {
+    auto& known = SdDataSizesOfCard();
+    auto& list = known.undigested;
+    const auto found = std::find(list.begin(), list.end(), record.relative_path);
+    const bool waits = record.full_fingerprint.empty() && record.file_size > 3072 &&
+                       record.file_size <= kSdDataFullDigestMax && !record.relative_path.empty();
+    if (!waits) {
+        if (found != list.end()) list.erase(found);
+        return;
+    }
+    if (found != list.end() || list.size() >= kSdDataUndigestedMax) return;
+    try {
+        list.push_back(record.relative_path);
+    } catch (const std::bad_alloc&) {
     }
 }
 
@@ -212,6 +236,7 @@ static bool SdDataWriteBookMetadata(const std::string& directory, const SdBookRe
     const auto path = directory + kBookMetadataFile;
     SdBookRecord saved;
     SdDataNoteSize(record.file_size);
+    SdDataNoteDigest(record);
     return json && WriteFileAtomic(path.c_str(), reinterpret_cast<const uint8_t*>(json.get()), std::strlen(json.get())) &&
            SdDataReadBookMetadata(path, saved) == SdBookRecordStatus::Ok &&
            saved.key == record.key && saved.relative_path == record.relative_path &&
@@ -789,7 +814,10 @@ void SdDataLearnBookSizes() try {
             const std::string key = entry->d_name;
             if (key.size() != 64 || std::strspn(key.c_str(), "0123456789abcdef") != 64) continue;
             SdBookRecord record;
-            if (SdDataReadBookRecord(group + "/" + key, record) == SdBookRecordStatus::Ok) SdDataNoteSize(record.file_size);
+            if (SdDataReadBookRecord(group + "/" + key, record) == SdBookRecordStatus::Ok) {
+                SdDataNoteSize(record.file_size);
+                SdDataNoteDigest(record);
+            }
             ++records;
         }
         vTaskDelay(1);
@@ -846,6 +874,43 @@ bool SdDataCompleteBookRecord(const char* book, const std::function<bool()>& sto
     return ok;
 } catch (const std::bad_alloc&) {
     return false;
+}
+
+bool SdDataHasUndigestedBooks() {
+    std::lock_guard<std::mutex> lock(s_book_records);
+    return !SdDataSizesOfCard().undigested.empty();
+}
+
+void SdDataCompleteBookRecords(const std::function<bool()>& stop) try {
+    const int64_t started_us = esp_timer_get_time();
+    unsigned done = 0, dropped = 0;
+    for (;;) {
+        if ((stop && stop()) || SdAccessIsQuiescing()) break;
+        std::string relative;
+        unsigned mount = 0;
+        {
+            std::lock_guard<std::mutex> lock(s_book_records);
+            auto& known = SdDataSizesOfCard();
+            if (known.undigested.empty()) break;
+            relative = known.undigested.front();
+            mount = known.mount;
+        }
+        const auto book = std::string(SD_PATH_BOOKS) + "/" + relative;
+        const bool ok = SdDataCompleteBookRecord(book.c_str(), stop);
+        if (!ok && ((stop && stop()) || SdAccessIsQuiescing())) break;  // tried again next time
+        std::lock_guard<std::mutex> lock(s_book_records);
+        auto& known = SdDataSizesOfCard();
+        if (known.mount != mount) break;
+        // Done, or not to be done: the book is gone or changed, and its next opening writes the record again.
+        const auto found = std::find(known.undigested.begin(), known.undigested.end(), relative);
+        if (found != known.undigested.end()) known.undigested.erase(found);
+        ++(ok ? done : dropped);
+    }
+    if (done || dropped) {
+        ESP_LOGI(SdData_TAG, "operation=complete_books done=%u dropped=%u ms=%d", done, dropped,
+                 static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+    }
+} catch (const std::bad_alloc&) {
 }
 
 // Could this file hold the place or the bookmarks of the book `stem`? FAT does not tell capital letters apart. For letters

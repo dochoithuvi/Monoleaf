@@ -89,9 +89,11 @@ static void vTaskDelay(int){}
 static bool SdDataEnsureParent(const std::string& path){std::error_code ec;fs::create_directories(fs::path(path).parent_path(),ec);return !ec;}
 bool SdDataRecoverMovedBookRecord(const char*,std::string&,bool=false);
 static void SdDataNoteSize(uint64_t);
+static void SdDataNoteDigest(const SdBookRecord&);
 static unsigned records_read=0;
 static bool SdDataWriteBookMetadata(const std::string& dir,const SdBookRecord& r){
     SdDataNoteSize(r.file_size);
+    SdDataNoteDigest(r);
     std::ofstream out(dir+"/meta");
     out<<std::quoted(r.key)<<' '<<std::quoted(r.relative_path)<<' '<<std::quoted(r.fingerprint)
        <<' '<<r.file_size<<' '<<r.mtime<<' '<<std::quoted(r.full_fingerprint);
@@ -161,6 +163,14 @@ static std::string TitleFromPath(const char* path){return std::string("file ")+p
 static std::string KnownTitle(const std::string& path,std::string* author){*author=known_author;return known_title.empty()?TitleFromPath(path.c_str()):known_title;}
 static std::string home_book;static std::string LatestPath(){return home_book;}
 static bool enlarged=false;
+// 1.8.8: the sleep cover fills the panel when it is of a shape close to it; the real rules are in test_picture_copy.py.
+static bool MlFillsFrame(int w,int h,int max_w,int max_h){
+    if(w<=0||h<=0||max_w<=0||max_h<=0)return false;
+    const int64_t wide=int64_t(w)*max_h,tall=int64_t(h)*max_w;
+    return wide>=tall?(wide-tall)*1000<=130*2*wide:(tall-wide)*1000<=130*2*tall;}
+static bool fill_fails=false;
+static bool MlFitToScreen(const RasterImage& source,int max_w,int max_h,RasterImage& out){
+    if(fill_fails)return false;out=source;out.id=source.id+1000;out.width=max_w;out.height=max_h;return true;}
 static bool AttachHeroImage(lv_obj_t*,const std::shared_ptr<RasterImage>& p,int,int,bool enlarge=false){
     enlarged=enlarge;
     attached=p;return bool(p);
@@ -262,6 +272,34 @@ int main(int argc,char** argv){
     quiescing=true;assert(!complete({}));quiescing=false;
     assert(!SdDataCompleteBookRecord(Book("none.epub").c_str(),{}));
 
+    // 1.8.8: a book that was left before its digest was made gets it later, on a quiet Home. Renamed or moved after that,
+    // it keeps its place and bookmarks. Without it the record cannot be told from another book of the same length.
+    const auto brief=[&](const std::string& rel){
+        Write(Book(rel),content);struct stat st{};assert(!::stat(Book(rel).c_str(),&st));
+        fs::create_directories(Record(rel));
+        assert(SdDataWriteBookMetadata(Record(rel),{"brief",rel,SdDataBookFingerprint(Book(rel).c_str(),content.size()),
+                                                    content.size(),static_cast<int64_t>(st.st_mtime),{}}));
+        Write(Record(rel)+"/reading.pos","place");};
+    Reset(base);++card;brief("a/brief.epub");assert(SdDataHasUndigestedBooks());
+    fs::create_directories(books+"/b");fs::rename(Book("a/brief.epub"),Book("b/brief renamed.epub"));
+    assert(!SdDataRecoverMovedBookRecord(Book("b/brief renamed.epub").c_str(),former,true));  // what 1.8.7 did
+    Reset(base);++card;brief("a/brief.epub");
+    SdDataCompleteBookRecords([]{return true;});assert(SdDataHasUndigestedBooks());  // a book is opened: later
+    quiescing=true;SdDataCompleteBookRecords({});quiescing=false;assert(SdDataHasUndigestedBooks());
+    SdDataCompleteBookRecords([]{return false;});assert(!SdDataHasUndigestedBooks());
+    {SdBookRecord r;assert(SdDataReadBookRecord(Record("a/brief.epub"),r)==SdBookRecordStatus::Ok&&!r.full_fingerprint.empty());}
+    fs::create_directories(books+"/b");fs::rename(Book("a/brief.epub"),Book("b/brief renamed.epub"));
+    assert(SdDataRecoverMovedBookRecord(Book("b/brief renamed.epub").c_str(),former,true)&&former==Book("a/brief.epub"));
+    assert(Read(Record("b/brief renamed.epub")+"/reading.pos")=="place");
+    // A book that is gone, or whose record already has it, leaves the list; a small one never was in it.
+    Reset(base);++card;brief("a/gone.epub");fs::remove(Book("a/gone.epub"));
+    full_reads=0;SdDataCompleteBookRecords({});assert(!SdDataHasUndigestedBooks()&&full_reads==0);
+    Reset(base);++card;Write(Book("a/small.epub"),"tiny");fs::create_directories(Record("a/small.epub"));
+    assert(SdDataWriteBookMetadata(Record("a/small.epub"),{"s","a/small.epub","f",4,0,{}})&&!SdDataHasUndigestedBooks());
+    // Learnt from the records of a card as well, after a start.
+    Reset(base);++card;brief("a/learnt.epub");++card;assert(!SdDataHasUndigestedBooks());
+    SdDataLearnBookSizes();assert(SdDataHasUndigestedBooks());
+
     // A book nothing was ever saved for: one look at the folders instead of one for each name a file of it could have.
     Reset(base);Write(Book("a/New one.epub"),content);Write(Book("a/other.epub"),content);Write(Book("a/other.epub.pos"),"x");
     assert(IsNew("a/New one.epub")&&!IsNew("a/other.epub"));
@@ -316,7 +354,12 @@ int main(int argc,char** argv){
     s_hero.image.reset();HomeMinimal_PinPowerOffCover(false);assert(!HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116));
     // The sleep screen that is a cover: only one that is sharp enough, enlarged, and kept for the power-off screen as well.
     home_book=latest="book";s_hero.mount=mount_generation;s_hero.image=std::make_shared<RasterImage>(RasterImage{50,684,1000});
-    ++mount_generation;assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==50&&enlarged);
+    // 1.8.8: it fills the panel, cut evenly; when that cannot be made, whole as before; a square one stays whole.
+    ++mount_generation;assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==1050&&enlarged);
+    fill_fails=true;assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==50&&enlarged);fill_fails=false;
+    {auto keep=s_hero.image;s_hero.image=std::make_shared<RasterImage>(RasterImage{54,862,862});
+     assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==54);s_hero.image=keep;}
+    assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==1050);
     HomeMinimal_PinPowerOffCover(true);++mount_generation;assert(HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)&&attached->id==50&&!enlarged);
     HomeMinimal_ClearStandbyCover();HomeMinimal_ClearPowerOffCover();
     s_hero.image=std::make_shared<RasterImage>(RasterImage{51,228,300});assert(HomeMinimal_AttachSleepCover(&obj,684,1216));
@@ -324,7 +367,7 @@ int main(int argc,char** argv){
     // The book read last is not the one Home shows (an audiobook was played since): the cover of Home.
     s_hero.image=std::make_shared<RasterImage>(RasterImage{53,600,900});latest="other";small_path="other";
     small=std::make_shared<RasterImage>(RasterImage{8,140,200});
-    assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==53);
+    assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==1053);
     home_book="other";assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
     small.reset();latest=home_book="book";HomeMinimal_ClearStandbyCover();s_hero.image.reset();
     assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));

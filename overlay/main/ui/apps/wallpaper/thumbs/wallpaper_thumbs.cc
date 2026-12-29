@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <string>
 #include <vector>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -12,6 +13,7 @@
 #include "sysmgmt/tasks/task_executor.h"
 #include "business/reader/list_thumbnail_cache.h"
 #include "business/reader/monoleaf_cover_tile.h"
+#include "business/reader/monoleaf_picture_copy.h"
 #include "business/reader/reader.h"
 #include "ui/apps/wallpaper/wallpaper_list.h"
 #include "ui/apps/wallpaper/wallpaper_screen_priv.h"
@@ -256,9 +258,25 @@ static void RunThumbWork(WallpaperThumbsThumbFillWork* work) {
         auto img = std::make_unique<RasterImage>();
         StorageError storage_error; // 文件访问错误
         ImageDecodeError error = ImageDecodeError::kNone;
-        const bool ok =
-            DecodeImageFileToL8(item.path, work->decode_w, work->decode_h, *img, cancelled, &cancel, &error, &storage_error) &&
-            !img->empty();
+        bool ok = false;
+        if (MlPictureDecodedWhole(item.path)) {
+            // Monoleaf: a PNG is unpacked whole even for its small picture. It is kept at the size of the panel as well,
+            // for the single picture and the sleep screen.
+            RasterImage whole;
+            if (MlPictureLoad(item.path, whole, cancelled, &cancel, &error, &storage_error)) {
+                if (whole.width <= work->decode_w && whole.height <= work->decode_h) {
+                    *img = std::move(whole);
+                } else if (!ScaleRasterToFit(whole, work->decode_w, work->decode_h, *img)) {
+                    img->Reset();
+                    error = ImageDecodeError::kNoMemory;
+                }
+            }
+            ok = !img->empty();
+        } else {
+            ok = DecodeImageFileToL8(item.path, work->decode_w, work->decode_h, *img, cancelled, &cancel, &error,
+                                     &storage_error) &&
+                 !img->empty();
+        }
         if (cancelled(&cancel)) {
             if (ok) {
                 SaveThumbTile(*work, item, *img);  // the page was left just now; the work is done
@@ -308,6 +326,49 @@ static void ThumbFillTask() {
     }
 }
 
+// Monoleaf: once the small pictures of a page are there, each picture of the page is decoded once at the size of the panel
+// and kept on the card, one after the other, so that opening one, and the sleep screen, find it there. Another page,
+// opening a picture, leaving the page or the card being put away stop it; what was kept stays.
+struct PagePictures {
+    uint32_t seq = 0;
+    uint32_t epoch = 0;
+    std::vector<std::string> paths;
+};
+static bool PagePicturesCancelled(void* context) {
+    const auto& work = *static_cast<const PagePictures*>(context);
+    auto& state = Wallpaper_State();
+    return s_thumb_seq.load() != work.seq || SdAccessIsQuiescing() || !state.screen_alive.load() ||
+           state.decode_paused.load() || work.epoch != state.epoch.load();
+}
+static void SchedulePagePictures() try {
+    auto& state = Wallpaper_State();
+    auto work = std::make_shared<PagePictures>();
+    work->seq = s_thumb_seq.load();
+    work->epoch = state.epoch.load();
+    const int end = std::min(state.list.list_per_page, static_cast<int>(state.list.files.size()));
+    for (int i = 0; i < end; ++i) {
+        work->paths.emplace_back(state.list.files[static_cast<size_t>(i)].path);
+    }
+    if (work->paths.empty()) {
+        return;
+    }
+    TaskExecutor::Schedule(
+        [work] {
+            const int64_t started = esp_timer_get_time();
+            int kept = 0;
+            for (const auto& path : work->paths) {
+                if (PagePicturesCancelled(work.get())) {
+                    break;
+                }
+                kept += MlPictureMakeCopy(path.c_str(), PagePicturesCancelled, work.get()) ? 1 : 0;
+            }
+            ESP_LOGI(TAG, "perf pictures kept=%d of=%u ms=%d", kept, static_cast<unsigned>(work->paths.size()),
+                     static_cast<int>((esp_timer_get_time() - started) / 1000));
+        },
+        TaskDomain::Image);
+} catch (const std::bad_alloc&) {
+}
+
 void CancelThumbFill() {
     s_thumb_seq.fetch_add(1, std::memory_order_acq_rel);
     auto* old = s_thumb_posted.exchange(nullptr, std::memory_order_acq_rel);
@@ -354,6 +415,7 @@ void ScheduleThumbFill() try {
     }
     if (work->items.empty()) {
         CancelThumbFill();
+        SchedulePagePictures();
         return;
     }
     work->seq = s_thumb_seq.fetch_add(1, std::memory_order_acq_rel) + 1;
@@ -362,9 +424,12 @@ void ScheduleThumbFill() try {
     frame_hold::Begin(kThumbsHoldMs);
     s_thumbs_hold = frame_hold::until_us.load();
     if (Wallpaper_State().workers.thumb_busy.exchange(true, std::memory_order_acq_rel)) {
+        SchedulePagePictures();  // after the batch that is running: the queue is served in turn
         return;
     }
-    if (!TaskExecutor::Schedule(ThumbFillTask, TaskDomain::Image)) {
+    if (TaskExecutor::Schedule(ThumbFillTask, TaskDomain::Image)) {
+        SchedulePagePictures();
+    } else {
         auto* leftover = s_thumb_posted.exchange(nullptr, std::memory_order_acq_rel);
         if (leftover != nullptr) {
             leftover->error = ImageDecodeError::kFailed;

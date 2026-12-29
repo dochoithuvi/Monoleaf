@@ -33,6 +33,7 @@
 #include "business/reader/book_library.h"
 #include "business/reader/epub_document.h"
 #include "infra/monoleaf_status_prefs.h"
+#include "business/reader/monoleaf_picture_copy.h"
 #include "infra/monoleaf_version.h"
 #include "infra/storage/settings.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
@@ -425,8 +426,18 @@ bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h) {
         path=LatestPath();
         image=CoverInMemory(path);
     }
-    if(!image||image->width*3<max_w||!AttachHeroImage(parent,image,max_w,max_h,true))return false;
-    ESP_LOGI(kTag,"sleep cover %dx%d",image->width,image->height);
+    if(!image||image->width*3<max_w)return false;
+    // 1.8.8: the panel is filled and the cover cut evenly at two sides, unless more than kMlFillMaxCutPermille of a side
+    // would go (a square cover); that one stays whole, as large as the panel allows.
+    bool filled=false;
+    if(MlFillsFrame(image->width,image->height,max_w,max_h)){
+        try{
+            auto fill=std::make_shared<RasterImage>();
+            filled=MlFitToScreen(*image,max_w,max_h,*fill)&&AttachHeroImage(parent,fill,max_w,max_h,true);
+        }catch(const std::bad_alloc&){filled=false;}
+    }
+    if(!filled&&!AttachHeroImage(parent,image,max_w,max_h,true))return false;
+    ESP_LOGI(kTag,"sleep cover %dx%d filled=%d",image->width,image->height,filled?1:0);
     try{s_standby_pin={path,image};}catch(const std::bad_alloc&){}
     return true;
 }
@@ -605,7 +616,9 @@ static void RequestHero(const std::string& path,int max_w,int max_h,
                         const std::string& title={},const std::string& author={}){
     if(path.empty()||max_w<=0||max_h<=0||HeroMatches(path))return;
     // The sleep screen that is a cover needs it as large as the panel. Home scales the same picture down.
-    if(MonoleafSleepScreen()==MlSleepScreen::Cover){max_w=DISPLAY_WIDTH;max_h=DISPLAY_HEIGHT;}
+    // 1.8.8: wider than the panel, so that a 2:3 cover fills it without being enlarged (811 x 1216); within what the PNG
+    // decoder gives at most.
+    if(MonoleafSleepScreen()==MlSleepScreen::Cover){max_w=kMlPictureCopyW;max_h=kMlPictureCopyH;}
     const auto mount=SdAccessMountGeneration();
     const auto now=esp_timer_get_time();
     if(s_pending_hero==path&&s_pending_mount==mount&&now<s_pending_until&&
@@ -1565,6 +1578,24 @@ void HomeMinimal_BuildKeyRows(lv_obj_t* page) {
     },LV_EVENT_DELETE,nullptr);
 }
 
+// 1.8.8: the digest of the whole file for books opened only briefly (see SdDataCompleteBookRecords). It reads up to 8 MB
+// of a book, so it waits for a quiet Home and stops when a book is opened or the card is put away. Cleanup queue: neither
+// the covers (Image) nor the settings (Storage) wait for it.
+static void CompleteBookRecordsSoon(){
+    const uint32_t pauses=s_cover_pauses.load();
+    TaskExecutor::Schedule([pauses]{
+        SdDataCompleteBookRecords([pauses]{return pauses!=s_cover_pauses.load()||s_covers_paused.load();});
+    },TaskDomain::Cleanup);
+}
+static lv_timer_t* s_records_timer=nullptr;
+static void CompleteBookRecordsLater(){
+    if(s_records_timer){lv_timer_reset(s_records_timer);return;}
+    s_records_timer=lv_timer_create([](lv_timer_t* timer){
+        s_records_timer=nullptr;
+        lv_timer_delete(timer);
+        CompleteBookRecordsSoon();
+    },5000,nullptr);
+}
 static void InstallFontsOnce() {
     const unsigned generation = SdAccessMountGeneration();
     if (generation != 0 && generation == s_fonts_checked_generation) {
@@ -1585,6 +1616,7 @@ static void InstallFontsOnce() {
                     MlPrewarmReaderFallbacks(reading_path.c_str());
                 }
                 SdDataLearnBookSizes();
+                CompleteBookRecordsSoon();
             },
             TaskDomain::Storage)) {
         s_fonts_checked_generation = 0;
@@ -1609,6 +1641,7 @@ static UiPageLifecycle s_page;  // tells when the device goes to sleep
 void HomeMinimal_Build(lv_obj_t* screen, lv_coord_t status_height) {
     HomeMinimal_Stop();
     s_covers_paused.store(false);
+    CompleteBookRecordsLater();
     BindingDispatchSetHomeShortcutHandler(HomeMinimal_HandleBottomKey);
     const lv_coord_t width = LV_HOR_RES;
     const lv_coord_t height = LV_VER_RES - status_height;

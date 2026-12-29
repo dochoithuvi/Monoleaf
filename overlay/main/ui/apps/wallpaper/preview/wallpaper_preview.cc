@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -11,6 +12,8 @@
 #include "assets/lang_config.h"
 #include "assets/lang_wallpaper.h"
 #include "business/reader/reader.h"
+#include "business/reader/monoleaf_picture_copy.h"
+#include "boards/common/storage/sd_access.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/apps/wallpaper/preview/wallpaper_adjust.h"
 #include "ui/apps/wallpaper/wallpaper_list.h"
@@ -45,6 +48,9 @@ static void ShowPreviewDecodeFailure(ImageDecodeError error, const StorageError&
     UpdateDeleteButtonUi();
     UpdateAdjustUi();
 }
+
+static void PrepareNeighbours(int index);
+static void CancelNeighbours();
 
 static void ApplyPreviewResult(ScreenUiCompletion* completion) {
     std::unique_ptr<LoadWork> work(static_cast<LoadWork*>(completion));
@@ -84,6 +90,7 @@ static void ApplyPreviewResult(ScreenUiCompletion* completion) {
     UpdateEnableButtonUi();
     UpdateDeleteButtonUi();
     UpdateAdjustUi();
+    PrepareNeighbours(msg->index);
 }
 
 static void LoadPreviewTask(void* arg) {
@@ -94,12 +101,23 @@ static void LoadPreviewTask(void* arg) {
         msg->img.reset(new (std::nothrow) RasterImage());
         if (msg->img == nullptr) {
             msg->error = ImageDecodeError::kNoMemory;
-        } else if (!DecodeImageFileToL8(work->path, FrameInner(kPreviewMaxW, kBorderW),
-                                        FrameInner(kPreviewMaxH, kBorderW), *msg->img, Wallpaper_DecodeCancelled,
-                                        &token, &msg->error, &msg->storage_error)) {
-            msg->img.reset();
         } else {
-            msg->ok = true;
+            // Monoleaf: the copy kept on the card, or the picture decoded once at the size of that copy and then kept:
+            // the sleep screen and the next look at it take it from there.
+            const int max_w = FrameInner(kPreviewMaxW, kBorderW), max_h = FrameInner(kPreviewMaxH, kBorderW);
+            RasterImage whole;
+            if (MlPictureLoad(work->path, whole, Wallpaper_DecodeCancelled, &token, &msg->error, &msg->storage_error)) {
+                if (whole.width <= max_w && whole.height <= max_h) {
+                    *msg->img = std::move(whole);
+                } else if (!ScaleRasterToFit(whole, max_w, max_h, *msg->img)) {
+                    msg->img->Reset();
+                    msg->error = ImageDecodeError::kNoMemory;
+                }
+                msg->ok = !msg->img->empty();
+            }
+            if (!msg->ok) {
+                msg->img.reset();
+            }
         }
     } catch (const std::bad_alloc&) {
         msg->ok = false;
@@ -112,6 +130,67 @@ static void LoadPreviewTask(void* arg) {
         ESP_LOGE(TAG, "preview decode failed: reason=%u", static_cast<unsigned>(msg->error));
     }
     ScreenCompleteWork(work);
+}
+
+// Monoleaf: while a picture is looked at, the one after it and the one before it are decoded once and kept on the card,
+// so that the arrows find them there. The picture that is asked for next goes first: what is being prepared stops at
+// once unless it is that picture, which is then only finished. Leaving the page, or the card being put away, ends it.
+namespace {
+std::atomic<uint32_t> s_neighbour_seq{0};
+std::atomic<uint64_t> s_wanted{0};  // the picture a preview waits for; 0: none
+uint64_t PathHash(const char* path) {
+    uint64_t hash = 14695981039346656037ull;
+    for (; *path; ++path) hash = (hash ^ static_cast<unsigned char>(*path)) * 1099511628211ull;
+    return hash | 1;
+}
+struct NeighbourWork {
+    uint32_t seq = 0;
+    uint32_t epoch = 0;
+    uint64_t doing = 0;
+    char paths[2][SD_FILE_PATH_CAPACITY] = {};
+};
+bool NeighboursEnded(const NeighbourWork& work) {
+    auto& state = Wallpaper_State();
+    return s_neighbour_seq.load() != work.seq || SdAccessIsQuiescing() || !state.screen_alive.load() ||
+           state.decode_paused.load() || work.epoch != state.epoch.load();
+}
+bool NeighbourCancelled(void* context) {
+    const auto& work = *static_cast<const NeighbourWork*>(context);
+    const uint64_t wanted = s_wanted.load();
+    return NeighboursEnded(work) || (wanted != 0 && wanted != work.doing);
+}
+}  // namespace
+
+static void CancelNeighbours() { s_neighbour_seq.fetch_add(1); }
+
+static void PrepareNeighbours(int index) try {
+    auto& state = Wallpaper_State();
+    s_wanted.store(0);
+    auto work = std::make_shared<NeighbourWork>();
+    work->seq = s_neighbour_seq.fetch_add(1) + 1;
+    work->epoch = state.epoch.load();
+    int count = 0;
+    for (const int at : {index + 1, index - 1}) {
+        if (at >= 0 && at < static_cast<int>(state.list.files.size())) {
+            std::snprintf(work->paths[count++], SD_FILE_PATH_CAPACITY, "%s", state.list.files[static_cast<size_t>(at)].path);
+        }
+    }
+    if (count == 0) {
+        return;
+    }
+    TaskExecutor::Schedule(
+        [work] {
+            for (const auto& path : work->paths) {
+                // A preview that waits is next in this queue: nothing new is begun before it.
+                if (path[0] == '\0' || NeighboursEnded(*work) || s_wanted.load() != 0) {
+                    return;
+                }
+                work->doing = PathHash(path);
+                MlPictureMakeCopy(path, NeighbourCancelled, work.get());
+            }
+        },
+        TaskDomain::Image);
+} catch (const std::bad_alloc&) {
 }
 
 void ClearPreviewImage() {
@@ -156,6 +235,7 @@ void ScheduleLoadPreview(int index) {
         return;
     }
     work->apply = ApplyPreviewResult;
+    s_wanted.store(PathHash(Wallpaper_State().list.files[static_cast<size_t>(index)].path));
     Wallpaper_State().preview.decode_error = ImageDecodeError::kNone;
     work->index = index;
     work->epoch = Wallpaper_State().epoch;
@@ -210,6 +290,7 @@ void OpenPreview(int index) {
 }
 
 void ClosePreview() {
+    CancelNeighbours();
     Wallpaper_State().decode_generation.fetch_add(1);
     Wallpaper_CloseDialog();
     if (Wallpaper_OperationPending(WallpaperOperation::Save)) {

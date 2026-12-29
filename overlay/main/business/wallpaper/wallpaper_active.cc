@@ -7,6 +7,7 @@
 #include <esp_log.h>
 #include <sys/stat.h>
 #include "business/wallpaper/wallpaper_active.h"
+#include "business/reader/monoleaf_picture_copy.h"
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
 #include "boards/common/storage/SdCardManager.hpp"
@@ -358,6 +359,10 @@ bool Wallpaper_ClearStandbyWallpaper() {
 }
 
 void Wallpaper_ClearActiveIfMatches(const char* filename) {
+    // Monoleaf: the copy of the picture kept on the card goes with it.
+    if (filename != nullptr && filename[0] != '\0') {
+        MlPictureCopyRemove(std::string(SD_PATH_WALLPAPER) + "/" + filename);
+    }
     std::lock_guard<std::mutex> lock(s_operation_mutex);
     // 删除文件后，同步清理所有指向它的启用项。
     const bool was_ready = s_cache_ready.load(std::memory_order_acquire);
