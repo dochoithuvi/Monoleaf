@@ -78,6 +78,8 @@ static void AsyncOpenDone(void* user_data);
 // image, waits until that page is published (or 3 s at most).
 // 1.8.4: ... and is on its way to the panel. KOReader sync waits as well: asking for the position took up to 0.25 s of the
 // UI task in the logs, and its connection had a share of both cores while the first page was made.
+// 1.8.8: ... and is seen. The cover for Home was read and decoded while the panel drew the page, which then took 0.82 s and not
+// 0.69 s (log of 1.8.7), and reading the book for the cover took 0.6 s and not 0.04 s.
 static constexpr bool kOpenFastFirstPage = true;
 static constexpr uint32_t kPostOpenLookMs = 20;
 struct PostOpenWork {
@@ -91,7 +93,7 @@ static PostOpenWork s_post_open;  // UI task only
 static void RunPostOpenWork();
 
 static void OnPostOpenTimer(lv_timer_t*) {
-    const bool drawing = s_reader_paint.seq.load() != s_reader_paint.done.load() || TextPictureUnderWay();
+    const bool drawing = s_reader_paint.seq.load() != s_reader_paint.done.load() || TextPictureNotSeen();
     if (!Book_State().reader.standby_paused && !(s_post_open.published && drawing)) {
         RunPostOpenWork();
     }

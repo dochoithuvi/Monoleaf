@@ -189,6 +189,13 @@ static bool MlCoverTileSave(const MlCoverTileKey& k, const RasterImage& image) {
 struct Meta { std::string title, author; };
 static std::map<std::string, Meta> metadata;
 static int saves = 0;
+// How far a book was read: kept for some books, and otherwise a look at the card.
+struct BookSession { struct ProgressPeek { int progress_x10 = 0; }; static ProgressPeek PeekProgress(const char* p); };
+static std::map<std::string, int> progress_kept; static std::vector<std::string> progress_read;
+BookSession::ProgressPeek BookSession::PeekProgress(const char* p) { progress_read.push_back(p); return {420}; }
+static bool BookProgressCacheTryGet(const char* p, BookSession::ProgressPeek& out) {
+    const auto it = progress_kept.find(p); if (it == progress_kept.end()) return false; out.progress_x10 = it->second; return true; }
+static void BookProgressCacheUpsert(const char* p, const BookSession::ProgressPeek& peek) { progress_kept[p] = peek.progress_x10; }
 static bool MetaLookup(const std::string& p, size_t, std::string& t, std::string& a) {
     auto i = metadata.find(p); if (i == metadata.end()) return false;
     t = i->second.title; a = i->second.author; return true;
@@ -367,6 +374,12 @@ int main() {
     Show(0); TaskExecutor::RunAll(); assert(Pictures() == 8 && s.rows[5].cover->children[0]->text == "New /b5");
     Show(0); TaskExecutor::RunAll(); assert(card["/b5"].decodes == 1);
 
+    // What is quick for the next page comes before a book is opened for this one: turning the page ends that.
+    ClearListThumbnailCache(); for (auto& [p, b] : card) b.saved = true, b.decodes = 0;
+    card["/b1"].saved = false; card["/b11"].saved = false; bool next_there = false;
+    during = [&](const std::string& p) { if (p == "/b1") { during = nullptr; next_there = card["/b10"].decodes == 1 && card["/b17"].decodes == 1 && card["/b11"].decodes == 0; LeaveCoverPage(); } };
+    Show(0); TaskExecutor::RunAll(); assert(next_there && Show(1) == 8); TaskExecutor::RunAll(); card["/b11"].saved = true;
+
     // Leaving a page ends the decode that is running: nothing of it is shown, kept or continued.
     ClearListThumbnailCache();
     for (auto& [p, b] : card) b.saved = false, b.cover = true, b.decodes = 0;
@@ -425,6 +438,7 @@ int main() {
     metadata.erase("/b37"); metadata.erase("/b39"); saves = 0; scans = 0;
     const auto tick = [] { MonoleafLibrary_GetReady(); TaskExecutor::RunAll(); };
     tick();
+    assert(progress_read.empty());  // the grid of the One book form does not show it
     assert(scans == 1 && s_ready.page && ReadyListUsable(recents) && s_ready.books[0].path == "/b0");
     // Another book was read since: only the order changes. A long list, new files or new titles need the card.
     const auto by_scan = [&](std::vector<std::string> recent) { auto b = s_ready.books; std::reverse(b.begin(), b.end()); SortBooks(recent, b);
@@ -490,6 +504,12 @@ int main() {
     assert(first_page() && tile_saves == 40 - 17);
     for (auto& [p, b] : card) assert(b.decodes == 0);
     use_tiles = false; tiles.clear(); saved_us = 40000; MonoleafLibrary_StopGettingReady(); s.screen = &screen;
+
+    // A page that shows how far its books were read gets that ready too, once, and not for books that are known.
+    one_style = false; s.screen = nullptr; s_ready = {}; MonoleafLibrary_StopGettingReady(); progress_kept = {{"/b10", 7}};
+    tick(); tick(); assert(s_ready.page && progress_read.size() == ReadyPageSize() - 1 && progress_kept["/b10"] == 7 && progress_kept["/b0"] == 420);
+    MonoleafLibrary_StopGettingReady(); tick(); tick(); assert(progress_read.size() == ReadyPageSize() - 1);
+    one_style = true; MonoleafLibrary_StopGettingReady(); s.screen = &screen;
 
     // Collections in the list form: the picture of a group, its name untouched; an empty path keeps the placeholder.
     for (auto& row : s.rows) lv_obj_clean(row.cover);

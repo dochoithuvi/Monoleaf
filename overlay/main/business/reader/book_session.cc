@@ -2121,6 +2121,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
     struct stat source_stat{};
     bool have_source_stat = false;
     bool matched_fingerprint = false;
+    bool nothing_saved = false;
     PosFileData position;
     auto status = SdBookRecordStatus::Missing;
     std::string moved_from;
@@ -2137,19 +2138,23 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         }
         stages.Done();
         have_source_stat = true;
-        const auto previous_path = ProgressPath(info.path.c_str());
-        status = LoadPosFile(previous_path.c_str(), position);
+        // Monoleaf: nothing was saved for a new book, so its place and bookmarks are not looked for, here and below.
+        nothing_saved = SdDataBookIsNew(info.path.c_str());
+        if (!nothing_saved) {
+            status = LoadPosFile(ProgressPath(info.path.c_str()).c_str(), position);
+        }
         if (status == SdBookRecordStatus::Missing &&
             SdDataRecoverMovedBookRecord(info.path.c_str(), moved_from, true)) {
             status = LoadPosFile(ProgressPath(info.path.c_str()).c_str(), position);
         }
+        nothing_saved = nothing_saved && moved_from.empty();  // else the record of the book under its former name was found
         const bool legacy_matches = status != SdBookRecordStatus::Ok || !position.has_source_anchor ||
                                     (position.file_size == static_cast<uint64_t>(source_stat.st_size) &&
                                      position.mtime == source_stat.st_mtime && position.format == static_cast<uint32_t>(info.format));
         const bool import_progress = legacy_matches && status != SdBookRecordStatus::Invalid;
         stages.Done();
-        if (!SdDataPrepareBookRecord(info.path.c_str(), source_stat.st_size, import_progress, legacy_matches,
-                                     matched_fingerprint)) {
+        if (!SdDataPrepareBookRecord(info.path.c_str(), source_stat.st_size, import_progress && !nothing_saved,
+                                     legacy_matches && !nothing_saved, matched_fingerprint)) {
             error_ = BookReadError::kFileIo;
             return false;
         }
@@ -2159,7 +2164,7 @@ bool BookSession::OpenImpl(const BookInfo& info) {
         info_.file_size = source_stat.st_size;
         info_.mtime = source_stat.st_mtime;
     }
-    if (!matched_fingerprint) {
+    if (!matched_fingerprint && !nothing_saved) {
         status = LoadPosFile(ProgressPath(info_.path.c_str()).c_str(), position);
     }
     if (status == SdBookRecordStatus::Invalid) {

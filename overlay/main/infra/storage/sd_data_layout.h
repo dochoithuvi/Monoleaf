@@ -17,6 +17,14 @@ struct SdBookRecord {
     std::string full_fingerprint;
 };
 
+/**
+ * @brief Monoleaf: is it certain that nothing was ever saved for this book: no record, and no older file with its place or
+ *        bookmarks? It lists the three folders such a file can be in. Asking for each of its names takes FAT as long as one
+ *        whole list, forty times over, while the reader waits for the first page.
+ * @return false also when it cannot tell; each name is then looked for as before
+ */
+bool SdDataBookIsNew(const char* book);
+
 /** @brief 打开书籍前校验身份并迁入可用旧记录；迁移失败时保留旧记录。 */
 bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progress, bool import_bookmarks,
                              bool& matched_fingerprint);

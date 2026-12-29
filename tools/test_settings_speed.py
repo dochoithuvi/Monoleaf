@@ -197,6 +197,12 @@ int main(){
     now_us+=1000000;assert(!TextPictureUnderWay());ShowLayoutPicture("text");assert(TextPictureUnderWay());
     now_us+=200000;assert(TextPictureUnderWay());frame_hold::Drawn();assert(!TextPictureUnderWay());
     ShowLayoutPicture("text");now_us+=399000;assert(TextPictureUnderWay());now_us+=2000;assert(!TextPictureUnderWay());
+    // The work after a book was opened waits until its page is seen, and ends waiting when nobody tells.
+    now_us+=5000000;assert(!TextPictureNotSeen());
+    HoldOpeningPicture(true);now_us+=300000;ShowLayoutPicture("text");frame_hold::Drawn();
+    assert(!TextPictureUnderWay()&&TextPictureNotSeen());now_us+=690000;assert(TextPictureNotSeen());Seen();assert(!TextPictureNotSeen());
+    HoldOpeningPicture(true);ShowLayoutPicture("text");now_us+=1499000;assert(TextPictureNotSeen());now_us+=2000;assert(!TextPictureNotSeen());
+    HoldOpeningPicture(true);ShowLayoutPicture("failed");frame_hold::Drawn();assert(!TextPictureNotSeen());  // nobody will tell
     std::cout<<"font change ok\n";
 }
 """

@@ -99,6 +99,7 @@ struct TaskExecutor { static bool Schedule(std::function<void()>, TaskDomain) { 
 #include <string>
 enum class SdBookRecordStatus : uint8_t { Missing, Invalid, Ok };
 inline constexpr char kSdBookProgressFile[] = "/reading.pos";
+inline bool SdDataBookIsNew(const char*) { return false; }
 inline bool SdDataPrepareBookRecord(const char*, uint64_t, bool, bool, bool&) { return true; }
 inline bool SdDataRecoverMovedBookRecord(const char*, std::string&, bool = false) { return false; }
 inline bool SdDataPreserveBookSidecars(const char*) { return true; }

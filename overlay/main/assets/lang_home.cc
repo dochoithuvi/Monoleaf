@@ -1495,7 +1495,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WALLPAPER_DELETE_FAIL, "删除失败", "Delete failed")                                                                                                                                  \
     X(WALLPAPER_DELETE_START_FAIL, "删除启动失败", "Failed to start delete")                                                                                                               \
     X(WALLPAPER_DELETING, "正在删除…", "Deleting…")                                                                                                                                        \
-    X(WALLPAPER_EMPTY_FMT, "暂无壁纸\n请放到 %s", "No wallpapers\nPlace in %s")                                                                                                            \
+    X(WALLPAPER_EMPTY_FMT, "暂无壁纸\n请放到 %s", "No pictures yet\nSend a .jpg or .png with Drop\nor copy it to %s")                                                                                                            \
     X(WALLPAPER_ENABLE_FAIL, "启用失败", "Enable failed")                                                                                                                                  \
     X(WALLPAPER_FILE_MISSING, "文件不存在", "File not found")                                                                                                                              \
     X(WALLPAPER_LOADING, "加载中…", "Loading…")                                                                                                                                            \
@@ -1512,7 +1512,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WALLPAPER_SAVING, "正在保存…", "Saving…")                                                                                                                                            \
     X(WALLPAPER_SELECTED_FMT, "已选 %d", "Selected %d")                                                                                                                                    \
     X(WALLPAPER_SET_SHUTDOWN, "设为关机", "Set as power-off")                                                                                                                              \
-    X(WALLPAPER_SET_STANDBY, "设为待机", "Set as standby")                                                                                                                                 \
+    X(WALLPAPER_SET_STANDBY, "设为待机", "Use for sleep")                                                                                                                                 \
     X(WALLPAPER_SET_READING, "设为阅读背景", "Set as reading background")                                                                                                                  \
     X(WALLPAPER_READING_ON, "已设为阅读背景", "Reading background selected")                                                                                                               \
     X(WALLPAPER_DISPLAY_MODE, "显示方式", "Display mode")                                                                                                                                  \
@@ -1521,7 +1521,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WALLPAPER_MODE_OVERLAY, "透明壁纸", "Transparent wallpaper")                                                                                                                         \
     X(WALLPAPER_CLEAR_SELECTION, "取消设置", "Clear selection")                                                                                                                            \
     X(WALLPAPER_SHUTDOWN_ON, "已设为关机", "Power-off selected")                                                                                                                           \
-    X(WALLPAPER_STANDBY_ON, "已设为待机", "Standby selected") \
+    X(WALLPAPER_STANDBY_ON, "已设为待机", "Sleep selected") \
     X(SETTINGS_DEVICE_INFORMATION, "设备信息", "Device information") \
     X(SETTINGS_CONVERSATION_SPEECH_SETTINGS, "语音设置", "Speech settings") \
     X(SETTINGS_CONVERSATION_CLOUD_SERVICE, "云服务", "Cloud service") \

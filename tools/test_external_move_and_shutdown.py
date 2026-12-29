@@ -124,6 +124,7 @@ static std::string Read(const std::string& path){
     return std::string(std::istreambuf_iterator<char>(in),{});
 }
 static std::string Book(const std::string& rel){return books+"/"+rel;}
+static bool IsNew(const std::string& rel){return SdDataBookIsNew(Book(rel).c_str());}
 static std::string Record(const std::string& rel){return SdDataRecordDirectory(rel,SdDataKey(rel));}
 static void MakeOld(const std::string& rel,const std::string& content,bool keep=false){
     Write(Book(rel),content);
@@ -257,6 +258,28 @@ int main(int argc,char** argv){
     full_reads=0;assert(complete({})&&full_reads==0);  // once for a book
     quiescing=true;assert(!complete({}));quiescing=false;
     assert(!SdDataCompleteBookRecord(Book("none.epub").c_str(),{}));
+
+    // A book nothing was ever saved for: one look at the folders instead of one for each name a file of it could have.
+    Reset(base);Write(Book("a/New one.epub"),content);Write(Book("a/other.epub"),content);Write(Book("a/other.epub.pos"),"x");
+    assert(IsNew("a/New one.epub")&&!IsNew("a/other.epub"));
+    fs::remove_all(state);assert(IsNew("a/New one.epub"));fs::create_directories(state);  // a card that was never used
+    // Its record, also one without anything in it.
+    fs::create_directories(Record("a/New one.epub"));assert(!IsNew("a/New one.epub"));
+    // Every older place and name, whatever the capital letters: these are the names the import looks for.
+    const auto id=SdDataKey("a/New one.epub");
+    for(const std::string stem:{Book("a/New one.epub"),Book("a/NEW ONE.EPUB"),state+"/"+id,state+"/"+id.substr(0,1)+"/"+id})
+        for(const auto* suffix:kReadingSuffixes)for(const auto* tail:kRecoveryTails){
+            Reset(base);Write(Book("a/New one.epub"),content);assert(IsNew("a/New one.epub"));
+            Write(stem+suffix+tail,"x");assert(!IsNew("a/New one.epub"));
+        }
+    // Something that only looks like one of them.
+    Reset(base);Write(Book("a/New one.epub"),content);Write(Book("a/New one.epub.pos.txt"),"x");Write(Book("a/New one.epub2.pos"),"x");
+    Write(state+"/"+id.substr(0,1)+"/"+id+"0.bmk","x");assert(IsNew("a/New one.epub"));
+    // Letters whose capitals are not compared here: any such file sends it the usual way.
+    Write(Book("b/Sách.epub"),content);assert(IsNew("b/Sách.epub"));
+    Write(Book("b/SÁCH.epub.bmk.previous"),"x");assert(!IsNew("b/Sách.epub"));
+    quiescing=true;assert(!IsNew("a/New one.epub"));quiescing=false;assert(!SdDataBookIsNew("/elsewhere/book.epub"));
+    for(int i=0;i<4100;++i)std::ofstream(Book("a/f"+std::to_string(i)));assert(!IsNew("a/New one.epub"));  // bounded
 
     // A standby frame is retained across the SD generation changes. Matching stays strict for pages that go on to look at
     // the card; asleep and switched off, the cover kept for the same book is shown.

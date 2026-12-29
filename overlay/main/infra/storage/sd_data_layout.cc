@@ -848,6 +848,86 @@ bool SdDataCompleteBookRecord(const char* book, const std::function<bool()>& sto
     return false;
 }
 
+// Could this file hold the place or the bookmarks of the book `stem`? FAT does not tell capital letters apart. For letters
+// beyond ASCII that is not worked out here: then every such file counts.
+static bool SdDataMayBeReadingFile(const std::string& name, const std::string& stem) {
+    const auto fold = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 'a' - 'A') : c; };
+    const auto same = [&](size_t at, const char* text, size_t size) {
+        for (size_t i = 0; i < size; ++i) {
+            if (fold(name[at + i]) != fold(text[i])) {
+                return false;
+            }
+        }
+        return true;
+    };
+    for (const auto* suffix : kReadingSuffixes) {
+        for (const auto* tail : kRecoveryTails) {
+            const std::string ending = std::string(suffix) + tail;
+            if (name.size() <= ending.size() || !same(name.size() - ending.size(), ending.c_str(), ending.size())) {
+                continue;
+            }
+            if (std::any_of(stem.begin(), stem.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80; }) ||
+                (name.size() == stem.size() + ending.size() && same(0, stem.c_str(), stem.size()))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool SdDataBookIsNew(const char* book) try {
+    constexpr unsigned kMaxNames = 4096;
+    SdAccessTransaction access;
+    if (!access || SdAccessIsQuiescing()) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(s_book_records);
+    std::string relative;
+    if (!SdDataRelative(book, SD_PATH_BOOKS, relative)) {
+        return false;
+    }
+    const auto key = SdDataKey(relative);
+    const auto directory = SdDataRecordDirectory(relative, key);
+    struct stat st{};
+    // A folder of its own, even one without a complete record, is looked at in the usual way.
+    if (directory.empty() || stat(directory.c_str(), &st) == 0 || errno != ENOENT) {
+        return false;
+    }
+    const std::string path = book;
+    const auto slash = path.find_last_of('/');
+    const std::string root = SD_PATH_BOOK_STATE;
+    const struct {
+        std::string folder, stem;
+    } places[] = {{path.substr(0, slash), path.substr(slash + 1)}, {root + "/" + key.substr(0, 1), key}, {root, key}};
+    unsigned names = 0;
+    for (const auto& place : places) {
+        errno = 0;
+        std::unique_ptr<DIR, decltype(&closedir)> dir(opendir(place.folder.c_str()), &closedir);
+        if (!dir) {
+            if (errno == ENOENT) {
+                continue;
+            }
+            return false;
+        }
+        for (;;) {
+            errno = 0;
+            const auto* entry = readdir(dir.get());
+            if (!entry) {
+                if (errno != 0) {
+                    return false;
+                }
+                break;
+            }
+            if (++names > kMaxNames || SdAccessIsQuiescing() || SdDataMayBeReadingFile(entry->d_name, place.stem)) {
+                return false;
+            }
+        }
+    }
+    return true;
+} catch (const std::bad_alloc&) {
+    return false;
+}
+
 bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progress, bool import_bookmarks,
                              bool& matched_fingerprint) {
     matched_fingerprint = false;
@@ -904,6 +984,8 @@ bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progre
     }
     std::vector<std::string> copied;
     const auto migrate = [&]() {
+        struct stat had{};
+        const bool made = stat(directory.c_str(), &had) != 0 && errno == ENOENT;  // then nothing can be left in it
         if (!SdDataEnsureParent(directory) || !SdEnsureDir(directory.c_str())) {
             return false;
         }
@@ -928,7 +1010,7 @@ bool SdDataPrepareBookRecord(const char* book, uint64_t size, bool import_progre
                             return false;
                         }
                         copied.push_back(old);
-                    } else if (unlink(candidate.c_str()) != 0 && errno != ENOENT) {
+                    } else if (!made && unlink(candidate.c_str()) != 0 && errno != ENOENT) {
                         // 未提交迁移可能留下目标文件，缺少源文件时不能将其纳入新记录。
                         return false;
                     }

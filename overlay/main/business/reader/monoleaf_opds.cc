@@ -168,9 +168,12 @@ Response Open(Lane lane, const OpdsCatalog& catalog, std::string url, const char
         }
         r.status = status;
         r.url = url;
-        if (status == 401 || status == 403) {
+        if (status == 401 || (status == 403 && has_login)) {
             r.error = has_login ? "Sign-in failed. Check the username and password." :
                                   "This catalog needs a username and password.";
+        } else if (status == 403) {
+            // Not always a missing login: some servers refuse everything that is not a web browser.
+            r.error = "The server refused this request (403). It may need a username and password.";
         } else if (status == 404) {
             r.error = "Not found on the server (404). Check the address.";
         } else if (status < 200 || status >= 300) {
@@ -600,6 +603,9 @@ struct DownloadJob {
             ESP_LOGE(kTag, "operation=download result=no_memory");
             result = OpdsDownloadResult{};
             result.error = "Not enough memory. Try again.";
+        }
+        if (!result.ok && !result.cancelled) {
+            ESP_LOGW(kTag, "operation=download result=failed reason=%s", result.error.c_str());  // our own words, no address
         }
         s_downloading.store(false);
         done(std::move(result));

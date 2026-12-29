@@ -98,3 +98,14 @@ assert "static_cast<int64_t>(power_policy_idle_to_standby_sec) * 1000000LL" in p
 assert len(re.search(r'kIdleStandbyNvsKey = "(\w+)"', policy)[1]) <= 15, "NVS key length"
 assert "BOARD_IDLE_TO_STANDBY_SECONDS" not in power and "SetIdleToStandbySec(sec)" in power
 print("PASS light sleep: 1, 2 or 5 minutes, saved, 5 by default")
+
+# The picture of the sleep screen is chosen from the first row group of Display, on the page that comes back to it.
+light = screen[screen.index("static void DisplayLight("):screen.index("static void DisplayRefresh(")]
+assert light.index("CreateHomeRow(group,SettingsTab::kFrontlight);") < light.index('"Sleep screen"')
+assert "Wallpaper_HasStandbySelection()" in light and "ScreenNavigateTo(WallpaperScreen::CreateForReading);" in light
+words = (root.parents[2] / "assets/lang_home.cc").read_text()
+for name, text in (("WALLPAPER_SET_STANDBY", "Use for sleep"), ("WALLPAPER_STANDBY_ON", "Sleep selected")):
+    assert re.search(rf'X\({name}, "[^"]*", "{text}"\)', words), name
+empty = re.search(r'X\(WALLPAPER_EMPTY_FMT, "[^"]*", "([^"]*)"\)', words)[1]
+assert empty.count("%s") == 1 and len(empty) + len("metalio/e-ink/wallpaper") < 96, "the picker keeps it in 96 bytes"
+print("PASS sleep screen: chosen in Settings, Display")

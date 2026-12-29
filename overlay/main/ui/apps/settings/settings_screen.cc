@@ -14,6 +14,7 @@
 #include "business/reader/monoleaf_kosync.h"
 #include "business/reader/book_reader_prefs.h"
 #include "business/reader/book_home_snapshot.h"
+#include "business/wallpaper/wallpaper_active.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include <atomic>
@@ -54,6 +55,7 @@
 #include "ui/apps/settings/settings_icons.h"
 #include "ui/apps/settings/settings_tabs.h"
 #include "ui/apps/settings/settings_common.h"
+#include "ui/apps/wallpaper/wallpaper_screen.h"
 #include "ui/apps/settings/settings_conversation_tab.h"
 #include "ui/apps/settings/settings_frontlight_tab.h"
 #include "ui/apps/settings/settings_log_upload.h"
@@ -697,7 +699,16 @@ static void DisplayRows(lv_obj_t* page,std::initializer_list<SettingsTab> tabs){
     auto* group=SettingsCreateListGroup(page);AtelierGroup(group);
     for(auto id:tabs)CreateHomeRow(group,id);
 }
-static void DisplayLight(lv_obj_t* page){DisplayRows(page,{SettingsTab::kFrontlight});}
+// The light, and the picture of the sleep screen: the same page that offers a background for reading, back to this one.
+static void DisplayLight(lv_obj_t* page){
+    auto* section=SettingsCreateSection(page);
+    auto* group=SettingsCreateListGroup(section);AtelierGroup(group);
+    CreateHomeRow(group,SettingsTab::kFrontlight);
+    AddIcon(SettingsCreateListRow(group,"Sleep screen",Wallpaper_HasStandbySelection()?"My picture":"Standard",[](lv_event_t*){
+        ScreenNavigateTo(WallpaperScreen::CreateForReading);
+    }),settings_icons::kPicture,kIconSize);
+    SettingsCreateSectionHint(section,"Your own picture: send a .jpg or .png with Drop, then choose it here.");
+}
 // Names and order of the choices are the ones of the quick panel and of the reading settings.
 static void DisplayRefresh(lv_obj_t* page){
     auto* refresh=SettingsCreateSection(page,"Refresh");

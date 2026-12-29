@@ -423,3 +423,36 @@ To record on a device, with the log on:
 - A page with "recently", "hated" and names of one syllable, with each of the three levels.
 
 Nothing above was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+## After 1.8.7 — a trial build: a picture for the sleep screen, and what the log of 1.8.7 showed
+
+**Sleep screen.** Settings, Display has a row that opens the picture page of the vendor and comes back. Until now that page was only reached from the reading settings, as a background. "Use for sleep" then asks for the whole screen or for the picture over the page; "Clear selection" goes back to the standard one. Pictures are in `metalio/e-ink/wallpaper/`, where Drop puts a .jpg or .png.
+
+**From the log of 1.8.7 on a device** (one device, few samples each):
+
+| Action | Until seen |
+| --- | --- |
+| A book that is kept, again | 825 ms |
+| Wake to the page | 787 to 793 ms |
+| A word in the dictionary | 984 ms |
+| Library | 900 to 1,095 ms |
+| A new book of 4.3 MB, first open | 1,853 ms (about 3,100 ms before 1.8.7) |
+
+The panel takes about 690 ms of each of these. There is no sample of a change of font or size with 1.8.7.
+
+- New book: place 100 ms and record 484 ms of the 814 ms before the page. Up to sixty names were looked for on the card, each missing one about 6 ms. Three folders are now listed once (`SdDataBookIsNew`); when anything in them could be the place or the bookmarks of the book, or a list cannot be read to its end, each name is looked for as before. The record is written, synced and read back as before.
+- New book: the panel took about 820 ms, not 690, while the cover for Home was read and decoded. That work now waits until the page is seen, 1.5 s at most.
+- Library: a second small picture followed the first 84 to 107 ms later when it was not known how far a book had been read. That is now looked up ahead for the first page and for the pages next to the one on screen. The covers of the next page that the card has come before a book without one is opened.
+- OPDS: a failed download writes its reason to the log, `operation=download result=failed reason=`, without the address. A 403 without a login is no longer called a missing password.
+
+Seen in the log and not changed: free internal DMA memory went down to 0 to 2 KB, and one allocation of 32 KB failed, while Wi-Fi was on and a cover was decoded right after a book had been opened.
+
+To record on a device, with the log on:
+
+- Five books never opened before: tap to first page, and `perf open stages`. One of them copied from a computer together with its old .pos and .bmk files: place and bookmarks are there. One moved to another folder on a computer: the same.
+- A new book, left within a second and opened again; the device put to sleep within a second: place and cover on Home are right.
+- Library right after the start, again after a minute, and five pages forward and back.
+- A picture for the sleep screen: a photo from a phone, a small PNG, one with transparency; full screen and over the page; sleep from Home and from a book, wake, restart; the picture deleted from the card while chosen; Clear selection.
+- An OPDS download that fails, and its line in the log.
+
+None of the changes was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
