@@ -505,7 +505,7 @@ To record on a device, with the log on:
 - A picture replaced by another of the same name, a picture deleted, a card nearly full.
 - A book opened for the first time and left within 2 s, Home for 10 s (`complete_books`), then renamed on a computer: place and bookmarks are there. The same without the 10 s on Home: it is not, as before.
 
-## After 1.8.8: outline of a choice, small pictures first (trial build)
+## 1.8.9 — outline of a choice, small pictures first
 
 From a video and a log of 1.8.8 on the reader.
 
