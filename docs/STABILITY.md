@@ -465,4 +465,12 @@ To record on a device, with the log on:
 
 To record: the page with new pictures, `perf thumbs decoded=`; left and opened again, and after a restart, `saved=`; a picture replaced by another of the same name; turning pages while pictures are still decoded; opening one before all are there; opening a book for the first time and a long chapter (zlib); One book with a title of one, two, three and more lines, without a cover, with an audiobook, and with a new release waiting.
 
-None of the changes was measured on a device yet. The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+The panel's waveforms, voltages, timing and full-refresh interval are unchanged.
+
+**Third trial build: the small pictures were not kept.** The log of the second one (same device and pictures) has `memory=0 saved=0 missing=9` for every visit of a full page, also right after `decoded=9 of=9`. A picture took 1.1 to 1.7 s instead of 1.4 to 2.1 s, a page of nine 12 to 14 s instead of 16 to 17 s, and again with every visit.
+
+- Cause: the small picture for the card was taken from the cache in memory, and that cache takes nothing while another task holds the right to fill caches. The directory reader holds it while it prepares the next pages at the lowest priority, so for as long as pictures are decoded. Only the last page, which has no next one, kept its three. The host test had a cache that takes everything.
+- Now the picture itself is written to the card, also when the page was left while it was decoded. `perf thumbs decoded= of= stored=` says how many were. The host test has a cache that refuses.
+- `perf png kb= read= inflate= rows=` says for each PNG where its time went.
+
+To record: `stored=` equal to `decoded=` on a full page, then `saved=9 missing=0` on the next visit and after a restart, with the time from the tap to the picture.

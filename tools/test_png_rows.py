@@ -33,6 +33,7 @@ inline void* heap_caps_malloc(size_t s, int) { ++blocks; return std::malloc(s); 
 inline void heap_caps_free(void* p) { if (p) --blocks; std::free(p); }
 ''',
     "esp_log.h": "#pragma once\n#define ESP_LOGW(...) ((void)0)\n#define ESP_LOGE(...) ((void)0)\n#define ESP_LOGI(...) ((void)0)\n",
+    "esp_timer.h": "#pragma once\n#include <cstdint>\ninline int64_t esp_timer_get_time() { return 0; }\n",
     "esp_memory_utils.h": "#pragma once\ninline bool esp_ptr_external_ram(const void*) { return true; }\n",
     "freertos/FreeRTOS.h": r'''#pragma once
 #include <cstdint>

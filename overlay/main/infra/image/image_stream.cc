@@ -11,6 +11,7 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_memory_utils.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -394,6 +395,7 @@ struct ImageStreamPngStream {
     ImageDecodeError* error = nullptr;      // 调用方接收的失败原因
     uint32_t row_index = 0;
     size_t row_fill = 0;
+    int64_t read_us = 0, inflate_us = 0, rows_us = 0;  // where the time of a picture went, for the log
     TickType_t rested = 0;  // when other tasks last had the processor
     // Monoleaf: area-averaged output. Every source row is converted to grey and pushed through the scaler.
     ImageAreaScaler scaler;
@@ -653,7 +655,10 @@ static bool PngFeed(ImageStreamPngStream& s, const uint8_t* data, size_t len, bo
         s.z.avail_in = static_cast<uInt>(in_left);
         s.z.next_out = rows_done ? &excess : s.cur + s.row_fill;
         s.z.avail_out = static_cast<uInt>(capacity);
+        const int64_t before = esp_timer_get_time();
         const int zret = inflate(&s.z, finish ? Z_FINISH : Z_NO_FLUSH);
+        const int64_t unpacked = esp_timer_get_time();
+        s.inflate_us += unpacked - before;
         const size_t took = in_left - s.z.avail_in;
         in_off += took;
         const size_t got = capacity - s.z.avail_out;
@@ -672,6 +677,7 @@ static bool PngFeed(ImageStreamPngStream& s, const uint8_t* data, size_t len, bo
         if (!PngEmitFullRows(s, out)) {
             return false;
         }
+        s.rows_us += esp_timer_get_time() - unpacked;
         if (zret == Z_STREAM_END) {
             s.z_end = true;
             return s.row_index == s.height && s.row_fill == 0 && in_off == len;
@@ -826,6 +832,7 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
         }
         return true;
     };
+    size_t packed = 0;
     bool got_ihdr = false;
     bool done = false;
     bool ok = true;
@@ -1050,7 +1057,11 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
                     break;
                 }
                 const size_t n = left > kChunkIo ? kChunkIo : left;
-                if (!read(ctx, io, n)) {
+                const int64_t asked = esp_timer_get_time();
+                const bool got_input = read(ctx, io, n);
+                s.read_us += esp_timer_get_time() - asked;
+                packed += n;
+                if (!got_input) {
                     ok = false;
                     break;
                 }
@@ -1081,6 +1092,10 @@ static bool DecodePngRows(ImageStreamPngReadFn read, ImageStreamPngSkipFn skip, 
 
     const uint32_t rows = s.row_index;
     const uint32_t h = s.height;
+    if (done) {
+        ESP_LOGI(TAG, "perf png kb=%u read=%dms inflate=%dms rows=%dms", unsigned(packed / 1024),
+                 int(s.read_us / 1000), int(s.inflate_us / 1000), int(s.rows_us / 1000));
+    }
     PngStreamFree(s);
 
     if (!ok || !done || !got_ihdr || !s.z_end || PngCancelled(s) || out.empty() || rows != h) {

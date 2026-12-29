@@ -54,11 +54,11 @@ inline void PaintCellThumb(int i, bool details = false) { painted.push_back({i, 
 void CancelThumbFill(); void ScheduleThumbFill();
 enum class ThumbnailFit { Contain, Cover };
 using Images = std::map<std::string, RasterImage>;
-inline Images memory, card; inline int decodes = 0, tile_open = 0; inline bool card_ready = true; inline std::function<void()> on_decode;
+inline Images memory, card; inline int decodes = 0, tile_open = 0; inline bool card_ready = true, memory_takes = true; inline std::function<void()> on_decode;
 inline std::string Id(const std::string& p, size_t b, int64_t m, int w, int h) { return p + "|" + std::to_string(b) + "|" + std::to_string(m) + "|" + std::to_string(w) + "x" + std::to_string(h); }
 inline bool Get(Images& from, const std::string& id, RasterImage& out) { const auto it = from.find(id); if (it == from.end()) return false; out = it->second; return true; }
 inline bool GetListThumbnail(const char* p, int w, int h, size_t b, int64_t m, RasterImage& out) { return Get(memory, Id(p, b, m, w, h), out); }
-inline void CacheListThumbnail(const char* p, int w, int h, size_t b, int64_t m, const RasterImage& i) { memory[Id(p, b, m, w, h)] = i; }
+inline void CacheListThumbnail(const char* p, int w, int h, size_t b, int64_t m, const RasterImage& i) { if (memory_takes) memory[Id(p, b, m, w, h)] = i; }
 struct SdAccessTransaction { SdAccessTransaction() { tile_open += card_ready; } ~SdAccessTransaction() { tile_open -= card_ready; } explicit operator bool() const { return card_ready; } };
 inline bool SdAccessIsQuiescing() { return false; }
 struct MlCoverTileKey { std::string path; uint64_t bytes; int64_t mtime; int width, height; ThumbnailFit fit; };
@@ -103,6 +103,13 @@ int main() {
     assert(decodes == 3 && frame_hold::Active() && Step() && painted.size() == 2 && !painted[0].second && !frame_hold::Active());
     assert(frame_hold::TakeWhole() && s.list.thumbs[1]->pixels[0] == 'b' && memory.size() == 2);
     while (Step()) {}
+    // The cache in memory takes nothing while the directory reader prepares the next pages. The card has them all the same.
+    memory_takes = false; memory.clear(); card.clear(); decodes = 0;
+    Files({"/a", "/b"}); ScheduleThumbFill(); Worker(); while (Step()) {}
+    assert(decodes == 2 && memory.empty() && card.size() == 2);
+    Files({"/a", "/b"}); ScheduleThumbFill(); Worker(); assert(decodes == 2 && Step() && painted.size() == 2 && frame_hold::TakeWhole());
+    while (Step()) {}
+    memory_takes = true; decodes = 3;
     // One is new and one was replaced: those two are decoded, the third is there at once.
     memory.clear(); Files({"/c", "/a", "/b"}); s.list.files[2].size_bytes = 5; s.list.files[1].size_bytes = 1000;
     ScheduleThumbFill(); Worker();
@@ -116,13 +123,13 @@ int main() {
     memory.clear(); Files({"/a"}); ScheduleThumbFill(); Worker(); CancelThumbFill(); assert(!frame_hold::Active());
     frame_hold::Begin(300); while (Step()) {}
     assert(painted.empty() && !s.list.thumbs[0] && frame_hold::Active()); frame_hold::End();
-    // Left while a picture is decoded: the rest is not decoded and nothing is kept.
+    // Left while a picture is decoded: the rest is not decoded and nothing is shown. This one was finished, so it is kept.
     memory.clear(); const auto kept = card.size(); decodes = 0; Files({"/x", "/y"}); on_decode = [&] { s.decode_generation.fetch_add(1); };
     ScheduleThumbFill(); Worker(); while (Step()) {}
-    assert(decodes == 1 && card.size() == kept && painted.empty()); on_decode = nullptr;
+    assert(decodes == 1 && card.size() == kept + 1 && painted.empty()); on_decode = nullptr;
     // No access to the card for the small file: decoded as before, not kept.
     card_ready = false; Files({"/a"}); ScheduleThumbFill(); Worker(); while (Step()) {}
-    assert(s.list.thumbs[0] && card.size() == kept);
+    assert(s.list.thumbs[0] && card.size() == kept + 1);
     std::puts("PASS wallpaper thumbnails: decoded once, then read from the card and in the first frame");
 }
 '''

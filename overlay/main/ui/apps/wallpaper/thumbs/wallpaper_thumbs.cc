@@ -177,20 +177,23 @@ static bool ReadThumbTile(const WallpaperThumbsThumbFillWork& work, const Wallpa
     return true;
 }
 
-static void SaveThumbTile(const WallpaperThumbsThumbFillWork& work, const WallpaperThumbsThumbWorkItem& item) {
-    RasterImage image;
-    if (!GetListThumbnail(item.path, work.decode_w, work.decode_h, item.bytes, item.mtime, image) || image.empty()) {
-        return;
-    }
+// From the picture itself and not from the cache in memory. That one takes nothing while another task holds the right to fill
+// caches, and the directory reader holds it for as long as a page is decoded: it reads the next pages at the lowest priority.
+static bool SaveThumbTile(const WallpaperThumbsThumbFillWork& work, const WallpaperThumbsThumbWorkItem& item,
+                          const RasterImage& image) {
     SdAccessTransaction transaction;
-    if (transaction && !SdAccessIsQuiescing()) {
-        MlCoverTileSave(ThumbTile(work, item), image);
-    }
+    return transaction && !SdAccessIsQuiescing() && MlCoverTileSave(ThumbTile(work, item), image);
+}
+
+static RasterImage CopyForTile(const RasterImage& image) try {
+    return image;
+} catch (const std::bad_alloc&) {
+    return {};
 }
 
 static void RunThumbWork(WallpaperThumbsThumbFillWork* work) {
     const int64_t started = esp_timer_get_time();
-    int kept = 0, saved = 0, decoded = 0;
+    int kept = 0, saved = 0, decoded = 0, stored = 0;
     struct CancelContext {
         WallpaperThumbsThumbFillWork* work;  // 缩略图批次
         WallpaperDecodeToken token;          // 页面解码生命周期
@@ -257,8 +260,12 @@ static void RunThumbWork(WallpaperThumbsThumbFillWork* work) {
             DecodeImageFileToL8(item.path, work->decode_w, work->decode_h, *img, cancelled, &cancel, &error, &storage_error) &&
             !img->empty();
         if (cancelled(&cancel)) {
+            if (ok) {
+                SaveThumbTile(*work, item, *img);  // the page was left just now; the work is done
+            }
             return;
         }
+        const RasterImage copy = ok ? CopyForTile(*img) : RasterImage{};
         if (!ok) {
             img->Reset();
         } else {
@@ -273,10 +280,10 @@ static void RunThumbWork(WallpaperThumbsThumbFillWork* work) {
         }
         if (ok) {
             ++decoded;
-            SaveThumbTile(*work, item);
+            stored += !copy.empty() && SaveThumbTile(*work, item, copy);
         }
     }
-    ESP_LOGI(TAG, "perf thumbs decoded=%d of=%d ms=%d", decoded, missing,
+    ESP_LOGI(TAG, "perf thumbs decoded=%d of=%d stored=%d ms=%d", decoded, missing, stored,
              static_cast<int>((esp_timer_get_time() - started) / 1000));
 }
 
