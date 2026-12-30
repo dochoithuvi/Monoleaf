@@ -13,7 +13,7 @@ file|WordNet.idx|1658228|de4a96dfa3747ce811e7874c45daeb76568b5b9e956b0b9523731f3
 file|WordNet.ifo|237|a95fe3db51ddc7815f5e500421433fcd7eac4959da793bbdf77043772131a988
 family|Word hints in English|Short meanings above rare words, 18,210 words
 file|Word-Hints-English.hints|313482|7dbd330ee96cd0af15d937ef110b919f84dff895cfc191c162e957500794ab22
-family|Word hints in Vietnamese|Short meanings above rare words, 63,834 words
-file|Word-Hints-Vietnamese.hints|1136946|2cb3a4a7eefbde9e0bca5a8fe6dde6e4c967b4ba5b03c38952eab7585fa669b6
+family|Word hints in Vietnamese|Short meanings above rare words, 63,750 words
+file|Word-Hints-Vietnamese.hints|1136820|564be69fe32b4648ab0e0920c16f355b307dc01359a701d35c37d381bca3d49f
 family|Word hints in Spanish|Short meanings above rare words, 61,929 words
 file|Word-Hints-Spanish.hints|932248|8ec236f7caf9c7c45b67bb3c9b860633f6c0a00c6e67d6179a31191f11fe43d8

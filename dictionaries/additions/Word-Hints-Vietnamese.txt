@@ -1,0 +1,643 @@
+# Meanings for the Vietnamese word hints, read by tools/build_word_hints.py before it looks in the English-Vietnamese dictionary.
+#
+# Written for Monoleaf with the help of a language model: words for which the dictionary only says "see" another word, for which the
+# meaning found by way of the other word does not fit, or that got an English word or a sign for a meaning.
+# Creative Commons Attribution-ShareAlike 4.0 International (https://creativecommons.org/licenses/by-sa/4.0/).
+#
+# word <tab> meaning, at most 25 letters. The forms of the word (plural, -ed, -ing) get the same meaning.
+# "-": mostly a name, or no meaning fits: nothing is written over the word.
+accretionary	do bồi tụ
+acquirer	người mua lại
+activator	chất kích hoạt
+actuarially	theo tính toán bảo hiểm
+addictive	gây nghiện
+adsorptive	hấp phụ
+adventurist	phiêu lưu, mạo hiểm
+aerodynamically	về mặt khí động lực
+aerodynamicist	nhà khí động lực học
+aggregator	bên tổng hợp
+aider	người giúp
+akamatsu	thông đỏ Nhật
+akinesia	chứng mất vận động
+alarmism	thói gieo hoang mang
+albumin	chất anbumin
+allegiant	trung thành
+alleyway	ngõ, hẻm
+alphabetical	theo thứ tự abc
+alphabetization	sự xếp theo abc
+alpinism	môn leo núi
+altimetry	phép đo độ cao
+ambassadorship	chức đại sứ
+amnesiac	người mất trí nhớ
+amnesiacs	người mất trí nhớ
+anally	qua hậu môn
+anaphylactic	sốc phản vệ
+anciently	thời xưa
+androgyny	tính lưỡng tính
+anecdotally	theo lời kể
+anionic	thuộc anion
+annexationist	kẻ chủ trương thôn tính
+anopheline	thuộc muỗi anôphen
+anoxic	thiếu ôxy
+anthropic	thuộc con người
+anticancer	chống ung thư
+antigenicity	tính kháng nguyên
+apartness	sự tách biệt
+aphorist	người viết cách ngôn
+apically	ở đỉnh
+apologetically	vẻ hối lỗi
+approximatively	xấp xỉ
+arriver	người đến
+articulatory	thuộc sự phát âm
+artisanship	tay nghề thủ công
+assister	người giúp đỡ
+astronautical	thuộc du hành vũ trụ
+astronomically	cực kỳ lớn
+atavist	người lại giống
+athletically	về mặt thể thao
+athleticism	sức vóc thể thao
+auscultatory	thuộc sự nghe bệnh
+authenticator	vật xác thực
+autist	người tự kỷ
+automative	tự động
+autostrada	xa lộ (ở Ý)
+avionic	thuộc điện tử hàng không
+awa	cây hồ tiêu rễ
+awakener	người đánh thức
+backboned	có xương sống
+backpacking	đi du lịch ba lô
+bafflement	sự bối rối
+bake	nướng
+baler	máy đóng kiện
+bassoonist	người thổi kèn fagôt
+bathyscaphe	tàu lặn sâu
+beano	buổi liên hoan
+bellied	phồng ra
+bellying	phồng ra
+biotechnical	thuộc công nghệ sinh học
+bipartisanship	sự hợp tác hai đảng
+blacksmithing	nghề rèn
+blazingly	rực cháy
+blesser	người ban phước
+blindingly	chói loà
+blockers	vật cản
+bloodsucking	hút máu
+blurriness	sự mờ
+blurry	mờ, nhoè
+bobber	phao câu
+bookmaking	nghề nhận cá cược
+boomslang	rắn cây châu Phi
+boringly	một cách tẻ nhạt
+braggadocio	lời khoác lác
+bragger	kẻ khoác lác
+breathable	thoáng khí
+breathlessness	sự hụt hơi
+broadside	loạt đạn bên mạn tàu
+brokenness	sự tan vỡ
+bronzer	phấn tạo màu nâu
+broodingly	vẻ trầm ngâm
+bullshitter	kẻ nói láo
+bunter	-
+burk	đồ ngốc
+burks	đồ ngốc
+cabalist	kẻ mưu đồ
+cacao	cây ca cao
+cadetship	suất học viên sĩ quan
+caesarean	mổ lấy thai
+caffeinated	có cafêin
+calcaneum	xương gót
+calculative	tính toán
+calla	hoa loa kèn
+calypsonian	ca sĩ calypso
+caner	thợ đan mây
+canner	thợ đóng hộp
+cantorial	thuộc người lĩnh xướng
+capita	đầu người
+carbonation	sự nạp ga
+carcinogenesis	sự sinh ung thư
+carcinogenicity	tính gây ung thư
+caribou	tuần lộc Bắc Mỹ
+casbah	khu phố cổ Ả Rập
+caseworker	nhân viên xã hội
+catastrophist	người bi quan tai hoạ
+categorization	sự phân loại
+catnip	bạc hà mèo
+causally	về mặt nhân quả
+caver	người thám hiểm hang
+celebratory	để ăn mừng
+cellulosic	thuộc xenlulô
+centralist	người tập quyền
+centrally	ở trung tâm
+centricity	tính trung tâm
+centrifugation	sự quay li tâm
+cerebrally	về mặt trí tuệ
+chancellorship	chức thủ tướng
+checkered	kẻ ô
+chequered	kẻ ô
+childlessness	sự không có con
+chillingly	lạnh sống lưng
+chitinous	thuộc kitin
+cholecalciferol	vitamin D3
+chromo	-
+chronically	kinh niên
+chthonic	thuộc âm phủ
+churchmanship	chức giáo sĩ
+cinematically	về mặt điện ảnh
+cion	cành ghép
+circularly	theo vòng tròn
+classificatory	để phân loại
+cloner	người nhân bản
+coachable	dễ huấn luyện
+cockatiel	vẹt mào
+coincidentally	tình cờ, trùng hợp
+collaborative	có tính hợp tác
+comal	thuộc hôn mê
+combustive	thuộc sự cháy
+commencer	người bắt đầu
+comparability	tính so sánh được
+conceptually	về mặt khái niệm
+concessional	ưu đãi
+concussive	gây chấn động
+conditioner	dầu xả, máy điều hoà
+conferral	sự trao tặng
+confrontational	thích đối đầu
+congressionally	bởi quốc hội
+connecter	vật nối
+connectivity	sự kết nối
+conner	-
+connoisseurship	sự sành sỏi
+connotative	có hàm ý
+conservativeness	tính bảo thủ
+conservatorship	quyền giám hộ
+consolidator	người hợp nhất
+consolingly	an ủi
+constraint	sự hạn chế
+consumerist	thuộc chủ nghĩa tiêu dùng
+contextually	theo ngữ cảnh
+continuer	người tiếp tục
+convective	đối lưu
+conversationally	theo lối trò chuyện
+cosmically	về mặt vũ trụ
+costless	không tốn tiền
+coucher	-
+counselor	người cố vấn
+countermovement	phong trào phản kháng
+coz	anh em họ
+crafter	thợ thủ công
+creatine	chất creatin
+creaturely	thuộc sinh vật
+crepitus	tiếng lạo xạo
+crimper	máy ép nếp
+crispiness	sự giòn
+crosswalk	lối qua đường
+crudity	sự thô thiển
+cryogenically	bằng siêu lạnh
+cuddly	dễ thương, muốn ôm
+cultic	thuộc sự sùng bái
+cultism	sự sùng bái
+cultist	tín đồ giáo phái
+cunningness	sự xảo quyệt
+curatorship	chức quản lý bảo tàng
+custodianship	quyền trông coi
+cycleway	đường xe đạp
+dampener	vật giảm chấn
+dangly	đung đưa
+daresay	dám chắc
+dater	người hẹn hò
+deanship	chức trưởng khoa
+decaffeinated	đã khử cafêin
+decidability	tính quyết định được
+decreasingly	ngày càng giảm
+defenseless	không tự vệ được
+defenselessness	sự không tự vệ được
+defensively	để phòng thủ
+definability	tính định nghĩa được
+deflator	chỉ số giảm phát
+deformability	tính biến dạng
+degenerates	thoái hoá
+degreaser	chất tẩy dầu mỡ
+dehydrator	máy sấy khô
+deliberately	cố ý, chủ tâm
+deliverability	khả năng giao
+demographically	về mặt dân số
+demonologist	nhà nghiên cứu ma quỷ
+den	hang, phòng nhỏ
+deployability	khả năng triển khai
+depose	phế truất
+deregulatory	bãi bỏ quy định
+dern	chết tiệt
+derogatorily	vẻ xúc phạm
+deterministic	có tính tất định
+diarrhea	bệnh tiêu chảy
+diarrheal	thuộc bệnh tiêu chảy
+digue	đê
+discounter	cửa hàng giảm giá
+disenfranchisement	sự tước quyền bầu cử
+dockworker	công nhân bến tàu
+duetto	bản song ca
+dysfunction	sự rối loạn chức năng
+eateries	quán ăn
+eatery	quán ăn
+eclamptic	thuộc sản giật
+eczematous	thuộc bệnh chàm
+effortful	gắng sức
+eggy	có vị trứng
+eldership	chức trưởng lão
+electorally	về mặt bầu cử
+electrophoretic	thuộc điện di
+ellipsoidal	hình elipxôit
+emperorship	ngôi hoàng đế
+employability	khả năng có việc làm
+empowerment	sự trao quyền
+encapsulation	sự gói gọn
+endangerment	sự gây nguy hiểm
+endometrial	thuộc nội mạc tử cung
+endoscopic	thuộc nội soi
+enforceability	khả năng thi hành
+enforcer	người thực thi
+engager	người thuê mướn
+enhancer	chất tăng cường
+enrollment	sự ghi danh
+entrainment	sự cuốn theo
+entrapment	sự gài bẫy
+entrepreneurialism	tinh thần kinh doanh
+entrepreneurism	tinh thần kinh doanh
+enzymatic	thuộc enzim
+enzymatically	bằng enzim
+ergonomic	hợp với cơ thể
+erythematous	thuộc ban đỏ
+escalatory	làm leo thang
+etheric	thuộc ête
+etymologically	về mặt từ nguyên
+euphonium	kèn ơphôni
+eurythmics	thể dục nhịp điệu
+evaluative	để đánh giá
+evaluator	người đánh giá
+evolutionarily	về mặt tiến hoá
+excentric	lệch tâm
+exclusionary	có tính loại trừ
+exfoliator	chất tẩy tế bào chết
+existentially	về mặt hiện sinh
+exotically	vẻ kỳ lạ
+expectedly	như dự đoán
+explication	sự giải thích
+exploder	kíp nổ
+exploitability	khả năng khai thác
+extern	sinh viên y ngoại trú
+extravert	người hướng ngoại
+exudative	rỉ dịch
+fap	-
+fascial	thuộc mạc cơ
+fiefdom	lãnh địa
+fletch	gắn lông vào tên
+follwing	-
+footie	bóng đá
+foreperson	đốc công
+freakier	kỳ quái hơn
+freakiest	kỳ quái nhất
+freaky	kỳ quái
+fritz	-
+gabfest	buổi tán gẫu
+gager	người đo
+galavant	đi chơi rong
+gamey	có mùi thịt rừng
+gatecrash	vào mà không được mời
+gayety	sự vui vẻ
+gier	-
+gis	lính Mỹ
+glaciologist	nhà băng hà học
+globalism	chủ nghĩa toàn cầu
+globalist	người theo toàn cầu hoá
+glom	chộp lấy
+glomerulus	cuộn tiểu cầu
+gonadal	thuộc tuyến sinh dục
+gratuitously	vô cớ
+gravitationally	do trọng lực
+greenly	xanh tươi
+greeter	người đón khách
+gridlock	tắc nghẽn hoàn toàn
+griffin	quái vật sư tử cánh ưng
+grotesquerie	sự kỳ quái
+growingly	ngày càng
+growly	gầm gừ
+gryphon	quái vật sư tử cánh ưng
+gush	phun ra
+ha'penny	nửa xu
+hairclip	cái kẹp tóc
+haji	người đã hành hương Mecca
+haptic	thuộc xúc giác
+hardball	bóng chày
+helipad	bãi đáp trực thăng
+hemophilia	bệnh máu khó đông
+hog	con lợn
+homiletics	thuật thuyết giáo
+homophile	người đồng tính
+hookey	sự trốn học
+huguenot	tín đồ Tin lành Pháp
+hydro	thuỷ điện
+hyperthyroid	cường tuyến giáp
+hypothyroid	suy tuyến giáp
+iconographer	hoạ sĩ vẽ thánh tượng
+illusionary	hão huyền
+implantable	cấy ghép được
+impulsivity	tính bốc đồng
+inclusionary	có tính bao gồm
+increasingly	ngày càng
+infiltrative	thâm nhiễm
+institutionalist	người theo thể chế
+institutionally	về mặt thể chế
+instrumentally	bằng nhạc khí
+intentionality	tính chủ ý
+interactively	có tương tác
+interferometry	phép đo giao thoa
+interrelatedness	sự liên quan lẫn nhau
+intramuscularly	tiêm vào bắp
+intriguingly	gây tò mò
+introspectively	tự xét nội tâm
+ischemic	thiếu máu cục bộ
+isolator	vật cách ly
+jagger	-
+jaggers	-
+jailbird	kẻ tù tội
+janitorial	thuộc việc quét dọn
+jaywalker	người qua đường ẩu
+jerker	-
+jiggly	lắc lư
+jin	-
+jingly	leng keng
+jotun	người khổng lồ
+jouster	người đấu thương
+judgement	sự phán xét
+judgements	sự phán xét
+kakapo	vẹt đêm
+kalmyk	người Kalmyk
+kasbah	khu phố cổ Ả Rập
+kat	-
+kats	-
+kayaker	người chèo xuồng kayak
+kayo	cú đo ván
+kelt	người Xen-tơ
+keyboardist	người chơi đàn phím
+kidder	người hay đùa
+kikuyu	người Kikuyu
+kitschy	loè loẹt, rẻ tiền
+knop	núm, nụ
+knotweed	cây nghể
+kurd	người Kuốc
+lament	than khóc
+lammergeier	kền kền râu
+lanthorn	đèn lồng
+liane	dây leo
+licence	giấy phép
+licenced	được cấp phép
+licences	giấy phép
+licencing	sự cấp phép
+limey	người Anh (lóng)
+litchi	quả vải
+loculus	ngăn nhỏ
+luddism	sự chống máy móc
+mac	-
+macintosh	áo mưa
+mack	-
+macks	-
+macs	-
+maharani	hoàng hậu Ấn Độ
+maisonette	căn hộ hai tầng
+maneuver	thao tác khéo léo
+manichaeism	đạo Mani
+marginalise	gạt ra ngoài lề
+marginalize	gạt ra ngoài lề
+marihuana	cần sa
+marijuana	cần sa
+mastaba	mộ cổ Ai Cập
+matinee	buổi diễn ban ngày
+maturely	một cách chín chắn
+mavis	chim hét
+maximisation	sự tối đa hoá
+meagerly	ít ỏi
+meagrely	ít ỏi
+medalist	người đoạt huy chương
+memorialization	sự tưởng niệm
+memorise	học thuộc lòng
+memorize	học thuộc lòng
+merchantability	khả năng bán được
+mescaline	chất gây ảo giác
+microscopically	dưới kính hiển vi
+microsurgery	vi phẫu thuật
+mona	khỉ mona
+mos	-
+mustachio	bộ ria mép lớn
+muttering	tiếng lẩm bẩm
+negros	-
+neighborliness	tình láng giềng
+newb	người mới, tay mơ
+newshound	phóng viên săn tin
+nightspot	hộp đêm
+nightstand	bàn đầu giường
+nonconforming	không theo khuôn phép
+nonstop	liên tục
+ocherous	có màu đất son
+oct	tháng Mười
+octs	-
+ohms	ôm (điện trở)
+oncologic	thuộc ung bướu
+ope	mở
+optimise	tối ưu hoá
+optimize	tối ưu hoá
+organise	tổ chức
+orgasmic	thuộc cực khoái
+orogenic	thuộc sự tạo núi
+pacer	người dẫn tốc độ
+paddler	người chèo thuyền
+pager	máy nhắn tin
+paleocene	thế Paleoxen
+paleoclimate	khí hậu cổ
+palindromic	đọc xuôi ngược như nhau
+palpus	xúc tu
+pantagraph	máy vẽ truyền
+papillote	giấy cuốn tóc
+paraffinic	thuộc parafin
+paranoic	người hoang tưởng
+parker	-
+parkers	-
+parodic	có tính nhại
+parser	bộ phân tích cú pháp
+passer	người qua đường
+patentability	khả năng cấp bằng
+paternalist	kẻ gia trưởng
+pathfinding	sự tìm đường
+pde	-
+peacemaking	sự hoà giải
+pediatric	thuộc nhi khoa
+pelter	người ném
+penlight	đèn pin nhỏ
+penner	-
+pentacle	ngôi sao năm cánh
+pers	-
+persuader	người thuyết phục
+photocell	tế bào quang điện
+photochemically	về mặt quang hoá
+photonic	thuộc photon
+physicality	tính thể chất
+physiologically	về mặt sinh lý
+pico	một phần nghìn tỉ
+pinnately	theo hình lông chim
+pivotally	then chốt
+pixilation	kỹ xảo làm phim tĩnh vật
+pizzazz	sức sống, sự hào nhoáng
+pkg	gói hàng
+pkt	gói nhỏ
+playability	tính dễ chơi
+plimsoll	giày vải đế cao su
+podiatric	thuộc khoa chân
+pointlessly	vô ích
+politicization	sự chính trị hoá
+pollinator	loài thụ phấn
+polydactyly	tật thừa ngón
+polyploidy	tính đa bội
+ponder	suy ngẫm, cân nhắc
+pontification	sự lên giọng dạy đời
+positioner	bộ định vị
+prancer	ngựa hay nhảy cẫng
+precipitator	máy lắng bụi
+precognitive	biết trước
+predacious	ăn thịt sống
+prediabetic	tiền tiểu đường
+predictively	có tính dự đoán
+predominately	phần lớn
+prehistorically	thời tiền sử
+premenstrual	trước kỳ kinh
+prescriber	người kê đơn
+presentational	thuộc cách trình bày
+preside	chủ trì
+presider	người chủ trì
+principalship	chức hiệu trưởng
+programmable	lập trình được
+progressivist	người cấp tiến
+proliferative	tăng sinh
+prophethood	địa vị nhà tiên tri
+prospectively	về tương lai
+provisioner	người cung cấp lương thực
+prox	-
+prs	-
+pry	tò mò, cạy ra
+pseudonymously	dưới bút danh
+psychically	về mặt tâm linh
+psychotherapeutic	thuộc tâm lý trị liệu
+pug	chó púc
+punker	dân chơi nhạc punk
+puree	món nghiền nhừ
+qadi	quan toà Hồi giáo
+quoth	đã nói
+radicalise	làm trở nên cực đoan
+radicalize	làm trở nên cực đoan
+rangifer	tuần lộc
+reconquest	sự chiếm lại
+redelivery	sự giao lại
+repackage	đóng gói lại
+rightfully	một cách chính đáng
+rly	-
+ruching	diềm xếp nếp
+satiate	làm thoả mãn
+scaler	máy cạo vảy
+seneca	-
+senecas	-
+senna	cây phan tả
+sere	khô héo
+serologic	thuộc huyết thanh học
+serological	thuộc huyết thanh học
+shite	cứt
+situs	vị trí
+sledge	xe trượt tuyết
+sloane	-
+slovakian	thuộc Xlô-va-ki-a
+slovenian	thuộc Xlô-ven-ni-a
+slowpoke	người chậm chạp
+slue	quay, xoay
+sluff	lột bỏ
+smugly	vẻ tự mãn
+smugness	sự tự mãn
+solubilization	sự làm hoà tan
+solubilize	làm hoà tan
+sonically	về mặt âm thanh
+spacer	miếng đệm
+spacewalking	đi bộ ngoài không gian
+spacial	thuộc không gian
+speedo	quần bơi nam
+sphynx	tượng nhân sư
+spirochaetes	xoắn khuẩn
+staph	khuẩn tụ cầu
+stoically	một cách khắc kỷ
+stonechat	chim sẻ đá
+stripper	vũ nữ thoát y
+structurally	về mặt cấu trúc
+struth	trời ơi!
+subagent	đại lý phụ
+subtly	một cách tinh tế
+suede	da lộn
+suni	linh dương suni
+superficially	một cách hời hợt
+superintendency	chức giám thị
+swinish	như lợn
+synesthesia	sự cảm nhận lẫn lộn
+tatarian	thuộc Tác-ta
+tathagata	Như Lai
+telecasting	sự phát truyền hình
+tendresse	sự trìu mến
+tenser	căng thẳng hơn
+thema	chủ đề
+thermogenic	sinh nhiệt
+tickly	nhột
+torching	sự đốt cháy
+torero	người đấu bò
+touchpad	bàn di chuột
+trannie	máy thu thanh nhỏ
+tranny	hộp số xe
+translater	người dịch
+traumatise	gây chấn thương tâm lý
+traumatize	gây chấn thương tâm lý
+truckle	quỵ luỵ
+trundles	lăn, đẩy
+tsarevich	hoàng tử Nga
+turd	cục phân
+turtle	con rùa
+tyrannosaurus	khủng long bạo chúa
+tyrolean	thuộc vùng Tyrol
+umbral	thuộc bóng tối
+uncontrollably	không kiềm chế được
+undernutrition	sự thiếu dinh dưỡng
+unease	sự lo lắng, bất an
+uniqueness	sự độc nhất
+unlikeliness	sự khó xảy ra
+unnameable	không thể gọi tên
+unnerving	làm nản lòng
+unselfconscious	tự nhiên, không ngượng
+unsporting	không cao thượng
+untouchability	thân phận tiện dân
+urgently	khẩn cấp
+usability	tính dễ dùng
+vag	-
+vaginally	qua âm đạo
+vampiric	như ma cà rồng
+vampy	lẳng lơ, quyến rũ
+vanguardism	thuyết tiên phong
+ventilatory	thuộc sự thông khí
+vibraphonist	người chơi đàn vibraphone
+vicariously	qua người khác
+victimhood	thân phận nạn nhân
+vigilantism	sự tự ý trừng phạt
+virally	do virut
+virtuosic	điêu luyện
+viscerally	theo bản năng
+vise	mỏ cặp, êtô
+visuality	tính thị giác
+viticulturist	người trồng nho
+volleyballer	người chơi bóng chuyền
+voyeuristic	thích nhìn trộm
+weeaboo	người cuồng Nhật
+wherewithal	phương tiện, tiền
+whoremonger	kẻ chơi gái
+widder	quả phụ
+xia	-
+zhou	-
+zulu	người Zulu

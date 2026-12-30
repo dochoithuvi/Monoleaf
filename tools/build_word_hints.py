@@ -40,6 +40,7 @@ KINDS = (("noun", "n"), ("verb", "v"), ("adj", "a"), ("adv", "r"))
 RARE = (2.75, 3.25, 3.75, 4.5)
 MOST_LETTERS = {"vi": 20, "en": 25, "es": 24}
 WRITTEN = Path(__file__).resolve().parents[1] / "dictionaries/additions/Word-Hints-English.txt"
+WRITTEN_VI = WRITTEN.with_name("Word-Hints-Vietnamese.txt")
 
 
 def unpack(raw: bytes):
@@ -91,6 +92,7 @@ class WordNet:
     def __init__(self, source: Path):
         self.uses, self.mostly = defaultdict(dict), defaultdict(set)  # mostly: the first meaning as each part of speech
         self.satellites, self.things = set(), set()
+        self.field = {}  # of a meaning: the file of WordNet it is in, "18" for persons
         self.synsets, self.names, self.exceptions = {}, set(), defaultdict(dict)
         with tarfile.open(source) as tar:
             def read(name):
@@ -107,6 +109,7 @@ class WordNet:
                     pointers = [(record[at + 1 + 4 * i], record[at + 2 + 4 * i], record[at + 3 + 4 * i].replace("s", "a"))
                                 for i in range(int(record[at]))]
                     self.synsets[kind, record[0]] = (words, pointers, gloss.strip())
+                    self.field[kind, record[0]] = record[1]
                     if record[2] == "s":
                         self.satellites.add((kind, record[0]))
                     # animal, artifact, body, food, object, plant, substance
@@ -200,16 +203,33 @@ def vietnamese(dictionary: Path) -> dict:
     return out
 
 
+# "Xem deliberate": the meaning stands with another word. These after "như" are Vietnamese: "như hang", like a cave.
+SEE = re.compile(r"\s*(?:\([^)]*\)\s*)*(xem thêm|xem|cũng như|như|cũng|giống|cách viết khác(?: của)?)\s*:?\s+([a-z][a-z'-]*(?: [a-z][a-z'-]*)*)(?![^\W\d_])[^\w]*(.*)", re.I | re.S)
+NOT_ENGLISH = set("da sao gai hang cao than lai sau voi nhau".split())
+
+
 def syllables(text: str) -> list:
     return re.findall(r"[^\W\d_]+", text.lower())
+
+
+def written_vietnamese(source: Path) -> dict:
+    """The Vietnamese meanings that were written for Monoleaf: word -> meaning, "-" for none"""
+    words = {}
+    for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+        if line and not line.startswith("#"):
+            word, text = line.split("\t")
+            if word in words or not 0 < len(text) <= 25:
+                raise ValueError(f"{source.name}:{number}: {line}")
+            words[word] = text
+    return words
 
 
 class Vietnamese:
     """Which meaning of the dictionary is the usual one? Its order does not tell. The words that WordNet has for the first
     meanings of the English word do: their Vietnamese meanings share words with the right one."""
 
-    def __init__(self, viet: dict, net: "WordNet"):
-        self.viet, self.net = viet, net
+    def __init__(self, viet: dict, net: "WordNet", written: dict = {}):
+        self.viet, self.net, self.written = viet, net, written
         self.in_words = defaultdict(int)
         for meanings in viet.values():
             for syllable in {x for _, text in meanings for x in syllables(text)}:
@@ -233,14 +253,107 @@ class Vietnamese:
                         out[syllable] = max(out[syllable], share * (1.0 if rank == 0 else 0.6))
         return out
 
-    def hint(self, word: str, kind: str):
+    def see(self, text: str):
+        """The English word that a meaning only leads to, "" when it is of no use, or None"""
+        found = SEE.match(text)
+        if not found or found[2].split()[0].lower() in NOT_ENGLISH or found[3] and found[1].lower() != "xem":
+            return None
+        if found[2][0].isupper():
+            return ""  # a name
+        whole = found[2].lower()
+        return next((w for w in (whole, whole.replace(" ", "-"), whole.split()[0]) if w in self.viet), whole if not found[3] else None)
+
+    def hint(self, word: str, kind: str, before: tuple = ()):
+        if word in self.written:
+            return self.written[word] if self.written[word] != "-" else None
+        found = self.meaning(word, kind)
+        if found:
+            return found
+        for own, text in self.viet.get(word, []):
+            other = self.see(text) if own == kind else None
+            if other and other != word and other not in before:
+                found = self.by_other(word, kind, other)
+                if not found and self.alike(word, other, kind):
+                    found = self.hint(other, kind, before + (word,))
+                if found:
+                    return found
+        return None
+
+    def by_other(self, word: str, kind: str, other: str):
+        """The meaning of `word`, for which the dictionary only names `other`: the meaning of that one, put into the part of
+        speech of the word. None when that would be a guess."""
+        kinds = {k for k, _ in self.viet.get(other, []) if k}
+        room = lambda lead: len(lead) - 5  # a little longer than other hints rather than none
+
+        def put(lead, own):
+            text = self.meaning(other, own, room(lead)) if own in kinds else None
+            for _ in range(2):  # "xem" again: another spelling
+                if text or own not in kinds:
+                    break
+                again = next((s for k, t in self.viet[other] if k == own and (s := self.see(t))), None)
+                text = self.meaning(again, own, room(lead)) if again and self.alike(other, again, own) else None
+            if not text:
+                return None
+            text = text.split(", ")[0] if lead else text
+            if lead and text.startswith(lead):
+                return text
+            return text[5:] if lead == "thuộc " and text.startswith("tính ") else lead + text
+
+        if self.alike(word, other, kind) and kind in kinds:
+            return put("", kind)
+        shared = next((i for i, (a, b) in enumerate(zip(word, other)) if a != b), min(len(word), len(other)))
+        if shared < len(other) - (3 if other.endswith("sis") else 2) or shared < 3:
+            return None  # "consolidator", "xem console"
+        if kind == "r":
+            if word.endswith(("ably", "ibly")) and "a" not in kinds:
+                return put("có thể ", "v")
+            if word.endswith(("ingly", "edly")) and "a" not in kinds:
+                return put("", "v")
+            return put("", "a") or put("", "r") or (put("về mặt ", "n") if word.endswith(("ically", "ally")) else None)
+        if kind == "a":
+            if word.endswith(("able", "ible")):
+                return put("có thể ", "v")
+            if word.endswith("less"):
+                return put("không có ", "n")
+            if word.endswith(("al", "ic", "ar", "ary", "an")) and "n" in kinds:
+                return put("thuộc ", "n")
+            return put("", "a") or (put("", "v") if word.endswith(("ive", "ory", "ing", "ed", "ant", "ent")) else None)
+        if kind == "n":
+            if word.endswith(("er", "or", "ar", "ist")):
+                if word.endswith("logist") and other.endswith("logy"):
+                    return put("nhà ", "n")
+                if len(word) > len(other) + 3:
+                    return None
+                fields = [self.net.field[s] for s in self.net.uses.get(word, {}).get("n", [])[:1]]
+                lead = {"18": "người ", "27": "chất "}.get(fields[0] if fields else "18")
+                return put(lead, "v") if lead else None
+            if word.endswith(("ness", "ity", "cy", "ce", "ty", "tude", "ism")) and "a" in kinds:
+                return put("sự ", "a")
+            if word.endswith(("ion", "ment", "ing", "al", "ance", "ence", "ure", "age")):
+                return put("sự ", "v")
+        return None
+
+    def alike(self, word: str, other: str, kind: str) -> bool:
+        """The same word in another spelling, or another word for the same thing"""
+        mine, its = (set(self.net.uses.get(w, {}).get(kind, [])) for w in (word, other))
+        if mine & its:
+            return True
+        swap = lambda w: re.sub(r"(?<=[iy])s(?=(e|ed|es|ing|er|ation)$)", "z", w.replace("-", "")).replace("our", "or") \
+            .replace("ae", "e").replace("oe", "e").replace("ll", "l").replace("ph", "f")
+        return swap(word) == swap(other) or any(self.see(t) == other and re.match(r"\s*(\([^)]*\)\s*)*(như|cũng)", t.lower())
+                                                for k, t in self.viet.get(word, []) if k == kind)
+
+    def meaning(self, word: str, kind: str, room: int = 0):
+        """The best meaning that the dictionary itself gives, `room` letters shorter than a hint may be"""
         best, near = None, None
         for order, (own, text) in enumerate(m for m in self.viet.get(word, []) if m[0] == kind):
+            if self.see(text) is not None or re.match(r"\s*(cách viết khác|từ cảm thán|danh từ)", text.lower()):
+                continue
             if re.search(r"\b(của|như) [a-z]+\.?$", text) and \
                     re.search(r"(quá khứ|số nhiều|ngôi thứ|so sánh|phân từ|như)", text.lower()):
                 continue
             label = bool(re.match(r"\s*\((?![^)]*thuộc)[^)]*\)", text)) or bool(re.search(r"\([^)]*(học|hàng hải|từ lóng)\)", text))
-            for i, short in self.parts(text):
+            for i, short in self.parts(text, room):
                 near = self.around(word, kind) if near is None else near
                 own_words = syllables(short)
                 weights = sum(self.weight(x) for x in own_words) or 1
@@ -251,15 +364,16 @@ class Vietnamese:
         return best[1] if best else None
 
     @staticmethod
-    def parts(text: str):
+    def parts(text: str, room: int = 0):
         for _ in range(3):  # also one inside another
             text = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", " ", text)
         text = re.sub(r"[(\[].*", " ", text)
         text = re.sub(r"\.\.\.|…", ", ", text)
+        text = re.sub(r"\+ ?[a-z]+\b", " ", text)  # "+ out", goes with that word
         parts = [re.sub(r"\s+", " ", p).strip(" .-–:'\"“”") for p in re.split(r"[,;:/=]|\. |\bhoặc\b", text)]
         parts = [p for p in parts if p and not re.search(r"[(){}\[\]|<>_]", p) and not p.lower().startswith("của ")
                  and not re.fullmatch(r"[a-zA-Z]{5,}", p)]  # another English word
-        limit = MOST_LETTERS["vi"]
+        limit = MOST_LETTERS["vi"] - room
         for i, short in enumerate(parts[:4]):
             for lead in ("một cách ", "tình trạng ", "trạng thái ", "hành động ", "người mà "):
                 if len(short) > limit and short.lower().startswith(lead):
@@ -629,7 +743,7 @@ def lists(dictionary: Path, princeton: Path, wheel: Path, tei: Path, spanish_net
 
     def zipf(word):
         return math.log10(max(family.get(word, 0), often.get(word, 0), 1))
-    english, vietnam = English(net, zipf, Written(WRITTEN), often), Vietnamese(viet, net)
+    english, vietnam = English(net, zipf, Written(WRITTEN), often), Vietnamese(viet, net, written_vietnamese(WRITTEN_VI))
 
     def rare(word):
         z = zipf(word)
@@ -657,6 +771,8 @@ def lists(dictionary: Path, princeton: Path, wheel: Path, tei: Path, spanish_net
         for language, hint in (("vi", viet_hint), ("en", None), ("es", spanish_hint)):
             known = [k for k in dict.fromkeys(k for k, _ in viet.get(word, []) if k)] if language == "vi" else \
                 list(spanish.words.get(word, ())) if language == "es" else []
+            if language == "vi" and vietnam.written.get(word) == "-":
+                continue
             text = None
             # "reeling" is mostly "reel" and only then a word of its own.
             verb_form = bases.get("v") if re.search(r"(ed|ing)$", word) or word in net.exceptions else None

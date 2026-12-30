@@ -315,6 +315,25 @@ for verb, form, right in (("stop", "ing", "stopping"), ("open", "past", "opened"
 for noun, right in (("woman", "women"), ("story", "stories"), ("wish", "wishes"), ("knife", "knives"), ("day", "days"), ("housewife", "housewives")):
     assert forms.plural(noun) == right, (noun, forms.plural(noun))
 
+# Vietnamese. "Xem deliberate" stood over "deliberately" up to 1.9.0: the meaning is with the word that is named.
+from build_word_hints import WRITTEN_VI, Vietnamese, written_vietnamese  # noqa: E402
+
+class Net:
+    uses, field = {"organiser": {"n": [1]}, "solvent": {"n": [2]}, "splendor": {"n": [3]}, "splendour": {"n": [3]}, "bank": {}}, {1: "18", 2: "27"}
+    synsets = {1: (["organiser"], [], ""), 2: (["solvent"], [], ""), 3: (["splendor", "splendour"], [], "")}
+
+viet = {"stupid": [("a", "Ngu dại.")], "stupidly": [("r", "Xem stupid")], "stupidness": [("n", "Xem stupid")], "splendour": [("n", "Sự rực rỡ.")],
+        "splendor": [("n", "Như splendour.")], "expand": [("v", "Nở ra.")], "expandable": [("a", "Xem expand")], "leather": [("n", "Da.")],
+        "leathery": [("a", "Như da.")], "inspect": [("v", "Xem xét.")], "round": [("a", "Xem round")], "one": [("n", "Xem two")], "two": [("n", "Xem one")],
+        "conner": [("n", "Người lừa gạt.")], "lapp": [("n", "Xem Lap")], "lap": [("n", "Vạt áo.")], "nothing": [("r", "Xem nowhere")]}
+found = Vietnamese(viet, Net, {"conner": "-", "lap": "lòng"})
+for word, kind, text in (("stupidly", "r", "ngu dại"), ("stupidness", "n", "sự ngu dại"), ("splendor", "n", "sự rực rỡ"), ("expandable", "a", "có thể nở ra"),
+                         ("leathery", "a", "như da"), ("inspect", "v", "xem xét"), ("round", "a", None), ("one", "n", None), ("conner", "n", None),
+                         ("lapp", "n", None), ("lap", "n", "lòng"), ("nothing", "r", None)):
+    assert found.hint(word, kind) == text, (word, found.hint(word, kind))
+own = written_vietnamese(WRITTEN_VI)  # refuses a line that is not well formed, a word that is there twice, and a long meaning
+assert len(own) >= 500 and all(re.fullmatch(r"[a-z']{3,}", word) and "=" not in text and text != word for word, text in own.items())
+
 # The list itself, as it is downloaded. "drifted" and the others were wrong, or not in their form, in 1.8.6.
 def listed_words(raw: bytes) -> dict:
     count, blocks, size, _ = struct.unpack_from("<4I", raw, 8)
@@ -345,6 +364,16 @@ for word, kinds in written.words.items():
     if word in english and "*" not in kinds and len(kinds) == 1 and not word.endswith(("s", "ed", "ing")):
         others.append(word) if english[word][0] not in kinds.values() else None
 assert len(others) < 20, others  # nouns that are nearly always verbs, and the other way round
+
+vietnamese = listed_words((root / "dictionaries/library/Word-Hints-Vietnamese.hints").read_bytes())
+assert len(vietnamese) > 60000 and not set(vietnamese) & {word for word, text in own.items() if text == "-"}
+for word, text in {"deliberately": "cố ý, chủ tâm", "maneuvers": "thao tác khéo léo", "stupidly": "ngu dại", "optimized": "tối ưu hoá", "turtles": "con rùa",
+                   "involuntarily": "không cố ý", "coffin": "quan tài", "pondered": "suy ngẫm, cân nhắc", "splendor": "sự rực rỡ"}.items():
+    assert vietnamese[word][0] == text, (word, vietnamese[word])
+for word, (text, _) in vietnamese.items():
+    leads = re.fullmatch(r"(?:xem|xem thêm|như|cũng|cũng như|giống|cách viết khác)(?: ([A-Za-z' +-]+))?", text)
+    assert not leads or leads[1] in ("sau", "da", "gai", "sao", "cao su", "opan", "polip", "thanh") or word in ("vide", "alike", "simulant", "withal"), (word, text)
+    assert not re.match(r"[^\w]|(danh từ|từ cảm thán)$", text), (word, text)
 
 
 class Pairs:  # words with one sense, senses that belong together, and senses that are far apart
