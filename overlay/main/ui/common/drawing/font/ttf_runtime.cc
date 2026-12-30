@@ -21,8 +21,8 @@
 #include <ft2build.h>
 #include FT_ADVANCES_H
 #include FT_MODULE_H
-#include FT_OUTLINE_H
-#include FT_TRUETYPE_TABLES_H
+#include <freetype/ftoutln.h>
+#include <freetype/tttables.h>
 #include "ttf_runtime.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "infra/tasks/task_create.h"

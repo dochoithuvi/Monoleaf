@@ -68,6 +68,10 @@ def compare(binary, folder):
     return f"bengali shaping: {len(expected)} words as HarfBuzz"
 
 
+# The build's dependency check knows only these three names of FreeType for a header.
+for line in (FONT / "ttf_runtime.cc").read_text(encoding="utf-8").splitlines():
+    assert not line.startswith("#include FT_") or line.split()[1] in ("FT_FREETYPE_H", "FT_ADVANCES_H", "FT_MODULE_H"), line
+
 scope = {"__file__": __file__}
 exec((REPO / "tools/test_text_styles.py").read_text().split('program = r"""')[0], scope)
 with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor() as pool:
