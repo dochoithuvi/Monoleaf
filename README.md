@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.8.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.9)**
+> **Updating to [Monoleaf 1.9.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.0)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -121,6 +121,7 @@ Only the reading position is synced, not books or settings. With a CrossPoint Sy
 
 | Version | Highlights |
 | --- | --- |
+| [1.9.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.0) | The sleep screen you chose stays when the reader switches itself off, and a tap no longer waits for a scroll bar to go away. |
 | [1.8.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.9) | A choice in Settings keeps its outline when another one is chosen, and the page of pictures shows all its small pictures first. |
 | [1.8.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.8) | A sleep screen of your choice: Monoleaf, the cover of your book or your own picture, over the whole screen; arrows between pictures; a renamed or moved book keeps its place. |
 | [1.8.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.7) | New English word hints for about 7,300 words of stories, in the form of the word; a new book is no longer read to its end before the first page; less waiting in Aa and Library. |
