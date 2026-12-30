@@ -612,9 +612,16 @@ Fonts sheet.
 - Counting pages, preparing the next page and opening fonts wait until the picture was handed to the panel, up to 1.2 s. It was 0.4 s, so that they ran next to the slowest pictures.
 - Quick taps wait for one picture. The wait was counted from the first tap and could end just before the text of the last one: the sheet then went to the panel alone and the text one refresh later. Now 0.8 s from each tap, 2.3 s at most.
 
+Saving after the picture (second trial). In the log of the first trial 29 font and size changes needed 0.78 to 1.32 s until the text was seen, 18 of them more than a second. The chosen font was written to the flash between opening the font and the text, about 80 ms with both cores stopped, and the reading time and the copy of the settings on the card followed while the page was drawn: that took 127 to 170 ms instead of 70 to 95.
+
+- `monoleaf_picture_first.h`: the place in the book is saved once the page was handed to the panel, settings of the reader once the panel is done with it. One wait lasts 1.5 s at most; closing the book, standby and power-off end it.
+- The reading time was written to the flash with every page. Now with the check every 45 s, two seconds after a book is closed, and before standby and power-off; without any of these after a minute. The place in the book and the time of that book are still saved with every page. After a crash or a reset the total can be short by about 45 s, as before when no page was turned (`test_picture_first.py`).
+- Opening the Fonts sheet over a page draws the sheet and no longer the page above it.
+
 On a device, same book, fonts and card, a log of 1.9.2 and one of the trial:
 
 - A Bengali EPUB with a Latin reading font and a Bengali font on the card, then with the Bengali font as reading font: compare some lines with the same book on a phone. Font sizes, weights, bold and italic, justified and left-aligned; first letter of a paragraph; a held word, highlight and bookmark; closing and opening at the same place; without any Bengali font.
 - English, Vietnamese, Japanese and Thai books: the pages, their number and the place in the book are those of 1.9.2.
 - Aa > Fonts: ten steps of the size and ten fonts 3 s apart, then ten quick ones of each. The size and font shown at the end are the ones chosen last; page and text agree.
+- Reading time: note the total, read some minutes, then close the book, use standby, switch off, each once; nothing of it is missing. The font chosen last and the page are there after switching off right after a change.
 - Turning pages quickly right after closing the sheet. Free PSRAM and its largest block after an hour with font changes.

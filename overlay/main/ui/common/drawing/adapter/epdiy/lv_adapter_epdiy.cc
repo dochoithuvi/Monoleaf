@@ -22,6 +22,7 @@
 #include <zlib.h>
 #include <font_awesome.h>
 #include "infra/monoleaf_perf.h"
+#include "infra/monoleaf_picture_first.h"
 #include "ui/common/drawing/display.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "infra/tasks/task_create.h"
@@ -378,6 +379,7 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
                 ESP_LOGI("MlPerf", "wake key to page ready for the panel=%dms",
                          static_cast<int>((esp_timer_get_time() - woken) / 1000));
             }
+            picture_first::Given();
             const auto sequence = EpdSubmit(force, s_stream_paint.load(), after_wake,
                                             UiPageLifecycle::HasPendingDetailsFrame(root));
             mlperf::g_wake_us.store(0);  // the panel has the time now, if it did not have the page already

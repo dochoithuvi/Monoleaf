@@ -11,12 +11,14 @@
 #include <string>
 #include <vector>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <sys/stat.h>
 #include "book_home_snapshot.h"
 #include "monoleaf_audio.h"
 #include "book_library.h"
+#include "infra/monoleaf_picture_first.h"
 #include "infra/storage/settings.h"
 #include "sysmgmt/tasks/task_executor.h"
 
@@ -46,6 +48,12 @@ static uint32_t s_undated_seconds = 0;
 static std::atomic<bool> s_persist_recent_pending{false};
 static std::atomic<bool> s_persist_stats_pending{false};
 static std::atomic<bool> s_persist_task_running{false};
+// Monoleaf: reading time that is counted but not saved. It came with every page that was turned, as four writes to the flash.
+// Now it is saved with the check every 45 s while a book is open, after a book is closed, before standby and power-off, and
+// here if none of these came.
+static std::atomic<bool> s_stats_late{false};
+static std::atomic<int64_t> s_stats_saved_us{0};
+static constexpr int64_t kStatsLatestUs = 60LL * 1000 * 1000;
 
 static uint32_t AddSeconds(uint32_t current, uint32_t seconds) {
     return current + std::min(UINT32_MAX - current, seconds);
@@ -199,6 +207,7 @@ static bool PersistStatsNow() {
 static void PersistSnapshot() {
     unsigned failures = 0;
     for (;;) {
+        picture_first::WaitSeen();
         bool recent = false;
         bool stats = false;
         bool hydration_failed = false;
@@ -218,8 +227,10 @@ static void PersistSnapshot() {
             }
             if (stats && !hydration_failed) {
                 stage = "reading_stats";
+                s_stats_late.store(false);
                 if (PersistStatsNow()) {
                     stats = false;
+                    s_stats_saved_us.store(esp_timer_get_time());
                     ESP_LOGD(TAG, "operation=save_reading_stats result=committed");
                 }
             }
@@ -378,7 +389,18 @@ void BookHomeSnapshotAddReadingSeconds(uint32_t date, uint32_t seconds) {
             s_agg.valid = true;
         }
     }
-    if (changed) {
+    if (!changed) {
+        return;
+    }
+    if (seconds != 0 && esp_timer_get_time() - s_stats_saved_us.load() < kStatsLatestUs) {
+        s_stats_late.store(true);
+        return;
+    }
+    SchedulePersist(false, true);
+}
+
+void BookHomeSnapshotSaveReadingSeconds() {
+    if (s_stats_late.load()) {
         SchedulePersist(false, true);
     }
 }

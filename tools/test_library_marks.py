@@ -12,7 +12,7 @@ REPO = Path(__file__).resolve().parents[1]
 ROOT = REPO / "overlay/main"
 READER = ROOT / "business/reader"
 host = (REPO / "tools/test_page_first.py").read_text()
-space = {}
+space = {"ROOT": ROOT}
 exec(host[host.index("STUBS = {"):host.index("PROGRAM = ")], space)
 exec(host[host.index("SOURCES = ("):host.index(")\n", host.index("SOURCES = (")) + 2], space)
 STUBS = dict(space["STUBS"])

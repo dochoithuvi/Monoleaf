@@ -3512,19 +3512,19 @@ void RebuildSettingsSheet() {
     const auto& reader = Book_State().reader;
     auto* sheet = Book_State().settings.settings_sheet;
     if (sheet && lv_obj_is_valid(sheet)) {
-        // A sheet that stays where it was is drawn again itself; one that moves or brings the status bar uncovers the page.
-        const auto place = [&] {
-            lv_area_t area;
-            lv_obj_get_coords(sheet, &area);
-            const bool status = reader.status_overlay && lv_obj_is_visible(reader.status_overlay);
-            return std::array<int, 5>{static_cast<int>(area.x1), static_cast<int>(area.y1), static_cast<int>(area.x2),
-                                      static_cast<int>(area.y2), status};
-        };
-        const auto before = place();
+        // Only the sheet is drawn again, and what it covered if it moves. One that brings the status bar uncovers the page.
+        const auto status = [&] { return reader.status_overlay && lv_obj_is_visible(reader.status_overlay); };
+        const bool status_before = status();
+        lv_area_t before;
+        lv_obj_get_coords(sheet, &before);
         QuietBuild quiet(sheet);
         BuildReadingBottomSheet();
         lv_obj_update_layout(sheet);
-        quiet.Changed(place() == before ? sheet : lv_obj_get_screen(sheet));
+        if (status() == status_before) {
+            quiet.Changed(sheet, before);
+        } else {
+            quiet.Changed(lv_obj_get_screen(sheet));
+        }
     }
     const int64_t built_us = esp_timer_get_time();
     ESP_LOGI("BookSheet", "perf build tab=%d page=%d ms=%d kept=%d", Book_State().settings.reader_tab,

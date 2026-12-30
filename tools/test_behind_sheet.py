@@ -22,6 +22,7 @@ inline lv_display_t* lv_obj_get_display(lv_obj_t*){return &display;}
 inline void lv_display_enable_invalidation(lv_display_t* d,bool on){d->off+=on?-1:1;assert(d->off>=0);}
 inline void lv_obj_invalidate_area(lv_obj_t*,const lv_area_t* a){if(!display.off)display.drawn.push_back(*a);}
 inline void lv_obj_invalidate(lv_obj_t* o){lv_obj_invalidate_area(o,&o->at);}
+inline lv_obj_t* lv_obj_get_screen(lv_obj_t*){return objects[0];}
 inline bool lv_obj_is_valid(lv_obj_t* o){return o&&!o->gone;}
 inline bool lv_obj_is_visible(lv_obj_t* o){return !o->hidden;}
 inline void lv_obj_get_coords(lv_obj_t* o,lv_area_t* a){*a=o->at;}
@@ -69,6 +70,12 @@ int main(){
         start(sheet);layouts=0;QuietBehind none(&screen,nullptr);lv_obj_invalidate(&page);assert(display.drawn.size()==1&&layouts==0);
         none.Openly([]{});none.End();assert(display.drawn.size()==1&&display.off==0&&layouts==0);
     }
+    {   // A sheet that is built anew: it is drawn, and what it uncovered; the page above it is not.
+        lv_obj_t sheet{{0,40,683,1215},{},false,false,0};start(sheet);
+        {QuietBuild quiet(&sheet);const lv_area_t before=sheet.at;sheet.next={0,540,683,1215};lv_obj_update_layout(&sheet);quiet.Changed(&sheet,before);}
+        assert(display.off==0&&!Drawn(300,39)&&Drawn(300,40)&&Drawn(300,539)&&Drawn(300,1215));
+        start(sheet);{QuietBuild quiet(&sheet);quiet.Changed(&sheet,sheet.at);}assert(!Drawn(300,539)&&Drawn(300,540)&&Drawn(683,1215));
+    }
     std::cout<<"PASS behind the sheet: all that can be seen of the page is drawn, the sheet is not\n";
 }
 """
@@ -92,3 +99,10 @@ assert "behind.Openly([] { RequestReaderNavigation(" in page
 sheet = (main / "ui/apps/book/settings/book_settings_sheet.cc").read_text()
 size = sheet[sheet.index("void ResizeReadingBottomSheet() {"):sheet.index("void SelectReadingSheetTab(")]
 assert "const int side = kReadingCardSideInset;" in size and "const int width = LV_HOR_RES;" in size
+# A sheet that is opened again has its place before it is shown, and building it does not draw the page above it.
+rebuild = sheet[sheet.index("void RebuildSettingsSheet() {"):sheet.index("void ResizeReadingBottomSheet() {")]
+assert rebuild.index("lv_obj_get_coords(sheet, &before);") < rebuild.index("QuietBuild quiet(sheet);") < rebuild.index("lv_obj_update_layout(sheet);")
+assert "if (status() == status_before) {\n            quiet.Changed(sheet, before);" in rebuild
+overlay = (main / "ui/apps/book/reader/book_reader_overlay.cc").read_text()
+show = overlay[overlay.index("void SetReadSettingsSheetVisible("):overlay.index("void HideReadChrome() {")]
+assert show.index("ApplyReaderChromeSize();") < show.index("lv_obj_update_layout(") < show.index("SetHidden(st.settings.settings_sheet, false);")

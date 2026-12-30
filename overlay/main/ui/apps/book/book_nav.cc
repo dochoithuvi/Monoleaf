@@ -12,6 +12,8 @@
 #include <lvgl.h>
 #include "infra/monoleaf_config.h"
 #include "infra/monoleaf_perf.h"
+#include "infra/monoleaf_picture_first.h"
+#include "business/reader/book_home_snapshot.h"
 #include "business/conversation/conversation_presentation.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/book/book_nav.h"
@@ -418,10 +420,19 @@ void FinishDeferredCleanup() {
     ReleaseBookFontForLeave();
 }
 
+static constexpr uint32_t kSaveTimeAfterMs = 2000;
+
 bool RetireReaderSession() {
     auto& st = Book_State();
     MonoleafKosyncOnBookClosing();  // Monoleaf: KOReader sync
+    picture_first::Cancel();
     EndReadingTimeTracking();
+    // Monoleaf: the reading time is saved when Home or the Library is there. Standby and power-off do not wait for this.
+    if (auto* later = lv_timer_create([](lv_timer_t*) { BookHomeSnapshotSaveReadingSeconds(); }, kSaveTimeAfterMs, nullptr)) {
+        lv_timer_set_repeat_count(later, 1);
+    } else {
+        BookHomeSnapshotSaveReadingSeconds();
+    }
     if (!st.reader.session) {
         return true;
     }
@@ -827,6 +838,8 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
             InvalidateReaderPagePrefetch();
         }
         if (!result->from_preview) {
+            // The place in the book is saved while the panel shows the page, not while the page is drawn.
+            picture_first::Coming(picture_first::kDrawMs);
             st.reader.session->SaveProgress();
         }
         if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings && !ReadingSheetShowsLayout()) {

@@ -88,6 +88,10 @@ void SetReadSettingsSheetVisible(bool visible) {
     }
     if (visible) {
         ApplyReaderChromeSize();
+        // Monoleaf: a sheet that comes back takes its new place first, or where it was last time is drawn again too.
+        if (lv_obj_has_flag(st.settings.settings_sheet, LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_update_layout(st.settings.settings_sheet);
+        }
         SetHidden(st.settings.settings_sheet, false);
     } else {
         const bool was_visible = lv_obj_is_visible(st.settings.settings_sheet);

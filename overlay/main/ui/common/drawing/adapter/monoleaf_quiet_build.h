@@ -27,6 +27,12 @@ public:
         lv_obj_invalidate(object);
     }
 
+    /** @brief The same for an `object` that has moved over what is behind it: where it was is drawn again too. */
+    void Changed(lv_obj_t* object, const lv_area_t& before) {
+        Changed(object);
+        lv_obj_invalidate_area(lv_obj_get_screen(object), &before);
+    }
+
 private:
     void End() {
         if (display_) {

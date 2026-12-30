@@ -41,6 +41,7 @@
 #include "display_setup.h"
 #include "monoleaf_start_leaf_picture.h"
 #include "infra/monoleaf_perf.h"
+#include "infra/monoleaf_picture_first.h"
 
 extern "C" {
 #include "boards/common/display/epdiy/output_lcd/lcd_driver.h"
@@ -800,6 +801,9 @@ static void Worker(void*) {
             completed_error = frame_error;
             consumed = sequence;
             completed.store(consumed, std::memory_order_release);
+            if (submitted == sequence) {
+                picture_first::Seen();
+            }
             xSemaphoreGive(mailbox);
         }
         busy.store(false);

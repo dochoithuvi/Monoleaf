@@ -30,6 +30,9 @@ struct BookHomeSnapshotWeekStats {
 /** @brief 同步累加总时长与对应日期的阅读时长，日期为零时暂缓归档。 */
 void BookHomeSnapshotAddReadingSeconds(uint32_t date, uint32_t seconds);
 
+/** @brief Monoleaf: saves the seconds that were added since the last time, if there are any. Does not wait for it. */
+void BookHomeSnapshotSaveReadingSeconds();
+
 /**
  * @brief 读取指定时刻所在的本地自然周统计，不访问 NVS。
  * @note 同时展示本周和总时长时，先读取本周统计。

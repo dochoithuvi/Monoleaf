@@ -11,6 +11,7 @@
 #include <freertos/task.h>
 #include "infra/storage/sd_paths.h"
 #include "infra/monoleaf_config.h"
+#include "infra/monoleaf_picture_first.h"
 #include "infra/monoleaf_status_prefs.h"
 #include "infra/storage/settings.h"
 #include "business/reader/book_reader_prefs.h"
@@ -432,6 +433,7 @@ static bool s_persist_running = false;  // 无待写参数时退出任务
 
 static void PersistTask(void*) {
     for (;;) {
+        picture_first::WaitSeen();  // Monoleaf: the page with the font that is saved here
         BookPrefsPersistArg* next = nullptr;
         {
             std::lock_guard<std::mutex> lock(s_persist_mutex);

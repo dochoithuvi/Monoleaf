@@ -9,6 +9,7 @@
 #include "assets/lang_reader.h"
 #include "business/reader/reader.h"
 #include "infra/monoleaf_perf.h"
+#include "infra/monoleaf_picture_first.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/adapter/monoleaf_frame_hold.h"
@@ -57,6 +58,7 @@ static uint32_t s_text_frames = 0;                     // frames the panel had b
 void HoldLayoutPicture() {
     s_picture_from_us = esp_timer_get_time();
     s_picture_of = "change";
+    picture_first::Coming(kLayoutPictureHoldMs);
     if (frame_hold::Active()) {
         frame_hold::Extend(kLayoutTapHoldMs, s_layout_hold_from_us + kLayoutTapsHoldUs);
         return;
@@ -100,6 +102,7 @@ uint32_t LayoutStepDelay() {
 void ShowLayoutPicture(const char* why) {
     s_text_frames = frame_hold::frames.load();
     s_text_until_us = esp_timer_get_time() + kTextPictureUs;
+    picture_first::Coming(picture_first::kDrawMs);
     if (s_picture_from_us == 0) {
         return;
     }

@@ -17,6 +17,7 @@
 #include "business/reader/book_library.h"
 #include "business/reader/monoleaf_last_page.h"
 #include "business/reader/reader.h"
+#include "infra/monoleaf_picture_first.h"
 #include "infra/storage/settings.h"
 #include "ui/apps/book/book_font_runtime.h"
 #include "ui/apps/book/book_geom.h"
@@ -183,6 +184,7 @@ bool BookScreen::PreparePowerOff() {
     if (saved.load(std::memory_order_acquire) == 1) {
         return false;
     }
+    picture_first::Cancel();
     std::string path;
     SdAccessPermit permit;
     if (st.reader.read_scr && st.reader.read_scr == lv_screen_active() && !st.reader.deferred_cleanup &&
@@ -195,6 +197,7 @@ bool BookScreen::PreparePowerOff() {
         ReaderPageKeep(true);  // Monoleaf: the book is opened again with this page
         path = st.reader.session->Info().path;
     }
+    BookHomeSnapshotSaveReadingSeconds();
     // Storage 串行队列先完成此前提交的 .pos 写入，再持久化具体书籍的恢复记录。
     saved.store(1, std::memory_order_release);
     if (!TaskExecutor::Schedule(

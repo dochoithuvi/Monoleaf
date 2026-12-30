@@ -1,4 +1,6 @@
 #include "infra/monoleaf_config.h"
+#include "infra/monoleaf_picture_first.h"
+#include "business/reader/book_home_snapshot.h"
 #include "ui/home/home_minimal.h"
 #include <algorithm>
 #include <cstring>
@@ -305,7 +307,9 @@ void BookScreen::OnEnterStandby() {
     CloseBookmarkMessage();
     CloseDictionaryCard();
     ResetBookmarkSelection();
+    picture_first::Cancel();
     PauseReadingTimeForStandby();
+    BookHomeSnapshotSaveReadingSeconds();
     auto& st = Book_State();
     if (st.reader.standby_paused) {
         return;

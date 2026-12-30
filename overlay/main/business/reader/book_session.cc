@@ -29,6 +29,7 @@
 #include "book_progress_cache.h"
 #include "infra/image/image_geometry.h"
 #include "infra/image/image_decode.h"
+#include "infra/monoleaf_picture_first.h"
 #include "infra/storage/file_write.h"
 #include "infra/storage/sd_data_layout.h"
 #include "sysmgmt/tasks/task_executor.h"
@@ -1065,6 +1066,7 @@ static void PersistProgressWrite(BookSessionProgressWrite& job) {
 
 static void DrainProgressWrites() {
     for (;;) {
+        const int64_t waited_us = picture_first::WaitDrawn();  // Monoleaf: on purpose, so not a slow card
         std::unique_ptr<BookSessionProgressWrite> job;
         {
             std::lock_guard<std::mutex> lock(progress_write_mu);
@@ -1078,7 +1080,7 @@ static void DrainProgressWrites() {
         }
         BookSessionProgressInFlightGuard inflight_guard;
         const int64_t lock_started_us = esp_timer_get_time();
-        LogSlowProgressTiming("queue", lock_started_us - job->queued_us);
+        LogSlowProgressTiming("queue", lock_started_us - job->queued_us - waited_us);
         std::lock_guard<std::mutex> file_lock(book_file_mu);
         LogSlowProgressTiming("file_lock", esp_timer_get_time() - lock_started_us);
         PersistProgressWrite(*job);

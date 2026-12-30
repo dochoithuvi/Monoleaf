@@ -40,7 +40,10 @@ template <class... T> void Unused(const T&...) {}
 #define ESP_LOGI(...) Unused(__VA_ARGS__)
 #define ESP_LOGE(...) Unused(__VA_ARGS__)
 #define TAG "test"
-""" + frame_hold.replace("#pragma once", "").replace("#include <esp_timer.h>", "")
+""" + frame_hold.replace("#pragma once", "").replace("#include <esp_timer.h>", "") + """
+#define pdMS_TO_TICKS(ms) (ms)
+inline void vTaskDelay(int ms){now_us+=ms*1000;}
+""" + re.sub(r"#pragma once|#include <(esp_timer|freertos/\w+)\.h>", "", (main / "infra/monoleaf_picture_first.h").read_text())
 
 font_program = clock + r"""
 #include <algorithm>

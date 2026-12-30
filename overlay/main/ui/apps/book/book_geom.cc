@@ -4,6 +4,7 @@
 #include <lvgl.h>
 #include "ui/apps/book/book_geom.h"
 #include "business/reader/reader.h"
+#include "business/reader/book_home_snapshot.h"
 #include "infra/monoleaf_config.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
@@ -206,6 +207,7 @@ void OnReadTimeCheckpoint(lv_timer_t* /*t*/) {
         return;
     }
     const bool ok = st.reader.session->SaveProgress();
+    BookHomeSnapshotSaveReadingSeconds();
     if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings && st.settings.reader_tab == 4 &&
         !ScreenFrontlightIsVisible() && !TouchUiFingerIsDown() && !TouchUiHasPendingEdges()) {
         RequestSettingsSheetPaint();

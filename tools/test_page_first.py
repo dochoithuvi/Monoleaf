@@ -34,6 +34,7 @@ inline uint16_t lv_font_get_glyph_width(const lv_font_t* f, uint32_t cp, uint32_
                        "inline size_t heap_caps_get_free_size(int){return 64<<20;}inline size_t heap_caps_get_largest_free_block(int){return 64<<20;}\n",
     "esp_log.h": "#pragma once\n#define ESP_LOGE(...) ((void)0)\n#define ESP_LOGW(...) ((void)0)\n#define ESP_LOGI(...) ((void)0)\n#define ESP_LOGD(...) ((void)0)\n",
     "esp_timer.h": "#pragma once\n#include <cstdint>\ninline int64_t esp_timer_get_time(){static int64_t t=1;return ++t;}\n",
+    "infra/monoleaf_picture_first.h": (ROOT / "infra/monoleaf_picture_first.h").read_text(),
     "freertos/FreeRTOS.h": "#pragma once\n#define pdMS_TO_TICKS(x) (x)\n",
     "freertos/task.h": "#pragma once\n#include <cstdint>\nusing TickType_t=uint32_t;inline void vTaskDelay(int){}inline TickType_t xTaskGetTickCount(){return 0;}\n",
     "ff.h": "#pragma once\n",
