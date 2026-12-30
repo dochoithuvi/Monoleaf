@@ -32,7 +32,7 @@ static std::array<TaskWorker, 8>& Workers() {
         {"app_network", 8192, 4},
         {"app_storage", 8192, 16},
         {"app_audio", 8192, 16},
-        {"app_cleanup", 4096, 24, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT},
+        {"app_cleanup", 8192, 24, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT},
         {"app_network_io", 16384, 4, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, 2},
         {"app_image", 16384, 4, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, 2},
         {"app_transfer", 8192, 4},

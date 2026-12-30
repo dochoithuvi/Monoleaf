@@ -599,6 +599,35 @@ static void DecodeShutdownWallpaperTask(void* arg) {
     vTaskDeleteWithCaps(nullptr);
 }
 
+#if METALIO_MINIMAL_UI
+static void DecodeSleepPictureTask(void* arg) {
+    auto* work = static_cast<LvAdapterEpdiyShutdownWallpaperWork*>(arg);
+    try {
+        SdAccessPermit permit;  // the card is mounted again for this, with everything else kept away from it
+        work->have_img = UiDecodeSleepPicture(work->size.x, work->size.y, work->overlay, work->img, work->alpha);
+    } catch (const std::bad_alloc&) {
+        work->have_img = false;
+    }
+    work->done.store(true, std::memory_order_release);
+    vTaskDeleteWithCaps(nullptr);
+}
+
+// The picture chosen for sleep, in the frame of the panel, as ParkEpdForStandby draws it.
+static bool DrawSleepPictureForPowerOff() {
+    LvAdapterEpdiyShutdownWallpaperWork work;
+    work.overlay = Wallpaper_IsOverlay(true) && WallpaperFrame_HasBase();
+    work.size = work.overlay ? WallpaperFrame_Size() : lv_point_t{DISPLAY_WIDTH, DISPLAY_HEIGHT};
+    if (FirmwareCreateTask(DecodeSleepPictureTask, "off_wp_load", 12 * 1024, &work, 5, nullptr, 0,
+                           MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        return false;
+    }
+    while (!work.done.load(std::memory_order_acquire)) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return work.have_img && (work.overlay ? WallpaperFrame_Draw(work.img, work.alpha) : BlitL8ToEpdFullScreen(work.img));
+}
+#endif
+
 LvAdapterEpdiy* LvAdapterEpdiy::Instance() {
     return s_instance;
 }
@@ -1321,6 +1350,10 @@ bool LvAdapterEpdiy::ShowPoweredOffScreen() {
     }
 #if METALIO_MINIMAL_UI
     // Use the native Sleep design instead of decoding the vendor shutdown wallpaper.
+    const bool sleep_picture = Wallpaper_HasStandbySelection();
+    if (sleep_picture && Wallpaper_IsOverlay(true)) {
+        PrepareWallpaperOverlay();  // over the page that is open, when the device did not sleep before
+    }
     FreezeFlush(true);
     s_defer_standby_commit.store(true, std::memory_order_relaxed);
     s_stream_paint.store(false);
@@ -1328,6 +1361,13 @@ bool LvAdapterEpdiy::ShowPoweredOffScreen() {
     EpdSetTestActive(false);
     EpdCancelPageTurn();
     BindStatusWidgets(nullptr,nullptr,nullptr,nullptr,nullptr,nullptr);
+    if (sleep_picture && DrawSleepPictureForPowerOff()) {
+        s_defer_standby_commit.store(false, std::memory_order_relaxed);
+        s_force_full.store(false);
+        EpdRequestScreenChange(true);
+        ESP_LOGI(TAG, "powered-off screen: picture of the sleep screen");
+        return EpdWait(EpdSubmit(false));
+    }
     DisplayUiSetFullScreen(true);
     DisplayUiSetOrient(kDisplayUiPortrait);
     auto* off_screen=lv_obj_create(nullptr);

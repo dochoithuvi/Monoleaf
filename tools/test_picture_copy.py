@@ -17,11 +17,13 @@ def between(text, first, last):
 
 # The places that use it.
 standby = (ROOT / "ui/apps/standby/standby_wallpaper.cc").read_text()
-load = between(standby, "static void LoadTask(void* arg)", "\n}\n")
+load = between(standby, "bool UiDecodeSleepPicture(", "\n}\n")
 assert load.index("DecodeImageFileOverlay") < load.index("MlPictureLoad"), "the overlay picture keeps its own way"
-assert load.index("MlFitToScreen") < load.index("DecodeImageFileToL8(path, msg->size.x, msg->size.y, *img)"), \
+assert load.index("MlFitToScreen") < load.index("DecodeImageFileToL8(path, width, height, out)"), \
     "a failure of the copy or of the fill falls back to the decode of 1.8.7"
-assert "SdAccessPermit permit;" in load, "the sleep screen reads the card while it is put away"
+task = between(standby, "static void LoadTask(void* arg)", "\n}\n")
+assert task.index("SdAccessPermit permit;") < task.index("UiDecodeSleepPicture("), \
+    "the sleep screen reads the card while it is put away"
 preview = (ROOT / "ui/apps/wallpaper/preview/wallpaper_preview.cc").read_text()
 task = between(preview, "static void LoadPreviewTask(void* arg)", "\n}\n")
 assert "MlPictureLoad(work->path, whole, Wallpaper_DecodeCancelled, &token" in task

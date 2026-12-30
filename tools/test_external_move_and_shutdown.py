@@ -163,6 +163,10 @@ static std::string TitleFromPath(const char* path){return std::string("file ")+p
 static std::string KnownTitle(const std::string& path,std::string* author){*author=known_author;return known_title.empty()?TitleFromPath(path.c_str()):known_title;}
 static std::string home_book;static std::string LatestPath(){return home_book;}
 static bool enlarged=false;
+enum class MlSleepScreen{Monoleaf,Cover,Picture};static MlSleepScreen sleep_screen=MlSleepScreen::Monoleaf;
+static MlSleepScreen MonoleafSleepScreen(){return sleep_screen;}
+static constexpr int LV_HOR_RES=684;
+static bool HomeMinimal_AttachSleepCover(lv_obj_t*,int,int,bool powered_off=false);  // as in home_minimal.h
 // 1.8.8: the sleep cover fills the panel when it is of a shape close to it; the real rules are in test_picture_copy.py.
 static bool MlFillsFrame(int w,int h,int max_w,int max_h){
     if(w<=0||h<=0||max_w<=0||max_h<=0)return false;
@@ -371,6 +375,28 @@ int main(int argc,char** argv){
     home_book="other";assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
     small.reset();latest=home_book="book";HomeMinimal_ClearStandbyCover();s_hero.image.reset();
     assert(!HomeMinimal_AttachSleepCover(&obj,684,1216));
+    // 1.9.0: with Book cover chosen, that screen stays when the device switches itself off after sleeping: the same
+    // picture, whatever became of the covers in memory, also after a failed try, and only until the pin is cleared.
+    sleep_screen=MlSleepScreen::Cover;
+    const auto cover=[](int id){return std::make_shared<RasterImage>(RasterImage{id,684,1000});};
+    s_hero.path=latest=home_book="book";s_hero.image=cover(60);
+    assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==1060);
+    HomeMinimal_PinPowerOffCover(true);HomeMinimal_ClearStandbyCover();++mount_generation;s_hero.image=cover(61);
+    for(int i=0;i<2;++i)assert(HomeMinimal_AttachSleepCover(&obj,684,1216,true)&&attached->id==1060);
+    s_hero.image.reset();assert(HomeMinimal_AttachSleepCover(&obj,684,1216,true)&&attached->id==1060);
+    HomeMinimal_ClearPowerOffCover();assert(!HomeMinimal_AttachSleepCover(&obj,684,1216,true));
+    // Slept with the cover of Home, because an audiobook was played last: that one stays.
+    latest="audio";s_hero.image=cover(62);assert(HomeMinimal_AttachSleepCover(&obj,684,1216)&&attached->id==1062);
+    HomeMinimal_PinPowerOffCover(true);s_hero.image.reset();
+    assert(HomeMinimal_AttachSleepCover(&obj,684,1216,true)&&attached->id==1062);HomeMinimal_ClearStandbyCover();
+    // Switched off by hand, without sleeping first. The pin of an earlier sleep is not made or used.
+    latest="book";s_hero.image=cover(63);HomeMinimal_PinPowerOffCover(false);s_hero.image.reset();
+    assert(!s_standby_pin.image&&HomeMinimal_AttachSleepCover(&obj,684,1216,true)&&attached->id==1063&&!s_standby_pin.image);
+    // Only a small cover, or none: no screen of its own, and the card of Monoleaf shows the small one.
+    small_path="book";small=std::make_shared<RasterImage>(RasterImage{9,140,200});HomeMinimal_PinPowerOffCover(false);
+    assert(!HomeMinimal_AttachSleepCover(&obj,684,1216,true)&&HomeMinimal_AttachPoweredOffCover(&obj,latest,84,116)&&attached->id==9);
+    small.reset();HomeMinimal_PinPowerOffCover(false);assert(!HomeMinimal_AttachSleepCover(&obj,684,1216,true));
+    HomeMinimal_ClearPowerOffCover();s_hero.path="book";sleep_screen=MlSleepScreen::Monoleaf;
     // Names: the Library's, then those that came with the cover, then the name of the file.
     std::string title,author;s_hero.title="Cover title";s_hero.author="Cover author";
     HomeMinimal_BookNames("book",title,author);assert(title=="Cover title"&&author=="Cover author");

@@ -28,7 +28,16 @@ assert "Wallpaper_HasStandbySelection() && Wallpaper_IsOverlay(true)" in between
 standby = read("ui/apps/standby/standby_classic.cc")
 assert "MonoleafSleepScreen() != MlSleepScreen::Cover || !StandbyCover_BuildUi(root)" in standby
 off = between(standby, "void MonoleafPoweredOff_BuildUi(", "\n}\n")
-assert "SleepScreen" not in off and "StandbyCover" not in off, "the power-off screen stays as it is"
+assert "MonoleafSleepScreen() != MlSleepScreen::Cover || !StandbyCover_BuildUi(root, true)" in off, \
+    "1.9.0: the cover stays when the device switches itself off"
+# The picture as well: drawn as the sleep screen draws it, and Monoleaf when it cannot be read.
+shown = between(adapter, "bool LvAdapterEpdiy::ShowPoweredOffScreen()", "\n}\n")
+picture = shown[shown.index("const bool sleep_picture = Wallpaper_HasStandbySelection();"):]
+assert picture.index("FreezeFlush(true);") < picture.index("if (sleep_picture && DrawSleepPictureForPowerOff()) {") \
+    < picture.index("return EpdWait(EpdSubmit(false));") < picture.index("MonoleafPoweredOff_BuildUi(off_screen);")
+assert shown.index("DisplayUiPreparePowerOff()") < shown.index("sleep_picture"), "the place in the book is saved first"
+decode = between(adapter, "static void DecodeSleepPictureTask(", "\n}\n")
+assert decode.index("SdAccessPermit permit;") < decode.index("UiDecodeSleepPicture(") < decode.index("work->done.store(true")
 home = read("ui/home/home_minimal.cc")
 cover = between(home, "bool HomeMinimal_AttachSleepCover(", "\n}\n")
 assert "Sd" not in cover and "Decode" not in cover and "AttachHeroImage(parent,image,max_w,max_h,true)" in cover

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 // 待机 Overlay：叠加在当前页面之上，不销毁底层页面。
 class StandbyPresentation {
@@ -85,3 +86,7 @@ void UiShowCoveredPage(int64_t key_us);
 // Called under the display lock before storage transitions and on shutdown rollback.
 void UiPinPowerOffCover();
 void UiClearPowerOffCover();
+
+struct RasterImage;
+// The picture chosen for sleep, ready for the panel. For a task that holds an SdAccessPermit and may wait for the card.
+bool UiDecodeSleepPicture(int width, int height, bool overlay, RasterImage& out, std::vector<uint8_t>& alpha);

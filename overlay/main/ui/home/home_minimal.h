@@ -42,7 +42,7 @@ bool HomeMinimal_AttachCachedCover(lv_obj_t* parent,const std::string& path,int 
 // All cover snapshot functions require the display lock; no SD access or decoding.
 bool HomeMinimal_AttachStandbyCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);
 // The cover of the book that is being read, enlarged to the frame. False when none is in memory that is sharp enough.
-bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h);
+bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h,bool powered_off=false);
 void HomeMinimal_ClearStandbyCover();
 void HomeMinimal_PinPowerOffCover(bool from_standby);
 bool HomeMinimal_AttachPoweredOffCover(lv_obj_t* parent,const std::string& path,int max_w,int max_h);

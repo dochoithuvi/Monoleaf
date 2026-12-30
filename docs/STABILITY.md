@@ -514,7 +514,22 @@ From a video and a log of 1.8.8 on the reader.
 
 To record: each row of choices, forth and back; the first visit of a page of PNG pictures (`perf thumbs decoded=`), then without touching it (`perf pictures kept=`), paging quickly, and a picture opened before its copy was made.
 
-## After 1.8.9 — a trial build: every operation under a second, from a log of 1.8.9
+## 1.9.0 — the sleep screen stays after the automatic power-off, and less waiting
+
+**Reported on 1.8.8:** with "Book cover" as the sleep screen, the device showed the Monoleaf screen once it had switched itself off after sleeping. *Seen in the code:* the power-off screen was always Monoleaf, whatever was chosen; a picture was replaced in the same way.
+
+- Book cover: the cover the device slept with is held in memory until the panel has it. Nothing is read from the card or decoded for it.
+- My picture: read again from the card, as for sleep, after the card has its power back; the copy of the size of the panel is used when there is one. Over the page as well, for a picture set that way.
+- Without a cover, without a picture, or when it cannot be read: Monoleaf with "Powered off", as before.
+- It is the same screen for every way to switch off. A device that is off and one that sleeps now look the same.
+
+*Seen in a log of the trial build:* the queue that reads the book records since that build had 1,564 bytes of its 4 KB stack left, and its largest job had not run. It has 8 KB now, in external memory.
+
+**The trial build on a device** (one device, few samples each, before the two changes above): no restart by a fault in the log. A page of Settings 849 and 913 ms, Display 975 and 1,040 ms, Library 971 ms, wake 778 to 801 ms: about the same as 1.8.9. Three books were opened without their kept page, in 1,147 to 1,616 ms; that log does not allow a comparison. The two cases that were changed most, the Library right after a wake and a tap about three seconds after a page appeared, are not in the log.
+
+To check on a device: for each of the three sleep screens, sleep from Home and from a book until the device switches itself off, and switch it off by hand; the same with a book without a cover, a picture that was deleted, one over the page, and the card taken out; then start it and look for the place in the book. The current while switched off.
+
+### The trial build: every operation under a second, from a log of 1.8.9
 
 The goal is one second from the tap to the picture. The panel takes about 690 ms of it, so 300 ms are left for the rest.
 

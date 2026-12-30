@@ -418,15 +418,24 @@ bool HomeMinimal_AttachStandbyCover(lv_obj_t* parent,const std::string& path,int
     try{s_standby_pin={path,image};}catch(const std::bad_alloc&){}
     return true;
 }
-bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h) {
-    HomeMinimal_ClearStandbyCover();
+// The cover for a screen of its own, only one that is sharp enough for it.
+static CoverPin SleepCoverInMemory(int max_w) {
     auto path=BookHomeSnapshotLoadLatestAbsPath();
     auto image=CoverInMemory(path);
     if(!image||image->width*3<max_w){  // an audiobook was played last, or only the small picture of Home is left
         path=LatestPath();
         image=CoverInMemory(path);
     }
-    if(!image||image->width*3<max_w)return false;
+    if(!image||image->width*3<max_w)return {};
+    return {std::move(path),std::move(image)};
+}
+bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h,bool powered_off) {
+    if(!powered_off)HomeMinimal_ClearStandbyCover();
+    // Switched off, it is the cover that the device slept with; the power transaction clears that pin.
+    const bool pinned=powered_off&&s_poweroff_pin.image&&s_poweroff_pin.image->width*3>=max_w;
+    auto cover=pinned?s_poweroff_pin:SleepCoverInMemory(max_w);
+    const auto& image=cover.image;
+    if(!image)return false;
     // 1.8.8: the panel is filled and the cover cut evenly at two sides, unless more than kMlFillMaxCutPermille of a side
     // would go (a square cover); that one stays whole, as large as the panel allows.
     bool filled=false;
@@ -437,16 +446,18 @@ bool HomeMinimal_AttachSleepCover(lv_obj_t* parent,int max_w,int max_h) {
         }catch(const std::bad_alloc&){filled=false;}
     }
     if(!filled&&!AttachHeroImage(parent,image,max_w,max_h,true))return false;
-    ESP_LOGI(kTag,"sleep cover %dx%d filled=%d",image->width,image->height,filled?1:0);
-    try{s_standby_pin={path,image};}catch(const std::bad_alloc&){}
+    ESP_LOGI(kTag,"sleep cover %dx%d filled=%d off=%d",image->width,image->height,filled?1:0,powered_off?1:0);
+    if(!powered_off)s_standby_pin=std::move(cover);
     return true;
 }
 void HomeMinimal_PinPowerOffCover(bool from_standby){
     HomeMinimal_ClearPowerOffCover();
     try{
         const auto path=BookHomeSnapshotLoadLatestAbsPath();
-        if(from_standby && s_standby_pin.image && s_standby_pin.path==path)
+        const bool alone=MonoleafSleepScreen()==MlSleepScreen::Cover;  // the cover of Home may be of another book
+        if(from_standby && s_standby_pin.image && (alone || s_standby_pin.path==path))
             s_poweroff_pin=s_standby_pin;
+        else if(auto cover=alone?SleepCoverInMemory(LV_HOR_RES):CoverPin{};cover.image)s_poweroff_pin=std::move(cover);
         else if(auto image=CoverInMemory(path))s_poweroff_pin={path,std::move(image)};
     }catch(const std::bad_alloc&){HomeMinimal_ClearPowerOffCover();}
 }

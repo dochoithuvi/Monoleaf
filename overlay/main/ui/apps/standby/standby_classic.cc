@@ -226,11 +226,11 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
 }
 
 // The cover alone, whole and as large as the screen allows.
-static bool StandbyCover_BuildUi(lv_obj_t* root) {
+static bool StandbyCover_BuildUi(lv_obj_t* root, bool powered_off = false) {
     auto* frame = MlBox(root, false);
     lv_obj_set_size(frame, LV_HOR_RES, LV_VER_RES);
     lv_obj_set_pos(frame, 0, 0);
-    if (!HomeMinimal_AttachSleepCover(frame, LV_HOR_RES, LV_VER_RES)) {
+    if (!HomeMinimal_AttachSleepCover(frame, LV_HOR_RES, LV_VER_RES, powered_off)) {
         lv_obj_delete(frame);
         return false;
     }
@@ -253,7 +253,11 @@ void UiClearPowerOffCover() {
 }
 
 void MonoleafPoweredOff_BuildUi(lv_obj_t* root) {
-    StandbyMinimal_BuildUi(root, true);
+    // The screen chosen for sleep stays when the device switches itself off after sleeping. A picture is drawn by the
+    // display itself (ShowPoweredOffScreen); without one, or without a cover, it is Monoleaf.
+    if (MonoleafSleepScreen() != MlSleepScreen::Cover || !StandbyCover_BuildUi(root, true)) {
+        StandbyMinimal_BuildUi(root, true);
+    }
     // Retain the cover until the power-off transaction completes or rolls back.
 }
 #endif

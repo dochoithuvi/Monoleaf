@@ -10,6 +10,7 @@
 #include <freertos/task.h>
 #include <lvgl.h>
 #include "infra/tasks/task_create.h"
+#include "sysmgmt/power/standby_presentation.h"
 #include "sysmgmt/power/standby_wallpaper.h"
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
@@ -87,46 +88,50 @@ static void ApplyLoadResult(ScreenUiCompletion* completion) {
     delete msg;
 }
 
+bool UiDecodeSleepPicture(int width, int height, bool overlay, RasterImage& out, std::vector<uint8_t>& alpha) {
+    char path[SD_FILE_PATH_CAPACITY] = {};
+    if (!Wallpaper_TryResolveStandbyWallpaperPath(path, sizeof(path))) {
+        return false;
+    }
+    const int64_t started_us = esp_timer_get_time();
+    bool decoded = false;
+    bool from_copy = false;
+    if (overlay) {
+        decoded = DecodeImageFileOverlay(path, width, height, out, alpha);
+    } else {
+        // Monoleaf: the copy kept on the card when the picture was looked at, else the picture decoded once. It
+        // fills the panel, cut evenly, unless more than a few percent would go from a side; then it is whole.
+        {
+            RasterImage whole;
+            decoded = MlPictureLoad(path, whole, nullptr, nullptr, nullptr, nullptr, &from_copy) &&
+                      MlFitToScreen(whole, width, height, out);
+        }
+        if (!decoded) {
+            out.Reset();  // as before 1.8.8, whole and at most as large as the panel
+            decoded = DecodeImageFileToL8(path, width, height, out);
+        }
+    }
+    if (!decoded || out.empty()) {
+        return false;
+    }
+    ESP_LOGI(TAG, "perf standby picture copy=%d ms=%d", from_copy ? 1 : 0,
+             static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+    return true;
+}
+
 static void LoadTask(void* arg) {
     auto* msg = static_cast<StandbyWpLoadResult*>(arg);
 
     try {
         SdAccessPermit permit;
-        char path[SD_FILE_PATH_CAPACITY] = {};
-        if (!Wallpaper_TryResolveStandbyWallpaperPath(path, sizeof(path))) {
-            std::snprintf(msg->err, sizeof(msg->err), "%s", LangString_STANDBY_WP_NOT_FOUND);
+        auto img = std::make_unique<RasterImage>();
+        if (!UiDecodeSleepPicture(msg->size.x, msg->size.y, msg->overlay, *img, msg->alpha)) {
+            std::snprintf(msg->err, sizeof(msg->err), "%s", LangString_STANDBY_DECODE_FAIL);
         } else {
-            auto img = std::make_unique<RasterImage>();
-            const int64_t started_us = esp_timer_get_time();
-            bool decoded = false;
-            bool from_copy = false;
-            if (msg->overlay) {
-                decoded = DecodeImageFileOverlay(path, msg->size.x, msg->size.y, *img, msg->alpha);
-            } else {
-                // Monoleaf: the copy kept on the card when the picture was looked at, else the picture decoded once. It
-                // fills the panel, cut evenly, unless more than a few percent would go from a side; then it is whole.
-                {
-                    RasterImage whole;
-                    decoded = MlPictureLoad(path, whole, nullptr, nullptr, nullptr, nullptr, &from_copy) &&
-                              MlFitToScreen(whole, msg->size.x, msg->size.y, *img);
-                }
-                if (!decoded) {
-                    img->Reset();  // as before 1.8.8, whole and at most as large as the panel
-                    decoded = DecodeImageFileToL8(path, msg->size.x, msg->size.y, *img);
-                }
-            }
-            if (decoded && !img->empty()) {
-                ESP_LOGI(TAG, "perf standby picture copy=%d ms=%d", from_copy ? 1 : 0,
-                         static_cast<int>((esp_timer_get_time() - started_us) / 1000));
-            }
-            if (!decoded || img->empty()) {
-                std::snprintf(msg->err, sizeof(msg->err), "%s", LangString_STANDBY_DECODE_FAIL);
-            } else {
-                msg->ok = true;
-                msg->img = img.release();
-                ESP_LOGI(TAG, "decoded standby wallpaper %ux%u", static_cast<unsigned>(msg->img->width),
-                         static_cast<unsigned>(msg->img->height));
-            }
+            msg->ok = true;
+            msg->img = img.release();
+            ESP_LOGI(TAG, "decoded standby wallpaper %ux%u", static_cast<unsigned>(msg->img->width),
+                     static_cast<unsigned>(msg->img->height));
         }
     } catch (const std::bad_alloc&) {
         msg->ok = false;
