@@ -554,7 +554,7 @@ The goal is one second from the tap to the picture. The panel takes about 690 ms
 
 To record, against the table above: Settings and each of its pages, once at once and once by tapping about three seconds after the page appeared; the Library within two seconds after a wake; the Aa tabs; a book opened again after leaving it shortly after a wake; the scroll bars of Settings, of long lists and of the contents list; the `epd ... scan= feed=` line of `MlPerf` (feed: both cores added up, before this build unknown); page turns and ghosting as before.
 
-## After 1.9.0 (trial) — Wi-Fi on the transfer page, and word spacing
+## 1.9.1 — Wi-Fi on the transfer page, and word spacing
 
 **Reported on 1.9.0:** "The wifi keeps turning off even when I'm in the transfer via wifi option."
 
