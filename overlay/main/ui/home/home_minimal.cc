@@ -1584,7 +1584,12 @@ void HomeMinimal_BuildKeyRows(lv_obj_t* page) {
 static void CompleteBookRecordsSoon(){
     const uint32_t pauses=s_cover_pauses.load();
     TaskExecutor::Schedule([pauses]{
-        SdDataCompleteBookRecords([pauses]{return pauses!=s_cover_pauses.load()||s_covers_paused.load();});
+        const auto stop=[pauses]{return pauses!=s_cover_pauses.load()||s_covers_paused.load();};
+        // 1.9.0: which books the card has a record of. This was read on the Storage queue right after each wake, and the
+        // Library, which lists its books on that queue, waited for it. Once for a card; it returns at once after that.
+        if(stop())return;
+        SdDataLearnBookSizes();
+        SdDataCompleteBookRecords(stop);
     },TaskDomain::Cleanup);
 }
 static lv_timer_t* s_records_timer=nullptr;
@@ -1615,8 +1620,6 @@ static void InstallFontsOnce() {
                 if (!reading_path.empty()) {
                     MlPrewarmReaderFallbacks(reading_path.c_str());
                 }
-                SdDataLearnBookSizes();
-                CompleteBookRecordsSoon();
             },
             TaskDomain::Storage)) {
         s_fonts_checked_generation = 0;

@@ -30,7 +30,7 @@ failed = loop[loop.index("failed:"):loop.index("finished:")]
 assert "cancel_scan(ctx);" in failed and "wait_feeders(ctx,&active)" in failed and "lq_reset" in failed
 assert 'ESP_LOGD("EpdTiming","turn phases=%d skipped=%d' in loop, "release builds keep the timing line at debug level"
 
-feeder = src[src.index("lcd_calculate_frame(RenderContext_t* ctx, int thread_id) {"):]
+feeder = src[src.index("feed_lines(RenderContext_t* ctx, int thread_id) {"):]
 assert "if (!wait_frame_slot(ctx, line_frame, thread_id)) return;" in feeder
 # The owner table is written only once the slot is published.
 assert feeder.index("wait_frame_slot(") < feeder.index("owners[l]=(uint8_t)thread_id;")

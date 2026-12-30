@@ -25,6 +25,7 @@ enum class Stat : unsigned {
     EpdGuardWait,     // Draw waiting for the UI render guard and the flash gate
     EpdPowerUp,       // panel rails on (only when they were off)
     EpdScan,          // waveform scan, including recovery
+    EpdFeed,          // of the scan: the feeders of both cores computing, added up (at most twice the scan)
     EpdPowerDown,     // panel rails off
     EpdTotal,         // whole Draw
     TapBook,          // from a tap to the finished picture: a book is opened
@@ -39,11 +40,11 @@ enum class Stat : unsigned {
 
 // Samples above this many milliseconds are counted as "slow" in the summary.
 inline constexpr uint32_t kSlowMs[static_cast<unsigned>(Stat::kCount)] = {
-    20, 100, 100, 200, 20, 20, 50, 300, 500, 50, 50, 1000, 50, 1500, 1000, 1000, 1000, 1000, 1000, 1000, 1000};
+    20, 100, 100, 200, 20, 20, 50, 300, 500, 50, 50, 1000, 1000, 50, 1500, 1000, 1000, 1000, 1000, 1000, 1000, 1000};
 
 inline constexpr const char* kNames[static_cast<unsigned>(Stat::kCount)] = {
     "lock_wait", "round", "lv_timers", "cb_wait", "cb_run", "completion", "queue", "work", "total",
-    "guard_wait", "power_up", "scan", "power_down", "draw", "book", "text", "sheet", "settings", "library", "word", "wake"};
+    "guard_wait", "power_up", "scan", "feed", "power_down", "draw", "book", "text", "sheet", "settings", "library", "word", "wake"};
 
 struct Bucket {
     std::atomic<uint32_t> n{0};

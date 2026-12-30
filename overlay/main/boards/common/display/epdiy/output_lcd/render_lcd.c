@@ -173,6 +173,14 @@ void epd_lcd_get_timing(int* average,int* minimum,int* maximum) {
     *maximum=__atomic_load_n(&last_phase_maximum,__ATOMIC_RELAXED);
 }
 
+// Monoleaf 1.9.0: how long the feeders computed rather than waited, for the summary in the log. While they compute, the
+// page behind the panel gets nothing from that core. Each feeder writes its own entry.
+static int s_feed_waited_us[NUM_RENDER_THREADS];
+static atomic_int s_feed_busy_us;
+int epd_lcd_take_feed_busy_us(void) {
+    return atomic_exchange_explicit(&s_feed_busy_us, 0, memory_order_relaxed);
+}
+
 static void pace_phase(int64_t deadline_us) {
     for (;;) {
         if (esp_timer_get_time() >= deadline_us) {
@@ -556,6 +564,7 @@ static uint8_t* IRAM_ATTR wait_line_buffer(RenderContext_t* ctx,LineQueue_t* que
         if (!atomic_load_explicit(&ctx->feed_cancelled,memory_order_acquire)) {
             const int remaining_ms=(int)((1000000-(now-wait_start)+999)/1000);
             xSemaphoreTake(ctx->feed_space[thread],pdMS_TO_TICKS(remaining_ms)+1);
+            s_feed_waited_us[thread]+=(int)(esp_timer_get_time()-now);
         }
         atomic_store_explicit(&ctx->feed_waiting[thread],false,memory_order_release);
     }
@@ -579,14 +588,15 @@ static bool IRAM_ATTR wait_frame_slot(RenderContext_t* ctx,int frame,int thread)
         }
         const int remaining_ms=(int)((1000000-(now-wait_start)+999)/1000);
         xSemaphoreTake(ctx->feed_space[thread],pdMS_TO_TICKS(remaining_ms)+1);
+        s_feed_waited_us[thread]+=(int)(esp_timer_get_time()-now);
     }
 }
 
 // Claims lines across all phases in order: phase k+1 lines go into the same
 // per-thread queues right behind phase k, so the scan reads them in order.
 // Claiming the trigger line of a phase tells the update task it can start.
-__attribute__((optimize("O3"))) void IRAM_ATTR
-lcd_calculate_frame(RenderContext_t* ctx, int thread_id) {
+__attribute__((optimize("O3"))) static void IRAM_ATTR
+feed_lines(RenderContext_t* ctx, int thread_id) {
     assert(ctx->lut_lookup_func != NULL);
 
     LineQueue_t* lq = &ctx->line_queues[thread_id];
@@ -658,6 +668,14 @@ lcd_calculate_frame(RenderContext_t* ctx, int thread_id) {
         lq_commit(lq);
         __atomic_store_n(&ctx->line_ready[l],frame+1,__ATOMIC_RELEASE);
     }
+}
+
+void IRAM_ATTR lcd_calculate_frame(RenderContext_t* ctx, int thread_id) {
+    const int64_t started = esp_timer_get_time();
+    s_feed_waited_us[thread_id] = 0;
+    feed_lines(ctx, thread_id);
+    atomic_fetch_add_explicit(&s_feed_busy_us,
+        (int)(esp_timer_get_time() - started) - s_feed_waited_us[thread_id], memory_order_relaxed);
 }
 
 #endif

@@ -52,6 +52,7 @@ Opening s_opening;
 struct Drawn {
     uint64_t look = 0;  // 0: a page that cannot be kept
     BookSourcePosition at;
+    const char* why = "not_drawn";  // ... and for what reason: a literal, for the log
 };
 Drawn s_drawn;  // the page of the open book that is on the screen
 
@@ -273,9 +274,14 @@ void ReaderPageDrawn(bool keep) {
     const auto& reader = Book_State().reader;
     BookSourcePosition first, end;
     // Not a page on which a setting is still missing that was changed a moment ago.
-    if (keep && !reader.layout_again && !reader.layout_busy.load() && reader.layout_debounce_timer == nullptr &&
-        !reader.prefs_reopen_pending && !BookFontReloadBusy() && reader.session->CaptureBookmarkRange(first, end)) {
-        s_drawn = {ReaderPageLook(), first};
+    s_drawn.why = !keep                                                    ? "pictures"
+                  : reader.layout_again || reader.layout_busy.load()       ? "layout"
+                  : reader.layout_debounce_timer || reader.prefs_reopen_pending ? "settings"
+                  : BookFontReloadBusy()                                   ? "font"
+                  : !reader.session->CaptureBookmarkRange(first, end)      ? "place"
+                                                                           : nullptr;
+    if (!s_drawn.why) {
+        s_drawn = {ReaderPageLook(), first, "kept"};
     }
 }
 
@@ -295,6 +301,8 @@ void ReaderPageKeep(bool copy) try {
     BookSourcePosition first, end;
     if (drawn.look == 0 || !reader.text_raster_image || !lv_obj_is_valid(reader.text_raster_image) ||
         !reader.session->CaptureBookmarkRange(first, end) || !Same(first, drawn.at)) {
+        // 1.9.0: the next opening then takes 0.2 to 0.3 s longer. A log of 1.8.9 shows such openings, and not the reason.
+        ESP_LOGI(kTag, "operation=keep result=skipped reason=%s", drawn.look == 0 ? drawn.why : "moved");
         return;
     }
     auto* picture = static_cast<RasterImage*>(lv_obj_get_user_data(reader.text_raster_image));

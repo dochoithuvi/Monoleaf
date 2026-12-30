@@ -706,6 +706,24 @@ foreach(_lvgl_comp lvgl__lvgl lvgl)
             set_source_files_properties("${_font_generated}" TARGET_DIRECTORY ${_lvgl_lib}
                 PROPERTIES GENERATED TRUE)
         endif()
+        # 1.9.0: building a page asks for a refresh once, not once for every object (see the script).
+        set(_layout_original "${_lvgl_dir}/src/core/lv_obj_pos.c")
+        set(_layout_generated "${CMAKE_CURRENT_BINARY_DIR}/lv_obj_pos_monoleaf.c")
+        set(_layout_patch "${PROJECT_DIR}/patches/lvgl_layout/apply_patch.py")
+        add_custom_command(OUTPUT "${_layout_generated}"
+            COMMAND ${PYTHON} "${_layout_patch}" --target "${_layout_original}" --output "${_layout_generated}"
+            DEPENDS "${_layout_original}" "${_layout_patch}"
+            VERBATIM)
+        add_custom_target(lvgl_layout_patch DEPENDS "${_layout_generated}")
+        add_dependencies(${_lvgl_lib} lvgl_layout_patch)
+        get_target_property(_layout_sources ${_lvgl_lib} SOURCES)
+        if(NOT _layout_original IN_LIST _layout_sources)
+            message(FATAL_ERROR "lvgl_layout: lv_obj_pos.c is not among the sources of ${_lvgl_lib}")
+        endif()
+        list(REMOVE_ITEM _layout_sources "${_layout_original}")
+        set_property(TARGET ${_lvgl_lib} PROPERTY SOURCES "${_layout_sources};${_layout_generated}")
+        set_source_files_properties("${_layout_generated}" TARGET_DIRECTORY ${_lvgl_lib}
+            PROPERTIES GENERATED TRUE)
         set_property(SOURCE "${_lvgl_dir}/src/draw/sw/blend/lv_draw_sw_blend_to_l8.c"
             TARGET_DIRECTORY ${_lvgl_lib} APPEND PROPERTY COMPILE_OPTIONS -O2)
         set_property(SOURCE "${_lvgl_dir}/src/draw/sw/blend/lv_draw_sw_blend_to_i1.c"

@@ -513,3 +513,28 @@ From a video and a log of 1.8.8 on the reader.
 - The page of pictures: 1.8.8 made the large copy of each PNG before its small picture was shown. In the log that took 1.9 to 3.0 s for each new picture, of which 0.3 to 0.5 s was after the decoding. The small picture is decoded small again and shown first; the copies are made after the whole page, as the other pictures already were. That decodes a new PNG twice, once in the background. A small picture is made from the copy when there is one.
 
 To record: each row of choices, forth and back; the first visit of a page of PNG pictures (`perf thumbs decoded=`), then without touching it (`perf pictures kept=`), paging quickly, and a picture opened before its copy was made.
+
+## After 1.8.9 — a trial build: every operation under a second, from a log of 1.8.9
+
+The goal is one second from the tap to the picture. The panel takes about 690 ms of it, so 300 ms are left for the rest.
+
+**From the log of 1.8.9 on a device** (one device, few samples each):
+
+| Operation | From the tap to the picture |
+| --- | --- |
+| A page of Settings | 867 to 1,145 ms |
+| Display in Settings | 1,050 to 1,089 ms, and 1,688 ms once (782 ms of it waiting for the panel) |
+| Aa menu, another tab | 989 and 1,040 ms |
+| Library | 880 to 931 ms, and 2,282 ms once, right after a wake |
+| A book that was read before | 817 to 945 ms with its kept page, 1,128 to 1,438 ms without |
+| Wake | 786 to 791 ms |
+
+**What this build changes.** No waveform, voltage, timing or refresh choice is touched.
+
+- *Seen in the log and in the code:* three seconds after a page with a scroll bar appeared, the whole page was drawn again to take the bar away, and a tap in that moment waited for the panel. The bar now stays while the page is open, and showing it draws a strip at the right edge.
+- *Seen in the log and in the code:* after a wake the list of books waited on the Storage queue behind the reading of all book records. These are read on another queue, five seconds after Home appeared. A book opened for the first time before that looks through the records itself.
+- *A cause that is likely, not measured:* while the panel draws, both cores convert pixels for it, and page preparation gets what is left. Repeated groups of pixels (paper) are no longer looked up again. The bytes for the panel are the same.
+- *Measured on a computer only:* LVGL announced a layout change for each object to all labels. Building a page like Display takes 23 % fewer instructions with a changed copy of `lv_obj_pos.c`; the picture is the same.
+- *Not explained:* in two openings the kept page belonged to another place. The log now says why a page was not kept (`operation=keep result=skipped reason=`).
+
+To record, against the table above: Settings and each of its pages, once at once and once by tapping about three seconds after the page appeared; the Library within two seconds after a wake; the Aa tabs; a book opened again after leaving it shortly after a wake; the scroll bars of Settings, of long lists and of the contents list; the `epd ... scan= feed=` line of `MlPerf` (feed: both cores added up, before this build unknown); page turns and ghosting as before.

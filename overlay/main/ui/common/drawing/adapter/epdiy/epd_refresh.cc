@@ -47,6 +47,7 @@ extern "C" {
 }
 #if defined(CONFIG_IDF_TARGET_ESP32S31)
 extern "C" bool epd_pixel_order_selftest(void);
+extern "C" int epd_lcd_take_feed_busy_us(void);  // render_lcd.c: feeder time since the last call
 #endif
 
 static constexpr const char* TAG = "EpdRefresh";
@@ -439,6 +440,7 @@ static EpdDrawError Draw(EpdiyHighlevelState* hl, int mode, bool full, bool clea
         }
     }
     mlperf::Record(mlperf::Stat::EpdScan, esp_timer_get_time() - scan_begin);
+    mlperf::Record(mlperf::Stat::EpdFeed, epd_lcd_take_feed_busy_us());
     touch_input_set_feed_paused(true);
     if (!keep_power || result != EPD_DRAW_SUCCESS) {
         const int64_t power_down_begin = esp_timer_get_time();
