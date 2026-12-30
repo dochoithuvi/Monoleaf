@@ -595,9 +595,9 @@ On a device, same book, fonts and card, a log of 1.9.1 and one of 1.9.2:
 - Swedish: `sv.bin` of the hyphenation zip in `metalio/e-ink/hyphenation` on the card. A Swedish EPUB with Hyphenation on, then a Swedish TXT with SV chosen under Aa > More settings > Text layout. Without the file SV is not offered; with RU, UA and SV the choices take two rows.
 - Free PSRAM and its largest block after an hour of reading with font changes.
 
-## 1.9.3 trial (on 1.9.2): Bengali books, and quick taps in the Fonts sheet
+## 1.9.3 — Bengali books, and quick taps in the Fonts sheet
 
-Waveforms, voltages, refresh rules, letters and pictures are unchanged. Host tests only; nothing here was measured on a device.
+Waveforms, voltages, refresh rules, letters and pictures are unchanged. Host tests, and the log of a first trial; what is under "Saving after the picture" came after it and was not measured on a device.
 
 Bengali. A font with Bengali letters is not enough: vowel signs stand before the letter they follow, and consonants join into one shape. The font has the rules for that (OpenType GSUB and GPOS).
 
