@@ -1743,7 +1743,7 @@ static void BuildSheetSettings(lv_obj_t* body) {
             // Choosing a language also turns hyphenation on; the switch is on the first page.
             std::vector<const char*> hyph_labels = {"Book language", "EN", "IT", "FR", "ES", "PT"};
             std::vector<int> hyph_values = {0, 1, 2, 3, 4, 5};
-            // RU and UK use the existing external SD-card loader. Expose a choice only when its trie is usable.
+            // RU, UK and SV use the existing external SD-card loader. Expose a choice only when its trie is usable.
             if (ReaderHyphPatternsFor("ru", "").valid()) {
                 hyph_labels.push_back("RU");
                 hyph_values.push_back(6);
@@ -1752,7 +1752,11 @@ static void BuildSheetSettings(lv_obj_t* body) {
                 hyph_labels.push_back("UA");
                 hyph_values.push_back(7);
             }
-            static_assert(kBookHyphLangCount == 8, "hyphenation values follow kHyphLangCodes");
+            if (ReaderHyphPatternsFor("sv", "").valid()) {
+                hyph_labels.push_back("SV");
+                hyph_values.push_back(8);
+            }
+            static_assert(kBookHyphLangCount == 9, "hyphenation values follow kHyphLangCodes");
             const int selected = HyphenationChoice();
             SettingsRow(body, "Hyphenation language", static_cast<int>(hyph_labels.size()), hyph_labels.data(),
                         SheetHyphenation, hyph_values.data(), selected, false, 5, column, 0, 1);

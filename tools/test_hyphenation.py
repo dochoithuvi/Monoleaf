@@ -92,6 +92,7 @@ int main(int argc, char** argv) {
     // Russian and Ukrainian use external SD-card tries, but their language tags must map to those files.
     assert(Code("ru") == "ru" && Code("RU") == "ru" && Code("rus") == "ru");
     assert(Code("uk") == "uk" && Code("UK") == "uk" && Code("ukr") == "uk");
+    assert(Code("sv") == "sv" && Code("sv-SE") == "sv" && Code("swe") == "sv" && !ReaderBuiltinHyphPatterns("sv").valid());
     assert(!ReaderBuiltinHyphPatterns("ru").valid() && !ReaderBuiltinHyphPatterns("uk").valid());
     assert(Code("ja") == "" && Code("th") == "" && Code("zh-Hans") == "" && Code("") == "" && Code("x") == "");
     assert(!ReaderBuiltinHyphPatterns("de").valid());  // German is an SD-card file, not built in
@@ -172,6 +173,73 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++", *flags, f"-I{reader}", str(src), str(reader / "hyphenation_tries.cc"), "-o", str(exe)],
                    check=True)
     subprocess.run([str(exe), str(root / "hyphenation/de.bin")], check=True)
+
+# Languages from the card: the patterns of a book are found after the settings asked for languages without a file, and Swedish,
+# with its own letters and capitals, is split where Swedish is. A trie that was handed out stays where it is.
+card_source = r'''
+#include <cassert>
+#include <cstdio>
+#include <string>
+#include "hyphenation.h"
+int64_t now_us = 1;
+static std::string Split(const ReaderHyphPatterns& p, const std::string& word) {
+    assert(p.valid());
+    const auto pts = ReaderHyphenateWord(p, word);
+    std::string out;
+    size_t k = 0;
+    for (size_t i = 0; i < word.size(); ++i) {
+        if (k < pts.count && pts.at[k] == i) { out += '-'; ++k; }
+        out += word[i];
+    }
+    return out;
+}
+int main() {
+    for (const char* code : {"ru", "uk", "bg", "cs", "da", "fi"}) { ++now_us; assert(!ReaderHyphPatternsFor(code, "").valid()); }
+    const auto sv = ReaderHyphPatternsFor("sv", "");
+    for (const char* word : {"själv-stän-dig-het", "be-rät-tel-se", "fort-fa-ran-de", "Män-ni-skor-na", "små-stä-der-na", "bok", "År"}) {
+        std::string whole;
+        for (const char* c = word; *c; ++c) if (*c != '-') whole += *c;
+        const auto split = Split(sv, whole);
+        if (split != word) { std::printf("%s, not %s\n", split.c_str(), word); return 1; }
+    }
+    for (const char* tag : {"sv", "sv-SE", "swe"}) assert(ReaderHyphPatternsFor("", tag).data == sv.data);
+    for (const char* code : {"de", "nl", "pl", "hu"}) { ++now_us; assert(ReaderHyphPatternsFor(code, "").valid()); }
+    ++now_us;
+    assert(!ReaderHyphPatternsFor("sk", "").valid());  // full: what is in use is never given up for another one
+    assert(ReaderHyphPatternsFor("sv", "").data == sv.data && ReaderHyphPatternsFor("en", "").valid());
+    std::puts("PASS hyphenation from the card: Swedish, and no language is kept out by one that is missing");
+    return 0;
+}
+'''
+stubs = {
+    "esp_heap_caps.h": "#pragma once\n#include <cstdlib>\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\n"
+                       "inline void* heap_caps_malloc(size_t n, int) { return std::malloc(n); }\n"
+                       "inline void heap_caps_free(void* p) { std::free(p); }\n",
+    "esp_log.h": "#pragma once\n#define ESP_LOGI(tag, ...) ((void)tag)\n",
+    "esp_timer.h": "#pragma once\n#include <cstdint>\nextern int64_t now_us;\ninline int64_t esp_timer_get_time() { return now_us; }\n",
+    "infra/storage/sd_paths.h": '#pragma once\n#define SD_APP_ROOT "."\n',
+}
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    (tmp / "hyphenation").mkdir()
+    (tmp / "infra/storage").mkdir(parents=True)
+    for name, text in stubs.items():
+        (tmp / name).write_text(text)
+    for code in ("sv", "de", "nl", "pl", "hu", "sk"):
+        (tmp / f"hyphenation/{code}.bin").write_bytes((root / f"hyphenation/{code}.bin").read_bytes())
+    (tmp / "card.cc").write_text(card_source)
+    subprocess.run(["g++", "-std=c++17", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined",
+                    f"-I{tmp}", f"-I{reader}", "card.cc", str(reader / "hyphenation_store.cc"), str(reader / "hyphenation_tries.cc"),
+                    "-o", "card"], check=True, cwd=tmp)
+    subprocess.run(["./card"], check=True, cwd=tmp)
+
+# A language that is chosen is saved as its place in this list: it only grows at the end, and the settings follow it.
+prefs = (reader / "book_reader_prefs.cc").read_text()
+assert '{"", "en", "it", "fr", "es", "pt", "ru", "uk", "sv"};' in prefs
+sheet = (root / "overlay/main/ui/apps/book/settings/book_settings_sheet.cc").read_text()
+for value, code in ((6, "ru"), (7, "uk"), (8, "sv")):
+    shown = sheet[sheet.index(f'ReaderHyphPatternsFor("{code}", "").valid()'):]
+    assert f"hyph_values.push_back({value});" in shown[:shown.index("}")]
 
 html = (reader / "html_content.cc").read_text()
 assert 'name == "rt" || name == "rp"' in html and "in_ruby_text_)" in html

@@ -581,6 +581,7 @@ What changed, and the line of the log that shows it:
 - A new font or size no longer has the whole sheet drawn again: frames and flags behind it are set only where they differ. `area=` of `perf change` and `perf seen` is the part of the screen that was drawn, in percent.
 - After − or + the next two sizes the same way are made ready first, then the one back. The chapter's pages are counted after that, 3 s later at most.
 - Get fonts: the list and the font of the book stay unless something was downloaded. Coming back shows the page the book was left on together with the sheet; the book is opened behind it. `perf open last_page`, `operation=show from=memory_sheet`.
+- Swedish can be chosen for the hyphenation of a TXT file or a book with another language in it, when its patterns are on the card. They are not built in: their licence (LPPL) is not one of those the firmware has patterns under. A language without a file no longer takes a place from one that is there.
 - Settings pages: the texts are measured less often while a page is made (`built_ms`, `letters=`).
 
 On a device, same book, fonts and card, a log of 1.9.1 and one of the trial:
@@ -591,4 +592,5 @@ On a device, same book, fonts and card, a log of 1.9.1 and one of the trial:
 - Get fonts and back without a download, then with one: the new font is in the list, and the text uses it when chosen. Reading settings > background picture and back, with and without choosing one. Touches and keys right after coming back; Back key; standby in that moment; a card taken out there.
 - Status bar, footer and page number with the sheet open and after closing it, portrait and landscape, dark theme.
 - Settings, Display and each other page five times: headings, hints, values and icons where they were.
+- Swedish: `sv.bin` of the hyphenation zip in `metalio/e-ink/hyphenation` on the card. A Swedish EPUB with Hyphenation on, then a Swedish TXT with SV chosen under Aa > More settings > Text layout. Without the file SV is not offered; with RU, UA and SV the choices take two rows.
 - Free PSRAM and its largest block after an hour of reading with font changes.

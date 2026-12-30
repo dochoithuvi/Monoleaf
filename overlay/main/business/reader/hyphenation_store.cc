@@ -18,7 +18,7 @@
 namespace {
 
 constexpr const char* TAG = "Hyphenation";
-constexpr size_t kMaxExternal = 4;          // distinct SD languages kept per session
+constexpr size_t kMaxExternal = 5;          // distinct SD languages kept per session: three are choices of the settings
 constexpr long kMaxExternalBytes = 512 * 1024;  // the largest hypher trie (Hungarian) is about 350 KB
 
 struct External {
@@ -44,6 +44,17 @@ ReaderHyphPatterns LoadExternal(const char code[3]) {
     for (size_t i = 0; slot == nullptr && i < kMaxExternal; ++i) {
         if (s_external[i].code[0] == 0) {
             slot = &s_external[i];
+        }
+    }
+    if (slot == nullptr) {
+        // The settings ask for each of their languages. Those without a file must not keep out the one of a book.
+        for (auto& e : s_external) {
+            if (e.data == nullptr && (slot == nullptr || e.tried_us < slot->tried_us)) {
+                slot = &e;
+            }
+        }
+        if (slot != nullptr) {
+            *slot = {};
         }
     }
     if (slot == nullptr) {
