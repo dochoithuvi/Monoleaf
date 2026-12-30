@@ -20,6 +20,7 @@
 #include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "assets/lang_config.h"
+#include "assets/lang_plural.h"
 #include "assets/lang_reader.h"
 #include "boards/common/storage/sd_access.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
@@ -574,6 +575,10 @@ void ReleaseReaderForSystemHome() {
 
 lv_obj_t* ResumeReaderScreen() {
     auto& st = Book_State();
+    const bool language_changed = st.reader.language_revision != LangRevision();
+    if (language_changed) {
+        ESP_LOGI(kTag, "reader resume rebuild reason=language revision=%u", static_cast<unsigned>(LangRevision()));
+    }
     // 解析或当前章节重排尚未结束时返回书库，资源由任务完成后的回收路径释放。
     if (ReaderWorkersBusy()) {
         WarnReaderWorkersBusy("ResumeReaderScreen");

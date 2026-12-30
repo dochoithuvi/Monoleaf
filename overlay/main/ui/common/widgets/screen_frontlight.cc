@@ -31,6 +31,7 @@
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/runtime/input/touch_lock.h"
 #include "infra/monoleaf_status_prefs.h"
+#include "assets/lang_config.h"
 
 #define TAG "QuickControls"
 
@@ -248,7 +249,7 @@ static void RefreshPager() {
     QuickIconColor(s_ui.pager_icon,enabled?UiColorBackground():UiColorForeground());
 }
 static void TogglePager(lv_event_t*) {
-    if(!BlePageTurnerSetEnabled(!BlePageTurnerGetSnapshot().enabled)) ScreenShowToast("Pager unavailable");
+    if(!BlePageTurnerSetEnabled(!BlePageTurnerGetSnapshot().enabled)) ScreenShowToast(LangString_QUICK_PAGER_UNAVAILABLE);
     RefreshPager();
 }
 void ScreenFrontlightApplyNetworkView(const monoleaf_network::View& view) {
@@ -265,7 +266,7 @@ void ScreenFrontlightApplyNetworkView(const monoleaf_network::View& view) {
     lv_obj_set_style_text_color(s_ui.wifi_title,foreground,0);
     QuickIconColor(s_ui.wifi_icon,foreground);
     lv_obj_set_state(s_ui.wifi,LV_STATE_DISABLED,view.Busy());
-    if(view.failed && !old.failed) ScreenShowToast("Network switch failed");
+    if(view.failed && !old.failed) ScreenShowToast(LangString_QUICK_NETWORK_SWITCH_FAILED);
 }
 
 static void ToggleWifi(lv_event_t*) {
@@ -313,12 +314,12 @@ static void RefreshScreenControls() {
     const int count=EpdGetFullRefreshCount();
     if(s_ui.refresh_count!=count) {
         s_ui.refresh_count=count;
-        lv_label_set_text_fmt(s_ui.refresh_interval,"Every %d",count);
+        lv_label_set_text_fmt(s_ui.refresh_interval,LangString_QUICK_EVERY_FMT,count);
     }
 }
 static void SelectProfile(lv_event_t* e) {
     if(!EpdSetRefreshProfile(static_cast<EpdRefreshProfile>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)))))
-        ScreenShowToast("Refresh unavailable");
+        ScreenShowToast(LangString_QUICK_REFRESH_UNAVAILABLE);
     RefreshScreenControls();
 }
 static void CycleInterval(lv_event_t*) {
@@ -326,7 +327,7 @@ static void CycleInterval(lv_event_t*) {
     for(int i=0;i<kEpdFullRefreshOptionCount;++i)
         if(kEpdFullRefreshOptions[i]==current){
             EpdSetFullRefreshCount(kEpdFullRefreshOptions[(i+1)%kEpdFullRefreshOptionCount]);
-            char msg[48];std::snprintf(msg,sizeof(msg),"Full refresh: %d pages",EpdGetFullRefreshCount());
+            char msg[48];std::snprintf(msg,sizeof(msg),LangString_QUICK_FULL_REFRESH_PAGES_FMT,EpdGetFullRefreshCount());
             ScreenShowToast(msg);
             break;
         }
@@ -511,14 +512,14 @@ void ScreenFrontlightShow() {
     const int icon_px=std::max<int>(1,std::min<int>({icon_lane-UiSy(5),w-8,UiSx(30)}));
     s_ui.wifi=Tile(panel,x(0),top,w,tile_h,ToggleWifi);
     s_ui.wifi_icon=QuickIcon(s_ui.wifi,WifiNetworkSelected()?Glyph::Wifi:Glyph::Signal,0,0,w,icon_lane,icon_px);
-    s_ui.wifi_title=TileCaption(s_ui.wifi,WifiNetworkSelected()?"Wi-Fi":"Mobile",w,caption_lane);
+    s_ui.wifi_title=TileCaption(s_ui.wifi,WifiNetworkSelected()?"Wi-Fi":LangString_QUICK_MOBILE,w,caption_lane);
     s_ui.pager=Tile(panel,x(1),top,w,tile_h,TogglePager);
     s_ui.pager_icon=QuickIcon(s_ui.pager,Glyph::Bluetooth,0,0,w,icon_lane,icon_px);
-    s_ui.pager_label=TileCaption(s_ui.pager,"Remote",w,caption_lane);
+    s_ui.pager_label=TileCaption(s_ui.pager,LangString_QUICK_REMOTE,w,caption_lane);
     if(BOARD_HAS_FRONTLIGHT){
         s_ui.light_switch=Tile(panel,x(2),top,w,tile_h,ToggleLight);
         s_ui.light_icon=QuickIcon(s_ui.light_switch,Glyph::Sun,0,0,w,icon_lane,icon_px);
-        s_ui.light_title=TileCaption(s_ui.light_switch,"Light",w,caption_lane);
+        s_ui.light_title=TileCaption(s_ui.light_switch,LangString_QUICK_LIGHT,w,caption_lane);
     }
     auto* interval=Tile(panel,x(3),top,w,tile_h,CycleInterval);
     QuickIcon(interval,Glyph::Refresh,0,0,w,icon_lane,icon_px);
@@ -528,7 +529,7 @@ void ScreenFrontlightShow() {
         lv_async_call([](void*){ScreenFrontlightHide();TouchLockSet(true);},nullptr);
     });
     QuickIcon(lock,Glyph::Lock,0,0,w,icon_lane,icon_px);
-    TileCaption(lock,"Touch",w,caption_lane);
+    TileCaption(lock,LangString_QUICK_TOUCH,w,caption_lane);
 
     // Rows 2-3: brightness and warmth, icon | − | slider | + | value on one baseline.
     int y=top+tile_h+gap;
@@ -573,7 +574,7 @@ void ScreenFrontlightShow() {
     lv_obj_set_style_border_color(segments,QuickEdge(),0);
     lv_obj_clear_flag(segments,LV_OBJ_FLAG_CLICKABLE);
     const int inset=3, pw=std::max(1,(width-2*margin-2*inset)/3);
-    const char* names[]={"Clear","Balanced","Fast"};
+    const char* names[]={LangString_SETTINGS_REFRESH_CLEAR,LangString_SETTINGS_REFRESH_BALANCED,LangString_SETTINGS_REFRESH_FAST};
     for(int i=0;i<3;++i){
         auto* seg=Tile(segments,inset+i*pw,inset,pw,seg_h-2*inset,SelectProfile,i);
         lv_obj_set_style_radius(seg,(seg_h-2*inset)/2,0);

@@ -987,7 +987,7 @@ bool TextWordAt(const Page& page, const lv_font_t* font, int spacing_percent, lv
     };
     const auto mark = [&](const TextRow& row, const std::vector<LetterSpot>& spots, size_t first, size_t last) {
         out.lines.push_back({std::max(0, spots[first].x0), std::min(page_w, spots[last].x1),
-                             row.line_y + font->line_height, row.top + row.height});
+                             static_cast<int>(row.line_y + font->line_height), row.top + row.height});
     };
 
     size_t at = 0;

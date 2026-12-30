@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <new>
@@ -15,6 +16,7 @@
 #include "assets/lang_log.h"
 #include "assets/lang_network.h"
 #include "assets/lang_pixel.h"
+#include "assets/lang_plural.h"
 #include "assets/lang_reading.h"
 #include "assets/lang_reader.h"
 #include "assets/lang_screen.h"
@@ -745,7 +747,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(COMMON_UNKNOWN, "未知", "Unknown")                                                                                                                                                   \
     X(POWERED_OFF, "已关机", "Powered off")                                                                                                                                                \
     X(SETTINGS_TAB_THEME, "主题", "Theme")                                                                                                                                                 \
-    X(SETTINGS_TAB_LANGUAGE, "语言", "Language")                                                                                                                                           \
+    X(SETTINGS_TAB_LANGUAGE, "语言", "Languages")                                                                                                                                           \
     X(SETTINGS_TAB_HAPTIC, "震动", "Haptic")                                                                                                                                                  \
     X(SETTINGS_SMS_VIBRATION, "短信震动", "SMS vibration")                                                                                                                                 \
     X(SETTINGS_CHARGING_CURRENT, "充电电流", "Charge current")                                                                                                                             \
@@ -1698,6 +1700,312 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(FILES_SORT_SIZE_ASC, "按文件大小（从小到大）", "File size (smallest first)") \
     X(FILES_NAME_INVALID, "文件名含无效字符", "File name contains invalid characters") \
     X(FILES_NAME_TOO_LONG, "文件名超过 246 字节，请缩短名称（中文通常占 3 字节）", "File name exceeds 246 bytes. Shorten it (a Chinese character usually uses 3 bytes).") \
+    X(APP_OPENING_BOOK, "正在打开书籍", "Opening your book") \
+    X(APP_SD_READY, "存储卡已就绪", "SD card ready") \
+    X(NAV_HOME, "首页", "Home") \
+    X(NAV_LIBRARY, "书库", "Library") \
+    X(NAV_IMPORT, "导入", "Import") \
+    X(NAV_SETTINGS, "设置", "Settings") \
+    X(HOME_ACTION_CONTINUE, "继续", "Continue") \
+    X(HOME_IMPORT_BOOKS_FONTS_FMT, "已加入 %d 本书和 %d 个字体", "Added %d book(s) and %d font(s)") \
+    X(HOME_IMPORT_FONTS_FMT, "已加入 %d 个字体", "Added %d font(s) - pick them in the reading settings") \
+    X(HOME_IMPORT_BOOKS_FMT, "已加入 %d 本新书", "Added %d new book(s) to the library") \
+    X(HOME_AUDIOBOOK, "有声书", "Audiobook") \
+    X(HOME_UNREAD, "未读", "Unread") \
+    X(HOME_READ_DURATION_FMT, "已阅读 %s", "Read %s") \
+    X(HOME_DAYS_FMT, "%d 天", "%d-day") \
+    X(HOME_DAYS_CAP_FMT, "%d+ 天", "%d+ days") \
+    X(HOME_STREAK_OF, "连续阅读", "of consecutive reading") \
+    X(HOME_STREAK, "阅读连续天数", "reading streak") \
+    X(HOME_UPDATE_AVAILABLE, "有更新", " available ›") \
+    X(HOME_UPDATE_OPEN, "查看更新", " ›") \
+    X(HOME_YOUR_LIBRARY, "你的书库", "YOUR LIBRARY") \
+    X(HOME_CONTINUE_LISTENING, "继续收听", "CONTINUE LISTENING") \
+    X(HOME_CURRENTLY_READING, "正在阅读", "CURRENTLY READING") \
+    X(HOME_ADD_FIRST_BOOK, "添加第一本书", "Add your first book") \
+    X(HOME_QUIET_READING, "安静阅读", "A quieter way to read") \
+    X(HOME_RECENT_BOOKS, "最近阅读", "RECENT BOOKS") \
+    X(HOME_ALL_BOOKS, "全部书籍  >", "All books  >") \
+    X(HOME_AUDIO_SHORT, "音频", "AUDIO") \
+    X(HOME_BOOK_SHORT, "书籍", "BOOK") \
+    X(HOME_RECENT_EMPTY, "最近打开的书籍会显示在这里。", "Your recently opened books will appear here.") \
+    X(HOME_IMPORT_BOOKS, "导入书籍", "Import books") \
+    X(HOME_TAP_IMPORT, "轻点以导入。", "Tap to import.") \
+    X(HOME_LISTENING, "正在收听", "LISTENING") \
+    X(HOME_READING, "正在阅读", "READING") \
+    X(HOME_YOUR_FIRST_BOOK, "你的第一本书", "Your first book") \
+    X(HOME_ADD_BOOK_STARTED, "添加一本书开始阅读。", "Add a book to get started.") \
+    X(HOME_TAP_LISTEN, "轻点封面收听。", "Tap the cover to listen.") \
+    X(HOME_TAP_CONTINUE, "轻点封面继续。", "Tap the cover to continue.") \
+    X(HOME_SAVE_KEYS_FAILED, "无法保存按键设置", "Could not save key assignments") \
+    X(COMMON_BUSY_RETRY, "正忙，请重试。", "Busy. Try again.") \
+    X(SETTINGS_FRONT_KEYS_HOME, "首页正面按键", "Front keys on Home") \
+    X(SETTINGS_FRONT_KEYS_HINT, "屏幕下方的按键，从左到右。轻点一个按键可更改它在首页打开的内容。", "The keys below the screen, from left to right. Tap one to change what it opens on Home.") \
+    X(LIBRARY_EMPTY, "没有书籍。请将 EPUB 文件复制到存储卡或轻点导入。", "No books. Copy EPUB files to the SD card or tap Import.") \
+    X(LIBRARY_FINISHED, "已读完", "Finished") \
+    X(LIBRARY_READ_PERCENT_FMT, "已读 %d%%", "Read %d%%") \
+    X(LIBRARY_NEW, "新书", "New") \
+    X(LIBRARY_DONE, "完成", "Done") \
+    X(LIBRARY_COUNTS_FMT, "%s · %d 本在读", "%s · %d reading") \
+    X(LIBRARY_READING_SD, "正在读取存储卡…", "Reading SD card...") \
+    X(LIBRARY_INDEXING_AUTHORS, "正在整理作者…", "Indexing authors…") \
+    X(LIBRARY_INDEXING_BOOKS, "正在整理书籍…", "Indexing books…") \
+    X(LIBRARY_AUTHORS_COUNT_FMT, "%u 位作者", "%u authors") \
+    X(LIBRARY_COLLECTIONS_COUNT_FMT, "%u 个合集", "%u collections") \
+    X(LIBRARY_PAGE_FMT, "第 %d / %d 页", "Page %d / %d") \
+    X(LIBRARY_METADATA_PENDING, "正在读取书籍信息…", "Reading book metadata…") \
+    X(LIBRARY_NO_MATCHES, "未找到匹配的书籍。", "No matching books.") \
+    X(LIBRARY_NO_COLLECTIONS, "没有合集。请在存储卡上创建文件夹。", "No collections. Create folders on the SD card.") \
+    X(LIBRARY_NO_BOOKS_IMPORT, "没有书籍。轻点导入开始。", "No books. Tap Import to get started.") \
+    X(LIBRARY_SD_NOT_READY, "存储卡未就绪。轻点分组标签重试。", "SD card not ready. Tap the group tab to retry.") \
+    X(LIBRARY_FIND_BOOKS, "查找书籍", "Find books") \
+    X(LIBRARY_TITLE_AUTHOR, "书名或作者", "Title or author") \
+    X(LIBRARY_FIND, "查找", "Find") \
+    X(LIBRARY_OPEN_ONCE, "请先打开此书一次，然后重试。", "Open this book once, then try again.") \
+    X(LIBRARY_MARK_FAILED, "无法标记书籍。请检查存储卡。", "Could not mark the book. Check the SD card.") \
+    X(LIBRARY_MARKED_READ, "已标为读完", "Marked as read") \
+    X(LIBRARY_MARKED_UNREAD, "已标为未读", "Marked as unread") \
+    X(LIBRARY_MARK_READ, "标为读完", "Mark as read") \
+    X(LIBRARY_MARK_UNREAD, "标为未读", "Mark as unread") \
+    X(LIBRARY_BOOKS, "书籍", "Books") \
+    X(LIBRARY_BOOK_COUNT_ONE, "本书", "book") \
+    X(LIBRARY_BOOK_COUNT_OTHER, "本书", "books") \
+    X(LIBRARY_AUTHORS, "作者", "Authors") \
+    X(LIBRARY_COLLECTIONS, "合集", "Collections") \
+    X(LIBRARY_AUDIO, "音频", "Audio") \
+    X(LIBRARY_SEARCH, "搜索", "Search") \
+    X(LIBRARY_AUDIOBOOKS, "有声书", "Audiobooks") \
+    X(LIBRARY_BACK, "‹ 返回", "‹ Back") \
+    X(LIBRARY_RECENT, "最近", "Recent") \
+    X(LIBRARY_READ, "阅读", "Read") \
+    X(SETTINGS_ADVANCED_SCREEN, "高级屏幕设置", "Advanced screen settings") \
+    X(SETTINGS_CATEGORY_DISPLAY, "显示", "Display") \
+    X(SETTINGS_CATEGORY_BUTTONS, "按键", "Buttons") \
+    X(SETTINGS_CATEGORY_SYNC, "同步", "Sync") \
+    X(SETTINGS_CATEGORY_IMPORT, "导入", "Import") \
+    X(SETTINGS_CATEGORY_SYSTEM, "系统", "System") \
+    X(SETTINGS_CATEGORY_CONNECTIONS, "连接", "Connections") \
+    X(SETTINGS_CATEGORY_HOME, "首页和书库", "Home & library") \
+    X(SETTINGS_CATEGORY_UPDATE, "软件更新", "Software update") \
+    X(SETTINGS_REFRESH_UNAVAILABLE, "刷新模式不可用。", "Refresh profile unavailable.") \
+    X(SETTINGS_FULL_REFRESH_UNAVAILABLE, "全刷间隔不可用。", "Full refresh interval unavailable.") \
+    X(SETTINGS_BLUETOOTH_SPEAKER, "内置扬声器", "Built-in speaker") \
+    X(SETTINGS_BLUETOOTH_CONNECTED, "已连接", "Connected") \
+    X(SETTINGS_BLUETOOTH_AUDIO, "蓝牙音频", "Bluetooth audio") \
+    X(SETTINGS_HOME_LAYOUT, "首页布局", "Home layout") \
+    X(SETTINGS_HOME_LAYOUT_HINT, "极简模式隐藏状态栏。单书模式只显示当前封面。", "Minimal hides the status bar. One book shows only the current cover.") \
+    X(SETTINGS_LIBRARY_VIEW, "书库视图", "Library view") \
+    X(SETTINGS_LIBRARY_COVERS, "封面", "Covers") \
+    X(SETTINGS_LIBRARY_LIST, "列表", "List") \
+    X(SETTINGS_LIBRARY_LIST_HINT, "列表只显示书名和作者。", "List shows titles and authors only.") \
+    X(SETTINGS_DICTIONARY, "词典", "Dictionary") \
+    X(SETTINGS_GET_DICTIONARIES, "获取词典", "Get dictionaries") \
+    X(SETTINGS_DICTIONARY_HINT, "在书中长按单词即可查询。", "Hold a word in a book to look it up.") \
+    X(SETTINGS_SLEEP_SCREEN, "睡眠屏幕", "Sleep screen") \
+    X(SETTINGS_SLEEP_MONOLEAF, "Monoleaf", "Monoleaf") \
+    X(SETTINGS_SLEEP_COVER, "书籍封面", "Book cover") \
+    X(SETTINGS_SLEEP_PICTURE, "我的图片", "My picture") \
+    X(SETTINGS_CHOOSE_PICTURE, "选择图片", "Choose a picture") \
+    X(SETTINGS_SLEEP_HINT, "书籍封面显示正在阅读的书。自己的图片：通过 Drop 发送 .jpg 或 .png，然后在这里选择。", "Book cover shows the book you are reading. Your own picture: send a .jpg or .png with Drop, then choose it here.") \
+    X(SETTINGS_REFRESH, "刷新", "Refresh") \
+    X(SETTINGS_REFRESH_CLEAR, "清晰", "Clear") \
+    X(SETTINGS_REFRESH_BALANCED, "均衡", "Balanced") \
+    X(SETTINGS_REFRESH_FAST, "快速", "Fast") \
+    X(SETTINGS_REFRESH_HINT, "清晰模式最锐利。快速模式响应更快，但会留下更多残影。", "Clear is the sharpest. Fast responds sooner and leaves more ghosting.") \
+    X(SETTINGS_FULL_REFRESH, "全刷（页数）", "Full refresh (pages)") \
+    X(SETTINGS_FULL_REFRESH_HINT, "每翻这么多页后清除残影。", "Clears ghosting after this many pages.") \
+    X(SETTINGS_TEXT_EDGES, "文字边缘", "Text edges") \
+    X(SETTINGS_TEXT_CRISP, "清晰", "Crisp") \
+    X(SETTINGS_TEXT_STRONG, "强", "Strong") \
+    X(SETTINGS_TEXT_MEDIUM, "中", "Medium") \
+    X(SETTINGS_TEXT_LIGHT, "弱", "Light") \
+    X(SETTINGS_TEXT_EDGES_HINT, "用于书籍。清晰模式仅黑白且翻页最快；其他模式用灰色平滑文字。", "In books. Crisp is black and white only and turns pages fastest; the others smooth the letters with grey.") \
+    X(SETTINGS_SHARP_UI, "清晰界面文字", "Sharp UI text") \
+    X(SETTINGS_SMOOTH_IMAGES, "平滑图片色调", "Smooth image tones") \
+    X(SETTINGS_BATTERY_PERCENT, "电池百分比", "Battery percentage") \
+    X(SETTINGS_DISPLAY_HINT, "清晰界面文字会平滑菜单字体。平滑图片色调保留深色图片细节。", "Sharp UI text smooths the letters of the menus. Smooth image tones keeps the detail of dark pictures.") \
+    X(SETTINGS_SAVING_RETRY, "正在保存，请重试。", "Saving. Try again.") \
+    X(SETTINGS_HOME_SAVED, "首页布局已保存", "Home layout saved") \
+    X(SETTINGS_HOME_SAVE_FAILED, "无法保存首页布局", "Could not save Home layout") \
+    X(SETTINGS_LIGHT_OFF, "灯光关闭", "Light off") \
+    X(SETTINGS_LIGHT_FMT, "灯光 %u%%", "Light %u%%") \
+    X(SETTINGS_NEW_VERSION_PREFIX, "新版本 ", "New ") \
+    X(BOOK_MORE_SETTINGS, "更多设置", "More settings") \
+    X(BOOK_INFO_BAR, "信息栏", "Info bar") \
+    X(BOOK_SPACING, "间距", "Spacing") \
+    X(BOOK_WORD_HINTS, "生词提示", "Word hints") \
+    X(BOOK_HINT_FEW, "少量", "Few") \
+    X(BOOK_HINT_MEDIUM, "适中", "Medium") \
+    X(BOOK_HINT_MOST, "最多", "Most") \
+    X(BOOK_HINTS_GET_LIST, "请先获取生词提示列表：设置 › 首页和书库 › 获取词典。", "First get a list of word hints: Settings › Home & library › Get dictionaries.") \
+    X(BOOK_HINTS_NOT_ON_CARD, "存储卡上没有此列表：设置 › 首页和书库 › 获取词典。", "This list is not on the memory card: Settings › Home & library › Get dictionaries.") \
+    X(BOOK_WEIGHT, "字重", "Weight") \
+    X(BOOK_HYPHENATION, "连字符", "Hyphenation") \
+    X(BOOK_TEXT_EDGES_FAST, "文字边缘（清晰模式最快）", "Text edges (Crisp = fastest)") \
+    X(BOOK_INFO_OFF, "关闭", "Off") \
+    X(BOOK_INFO_MINIMAL, "极简", "Minimal") \
+    X(BOOK_INFO_FULL, "完整", "Full") \
+    X(BOOK_INFO_CLASSIC, "经典", "Classic") \
+    X(BOOK_PARAGRAPHS_LETTERS, "段落、字母", "Paragraphs, letters") \
+    X(BOOK_SHOW, "显示", "Show") \
+    X(BOOK_HYPHENATION_LANGUAGE, "连字符语言", "Hyphenation language") \
+    X(BOOK_HYPHENATION_BOOK_LANGUAGE, "书籍语言", "Book language") \
+    X(BOOK_WORD_SPACING, "单词间距", "Word spacing") \
+    X(BOOK_MARGIN_SIDE, "单侧页边距", "Margin of one side") \
+    X(BOOK_HINTS_PAGE, "每页提示数", "Hints on a page") \
+    X(BOOK_HINTS_LANGUAGE, "提示语言", "Hints in") \
+    X(BOOK_HINTS_UNSUPPORTED, "此书不是英文，或没有横贯页面的文字行，因此不提供提示。", "This book is not in English, or has no lines of text across the page: it gets no hints.") \
+    X(BOOK_HINTS_DESCRIPTION, "在英文书籍的生词上方显示简短释义。行距会增大。", "A short meaning above rare words of English books. The lines are further apart.") \
+    X(BOOK_STYLE, "样式", "Style") \
+    X(BOOK_GET_FONTS, "获取字体", "Get fonts") \
+    X(BOOK_TYPEFACE, "字体", "Typeface") \
+    X(BOOK_SIZE, "字号", "Size") \
+    X(BOOK_REMOVE_BOOKMARK, "删除书签", "Remove bookmark") \
+    X(BOOK_BOOKMARK_THIS_PAGE, "为此页添加书签", "Bookmark this page") \
+    X(BOOK_CHAPTER_PAGE_FMT, "第 %u 章，第 %u 页", "Chapter %u, page %u") \
+    X(IMPORT_COMPLETE, "导入完成。打开书库。", "Import complete. Open Library.") \
+    X(IMPORT_SCAN_REQUESTED, "已请求扫描存储卡。", "SD scan requested.") \
+    X(IMPORT_USB, "USB-C", "USB-C") \
+    X(IMPORT_DROP, "monoleaf. Drop", "monoleaf. Drop") \
+    X(IMPORT_SCAN, "扫描存储", "Scan storage") \
+    X(IMPORT_OPDS, "OPDS 书库", "OPDS catalog") \
+    X(IMPORT_USB_HINT, "通过 USB 复制书籍", "Copy books over USB") \
+    X(IMPORT_DROP_HINT, "通过 Wi-Fi 接收书籍 · 二维码", "Receive books over Wi-Fi · QR") \
+    X(IMPORT_SCAN_HINT, "查找存储卡上的新 EPUB", "Find new EPUBs on the SD card") \
+    X(IMPORT_OPDS_HINT, "通过 Wi-Fi 使用 Calibre、Kavita、Komga…", "Calibre, Kavita, Komga… over Wi-Fi") \
+    X(CLOUD_WIFI_OFF, "Wi-Fi 已关闭。\n传输需要 Wi-Fi。", "Wi-Fi is off.\nTransfers need it.") \
+    X(CLOUD_WIFI_TURNING_OFF, "正在关闭 Wi-Fi…", "Turning off Wi-Fi...") \
+    X(CLOUD_WIFI_TURNING_ON, "正在打开 Wi-Fi…", "Turning on Wi-Fi...") \
+    X(CLOUD_WIFI_ON_FAILED, "无法打开 Wi-Fi", "Wi-Fi could not be turned on") \
+    X(CLOUD_TURN_ON_WIFI, "打开 Wi-Fi", "Turn on Wi-Fi") \
+    X(STORAGE_FORMAT_ERROR, "已检测到存储卡，但无法读取其格式。请格式化为 FAT32 后重试。", "SD card found, but its format can't be read. Format it as FAT32 and retry.") \
+    X(STORAGE_INSERT_CARD, "未检测到存储卡。请插入 FAT32 存储卡；系统会在一分钟内识别。", "No SD card detected. Insert a FAT32 card; it is found within a minute.") \
+    X(STANDBY_DATE_NOT_SET, "日期未设置", "Date not set") \
+    X(STANDBY_DATE_HINT, "连接 Wi-Fi 以设置日期。", "Connect Wi-Fi to set the date.") \
+    X(STANDBY_READING_UNAVAILABLE, "今天的阅读时长不可用。", "Today's reading time unavailable.") \
+    X(STANDBY_READ_TODAY_FMT, "今天你阅读了 %s。", "You read for %s today.") \
+    X(STANDBY_NO_READING, "今天还没有阅读。", "No reading yet today.") \
+    X(STANDBY_PROGRESS_UNAVAILABLE, "进度不可用", "Progress unavailable") \
+    X(STANDBY_PRESS_WAKE, "按电源键唤醒", "Press power to wake") \
+    X(LIBRARY_FOLDER, "文件夹", "Folder") \
+    X(HOME_UPDATE_PREFIX, "更新 ", "Update ") \
+    X(DAY_SUNDAY, "星期日", "Sunday") \
+    X(DAY_MONDAY, "星期一", "Monday") \
+    X(DAY_TUESDAY, "星期二", "Tuesday") \
+    X(DAY_WEDNESDAY, "星期三", "Wednesday") \
+    X(DAY_THURSDAY, "星期四", "Thursday") \
+    X(DAY_FRIDAY, "星期五", "Friday") \
+    X(DAY_SATURDAY, "星期六", "Saturday") \
+    X(DURATION_H_FMT, "%u 小时", "%u h") \
+    X(DURATION_HM_FMT, "%u 小时 %u 分钟", "%u h %u min") \
+    X(DURATION_MIN_FMT, "%u 分钟", "%u min") \
+    X(SETTINGS_HOME_MINIMAL, "极简", "Minimal") \
+    X(SETTINGS_HOME_CLASSIC, "经典", "Classic") \
+    X(SETTINGS_HOME_ONE_BOOK, "单本书", "One book") \
+    X(SETTINGS_REMOTE_PAGER, "遥控器（翻页器）", "Remote (page turner)") \
+    X(QUICK_REMOTE, "遥控器", "Remote") \
+    X(QUICK_LIGHT, "灯光", "Light") \
+    X(QUICK_MOBILE, "移动网络", "Mobile") \
+    X(QUICK_TOUCH, "触摸", "Touch") \
+    X(QUICK_PAGER_UNAVAILABLE, "翻页器不可用", "Pager unavailable") \
+    X(QUICK_NETWORK_SWITCH_FAILED, "网络切换失败", "Network switch failed") \
+    X(QUICK_EVERY_FMT, "每 %d 页", "Every %d") \
+    X(QUICK_REFRESH_UNAVAILABLE, "刷新不可用", "Refresh unavailable") \
+    X(QUICK_FULL_REFRESH_PAGES_FMT, "全刷：%d 页", "Full refresh: %d pages") \
+    X(BOOK_FONT_STYLE_REGULAR, "常规", "Regular") \
+    X(BOOK_FONT_STYLE_BOLD, "粗体", "Bold") \
+    X(BOOK_FONT_STYLE_ITALIC, "斜体", "Italic") \
+    X(BOOK_FONT_STYLE_BOLD_ITALIC, "粗斜体", "Bold Italic") \
+    X(BOOK_CHAPTER_NUMBER_FMT, "第 %u 章", "Chapter %u") \
+    X(MONTH_JANUARY, "一月", "January") \
+    X(MONTH_FEBRUARY, "二月", "February") \
+    X(MONTH_MARCH, "三月", "March") \
+    X(MONTH_APRIL, "四月", "April") \
+    X(MONTH_MAY, "五月", "May") \
+    X(MONTH_JUNE, "六月", "June") \
+    X(MONTH_JULY, "七月", "July") \
+    X(MONTH_AUGUST, "八月", "August") \
+    X(MONTH_SEPTEMBER, "九月", "September") \
+    X(MONTH_OCTOBER, "十月", "October") \
+    X(MONTH_NOVEMBER, "十一月", "November") \
+    X(MONTH_DECEMBER, "十二月", "December") \
+    X(SETTINGS_UPDATE_STABLE, "稳定版 · 静心阅读", "Stable · A quieter way to read.") \
+    X(SETTINGS_UPDATE_TEST_BUILD, "测试版", "Test build") \
+    X(SETTINGS_UPDATE_CURRENT_VERSION, "当前版本", "Current version") \
+    X(SETTINGS_UPDATE_CHECK_PROMPT, "通过 Wi-Fi 检查新版本。", "Check for a new release over Wi-Fi.") \
+    X(SETTINGS_UPDATE_NOT_SELECTED, "未选择更新", "No update selected") \
+    X(SETTINGS_UPDATE_INSTALL, "下载并安装", "Download & install") \
+    X(SETTINGS_UPDATE_CHECK, "检查更新", "Check for updates") \
+    X(SETTINGS_UPDATE_HINT, "无线更新会检查字体与资源的兼容性。如需 USB，请使用网页安装器。更新前请备份。", "OTA checks font and resource compatibility. If USB is required, use the Web Installer. Back up before updating.") \
+    X(SETTINGS_UPDATE_AVAILABLE, "有可用更新", "Update available") \
+    X(SETTINGS_UPDATE_USB_REQUIRED, "有新版本，需通过 USB 安装", "New version · USB installer required") \
+    X(SETTINGS_UPDATE_NO_NOTES, "无版本说明。", "Release notes unavailable.") \
+    X(SETTINGS_UPDATE_CHECKING, "正在检查…", "Checking...") \
+    X(SETTINGS_UPDATE_CONNECTING, "正在连接保存的 Wi-Fi…", "Connecting to saved Wi-Fi...") \
+    X(SETTINGS_UPDATE_REQUESTED, "已请求更新。如安装失败，请重新检查。", "Update requested. Check again if installation fails.") \
+    X(SETTINGS_UPDATE_START_FAILED, "无法启动更新，请重试。", "Could not start update. Try again.") \
+    X(SETTINGS_UPDATE_CONFIRM_FAILED, "无法打开确认窗口，请重试。", "Could not open confirmation. Try again.") \
+    X(SETTINGS_UPDATE_NOTICE, "有新版本，点击检查更新。", "New version available. Tap Check for updates to get it.") \
+    X(SETTINGS_UPDATE_WIFI_REQUIRED, "检查更新前请连接 Wi-Fi。", "Connect to Wi-Fi before checking for updates.") \
+    X(SETTINGS_UPDATE_NO_SAVED_WIFI, "没有保存的 Wi-Fi，请在设置中添加网络后重试。", "No saved Wi-Fi. Add a network in Settings > Connections > Wi-Fi, then retry.") \
+    X(SETTINGS_UPDATE_WIFI_BUSY, "Wi-Fi 正忙。请关闭文件传输或网络设置后重试。", "Wi-Fi is busy. Close file transfer or network setup and retry.") \
+    X(SETTINGS_UPDATE_WIFI_ENABLE_FAILED, "无法启用 Wi-Fi，请重试。", "Could not enable Wi-Fi. Please retry.") \
+    X(SETTINGS_UPDATE_WIFI_CONNECT_FAILED, "无法连接保存的 Wi-Fi，请检查设置后重试。", "Could not connect to a saved Wi-Fi network. Check Wi-Fi settings and retry.") \
+    X(SETTINGS_UPDATE_RATE_LIMITED, "更新服务请求过多，请稍后重试。", "Update service is rate limited. Try again later.") \
+    X(SETTINGS_UPDATE_SERVICE_ERROR, "更新服务不可用或回复过大。", "Update service unavailable or response too large.") \
+    X(SETTINGS_UPDATE_CHECK_TIMEOUT, "检查更新超时，请重试。", "Update check timed out. Try again.") \
+    X(SETTINGS_UPDATE_RESPONSE_INVALID, "更新回复不完整或过大，请重试。", "Incomplete or oversized update response. Try again.") \
+    X(SETTINGS_SYNC_INTRO, "在不同设备上同步阅读位置。", "Keep your reading position across devices.") \
+    X(SETTINGS_SYNC_CURRENT_BOOK, "当前书籍", "CURRENT BOOK") \
+    X(SETTINGS_SYNC_NO_BOOK, "未选择书籍", "No book selected") \
+    X(SETTINGS_SYNC_PROGRESS_UNKNOWN, "阅读进度不可用", "Progress unavailable") \
+    X(SETTINGS_SYNC_PROGRESS_FMT, "已读 %d%%", "%d%% read") \
+    X(SETTINGS_SYNC_LAST_UPLOAD, "最后上传", "Last upload") \
+    X(SETTINGS_SYNC_UNCONFIRMED, "未确认", "Not confirmed") \
+    X(SETTINGS_SYNC_AUTOMATIC, "自动同步", "Automatic sync") \
+    X(SETTINGS_SYNC_NOW, "立即同步", "Sync now") \
+    X(SETTINGS_SYNC_HINT, "打开书籍时获取进度；阅读中和关闭时保存新进度（最多每 15 分钟唤醒一次 Wi-Fi）。", "Pulls progress when opening a book; saves changed progress while reading (Wi-Fi woken at most every 15 min) and when closing.") \
+    X(SETTINGS_SYNC_ACCOUNT, "账号", "Account") \
+    X(SETTINGS_SYNC_SERVER, "服务器", "Server") \
+    X(SETTINGS_SYNC_USERNAME, "用户名", "Username") \
+    X(SETTINGS_SYNC_PASSWORD, "密码", "Password") \
+    X(SETTINGS_SYNC_BOOKMARKS, "将书签发送到 CrossPoint Sync", "Send bookmarks to CrossPoint Sync") \
+    X(SETTINGS_SYNC_MATCH_BY, "书籍匹配方式", "Match books by") \
+    X(SETTINGS_SYNC_FILE_NAME, "文件名", "File name") \
+    X(SETTINGS_SYNC_FILE_CONTENT, "文件内容", "File content") \
+    X(SETTINGS_SYNC_TEST_CONNECTION, "测试连接", "Test connection") \
+    X(SETTINGS_SYNC_NOT_SET, "未设置", "Not set") \
+    X(SETTINGS_SYNC_SAVED, "已保存", "Saved") \
+    X(SETTINGS_SYNC_SAVE_FAILED, "无法保存。", "Could not save.") \
+    X(SETTINGS_SYNC_MATCH_NAME_HINT, "现在按文件名匹配。请在 KOReader 中也选择 Filename。", "Books now match by file name. Set KOReader to Filename too.") \
+    X(SETTINGS_SYNC_MATCH_CONTENT_HINT, "现在按文件内容匹配（KOReader 默认：Binary）。", "Books now match by file content (KOReader default: Binary).") \
+    X(SETTINGS_SYNC_SERVER_HINT, "示例：https://sync.koreader.rocks", "Example: https://sync.koreader.rocks") \
+    X(SETTINGS_SYNC_USERNAME_HINT, "您的 KOReader 同步用户名。", "Your KOReader sync username.") \
+    X(SETTINGS_SYNC_PASSWORD_HINT, "与 KOReader 一样，仅保存密码的 MD5 哈希值。", "Only the password MD5 hash is stored, as in KOReader.") \
+    X(SETTINGS_SYNC_SHOW, "显示", "Show") \
+    X(SETTINGS_SYNC_HIDE, "隐藏", "Hide") \
+    X(SETTINGS_SYNC_SAVE, "保存", "Save") \
+    X(SETTINGS_SYNC_NEED_ACCOUNT, "请输入服务器、用户名和密码。", "Enter server, username and password first.") \
+    X(SETTINGS_SYNC_ENABLED, "同步已开启。", "Sync enabled.") \
+    X(SETTINGS_SYNC_DISABLED, "同步已关闭。", "Sync disabled.") \
+    X(SETTINGS_SYNC_BOOKMARKS_REMOTE, "书签和页面开头的文字将随阅读位置发送到 CrossPoint Sync。", "Bookmarks go to CrossPoint Sync with the reading position, with the first words of the page.") \
+    X(SETTINGS_SYNC_BOOKMARKS_LOCAL, "书签仅保存在本机。", "Bookmarks stay on this reader.") \
+    X(SETTINGS_SYNC_VERIFIED, "已连接，账号验证成功。", "Connected. Account verified.") \
+    X(SETTINGS_SYNC_AUTH_FAILED_FMT, "用户名或密码错误（HTTP %d）。", "Invalid username or password (HTTP %d).") \
+    X(SETTINGS_SYNC_UNREACHABLE, "无法连接，请检查 Wi-Fi 和服务器地址。", "Cannot connect. Check Wi-Fi and server address.") \
+    X(SETTINGS_SYNC_HTTP_ERROR_FMT, "服务器返回 HTTP %d。", "Server returned HTTP %d.") \
+    X(SETTINGS_SYNC_CHECKING, "正在检查…", "Checking...") \
+    X(SETTINGS_SYNC_SETUP_FIRST, "请先开启同步并设置账号。", "Enable sync and set up your account first.") \
+    X(SETTINGS_SYNC_OPEN_BOOK, "请先打开书籍以读取进度。", "Open your book first to load its reading position.") \
+    X(SETTINGS_SYNC_CHECK_REMOTE, "正在检查远程进度…", "Checking remote progress...") \
+    X(SETTINGS_SYNC_PULL_FAILED, "无法检查远程进度，未上传任何内容。", "Could not check remote progress. Nothing uploaded.") \
+    X(SETTINGS_SYNC_REMOTE_AHEAD, "远程进度更靠后。打开书籍继续阅读。", "Remote position is ahead. Open the book to resume it.") \
+    X(SETTINGS_SYNC_MATCHES, "阅读进度已一致。", "Progress already matches.") \
+    X(SETTINGS_SYNC_UPLOADED, "阅读进度已上传。", "Reading progress uploaded.") \
+    X(SETTINGS_SYNC_UPLOAD_FAILED, "上传失败，请重试。", "Upload failed. Try again.") \
+    X(SETTINGS_SYNC_BUSY, "同步正在进行或已关闭。", "Sync is busy or disabled.") \
+    X(SETTINGS_SYNC_START_FAILED, "无法启动同步。", "Sync could not start.") \
+    X(SETTINGS_SYNC_ACCOUNT_HINT, "在 KOReader 中免费注册同步账号（工具 → 进度同步 → 注册），然后在此输入同一账号。进度以百分比匹配，可能相差几行。请在所有设备上使用同一种匹配方式：文件内容对应 Binary，文件名对应 Filename。", "Create a free KOReader account (Tools → Progress sync → Register), then enter the same credentials here. Position matches by percentage, so KOReader may differ by a few lines. Match books by must be the same on every device: File content = KOReader Binary, File name = KOReader Filename.") \
     X(WORKBUDDY_TITLE, "WorkBuddy", "WorkBuddy")
 
 // 构建时导出，网页及协议文案不进入固件运行时语言指针表。
@@ -1919,17 +2227,12 @@ static const char* const kLangEn[kLangStringCount] = {
 const char* LangCode = LANG_DEFAULT_CODE;
 
 const char* LangBookHomeLabel(bool /*chinese*/) {
-    const size_t index = static_cast<size_t>(LangStringId::BOOK_TOC_HOME);
-    return kLangEn[index];
+    return LangString_BOOK_TOC_HOME;
 }
 
 #define LANG_DECL(name, zh, en) const char* LangString_##name = "";
 LANG_STRING_LIST(LANG_DECL)
 #undef LANG_DECL
-
-static const char* LangNormalizeCode(const char* /*code*/) {
-    return "en-US";
-}
 
 static const char** const kLangTargets[] = {
 #define LANG_TARGET(name, zh, en) &LangString_##name,
@@ -1938,6 +2241,67 @@ static const char** const kLangTargets[] = {
 };
 
 static_assert(sizeof(kLangTargets) / sizeof(kLangTargets[0]) == sizeof(kLangEn) / sizeof(kLangEn[0]));
+
+struct LangLocaleEntry {
+    LangStringId id;
+    const char* text;
+};
+
+static constexpr LangLocaleEntry kLangPl[] = {
+#include "locales/pl-PL.inc"
+};
+
+static constexpr LangLocaleEntry kLangFr[] = {
+#include "locales/fr-FR.inc"
+};
+
+static constexpr LangLocaleEntry kLangDe[] = {
+#include "locales/de-DE.inc"
+};
+
+static constexpr LangLocaleEntry kLangEs[] = {
+#include "locales/es-ES.inc"
+};
+
+static constexpr LangLocaleEntry kLangIt[] = {
+#include "locales/it-IT.inc"
+};
+
+struct LangLocale {
+    LangLanguageChoice choice;
+    const LangLocaleEntry* entries;
+    size_t entry_count;
+};
+
+static constexpr LangLocale kLangLocales[] = {
+    {{"en-US", "English"}, nullptr, 0},
+    {{"pl-PL", "Polski"}, kLangPl, sizeof(kLangPl) / sizeof(kLangPl[0])},
+    {{"fr-FR", "Français"}, kLangFr, sizeof(kLangFr) / sizeof(kLangFr[0])},
+    {{"de-DE", "Deutsch"}, kLangDe, sizeof(kLangDe) / sizeof(kLangDe[0])},
+    {{"es-ES", "Español"}, kLangEs, sizeof(kLangEs) / sizeof(kLangEs[0])},
+    {{"it-IT", "Italiano"}, kLangIt, sizeof(kLangIt) / sizeof(kLangIt[0])},
+};
+
+static const LangLocale& LangFindLocale(const char* code) {
+    if (code != nullptr) {
+        for (const auto& locale : kLangLocales) {
+            if (std::strcmp(code, locale.choice.code) == 0) {
+                return locale;
+            }
+        }
+    }
+    return kLangLocales[0];
+}
+
+const LangLanguageChoice* LangLanguageAt(size_t index) {
+    return index < sizeof(kLangLocales) / sizeof(kLangLocales[0]) ? &kLangLocales[index].choice : nullptr;
+}
+
+const char* LangCurrentName() {
+    return LangFindLocale(LangCurrent()).choice.name;
+}
+
+static uint32_t s_language_revision = 0;
 
 static void LangApplyLiterals(const char* const* literals) {
     for (size_t i = 0; i < sizeof(kLangTargets) / sizeof(kLangTargets[0]); ++i) {
@@ -1983,11 +2347,26 @@ const char* LangCurrent() {
     return LangCode;
 }
 
+uint32_t LangRevision() {
+    return s_language_revision;
+}
+
 bool LangSetLanguage(const char* code, bool persist) {
-    const char* normalized = LangNormalizeCode(code);
+    const auto& locale = LangFindLocale(code);
+    const char* normalized = locale.choice.code;
     const bool changed = (LangCode == nullptr) || (std::strcmp(LangCode, normalized) != 0);
     LangApplyLiterals(kLangEn);
+    for (size_t i = 0; i < locale.entry_count; ++i) {
+        const auto& entry = locale.entries[i];
+        const size_t index = static_cast<size_t>(entry.id);
+        if (index < kLangStringCount && entry.text != nullptr && entry.text[0] != '\0') {
+            *kLangTargets[index] = entry.text;
+        }
+    }
     LangCode = normalized;
+    if (changed) {
+        ++s_language_revision;
+    }
     if (persist) {
         std::lock_guard<std::mutex> lock(s_language_persist_mutex);
         s_pending_language = normalized;
@@ -2005,11 +2384,7 @@ bool LangSetLanguage(const char* code, bool persist) {
 void LangInitFromNvs() {
     Settings settings("ui", false);
     const std::string saved = settings.GetString("language", "");
-    if (saved.empty()) {
-        LangSetLanguage(LANG_DEFAULT_CODE, false);
-    } else {
-        LangSetLanguage(saved.c_str(), saved != "en-US");
-    }
+    LangSetLanguage(saved.c_str(), false);
 }
 
 struct LangStaticInit {

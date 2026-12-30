@@ -175,10 +175,10 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     if (!board.IsNetworkReady()) {
         if (!still_needed || !may_connect) { result.status=FirmwareCheckStatus::Deferred; return result; }
         if (NetworkSettingsCurrentType()!=NetworkType::WIFI || board.IsWifiConfigMode()) {
-            result.notes="Connect to Wi-Fi before checking for updates."; return result;
+            result.status_text=&LangString_SETTINGS_UPDATE_WIFI_REQUIRED; return result;
         }
         if (SsidManager::GetInstance().GetSsidList().empty()) {
-            result.notes="No saved Wi-Fi. Add a network in Settings > Connections > Wi-Fi, then retry."; return result;
+            result.status_text=&LangString_SETTINGS_UPDATE_NO_SAVED_WIFI; return result;
         }
         const int64_t close_deadline=esp_timer_get_time()+3000000;
         while (!WifiSetupIsClosed() && !cancelled() && esp_timer_get_time()<close_deadline)
@@ -186,13 +186,13 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         wifi_mode_t mode=WIFI_MODE_NULL;
         if (!WifiSetupIsClosed() || NetworkSwitchBusy(NetworkWifiGetSwitchState()) ||
             (esp_wifi_get_mode(&mode)==ESP_OK && (mode & WIFI_MODE_AP)!=0)) {
-            result.notes="Wi-Fi is busy. Close file transfer or network setup and retry."; return result;
+            result.status_text=&LangString_SETTINGS_UPDATE_WIFI_BUSY; return result;
         }
         if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
         auto& wifi=WifiStation::GetInstance();
         if (!wifi.IsUserEnabled()) {
             if (!Display::WaitPanelIdle(2000) || wifi.SetUserEnabled(true)!=ESP_OK) {
-                result.notes="Could not enable Wi-Fi. Please retry."; return result;
+                result.status_text=&LangString_SETTINGS_UPDATE_WIFI_ENABLE_FAILED; return result;
             }
         }
         const int64_t deadline=esp_timer_get_time()+20000000;
@@ -203,7 +203,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         }
         if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
         if (!board.IsNetworkReady()) {
-            result.notes="Could not connect to a saved Wi-Fi network. Check Wi-Fi settings and retry."; return result;
+            result.status_text=&LangString_SETTINGS_UPDATE_WIFI_CONNECT_FAILED; return result;
         }
     }
     if (cancelled()) { result.status=FirmwareCheckStatus::Deferred; return result; }
@@ -232,7 +232,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     std::string body;
     if(status!=200 || declared>kMetadataLimit){
         http->Close();
-        result.notes=status==403 || status==429?"Update service is rate limited. Try again later.":"Update service unavailable or response too large.";
+        result.status_text=status==403 || status==429?&LangString_SETTINGS_UPDATE_RATE_LIMITED:&LangString_SETTINGS_UPDATE_SERVICE_ERROR;
         return result;
     }
     body.reserve(declared ? declared : 4096);
@@ -241,14 +241,14 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
         if(cancelled() || esp_timer_get_time()>=http_deadline){
             http->Close();
             if(cancelled())result.status=FirmwareCheckStatus::Deferred;
-            else result.notes="Update check timed out. Try again.";
+            else result.status_text=&LangString_SETTINGS_UPDATE_CHECK_TIMEOUT;
             return result;
         }
         const int n=http->Read(chunk,sizeof(chunk));
         if(n<0 || static_cast<size_t>(n)>sizeof(chunk) ||
            static_cast<size_t>(n)>kMetadataLimit-body.size()){
             http->Close();
-            result.notes="Incomplete or oversized update response. Try again.";
+            result.status_text=&LangString_SETTINGS_UPDATE_RESPONSE_INVALID;
             return result;
         }
         if(!n)break;
@@ -257,7 +257,7 @@ FirmwareCheckResult FirmwareUpdate::QueryVersion(const std::function<bool()>& st
     http->Close();
     http.reset();
     if(declared && body.size()!=declared){
-        result.notes="Incomplete update response. Try again.";
+        result.status_text=&LangString_SETTINGS_UPDATE_RESPONSE_INVALID;
         return result;
     }
     if (cancelled()) {

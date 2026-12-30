@@ -73,8 +73,8 @@ assert "kEpdLevelL8[EpdDitherLevel(value, static_cast<unsigned>(lx + left)," in 
 assert 'kImageDitherKey = "img_dither"' in prefs
 getter = prefs.split("inline bool MonoleafImageDither() {", 1)[1].split("\n}\n", 1)[0]
 assert re.search(r"kImageDitherKey,\s*1\)", getter), getter
-assert 'SettingsCreateToggle(images,"Smooth image tones",DisplayImageDither)' in settings
+assert 'SettingsCreateToggle(images,LangString_SETTINGS_SMOOTH_IMAGES,DisplayImageDither)' in settings
 assert "lv_obj_set_state(tones,LV_STATE_CHECKED,MonoleafImageDither());" in settings
-assert "Smooth image tones keeps the detail of dark pictures." in settings
+assert "LangString_SETTINGS_DISPLAY_HINT" in settings
 
 print("PASS image dithering: matrix reproducible and even; " + "; ".join(reports))
