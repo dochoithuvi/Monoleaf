@@ -570,7 +570,7 @@ Host tests only. To check on a device:
 - Transfer, for the hotspot and for the home network: open the page with Wi-Fi off and switch it on with the button, and with the tile; switch it off and on during a transfer; leave the page and look for Wi-Fi to go off after 30 seconds. Five minutes without a touch while a 50 MB file is sent. The router restarted during a transfer, and the same address afterwards.
 - Word spacing at -4, 0, 8 and 24: a Vietnamese and an English book, justified and left-aligned, with and without hyphenation, a title in the middle, word hints, a word held for the dictionary; the place in the book before and after a change; the restart of the reader; a backup of the settings and back.
 
-## 1.9.2 speed trial (on 1.9.1): from the tap to the picture in 1 s
+## 1.9.2 — from the tap to the picture in 1 s
 
 From a 1.9.0 device log: 40 of 93 operations took over 1 s, 0.69 s of each being the panel. Waveforms, voltages, refresh rules, letters and pictures are unchanged. Host tests only; nothing here was measured on a device.
 
@@ -584,7 +584,7 @@ What changed, and the line of the log that shows it:
 - Swedish can be chosen for the hyphenation of a TXT file or a book with another language in it, when its patterns are on the card. They are not built in: their licence (LPPL) is not one of those the firmware has patterns under. A language without a file no longer takes a place from one that is there.
 - Settings pages: the texts are measured less often while a page is made (`built_ms`, `letters=`).
 
-On a device, same book, fonts and card, a log of 1.9.1 and one of the trial:
+On a device, same book, fonts and card, a log of 1.9.1 and one of 1.9.2:
 
 - Aa > Fonts: ten steps of the size 3 s apart, ten fonts 3 s apart, then ten quick steps. The size and font shown at the end are the ones chosen last, page and text agree, no old rows above or behind the sheet after it is closed.
 - − and + at both ends of the range: the thin frame of the button that cannot go on. Weight, line spacing and margins as well.
