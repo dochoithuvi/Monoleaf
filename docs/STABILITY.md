@@ -553,3 +553,19 @@ The goal is one second from the tap to the picture. The panel takes about 690 ms
 - *Not explained:* in two openings the kept page belonged to another place. The log now says why a page was not kept (`operation=keep result=skipped reason=`).
 
 To record, against the table above: Settings and each of its pages, once at once and once by tapping about three seconds after the page appeared; the Library within two seconds after a wake; the Aa tabs; a book opened again after leaving it shortly after a wake; the scroll bars of Settings, of long lists and of the contents list; the `epd ... scan= feed=` line of `MlPerf` (feed: both cores added up, before this build unknown); page turns and ghosting as before.
+
+## After 1.9.0 (trial) — Wi-Fi on the transfer page, and word spacing
+
+**Reported on 1.9.0:** "The wifi keeps turning off even when I'm in the transfer via wifi option."
+
+- *Seen in the log and in the code:* the page looked at the Wi-Fi switch once, when a tab was opened. With Wi-Fi off it asked for no transfer, and Wi-Fi that was switched on afterwards had nothing to stay on for: it went off after the usual 30 seconds. The page now follows the switch while it is open. It says that Wi-Fi is off, has a button to switch it on, and starts the transfer once it is on. Switched off during a transfer, the page takes its code away, and starts again when Wi-Fi is back.
+- *Seen in the code, not known to be part of the report:* a transfer over the home network has a connection of its own, for which the usual one is stopped. The status bar and the tile in quick settings said "Offline" with a crossed-out sign during a good transfer. They say "Transfer" now. A tap on the tile still ends it.
+- *Seen in the code, not known to be part of the report:* that connection was never joined again when the network went away for a moment. It is now, once every 6 seconds for 3 minutes. A file that was on its way has to be sent again.
+- The 30 seconds after which Wi-Fi goes off on other pages are unchanged. The log has `operation=transfer_wifi`, `operation=wifi_tile` and `operation=rejoin`.
+
+**Word spacing** is new under Aa > More settings > Spacing, from -4 to 24 pixels, 0 at first. It changes the space and the no-break space only, on top of the letter spacing, and never takes more than a third of a space away. Lines are broken, measured and drawn with the same step. At 0 the pages are those of 1.9.0, and layouts that were kept stay valid. Vertical text does not have it. In justified text the spaces are widened to fill the line in any case; there the setting decides how many words a line gets.
+
+Host tests only. To check on a device:
+
+- Transfer, for the hotspot and for the home network: open the page with Wi-Fi off and switch it on with the button, and with the tile; switch it off and on during a transfer; leave the page and look for Wi-Fi to go off after 30 seconds. Five minutes without a touch while a 50 MB file is sent. The router restarted during a transfer, and the same address afterwards.
+- Word spacing at -4, 0, 8 and 24: a Vietnamese and an English book, justified and left-aligned, with and without hyphenation, a title in the middle, word hints, a word held for the dictionary; the place in the book before and after a change; the restart of the reader; a backup of the settings and back.

@@ -6,6 +6,7 @@
 #include "boards/common/board/board.h"
 #include "boards/common/board/dual_network_board.h"
 #include "business/network/network_settings.h"
+#include "business/network/wifi_transfer_link.h"
 #include "ui/common/drawing/rendering/monoleaf_network_view.h"
 
 namespace monoleaf_network {
@@ -41,6 +42,9 @@ inline View ReadView() {
             in.connecting=wifi.IsLinkInProgress();
             in.scanning=in.connecting && wifi.IsScanning();
         }
+        const auto link=WifiTransferLinkState();
+        in.transfer=link==WifiTransferLink::Online;
+        in.connecting=in.connecting || link==WifiTransferLink::Rejoining;
     }
     return Resolve(in);
 }

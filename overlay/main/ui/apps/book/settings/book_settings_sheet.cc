@@ -1758,13 +1758,18 @@ static void BuildSheetSettings(lv_obj_t* body) {
     } else if (page == kSettingsSpacing) {
         const int row_height = SettingsRowHeight();
         const int column =
-            SettingsColumn(body, {LangString_BOOK_PARA_GAP_TITLE, LangString_BOOK_LETTER_GAP, "Margin of one side",
-                                  LangString_BOOK_INDENT});
+            SettingsColumn(body, {LangString_BOOK_PARA_GAP_TITLE, LangString_BOOK_LETTER_GAP, "Word spacing",
+                                  "Margin of one side", LangString_BOOK_INDENT});
         AddNumericRow(body, LangString_BOOK_PARA_GAP_TITLE, static_cast<int>(BookTextOption::ParaGap),
                       TextValue(BookTextOption::ParaGap), BOARD_READER_PARA_GAP_MIN, BOARD_READER_PARA_GAP_MAX, 2, true,
                       column, row_height);
         AddNumericRow(body, LangString_BOOK_LETTER_GAP, static_cast<int>(BookTextOption::LetterGap),
                       TextValue(BookTextOption::LetterGap), -2, 12, 1, true, column, row_height);
+        if (!BookReaderPrefsWritingMode()) {  // a column of vertical text has no word spaces to widen
+            AddNumericRow(body, "Word spacing", static_cast<int>(BookTextOption::WordGap),
+                          TextValue(BookTextOption::WordGap), kReaderWordGapMin, kReaderWordGapMax, 1, true, column,
+                          row_height);
+        }
         const char* sides[] = {LangString_BOOK_MARGIN_TOP, LangString_BOOK_MARGIN_BOTTOM, LangString_BOOK_MARGIN_LEFT,
                                LangString_BOOK_MARGIN_RIGHT};
         const int options[] = {

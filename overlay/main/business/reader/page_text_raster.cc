@@ -270,7 +270,7 @@ struct LetterSpot {
 // they are drawn, and their places are kept as well.
 static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int line_top, const char* utf8, bool faux_bold,
                          int* out_end_x, bool vertical, bool antialias, int* out_ink_bottom,
-                         const TextLineSpacing& spacing, int letter_gap,
+                         const TextLineSpacing& spacing, const TextGaps& gaps,
                          int weight, const std::atomic<bool>* cancelled,
                          const std::vector<TextStyleRun>* styles = nullptr,
                          std::vector<LetterSpot>* spots = nullptr, std::vector<LetterSpot>* drawn = nullptr) {
@@ -339,11 +339,11 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
             }
             above_top = INT32_MAX;
             if (track_spacing) {
-                ObserveTextGlyph(spacing_state, font, cp, gdsc, false, letter_gap);
+                ObserveTextGlyph(spacing_state, font, cp, gdsc, false, gaps);
             }
-            const int step = TextAdvanceWithGap(vertical ? VerticalAdvance(cp, font->line_height, 1)
-                                                         : std::max(1, static_cast<int>(lv_font_get_glyph_width(font, cp, 0))),
-                                                letter_gap);
+            const int step =
+                vertical ? TextAdvanceWithGap(VerticalAdvance(cp, font->line_height, 1), gaps.letter)
+                         : TextStep(std::max(1, static_cast<int>(lv_font_get_glyph_width(font, cp, 0))), cp, gaps);
             if (places) {
                 const int left_x = pen_x + spacing.Offset(spacing_state.slots, spacing_state.capacity);
                 places->push_back({at, at + n, cp, left_x, left_x + step});
@@ -353,7 +353,7 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         }
         const bool mark = !vertical && TextZeroAdvanceMark(cp, gdsc.adv_w);
         if (track_spacing) {
-            ObserveTextGlyph(spacing_state, font, cp, gdsc, true, letter_gap);
+            ObserveTextGlyph(spacing_state, font, cp, gdsc, true, gaps);
         }
         const int shift =
             vertical ? spacing.Offset(vertical_slot) : spacing.Offset(spacing_state.slots, spacing_state.capacity);
@@ -461,10 +461,10 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         }
         above_top = INT32_MAX;
         mark_x = pen_x + TextGlyphAdvance(gdsc);
-        const int step = TextAdvanceWithGap(
-            vertical ? VerticalAdvance(cp, font->line_height, std::max(1, static_cast<int>(gdsc.adv_w)))
-                     : TextGlyphAdvance(gdsc),
-            letter_gap);
+        const int step =
+            vertical ? TextAdvanceWithGap(
+                           VerticalAdvance(cp, font->line_height, std::max(1, static_cast<int>(gdsc.adv_w))), gaps.letter)
+                     : TextStep(TextGlyphAdvance(gdsc), cp, gaps);
         if (places) {
             places->push_back({at, at + n, cp, pen_x + shift, pen_x + shift + step});
         }
@@ -581,7 +581,8 @@ static TextRowPlace PlaceTextRow(const TextRow& row, const std::string& text, co
     const bool indent = item.para_indent && !item.chapter_title;
     TextRowPlace place;
     place.spacing = MakeTextLineSpacing(font, text, page_w - (indent ? indent_px : 0),
-                                        style.justify && item.justify && !item.chapter_title, false, style.letter_gap);
+                                        style.justify && item.justify && !item.chapter_title, false,
+                                        TextGaps(style.letter_gap, style.word_gap));
     if (item.chapter_title || item.centered) {
         place.x = place.spacing.width < page_w ? (page_w - place.spacing.width) / 2 : 0;
     } else if (indent) {
@@ -866,7 +867,8 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
         int ink_bottom = -1;
         const bool underline = !item.chapter_title && (underline_mode == 1 || underline_mode == 2);
         if (!DrawUtf8Line(out, font, place.x, row.line_y, text.c_str(), item.chapter_title, underline ? &end_x : nullptr,
-                          false, antialias, underline ? &ink_bottom : nullptr, place.spacing, style.letter_gap,
+                          false, antialias, underline ? &ink_bottom : nullptr, place.spacing,
+                          TextGaps(style.letter_gap, style.word_gap),
                           style.weight, cancelled, row.part ? nullptr : &item.styles, nullptr,
                           with_hints ? &letters : nullptr)) {
             return false;
@@ -981,7 +983,7 @@ bool TextWordAt(const Page& page, const lv_font_t* font, int spacing_percent, lv
         const auto place = PlaceTextRow(row, text, font, page_w, indent_px, style);
         RasterImage none;
         return DrawUtf8Line(none, font, place.x, row.line_y, text.c_str(), false, nullptr, false, false, nullptr,
-                            place.spacing, style.letter_gap, 0, nullptr, nullptr, &spots) && !spots.empty();
+                            place.spacing, TextGaps(style.letter_gap, style.word_gap), 0, nullptr, nullptr, &spots) && !spots.empty();
     };
     const auto mark = [&](const TextRow& row, const std::vector<LetterSpot>& spots, size_t first, size_t last) {
         out.lines.push_back({std::max(0, spots[first].x0), std::min(page_w, spots[last].x1),

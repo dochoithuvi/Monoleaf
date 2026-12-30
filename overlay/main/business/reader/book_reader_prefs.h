@@ -376,6 +376,7 @@ enum class BookTextOption {
     Weight,           // Monoleaf: thickness of the letters, 0..kReaderWeightMax
     Hints,            // Monoleaf: short meanings above rare words, 0 (off)..ml_hints::kMostHints
     HintLanguage,     // Monoleaf: of these meanings, 0 English, 1 Vietnamese, 2 Spanish
+    WordGap,          // Monoleaf: pixels added to a space between words, kReaderWordGapMin..kReaderWordGapMax
     Count,            // 参数数量
 };
 

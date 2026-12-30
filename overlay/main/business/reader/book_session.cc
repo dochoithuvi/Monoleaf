@@ -1498,7 +1498,7 @@ lv_coord_t BookSession::LayoutGlyphWidth(uint32_t cp) const {
             TextZeroAdvanceMark(cp, static_cast<int>(lv_font_get_glyph_width(font_, cp, 0)))) {
             return 0;
         }
-        return TextAdvanceWithGap(GlyphWidth(font_, cp), text_style_.letter_gap);
+        return TextStep(GlyphWidth(font_, cp), cp, TextGaps(text_style_.letter_gap, text_style_.word_gap));
     }
     const int space_width = IsTxtParaIndentWs(cp) && cp != 0x3000u ? GlyphWidth(font_, cp) : 0;
     return TextAdvanceWithGap(VerticalAdvance(cp, LayoutLineHeight(), space_width), text_style_.letter_gap);
@@ -1563,6 +1563,11 @@ uint32_t BookSession::FontFingerprint() const {
             h = h * 131u + static_cast<uint8_t>(hyph.code[1]);
             h = h * 131u + static_cast<uint32_t>(hyph.size);
         }
+    }
+    if (!vertical_writing_ && text_style_.word_gap != 0) {
+        // Monoleaf: word spacing. Without it the value stays what it was, and with it every kept layout.
+        h = h * 131u + 0x57475031u;
+        h = h * 131u + static_cast<uint32_t>(text_style_.word_gap);
     }
     if (const int room = HintRoom()) {
         h = h * 131u + 0x484E5431u;  // Monoleaf: word hints
@@ -3434,9 +3439,11 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     };
     const auto observe = [&](TextSpacingState& state, uint32_t letter) {
         if (const auto* known = letters ? letters->Get(glyph_font_, letter, step_of) : nullptr) {
-            ObserveTextGlyph(state, glyph_font_, letter, known->glyph, true, text_style_.letter_gap);
+            ObserveTextGlyph(state, glyph_font_, letter, known->glyph, true,
+                             TextGaps(text_style_.letter_gap, text_style_.word_gap));
         } else {
-            ObserveTextGlyph(state, glyph_font_, letter, text_style_.letter_gap);
+            ObserveTextGlyph(state, glyph_font_, letter,
+                             TextGaps(text_style_.letter_gap, text_style_.word_gap));
         }
     };
     auto flush_line = [&](bool title, bool justify = false, bool hyphenated = false) {
@@ -4735,7 +4742,8 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
         }
         TextSpacingState candidate_spacing = spacing;
         if (!vertical_writing_ && line_w + cw > viewport_w_) {
-            ObserveTextGlyph(candidate_spacing, glyph_font_, cp, text_style_.letter_gap);
+            ObserveTextGlyph(candidate_spacing, glyph_font_, cp,
+                             TextGaps(text_style_.letter_gap, text_style_.word_gap));
         }
         VerticalBreakState candidate = breaks;
         candidate.Observe(cp, goff, line.size(), !vertical_writing_);
@@ -4771,7 +4779,8 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
             }
         }
         if (!vertical_writing_) {
-            ObserveTextGlyph(spacing, glyph_font_, cp, text_style_.letter_gap);
+            ObserveTextGlyph(spacing, glyph_font_, cp,
+                             TextGaps(text_style_.letter_gap, text_style_.word_gap));
         }
         breaks.Observe(cp, goff, line.size(), !vertical_writing_);
         if (!append_cp(cp)) {

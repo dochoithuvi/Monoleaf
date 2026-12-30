@@ -100,8 +100,8 @@ static constexpr int kTextOptionCount = static_cast<int>(BookTextOption::Count);
 static constexpr const char* kTextKeys[] = {"para_px",       "letter_px",   "line_px",     "margin_px",
                                             "indent_ch",     "ul_offset",   "aa_strength", "margin_top",
                                             "margin_bottom", "margin_left", "margin_right", "text_weight",
-                                            "word_hints",    "hint_language"};
-static constexpr int kTextDefaults[] = {-1, 0, -1, -1, 2, 0, BOARD_READER_AA_STRENGTH_DEFAULT, -1, -1, -1, -1, 0, 0, 0};
+                                            "word_hints",    "hint_language", "word_px"};
+static constexpr int kTextDefaults[] = {-1, 0, -1, -1, 2, 0, BOARD_READER_AA_STRENGTH_DEFAULT, -1, -1, -1, -1, 0, 0, 0, 0};
 static constexpr int kTextMin[] = {BOARD_READER_PARA_GAP_MIN,
                                    -2,
                                    BOARD_READER_LINE_GAP_MIN,
@@ -115,7 +115,8 @@ static constexpr int kTextMin[] = {BOARD_READER_PARA_GAP_MIN,
                                    BOARD_READER_MARGIN_MIN,
                                    0,
                                    0,
-                                   0};
+                                   0,
+                                   kReaderWordGapMin};
 static constexpr int kTextMax[] = {BOARD_READER_PARA_GAP_MAX,
                                    12,
                                    BOARD_READER_LINE_GAP_MAX,
@@ -129,8 +130,9 @@ static constexpr int kTextMax[] = {BOARD_READER_PARA_GAP_MAX,
                                    BOARD_READER_MARGIN_MAX,
                                    kReaderWeightMax,
                                    ml_hints::kMostHints,
-                                   ml_hints::kLists - 1};
-static int s_text_values[kTextOptionCount] = {-1, 0, -1, -1, 2, 0, BOARD_READER_AA_STRENGTH_DEFAULT, -1, -1, -1, -1, 0, 0, 0};
+                                   ml_hints::kLists - 1,
+                                   kReaderWordGapMax};
+static int s_text_values[kTextOptionCount] = {-1, 0, -1, -1, 2, 0, BOARD_READER_AA_STRENGTH_DEFAULT, -1, -1, -1, -1, 0, 0, 0, 0};
 static_assert(sizeof(kTextKeys) / sizeof(kTextKeys[0]) == kTextOptionCount &&
               sizeof(kTextMax) / sizeof(kTextMax[0]) == kTextOptionCount &&
               sizeof(kTextMin) / sizeof(kTextMin[0]) == kTextOptionCount);
@@ -1118,6 +1120,7 @@ TextStyle BookReaderPrefsTextStyle() {
     style.justify = s_text_align == kBookReaderTextAlignJustify;
     style.line_gap = s_text_values[2];
     style.letter_gap = s_text_values[1];
+    style.word_gap = s_text_values[static_cast<int>(BookTextOption::WordGap)];
     style.indent_chars = s_text_values[4];
     style.underline_offset = s_text_values[5];
     style.aa_strength = s_text_values[6];

@@ -92,7 +92,7 @@ static bool ProbeTxtParagraph(BookSessionTxtByteStream&, uint32_t, std::string&,
 static bool SplitChapterHeading(const std::string&, std::string&, std::string&) { return false; }
 static std::string FormatChapterHeadingDisplay(const std::string& s) { return s; }
 static int ReaderParagraphGap(int gap, bool) { return gap; }
-struct Style { bool hyphenation = false; int letter_gap = 0; bool inline_images = true; bool justify = true; };
+struct Style { bool hyphenation = false; int letter_gap = 0; int word_gap = 0; bool inline_images = true; bool justify = true; };
 
 static bool Glyph(const lv_font_t*, lv_font_glyph_dsc_t* d, uint32_t cp) {
     d->adv_w = 10;
@@ -143,7 +143,8 @@ struct Reader {
     bool live_preview_next_at_para_start_ = false, live_preview_has_next_ = false;
 
     lv_coord_t LayoutGlyphWidth(uint32_t cp) const {
-        return glyph_font_ == &kFont ? 10 : TextGlyphAdvance(Shape(glyph_font_, cp)) + text_style_.letter_gap;
+        return glyph_font_ == &kFont ? 10 : TextStep(TextGlyphAdvance(Shape(glyph_font_, cp)), cp,
+                                                    {text_style_.letter_gap, text_style_.word_gap});
     }
     lv_coord_t LayoutIndentWidth() const { return indent; }
     lv_coord_t LayoutLineHeight() const { return 24; }
@@ -451,6 +452,48 @@ int main() {
         const auto two = r.Epub({{line}});
         assert(two.size() == 2 && two[0].text == "you two always sense each" && two[1].text == "other?”");
     }
+    // Word spacing: laid out and measured with the same steps, no line is wider than the page and no text is lost.
+    // Without it every step is the one it was before the setting existed.
+    size_t base_lines = 0, wide_lines = 0, close_lines = 0;
+    for (const auto& real : kRealFonts) {
+        r.glyph_font_ = &real.font;
+        for (const auto& letter : real.letters) {
+            for (int gap : {-2, 0, 5}) {
+                assert(TextStep(letter.adv, letter.cp, gap) == TextAdvanceWithGap(letter.adv, gap));
+                const int more = letter.cp == ' ' || letter.cp == 0xA0 ? 9 : 0;
+                assert(TextStep(letter.adv, letter.cp, {gap, 9}) == std::max(1, letter.adv + gap + more));
+            }
+        }
+        for (int word_gap : {0, -4, 3, 12, 24}) {
+            r.text_style_.word_gap = word_gap;
+            for (const auto& text : book) {
+                for (int width = 8 * real.size; width <= 640; width += 7) {
+                    r.viewport_w_ = width;
+                    const auto epub = r.Epub({{text}});
+                    std::string joined;
+                    for (const auto& item : epub) {
+                        joined += item.text;
+                        for (bool justify : {false, true}) {
+                            const auto spacing = MakeTextLineSpacing(&real.font, item.text, width, justify, false, {0, word_gap});
+                            if (spacing.width > width) {
+                                std::cerr << real.name << " " << real.size << " word gap " << word_gap << " at " << width
+                                          << ": " << item.text << "\n";
+                                std::abort();
+                            }
+                        }
+                    }
+                    assert(Squeeze(joined) == Squeeze(text));
+                    Same(epub, r.Txt(text, false, 1 << 20));
+                    (word_gap == 0 ? base_lines : word_gap == 24 ? wide_lines : word_gap < 0 ? close_lines : lines_seen) += epub.size();
+                }
+            }
+        }
+        r.text_style_.word_gap = 0;
+    }
+    assert(close_lines < base_lines && base_lines < wide_lines);
+    assert(TextStep(9, ' ', {0, -4}) == 6 && TextStep(30, ' ', {0, -4}) == 26);  // never more than a third
+    assert(TextStep(9, 0x202F, {0, 20}) == 9 && TextStep(9, 0x3000, {0, 20}) == 9 && TextStep(9, 0xA0, {0, 20}) == 29);
+    std::cout << "word spacing: lines " << close_lines << " closer, " << base_lines << " as before, " << wide_lines << " wider\n";
     std::cout << "lines tightened for their last mark " << tightened << "\n";
     assert(tightened > 500);
 #endif

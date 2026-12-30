@@ -3,10 +3,11 @@
 // Presentation-only state. A saved radio preference is not a connection;
 // an active SoftAP is not an Internet connection. Compact, allocation-free.
 namespace monoleaf_network {
-enum class Phase { Unknown, Off, Paused, Offline, Scanning, Connecting, Online, Hotspot, Enabling, Disabling };
+enum class Phase { Unknown, Off, Paused, Offline, Scanning, Connecting, Online, Hotspot, Transfer, Enabling, Disabling };
 enum class Indicator { Plane, WifiOff, WifiWeak, WifiFair, Wifi, Hotspot, Busy, CellOff, CellWeak, CellFair, CellGood, CellStrong };
 struct Inputs {
     bool cellular=false, enabled=false, enabling=false, disabling=false, failed=false;
+    bool transfer=false; // the home-network transfer page can be reached; not an Internet connection for the rest
     bool hotspot=false, paused=false, connected=false, scanning=false, connecting=false;
     int signal=-128;
 };
@@ -27,6 +28,8 @@ inline View Resolve(const Inputs& in) {
         v.phase=Phase::Hotspot; v.indicator=Indicator::Hotspot;
     } else if(!in.enabled) {
         v.phase=Phase::Off; v.indicator=Indicator::Plane;
+    } else if(!in.cellular && in.transfer) {
+        v.phase=Phase::Transfer; v.indicator=Indicator::Wifi;
     } else if(in.paused) {
         v.phase=Phase::Paused; v.indicator=offline;
     } else if(in.connected) {
@@ -64,6 +67,7 @@ inline const char* Caption(const View& v) {
         case Phase::Scanning: return "Scanning";
         case Phase::Connecting: return "Joining";
         case Phase::Hotspot: return "Hotspot";
+        case Phase::Transfer: return "Transfer";
         case Phase::Enabling: return "Turning on";
         case Phase::Disabling: return "Turning off";
         default: return v.cellular?"Mobile":"Wi-Fi";

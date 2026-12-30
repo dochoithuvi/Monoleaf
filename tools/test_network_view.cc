@@ -39,6 +39,14 @@ int main() {
     check(in,Phase::Hotspot,Indicator::Hotspot,"Hotspot");
     in.enabled=false;
     check(in,Phase::Hotspot,Indicator::Hotspot,"Hotspot");
+    // The home-network transfer has a connection of its own: the usual one is stopped, and paused at most.
+    in={}; in.enabled=true; in.transfer=true;
+    check(in,Phase::Transfer,Indicator::Wifi,"Transfer");
+    in.paused=true; check(in,Phase::Transfer,Indicator::Wifi,"Transfer");
+    in.disabling=true; check(in,Phase::Disabling,Indicator::Busy,"Turning off",true);
+    in.disabling=false; in.enabled=false; check(in,Phase::Off,Indicator::Plane,"Off");
+    in={}; in.enabled=true; in.connecting=true;  // the network is joined again
+    check(in,Phase::Connecting,Indicator::Busy,"Joining");
     in={}; in.cellular=true; in.enabled=true; in.connected=true;
     in.signal=7; check(in,Phase::Online,Indicator::CellWeak,"Mobile");
     in.signal=14; check(in,Phase::Online,Indicator::CellFair,"Mobile");

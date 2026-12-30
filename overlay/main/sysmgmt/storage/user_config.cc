@@ -104,6 +104,7 @@ static const ConfigField kFields[] = {
     CFG_INT("reader", "margin", 1, 0, kBookReaderMarginPresetCount - 1),
     CFG_INT("reader", "para_px", -1, -1, BOARD_READER_PARA_GAP_MAX),
     CFG_INT("reader", "letter_px", 0, -2, 12),
+    CFG_INT("reader", "word_px", 0, kReaderWordGapMin, kReaderWordGapMax),
     CFG_INT("reader", "line_px", -1, -1, BOARD_READER_LINE_GAP_MAX),
     CFG_INT("reader", "margin_px", -1, -1, BOARD_READER_MARGIN_MAX),
     CFG_INT("reader", "margin_top", -1, -1, BOARD_READER_MARGIN_MAX),

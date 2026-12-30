@@ -67,8 +67,8 @@ static TextWordHit Check(const Page& page,const TextStyle& style,const std::stri
     return first;}
 int main(){
     TextStyle left;left.justify=false;TextStyle full;full.justify=true;TextWordHit hit;
-    for(int gap:{0,3})for(int weight:{0,6})for(auto style:{left,full}){
-        style.letter_gap=gap;style.weight=weight;style.indent_chars=2;
+    for(int gap:{0,3})for(int words:{0,8})for(int weight:{0,6})for(auto style:{left,full}){
+        style.letter_gap=gap;style.word_gap=words;style.weight=weight;style.indent_chars=2;
         Page page;auto a=Line("the \"qzx,\" hat");a.para_indent=true;auto b=Line("then jkv the",13);auto c=Line("low bu.",25);c.justify=false;
         page.items={a,b,c};page.items[1].text="then jkv the";
         // Left or justified, indented or not, with letter gap and weight: found where it is drawn, without its quotes.
@@ -82,7 +82,7 @@ int main(){
         const auto quote=Drawn(page,style,"\"")[0];
         assert(!At(page,style,quote.x0-4,row,hit)&&!At(page,style,2,row,hit)&&!At(page,style,19,row,hit));
         assert(!At(page,style,-1,row,hit)&&!At(page,style,kW,row,hit)&&!At(page,style,30,-1,hit)&&!At(page,style,30,kH-1,hit));
-        if(!style.justify&&!gap)assert(!At(page,style,kW-2,row,hit));
+        if(!style.justify&&!gap&&!words)assert(!At(page,style,kW-2,row,hit));
         const auto end=Drawn(page,style,"bu")[0];assert(!At(page,style,kW-2,(end.y0+end.y1)/2,hit));
         // Between two paragraphs.
         page.items[1].para_gap_before=true;const auto up=Drawn(page,style,"qzx")[0],down=Drawn(page,style,"jkv")[0];

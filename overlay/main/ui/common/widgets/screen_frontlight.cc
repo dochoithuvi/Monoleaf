@@ -270,6 +270,9 @@ void ScreenFrontlightApplyNetworkView(const monoleaf_network::View& view) {
 
 static void ToggleWifi(lv_event_t*) {
     if (WifiNetworkSelected()) {
+        // What the tile said when it was tapped: "Transfer" or "Hotspot" means that the tap ended one.
+        ESP_LOGI(TAG, "operation=wifi_tile from=%d tile=%s", s_ui.network_view.enabled,
+                 monoleaf_network::Caption(s_ui.network_view));
         NetworkWifiToggle();
     } else if (!ScreenShowCellularBusy()) {
         NetworkCellularToggle();

@@ -18,6 +18,7 @@
 #include <wifi_station.h>
 #include "wifi_setup.h"
 #include "network_settings.h"
+#include "wifi_transfer_link.h"
 #include "config.h"
 #include "infra/tasks/task_create.h"
 #include "assets/lang_config.h"
@@ -34,6 +35,9 @@ static constexpr uint32_t kStackBytes = 8192;
 static constexpr EventBits_t kScanDone = BIT0;
 static constexpr EventBits_t kConnected = BIT1;
 static constexpr EventBits_t kDisconnected = BIT2;
+// Monoleaf: a router that restarts is back within two to three minutes.
+static constexpr int kRejoinTries = 30;
+static constexpr uint32_t kRejoinWaitMs = 6000;  // longer than one try, which looks through all channels
 
 struct WifiSetupWork {
     WifiSetupRequest result;
@@ -64,6 +68,43 @@ struct WifiSetupSession {
 
 static std::mutex s_mutex;
 static std::weak_ptr<WifiSetupSession> s_session;
+// Monoleaf: written by the session task and, while a transfer is served, by the Wi-Fi events. One session at a time.
+static std::atomic<WifiTransferLink> s_transfer_link{WifiTransferLink::None};
+WifiTransferLink WifiTransferLinkState() { return s_transfer_link.load(std::memory_order_acquire); }
+
+// Monoleaf: the driver joins a network again only when it is told to. Without this a short dropout ended the transfer
+// for good, with the page still showing its address.
+static void NoteTransferLink(WifiSetupSession& session, bool connected) {
+    auto from = connected ? WifiTransferLink::Rejoining : WifiTransferLink::Online;
+    if (!s_transfer_link.compare_exchange_strong(from, connected ? WifiTransferLink::Online : WifiTransferLink::Rejoining)) {
+        return;  // not serving, or a failed try: the session task goes on by its own clock
+    }
+    std::lock_guard<std::mutex> lock(session.mutex);
+    if (session.task) {
+        xTaskNotifyGive(session.task);
+    }
+}
+
+// Runs in the session task when it has nothing else to do; returns how long it may sleep.
+static TickType_t KeepTransferLink(int& tries) {
+    if (s_transfer_link.load() != WifiTransferLink::Rejoining) {
+        if (tries != 0) {
+            ESP_LOGI(TAG, "operation=rejoin tries=%d result=%s", tries,
+                     s_transfer_link.load() == WifiTransferLink::Online ? "ready" : "ended");
+        }
+        tries = 0;
+        return portMAX_DELAY;
+    }
+    if (tries >= kRejoinTries) {
+        ESP_LOGW(TAG, "operation=rejoin tries=%d result=failed", tries);
+        tries = 0;
+        s_transfer_link.store(WifiTransferLink::None);
+        return portMAX_DELAY;
+    }
+    ++tries;
+    esp_wifi_connect();  // a try that still runs refuses this one
+    return pdMS_TO_TICKS(kRejoinWaitMs);
+}
 
 static const char* UnavailableReason(bool temporary = false) {
     if (!temporary && NetworkSettingsCurrentType() != NetworkType::WIFI) {
@@ -87,9 +128,11 @@ static void OnWifiEvent(void* context, esp_event_base_t base, int32_t id, void* 
             const auto* event = static_cast<wifi_event_sta_disconnected_t*>(data);
             session.disconnect_reason.store(event ? event->reason : 0);
             bits = kDisconnected;
+            NoteTransferLink(session, false);
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         bits = kConnected;
+        NoteTransferLink(session, true);
     }
     if (bits) {
         std::lock_guard<std::mutex> lock(session.mutex);
@@ -277,6 +320,7 @@ static void Connect(WifiSetupSession& session, WifiSetupWork& work) {
     auto& result = *work.result;
     result.stage.store(WifiSetupStage::Connecting, std::memory_order_release);
     if (session.transfer) {
+        s_transfer_link.store(WifiTransferLink::None);  // another network was chosen
         ApTransferStop();
     }
     esp_wifi_scan_stop();
@@ -330,6 +374,11 @@ static void Connect(WifiSetupSession& session, WifiSetupWork& work) {
         if (!result.ok) {
             std::snprintf(result.error, sizeof(result.error), "%s",
                           result.transfer.fail ? result.transfer.fail : LangString_CLOUD_AP_FAIL_HTTP);
+        } else if (session.transfer) {
+            s_transfer_link.store(WifiTransferLink::Online);
+            if (xEventGroupGetBits(session.events) & kDisconnected) {
+                NoteTransferLink(session, false);  // lost again while the page was being started
+            }
         }
     } else if (bits & kDisconnected) {
         result.disconnect_reason = session.disconnect_reason.load();
@@ -357,6 +406,7 @@ static void RunSession(void* context) {
     auto owner = std::unique_ptr<WifiSetupSessionPtr>(static_cast<WifiSetupSessionPtr*>(context));
     auto& session = **owner;
     WifiSetupRequest handoff_result;
+    int rejoin_tries = 0;
     for (;;) {
         std::unique_ptr<WifiSetupWork> work;
         {
@@ -424,7 +474,10 @@ static void RunSession(void* context) {
             }
             break;
         }
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        ulTaskNotifyTake(pdTRUE, KeepTransferLink(rejoin_tries));
+    }
+    if (session.transfer) {
+        s_transfer_link.store(WifiTransferLink::None);
     }
     {
         PowerNeedHold hold(PowerNeed::StandbyInhibit);

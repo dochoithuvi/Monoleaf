@@ -85,6 +85,7 @@ struct TextWordHit {
     std::vector<Line> lines;                    // one, or one more for each line the word goes over
 };
 
+inline constexpr int kReaderWordGapMin = -4, kReaderWordGapMax = 24;  // Monoleaf: pixels of the Word spacing setting
 inline constexpr int kReaderWeightMax = 6;  // Monoleaf: steps of the Weight setting
 
 struct TextStyle {
@@ -92,6 +93,7 @@ struct TextStyle {
     bool justify = true; // 正文续行两端对齐，关闭时横排左对齐、竖排顶端对齐
     int line_gap = -1;                                   // 行间首选留白像素，负数沿用相对行距
     int letter_gap = 0;                                  // 每字额外步进像素
+    int word_gap = 0;                                    // Monoleaf: more (or fewer) pixels for a space between words
     int indent_chars = 2;                                // 首行缩进字数
     int underline_offset = 0;                            // 装饰线相对默认位置的像素偏移
     int aa_strength = BOARD_READER_AA_STRENGTH_DEFAULT;  // 抗锯齿强度：0 弱、1 中、2 强

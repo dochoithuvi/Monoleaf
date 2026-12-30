@@ -16,6 +16,23 @@ inline int TextAdvanceWithGap(int advance, int letter_gap) {
     return std::max(1, advance + letter_gap);
 }
 
+/** @brief Monoleaf: the pixels the reader asked for after each letter, and on top of them for a space between two words. */
+struct TextGaps {
+    int letter = 0;
+    int word = 0;
+    constexpr TextGaps(int letter_gap = 0, int word_gap = 0) : letter(letter_gap), word(word_gap) {}
+};
+
+/**
+ * @brief Monoleaf: the step of one glyph of a horizontal line. Layout, line measuring and drawing all take it from here,
+ * so a page always holds the lines it was laid out with. Only the space and the no-break space take the word spacing;
+ * the thin spaces before French punctuation do not. A space gives up at most a third of its width.
+ */
+inline int TextStep(int advance, uint32_t cp, const TextGaps& gaps) {
+    const bool word = gaps.word != 0 && (cp == ' ' || cp == 0xA0);
+    return TextAdvanceWithGap(advance, gaps.letter + (word ? std::max(gaps.word, -advance / 3) : 0));
+}
+
 /** @brief 取得至少一像素的字体声明步进，供分页和绘制共同使用 */
 inline int TextGlyphAdvance(const lv_font_glyph_dsc_t& glyph) {
     return std::max(1, static_cast<int>(glyph.adv_w));
@@ -44,7 +61,7 @@ inline int TextTailBlank(uint32_t cp, const lv_font_glyph_dsc_t& glyph) {
 
 /** @brief 将已查询字形的实际边界、步进和尾部空白计入当前行字距状态 */
 inline void ObserveTextGlyph(TextSpacingState& spacing, const lv_font_t* font, uint32_t cp,
-                             const lv_font_glyph_dsc_t& glyph, bool known = true, int letter_gap = 0) {
+                             const lv_font_glyph_dsc_t& glyph, bool known = true, const TextGaps& gaps = {}) {
     // Monoleaf: CJK text spreads justification over every gap; between two Latin-script characters the extra
     // space goes only to word spaces, so letters are never pulled apart.
     if (TextZeroAdvanceMark(cp, glyph.adv_w)) {
@@ -56,14 +73,15 @@ inline void ObserveTextGlyph(TextSpacingState& spacing, const lv_font_t* font, u
         expand = cp == ' ' || cp == 0xA0 || cp == '\t';
     }
     spacing.last_cp = cp;
-    const int advance = TextAdvanceWithGap(TextGlyphAdvance(glyph), letter_gap);
+    const int advance = TextStep(TextGlyphAdvance(glyph), cp, gaps);
     spacing.Observe(advance, glyph.ofs_x, glyph.box_w, known,
                     std::max(1, static_cast<int>(font->line_height) / 12), expand,
-                    known ? std::max(0, TextTailBlank(cp, glyph) + letter_gap) : 0, TextWordSpace(cp) ? advance : 0);
+                    known ? std::max(0, TextTailBlank(cp, glyph) + gaps.letter) : 0, TextWordSpace(cp) ? advance : 0);
 }
 
 /** @brief 按实际字形边界累计每处可收紧空白，闭合标点前不分配对齐空白。 */
-inline void ObserveTextGlyph(TextSpacingState& spacing, const lv_font_t* font, uint32_t cp, int letter_gap = 0) {
+inline void ObserveTextGlyph(TextSpacingState& spacing, const lv_font_t* font, uint32_t cp,
+                             const TextGaps& gaps = {}) {
     if (!font) {
         spacing.capacity = 0;
         spacing.known = false;
@@ -71,7 +89,7 @@ inline void ObserveTextGlyph(TextSpacingState& spacing, const lv_font_t* font, u
     }
     lv_font_glyph_dsc_t glyph{};
     const bool known = lv_font_get_glyph_dsc(font, &glyph, cp, 0);
-    ObserveTextGlyph(spacing, font, cp, glyph, known, letter_gap);
+    ObserveTextGlyph(spacing, font, cp, glyph, known, gaps);
 }
 
 struct TextLineSpacing {
@@ -91,7 +109,7 @@ struct TextLineSpacing {
 
 /** @brief 生成分页、位图及标签共用的字距；仅收紧真实空白，不缩放字形。 */
 inline TextLineSpacing MakeTextLineSpacing(const lv_font_t* font, const std::string& text, int available, bool justify,
-                                           bool vertical = false, int letter_gap = 0) {
+                                           bool vertical = false, const TextGaps& gaps = {}) {
     TextLineSpacing spacing;
     if (!font) {
         return spacing;
@@ -109,13 +127,13 @@ inline TextLineSpacing MakeTextLineSpacing(const lv_font_t* font, const std::str
             spacing.width +=
                 TextAdvanceWithGap(VerticalAdvance(cp, font->line_height,
                                                    std::max(1, static_cast<int>(lv_font_get_glyph_width(font, cp, 0)))),
-                                   letter_gap);
+                                   gaps.letter);
         } else {
             lv_font_glyph_dsc_t glyph{};
             const bool known = lv_font_get_glyph_dsc(font, &glyph, cp, 0);
-            ObserveTextGlyph(state, font, cp, glyph, known, letter_gap);
+            ObserveTextGlyph(state, font, cp, glyph, known, gaps);
             if (!TextZeroAdvanceMark(cp, glyph.adv_w)) {
-                spacing.width += TextAdvanceWithGap(TextGlyphAdvance(glyph), letter_gap);
+                spacing.width += TextStep(TextGlyphAdvance(glyph), cp, gaps);
             }
         }
         ++glyphs;

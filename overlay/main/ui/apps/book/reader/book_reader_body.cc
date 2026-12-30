@@ -207,7 +207,8 @@ void OnReaderUnderlineDraw(lv_event_t* e) {
     lv_obj_get_content_coords(label, &coords);
     if (IsJustifiedTextLabel(label) || IsCompactTextLabel(label)) {
         width =
-            MakeTextLineSpacing(font, txt, lv_area_get_width(&coords), IsJustifiedTextLabel(label), false, letter_space)
+            MakeTextLineSpacing(font, txt, lv_area_get_width(&coords), IsJustifiedTextLabel(label), false,
+                                ReaderLabelGaps(label))
                 .width;
     }
     int x = coords.x1;
@@ -706,6 +707,7 @@ void RenderReaderPage() {
         MakeTextLineLayout(book_font, content_h, spacing_percent, false, st.reader.session->Style().line_gap,
                            st.reader.session->HintRoom());
     lv_obj_set_style_text_letter_space(col, st.reader.session->Style().letter_gap, 0);
+    reader_label_word_gap = st.reader.session->Style().word_gap;
     int row_index = 0;
     bool prev_chapter_title = false;
     for (const auto& item : page->items) {

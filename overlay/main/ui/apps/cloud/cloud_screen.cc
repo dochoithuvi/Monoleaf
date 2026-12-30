@@ -36,6 +36,8 @@
 #include "boards/common/board/dual_network_board.h"
 #include "business/transfer/ap_transfer.h"
 #include "business/transfer/transfer_session.h"
+#include "business/transfer/transfer_wifi_watch.h"
+#include "business/network/network_settings.h"
 #include "ui/common/widgets/binding_panel.h"
 #include "ui/common/widgets/ui_qrcode.h"
 #include "ui/apps/settings/network/network_screen.h"
@@ -120,6 +122,7 @@ struct CloudPageState {
         lv_obj_t* footer = nullptr;  // 框内刷新底栏
         lv_obj_t* page_lbl = nullptr;          // 贴底，对齐壁纸页码
         lv_obj_t* radio_status_lbl = nullptr;  // 贴底：AP打开中 / WiFi连接中 / 失败原因
+        lv_obj_t* wifi_on_btn = nullptr;       // Monoleaf: under it, while the tab waits for Wi-Fi
         lv_obj_t* tab_btns[kTabCount] = {};
         lv_obj_t* tab_lbls[kTabCount] = {};
         lv_obj_t* filter_row = nullptr;  // APP 推送框内类型筛选
@@ -1106,6 +1109,67 @@ static void SetRadioStatus(const char* text) {
         lv_obj_move_foreground(st.chrome.radio_status_lbl);
     }
     ShowObj(st.chrome.radio_status_lbl, on);
+    ShowObj(st.chrome.wifi_on_btn, false);
+}
+
+static TransferWifiWatch s_wifi_watch;
+
+static bool TransferNeedsWifi() {
+    const int mode = s_cloud.data.mode;
+    return (mode == kCloudModeAp || mode == kCloudModeWifi) && NetworkSettingsCurrentType() == NetworkType::WIFI;
+}
+
+static void ShowTransferWifiOff() {
+    auto& st = s_cloud;
+    SetRadioStatus("Wi-Fi is off.\nTransfers need it.");
+    if (st.chrome.radio_status_lbl != nullptr && st.chrome.wifi_on_btn != nullptr) {
+        ShowObj(st.chrome.wifi_on_btn, true);
+        lv_obj_move_foreground(st.chrome.wifi_on_btn);
+        lv_obj_align_to(st.chrome.wifi_on_btn, st.chrome.radio_status_lbl, LV_ALIGN_OUT_BOTTOM_MID, 0, UiSy(20));
+    }
+}
+
+static void OnTurnWifiOn(lv_event_t*) {
+    if (!ScreenAlive() || !s_wifi_watch.blocked || WifiStation::GetInstance().IsUserEnabled() ||
+        NetworkSwitchBusy(NetworkWifiGetSwitchState())) {
+        return;
+    }
+    ESP_LOGI(TAG, "operation=transfer_wifi action=turn_on mode=%d", s_cloud.data.mode);
+    NetworkWifiToggle();  // PollTransferWifi follows it
+}
+
+/** Wi-Fi is switched in quick settings, over this page: see TransferWifiWatch. */
+static void PollTransferWifi() {
+    const auto state = NetworkWifiGetSwitchState();
+    const bool waited = s_wifi_watch.switching;
+    const auto step =
+        s_wifi_watch.Step(TransferNeedsWifi(), WifiStation::GetInstance().IsUserEnabled(), NetworkSwitchBusy(state));
+    if (step == TransferWifiStep::None) {
+        return;
+    }
+    auto& st = s_cloud;
+    ESP_LOGI(TAG, "operation=transfer_wifi state=%s mode=%d",
+             step == TransferWifiStep::Start ? "on" : step == TransferWifiStep::ShowOff ? "off" : "switching",
+             st.data.mode);
+    if (step == TransferWifiStep::Start) {
+        EnterCloudMode(st.data.mode);
+        return;
+    }
+    if (step == TransferWifiStep::ShowSwitching) {
+        SetRadioStatus(state == NetworkSwitchState::kDisabling ? "Turning off Wi-Fi..." : "Turning on Wi-Fi...");
+        return;
+    }
+    // The codes and the address on the page lead nowhere now, and nothing is left to keep the device awake for.
+    NetworkScreen::CloseTransfer();
+    ShowObj(st.chrome.ap_panel, false);
+    ShowObj(st.chrome.wifi_panel, false);
+    if (!waited) {
+        CloudRadioAbandon();
+    }
+    ShowTransferWifiOff();
+    if (waited && state == NetworkSwitchState::kFailed) {
+        ScreenShowToast("Wi-Fi could not be turned on");
+    }
 }
 
 static void PollCloudTransferSession() {
@@ -1160,10 +1224,6 @@ static void PollCloudTransferSession() {
 }
 
 static void KickRadio(int mode) {
-    if ((mode == kCloudModeAp || mode == kCloudModeWifi) && !WifiStation::GetInstance().IsUserEnabled()) {
-        SetRadioStatus(LangString_WIFI_DISABLED_RETRY);
-        return;
-    }
     s_radio_generation = TransferSessionRequest(static_cast<TransferSessionMode>(mode));
     if (s_radio_generation == 0) {
         SetRadioStatus(LangString_CLOUD_TASK_FAIL);
@@ -1224,6 +1284,14 @@ static void EnterCloudMode(int mode) {
         return;
     }
     if (mode == kCloudModeAp || mode == kCloudModeWifi) {
+        const bool busy = NetworkSwitchBusy(NetworkWifiGetSwitchState());
+        if (!s_wifi_watch.Open(WifiStation::GetInstance().IsUserEnabled(), busy)) {
+            CloudRadioAbandon();
+            if (!busy) {
+                ShowTransferWifiOff();
+            }  // or PollTransferWifi says that it is being switched
+            return;
+        }
         SetRadioStatus(mode == kCloudModeAp ? LangString_CLOUD_AP_OPENING : LangString_CLOUD_WIFI_PREPARING);
         KickRadio(mode);
         return;
@@ -1568,6 +1636,9 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     lv_obj_clear_flag(st.chrome.radio_status_lbl, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(st.chrome.radio_status_lbl, LV_OBJ_FLAG_HIDDEN);
     Cloud_DisableScroll(st.chrome.radio_status_lbl);
+    st.chrome.wifi_on_btn = MlPillButton(list_frame, "Turn on Wi-Fi", true, 44, OnTurnWifiOn);
+    lv_obj_add_flag(st.chrome.wifi_on_btn, LV_OBJ_FLAG_FLOATING);
+    lv_obj_add_flag(st.chrome.wifi_on_btn, LV_OBJ_FLAG_HIDDEN);
 
     // 本地传输面板共用列表外框
     lv_obj_t* ap_panel = lv_obj_create(list_frame);
@@ -1668,6 +1739,7 @@ static void CancelCloudRequest() {
 
 static void PollCloudPage() {
     auto& state = s_cloud;
+    PollTransferWifi();
     PollCloudTransferSession();
     if (ApTransferNeedsStorageRestart()) {
         ShowStorageErrorDialog();
@@ -1848,6 +1920,7 @@ static void Cloud_OnScreenDeleted(lv_event_t* e) {
     st.chrome.footer = nullptr;
     st.chrome.page_lbl = nullptr;
     st.chrome.radio_status_lbl = nullptr;
+    st.chrome.wifi_on_btn = nullptr;
     st.chrome.section_title = nullptr;
     st.chrome.status_lbl = nullptr;
     st.chrome.header_row = nullptr;
@@ -1898,6 +1971,7 @@ lv_obj_t* CloudScreen::Create() {
     st.chrome.footer = nullptr;
     st.chrome.page_lbl = nullptr;
     st.chrome.radio_status_lbl = nullptr;
+    st.chrome.wifi_on_btn = nullptr;
     st.chrome.section_title = nullptr;
     st.chrome.status_lbl = nullptr;
     st.chrome.header_row = nullptr;
