@@ -180,7 +180,7 @@ Clear text, responsive page turns and predictable battery life come before new f
 
 ## Feedback
 
-Report problems in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues) or on [Facebook](https://www.facebook.com/thanhcopp/), with the firmware version, the steps to reproduce, and photos or logs.
+Report problems in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues), with the firmware version, the steps to reproduce, and photos or logs.
 
 To talk about monoleaf. with other readers, join the [Discord](https://discord.gg/ZH5yn3PmED).
 
