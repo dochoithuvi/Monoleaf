@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include "bengali_letters.h"
 
 // Monoleaf: word-aware layout for Latin-script text (English, Vietnamese, French, German...).
 // A "word letter" is any letter or digit of a Latin, Greek or Cyrillic script, including Vietnamese letters with
@@ -20,7 +21,8 @@ static inline bool ReaderEnglishLetter(uint32_t cp) {
            (cp >= 0x0370 && cp <= 0x03FF && cp != 0x037E && cp != 0x0387) ||   // Greek
            (cp >= 0x0400 && cp <= 0x052F) ||                                    // Cyrillic
            (cp >= 0x1E00 && cp <= 0x1EFF) ||                                    // Latin Extended Additional
-           (cp >= 0xFB00 && cp <= 0xFB06);                                      // Latin ligatures
+           (cp >= 0xFB00 && cp <= 0xFB06) ||                                    // Latin ligatures
+           bengali::InWord(cp);                                                 // 1.9.3: Bengali and its clusters
 }
 
 /** @brief Apostrophe inside a word (don't, l'homme). */
@@ -30,7 +32,7 @@ static inline bool ReaderWordApostrophe(uint32_t cp) {
 
 /** @brief CJK and other full-width scripts, laid out character by character. */
 static inline bool ReaderWideGlyph(uint32_t cp) {
-    return cp >= 0x2E80 && !(cp >= 0xFB00 && cp <= 0xFB4F);
+    return cp >= 0x2E80 && !(cp >= 0xFB00 && cp <= 0xFB4F) && !bengali::IsCluster(cp);
 }
 
 /** @brief Thai script letters, vowels, marks and digits. */
@@ -76,10 +78,17 @@ static inline bool ReaderZeroWidthMark(uint32_t cp) {
            (cp >= 0x20D0 && cp <= 0x20FF) || cp == 0x200B || (cp >= 0x3099 && cp <= 0x309A);
 }
 
-/** @brief Decode one UTF-8 code point (no validation beyond length); returns its byte count, 0 at end. */
+/**
+ * @brief Decode one letter: a UTF-8 code point (no validation beyond length), or a whole Bengali cluster, which gets a
+ * number of its own (bengali_letters.h); returns its byte count, 0 at end.
+ */
 static inline size_t ReaderUtf8Decode(std::string_view text, size_t pos, uint32_t* cp) {
     if (pos >= text.size()) {
         return 0;
+    }
+    const auto* bytes = reinterpret_cast<const uint8_t*>(text.data());
+    if (bengali::At(bytes, text.size(), pos)) {
+        return bengali::Next(bytes, text.size(), pos, cp);
     }
     const auto b0 = static_cast<unsigned char>(text[pos]);
     size_t n = b0 < 0x80 ? 1 : (b0 >> 5) == 0x6 ? 2 : (b0 >> 4) == 0xE ? 3 : (b0 >> 3) == 0x1E ? 4 : 1;
@@ -90,15 +99,22 @@ static inline size_t ReaderUtf8Decode(std::string_view text, size_t pos, uint32_
     for (size_t k = 1; k < n; ++k) {
         value = (value << 6) | (static_cast<unsigned char>(text[pos + k]) & 0x3Fu);
     }
-    *cp = n == 1 && b0 >= 0x80 ? 0xFFFD : value;
+    *cp = (n == 1 && b0 >= 0x80) || value >= bengali::kFirst ? 0xFFFD : value;
     return n;
 }
 
-/** @brief Number of code points in a UTF-8 string. */
+/** @brief Number of letters in a UTF-8 string, as ReaderUtf8Decode counts them. */
 static inline size_t ReaderUtf8Count(std::string_view text) {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(text.data());
     size_t count = 0;
-    for (unsigned char c : text) {
-        count += (c & 0xC0) != 0x80;
+    for (size_t i = 0; i < text.size();) {
+        if (bengali::At(bytes, text.size(), i)) {
+            uint32_t cp = 0;
+            i += bengali::Next(bytes, text.size(), i, &cp);
+            ++count;
+        } else {
+            count += (bytes[i++] & 0xC0) != 0x80;
+        }
     }
     return count;
 }
@@ -141,7 +157,9 @@ static inline size_t ReaderWordStart(std::string_view text, size_t end) {
         }
         uint32_t cp = 0;
         ReaderUtf8Decode(text, start, &cp);
-        if (!ReaderEnglishLetter(cp) && !ReaderWordApostrophe(cp)) {
+        const bool joiner = (cp == 0x200C || cp == 0x200D) && start >= 3 &&
+                            bengali::At(reinterpret_cast<const uint8_t*>(text.data()), text.size(), start - 3);
+        if (!ReaderEnglishLetter(cp) && !ReaderWordApostrophe(cp) && !joiner) {
             break;
         }
         pos = start;
@@ -178,8 +196,8 @@ static inline size_t ReaderProgressOffset(std::string_view text, size_t wanted, 
         }
         uint32_t cp = 0;
         ReaderUtf8Decode(text, at, &cp);
-        if (at == 0 || !(ReaderZeroWidthMark(cp) || ReaderThaiAttachesLeft(cp))) {
-            return at;
+        if (at == 0 || !(ReaderZeroWidthMark(cp) || ReaderThaiAttachesLeft(cp) || cp == 0x200C || cp == 0x200D)) {
+            return bengali::InWord(cp) ? ReaderWordStart(text, at) : at;
         }
         --at;
     }

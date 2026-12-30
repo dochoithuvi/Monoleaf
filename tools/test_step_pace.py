@@ -53,6 +53,37 @@ int main(){
     std::cout<<"PASS taps on - and +: a single one starts at once, "<<pairs<<" quick rhythms are as before\n";
 }
 """
+# Quick taps wait for one picture: the hold of the first tap is made longer by each one after it, but not without end.
+hold = r"""
+#include <cstdint>
+static int64_t now_us=0;
+#include "monoleaf_frame_hold.h"
+#include <cassert>
+#include <iostream>
+int main(){
+    const auto until=[]{return frame_hold::until_us.load();};
+    now_us=5000000;frame_hold::Extend(800,9000000);assert(!frame_hold::Active()&&until()==0);  // nothing is waited for
+    frame_hold::Begin(1300);assert(until()==6300000);
+    now_us=5200000;frame_hold::Extend(800,7300000);assert(until()==6300000);                   // never shorter
+    now_us=6000000;frame_hold::Extend(800,7300000);assert(until()==6800000);
+    now_us=6700000;frame_hold::Extend(800,7300000);assert(until()==7300000);                   // the longest
+    now_us=7200000;frame_hold::Extend(800,7300000);assert(until()==7300000&&frame_hold::Active());
+    now_us=7300000;assert(!frame_hold::Active());frame_hold::Extend(800,9000000);assert(!frame_hold::Active());
+    now_us=8000000;frame_hold::Begin(1300);now_us=8100000;frame_hold::Extend(800,0);assert(until()==9300000);  // of another page
+    std::cout<<"PASS several taps wait for one picture\n";
+}
+"""
+with tempfile.TemporaryDirectory() as folder:
+    folder = Path(folder)
+    (folder / "monoleaf_frame_hold.h").write_text(
+        (root / "overlay/main/ui/common/drawing/adapter/monoleaf_frame_hold.h").read_text())
+    (folder / "esp_log.h").write_text("#pragma once\n#define ESP_LOGI(tag, ...) ((void)(tag))\n")
+    (folder / "esp_timer.h").write_text("#pragma once\nstatic int64_t esp_timer_get_time(){return now_us;}\n")
+    (folder / "hold.cc").write_text(hold)
+    subprocess.run(["g++", "-std=c++20", "-O1", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                    "-I", str(folder), str(folder / "hold.cc"), "-o", str(folder / "hold")], check=True)
+    subprocess.run([str(folder / "hold")], check=True)
+
 with tempfile.TemporaryDirectory() as folder:
     folder = Path(folder)
     (folder / "monoleaf_step_pace.h").write_text((book / "reader/monoleaf_step_pace.h").read_text())
@@ -62,6 +93,9 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.run([str(folder / "test")], check=True)
 
 debounce = (book / "reader/book_layout_debounce.cc").read_text()
+picture = debounce[debounce.index("void HoldLayoutPicture() {"):]
+picture = picture[:picture.index("\n}")]
+assert picture.index("frame_hold::Active()") < picture.index("frame_hold::Extend(") < picture.index("frame_hold::Begin(")
 delay = debounce[debounce.index("uint32_t LayoutStepDelay() {"):]
 delay = delay[:delay.index("\n}")]
 for sign in ("s_picture_from_us != 0", "layout_debounce_timer", "layout_again", "BookFontReloadBusy()", "TextPictureNotSeen()"):

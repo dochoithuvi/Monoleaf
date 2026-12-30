@@ -285,11 +285,22 @@ int main(int argc, char** argv) {
         assert(Draw(spare, cp, d));
     }
     assert(OpenFiles(name(second)) == 0 && font_reads::blocks.load() == blocks);
+    // Kept ready it has only the memory these letters need, and they are the same.
+    const size_t before = stub_psram_used;
+    TtfRuntimeTrim(spare);
+    TtfRuntimeTrim(spare);
+    assert(before - stub_psram_used > 256 * 1024);
+    for (uint32_t cp : page) {
+        Drawn d;
+        assert(Draw(spare, cp, d));
+    }
+    assert(OpenFiles(name(second)) == 0 && font_reads::blocks.load() == blocks);
     // In use: the bitmaps move into the full cache, other letters open the file again, everything looks the same.
     TtfRuntimeAdopt(spare);
     TtfRuntimeAdopt(spare);
     TtfRuntimeAdopt(nullptr);
     TtfRuntimePark(nullptr);
+    TtfRuntimeTrim(nullptr);
     assert(OpenFiles(name(second)) == 0);
     reference = TtfRuntimeOpen(second.c_str(), 40);
     Same(spare, reference, page);
@@ -308,6 +319,26 @@ int main(int argc, char** argv) {
     auto* small_reference = TtfRuntimeOpen(first.c_str(), 41);
     Same(small, small_reference, page);
     Same(small, small_reference, rest);
+    // As small as its letters, and there is no memory for the full cache: it takes the small one, or none at all.
+    for (const size_t left : {size_t(1) << 20, size_t(0)}) {
+        TtfRuntimeTrim(small);
+        stub_psram_free = left;
+        TtfRuntimeAdopt(small);
+        Same(small, small_reference, rest);
+        stub_psram_free = 12u << 20;
+        Same(small, small_reference, capitals);
+        TtfRuntimeAdopt(small);
+        Same(small, small_reference, page);
+    }
+    // One letter, then letters that are larger than all the memory it kept.
+    auto* tiny = TtfRuntimeOpen(first.c_str(), 80, TtfRuntimeUse::ReaderSpare);
+    auto* tiny_reference = TtfRuntimeOpen(first.c_str(), 80);
+    const std::vector<uint32_t> dot{'.'};
+    assert(TtfRuntimePrewarm(tiny, dot.data(), 1, nullptr));
+    TtfRuntimeTrim(tiny);
+    Same(tiny, tiny_reference, capitals);
+    TtfRuntimeClose(tiny);
+    TtfRuntimeClose(tiny_reference);
     // The bitmap ring has gone round before the font is taken: only what is still in it moves.
     const auto many = Range(0x20, 0x24F);
     auto* huge = TtfRuntimeOpen(first.c_str(), 80, TtfRuntimeUse::ReaderSpare);
@@ -347,6 +378,7 @@ int main(int argc, char** argv) {
         bool warm(TtfRuntime* font, const std::atomic<bool>& stop) {
             TtfRuntimePrewarm(font, letters.data(), letters.size(), &stop);
             if (stop.load()) return false;
+            TtfRuntimeTrim(font);
             TtfRuntimePark(font);
             return true;
         }

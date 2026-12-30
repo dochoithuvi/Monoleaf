@@ -580,7 +580,7 @@ with tempfile.TemporaryDirectory() as folder:
     tmp = Path(folder)
     for name, content in stubs.items():
         (tmp / name).write_text(content)
-    for name in ("vertical_text.h", "text_spacing.h", "monoleaf_glyph_memo.h", "hyphenation.h"):
+    for name in ("vertical_text.h", "bengali_letters.h", "reader_letters.h", "text_spacing.h", "monoleaf_glyph_memo.h", "hyphenation.h"):
         (tmp / name).write_text((reader / name).read_text())
     (tmp / "test.cc").write_text(program)
     subprocess.run(["g++", "-std=c++17", "-O1", "-g", "-w", "-fsanitize=address,undefined",

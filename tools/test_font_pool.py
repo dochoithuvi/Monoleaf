@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor() as pool:
         jobs.append(pool.submit(run, "fonts", [
             "-DFONTS", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-Wno-unused-parameter",
             "-Wno-missing-field-initializers", "-I", str(REPO / "tools/stubs_ttf"), "-I", str(ROOT), "-I", str(freetype),
-            TEST, str(font / "ttf_runtime.cc"), str(font / "ttf_face.cc"), "-lfreetype"],
+            TEST, str(font / "ttf_runtime.cc"), str(font / "ttf_face.cc"), str(font / "monoleaf_shaper.cc"), "-lfreetype"],
             [str(FONTS / "Alegreya-Regular.ttf"), str(FONTS / "BeVietnamPro-Regular.ttf"), folder], folder))
     else:
         print("no FreeType headers here: the part with real fonts was not run")

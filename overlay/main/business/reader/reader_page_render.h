@@ -97,7 +97,7 @@ inline void DrawSpacedTextLabel(lv_event_t* event, bool justify) {
     TextSpacingState state;
     for (size_t i = 0; i < text.size();) {
         uint32_t cp = 0;
-        const size_t n = Utf8Next(reinterpret_cast<const uint8_t*>(text.data()) + i, text.size() - i, &cp);
+        const size_t n = ReaderNextLetter(reinterpret_cast<const uint8_t*>(text.data()), text.size(), i, &cp);
         if (!n || cp == '\n' || cp == '\r') {
             break;
         }

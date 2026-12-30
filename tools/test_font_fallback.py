@@ -30,9 +30,9 @@ assert (REPO / "fonts/fallback/NotoSerifThai-OFL.txt").read_text().startswith("C
 assert "NotoSans-UI-30.ef" in (REPO / "tools/build_atelier_fonts.py").read_text()  # independent UI bitmap bank
 
 # The runtime searches the main face first, then each fallback; the face travels in the cached glyph value.
-assert "kMaxFallbacks = 3" in runtime and "kFaceShift = 24" in runtime
+assert "kMaxFallbacks = 4" in runtime and "kFaceShift = 24" in runtime
 assert re.search(r"FT_Get_Char_Index\(font\.face, codepoint\)", runtime)
-assert runtime.count("FT_Get_Char_Index(") == 2  # FindGlyph only: main face, then fallbacks
+assert runtime.count("FT_Get_Char_Index(") == 4  # FindGlyph (main face, then fallbacks), and the face for Bengali clusters
 assert "FindGlyph(font, codepoint)" in runtime.split("static TtfRuntimeMetric* LoadMetric", 1)[1].split("static bool LoadAdvance", 1)[0]
 assert "metric.glyph = FindGlyph(font, codepoint);" in runtime
 assert "font.face->glyph" not in runtime  # every glyph slot is read from the glyph's own face
@@ -88,7 +88,7 @@ assert "epdfont_open(kBookFontPathAlt)" in vector_load
 # Selection: card fonts in fonts_ttf (macOS "._" files skipped), Thai built in, Japanese only from the card.
 assert "opendir(SD_PATH_FONT_SRC)" in fallback and "name[0] == '.'" in fallback
 assert "TtfRuntimeAddFallbackMemory(font, kMlThaiFallbackFont, kMlThaiFallbackFontSize)" in fallback
-assert fallback.index('add_file(best[0], "latin")') < fallback.index('"thai")') < fallback.index('add_file(best[2], "japanese")')
+assert fallback.index('add_file(best[0], "latin")') < fallback.index('"thai")') < fallback.index('add_file(best[2], "japanese")') < fallback.index('add_file(best[3], "bengali")')
 assert '"Readerly_R-Regular.ttf"' in fallback
 
 # Cached page layouts are redone when the fallback fonts change the width of Thai, Japanese or Vietnamese text.
@@ -138,14 +138,14 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([binary, "prewarm"], check=True)
     # A cache written before 1.7.8 (with names) is used as it is.
     saved = root / "cache/ml_font_fallback.tsv"
-    rows = [line for line in saved.read_text().splitlines() if line.startswith("H\t")]
+    rows = [line for line in saved.read_text().splitlines() if line.startswith("K\t")]
     assert len(rows) == 3 and saved.read_text().count("Bookerly-Regular.ttf") == 1
     names = sorted(p.name for p in (root / "fonts_ttf").iterdir() if not p.name.startswith("."))
     old = ["# old"]
     for name in names:
         info = (root / "fonts_ttf" / name).stat()
         old.append(f"C\t{name}\t{info.st_size}\t{int(info.st_mtime)}\t{(root / 'fonts_ttf' / name).read_bytes()[0]}")
-    old += [line for line in saved.read_text().splitlines() if line.startswith("P\t")]
+    old += ["\t".join(line.split("\t")[:8]) for line in saved.read_text().splitlines() if line.startswith("P\t")]
     saved.write_text("\n".join(old) + "\n")
     subprocess.run([binary, "old_cache"], check=True)
     for phase in ("many", "many_restart"):

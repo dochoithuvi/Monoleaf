@@ -20,14 +20,26 @@
 #include "infra/mono_ink.h"
 
 static constexpr int kGlyphScratch = 96;
+// Monoleaf 1.9.3: a Bengali cluster can be wider than a letter. The buffers for one glyph grow when one asks for more.
+static constexpr size_t kGlyphScratchMost = 64 * 1024;
 
 static bool RasterCancelled(const std::atomic<bool>* cancelled) {
     return cancelled && cancelled->load(std::memory_order_relaxed);
 }
 
-static uint8_t* GlyphScratch() {
+static uint8_t* GlyphScratch(size_t& bytes) {
     static uint8_t* s = nullptr;
+    static size_t size = 0;
+    if (s != nullptr && bytes > size && bytes <= kGlyphScratchMost) {
+        auto* more = static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (more != nullptr) {
+            heap_caps_free(s);
+            s = more;
+            size = bytes;
+        }
+    }
     if (s == nullptr) {
+        size = size_t(kGlyphScratch) * kGlyphScratch;
         s = static_cast<uint8_t*>(
             heap_caps_malloc(static_cast<size_t>(kGlyphScratch) * kGlyphScratch, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
         if (s == nullptr) {
@@ -39,6 +51,7 @@ static uint8_t* GlyphScratch() {
             }
         }
     }
+    bytes = size;
     return s;
 }
 
@@ -135,10 +148,21 @@ static int WeightInk(const lv_font_t* font, int weight) {  // 256ths of a pixel
     return std::clamp(weight, 0, kReaderWeightMax) * font->line_height * 2;
 }
 
-static uint8_t* WeightScratch() {
+static uint8_t* WeightScratch(size_t bytes) {
     static uint8_t* s = nullptr;
-    if (s == nullptr) {
-        s = static_cast<uint8_t*>(heap_caps_malloc(kWeightScratch, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    static size_t size = 0;
+    if (bytes > kGlyphScratchMost) {
+        return nullptr;
+    }
+    if (s == nullptr || bytes > size) {
+        const size_t wanted = std::max(bytes, kWeightScratch);
+        auto* more = static_cast<uint8_t*>(heap_caps_malloc(wanted, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (more == nullptr) {
+            return nullptr;
+        }
+        heap_caps_free(s);
+        s = more;
+        size = wanted;
     }
     return s;
 }
@@ -154,11 +178,10 @@ struct GlyphInk {
 static bool ThickenGlyph(GlyphInk& glyph, int ink) {
     const int across = ink >> 8, across_part = ink & 255, down = ink >> 9, down_part = (ink >> 1) & 255;
     const int w = glyph.w + across + 1, h = glyph.h + down + 1;
-    uint8_t row[kGlyphScratch * 2] = {};
+    uint8_t row[320] = {};
     const int lead = across + 1;  // blank pixels before and after the row, so that no place needs a check of its own
-    uint8_t* out = WeightScratch();
-    if (out == nullptr || static_cast<size_t>(w) * h > kWeightScratch ||
-        static_cast<size_t>(w + lead) > sizeof(row)) {
+    uint8_t* out = static_cast<size_t>(w + lead) > sizeof(row) ? nullptr : WeightScratch(static_cast<size_t>(w) * h);
+    if (out == nullptr) {
         return false;
     }
     for (int y = 0; y < glyph.h; ++y) {
@@ -279,7 +302,8 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         return false;
     }
     // The buffer belongs to the task that draws; measuring runs next to it and must not touch it.
-    uint8_t* scratch = spots ? nullptr : GlyphScratch();
+    size_t scratch_bytes = 0;
+    uint8_t* scratch = spots ? nullptr : GlyphScratch(scratch_bytes);
     if (scratch == nullptr && !spots) {
         return false;
     }
@@ -289,8 +313,8 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
                          static_cast<size_t>(kGlyphScratch) * kGlyphScratch);
     }
 
-    const uint8_t* p = reinterpret_cast<const uint8_t*>(utf8);
-    size_t left = std::strlen(utf8);
+    const uint8_t* const text = reinterpret_cast<const uint8_t*>(utf8);
+    const size_t text_size = std::strlen(utf8);
     int pen_x = x;
     int mark_x = x;  // Monoleaf: where the previous letter's advance ended (before letter spacing), for marks
     // Monoleaf 1.5.2: top of the Thai marks already above the current letter. Without OpenType shaping a tone mark
@@ -307,22 +331,19 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
     TextSpacingState spacing_state;
     // Unjustified lines without shrink do not need per-glyph spacing observations.
     const bool track_spacing = !vertical && (spacing.shrink != 0 || spacing.extra != 0);
-    while (left > 0) {
+    for (size_t at = 0, end = 0; at < text_size; at = end) {
         if (RasterCancelled(cancelled)) {
             return false;
         }
         uint32_t cp = 0;
-        const size_t n = Utf8Next(p, left, &cp);
+        const size_t n = ReaderNextLetter(text, text_size, at, &cp);
         if (n == 0) {
             break;
         }
-        while (styles && next_style < styles->size() &&
-               (*styles)[next_style].begin <= static_cast<size_t>(p - reinterpret_cast<const uint8_t*>(utf8))) {
+        end = at + n;
+        while (styles && next_style < styles->size() && (*styles)[next_style].begin <= at) {
             text_style = (*styles)[next_style++].style;
         }
-        const size_t at = static_cast<size_t>(p - reinterpret_cast<const uint8_t*>(utf8));
-        p += n;
-        left -= n;
         if (cp == '\n' || cp == '\r') {
             if (vertical && cp == '\n') {
                 pen_x += font->line_height;
@@ -362,8 +383,13 @@ static bool DrawUtf8Line(RasterImage& img, const lv_font_t* font, int x, int lin
         }
         // Use glyph-sized geometry for both built-in and external font callbacks.
         const uint32_t glyph_stride = lv_draw_buf_width_to_stride(gdsc.box_w, LV_COLOR_FORMAT_A8);
-        if (!spots && static_cast<size_t>(glyph_stride) * gdsc.box_h > draw_buf.data_size) {
-            return false;
+        if (const size_t bytes = static_cast<size_t>(glyph_stride) * gdsc.box_h; !spots && bytes > draw_buf.data_size) {
+            size_t more = bytes;
+            scratch = GlyphScratch(more);
+            if (more < bytes) {
+                return false;
+            }
+            lv_draw_buf_init(&draw_buf, gdsc.box_w, gdsc.box_h, LV_COLOR_FORMAT_A8, glyph_stride, scratch, more);
         }
         draw_buf.header.w = gdsc.box_w;
         draw_buf.header.h = gdsc.box_h;

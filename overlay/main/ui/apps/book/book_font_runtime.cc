@@ -25,6 +25,7 @@
 #include "boards/common/storage/sd_access.h"
 #include "infra/storage/sd_paths.h"
 #include "business/reader/reader.h"
+#include "business/reader/reader_letters.h"
 #include "business/reader/text_encoding.h"
 #include "business/reader/vertical_text.h"
 #include "ui/common/drawing/font/epdfont.h"
@@ -70,8 +71,9 @@ static std::atomic<unsigned> s_spare_mount{0};             // the card they were
 static std::mutex s_spare_letters_mutex;
 static std::vector<uint32_t> s_spare_letters;              // of the page on the screen
 static bool s_spare_waiting = false;                       // UI task: what is wanted next is asked for in a moment
-static constexpr size_t kMaxSpareFonts = 6;
-// A spare font takes about 0.7 MB when it is ready and up to 2 MB more while it is opened. Below this much free PSRAM no
+// The six cards in view, the size below and the one above, and one more (6 until 1.9.3, when a ready font took 0.7 MB).
+static constexpr size_t kMaxSpareFonts = 9;
+// A spare font keeps only the memory its letters need, see TtfRuntimeTrim(), and takes up to 2 MB more while it is opened. Below this much free PSRAM no
 // other one is opened: the memory belongs to the pages.
 static constexpr size_t kSpareFontFreeBytes = 5 * 1024 * 1024;
 static constexpr size_t kSpareFontFreeInternalBytes = 72 * 1024;  // its task and queue are there, about 1 KB each
@@ -126,8 +128,8 @@ static std::vector<uint32_t> PageLetters(const Page& page) {
         }
         for (size_t offset = 0; offset < item.text.size();) {
             uint32_t cp = 0;
-            const size_t n = Utf8Next(reinterpret_cast<const uint8_t*>(item.text.data()) + offset,
-                                      item.text.size() - offset, &cp);
+            const size_t n = ReaderNextLetter(reinterpret_cast<const uint8_t*>(item.text.data()), item.text.size(),
+                                              offset, &cp);
             if (n == 0) {
                 break;
             }
@@ -216,6 +218,9 @@ struct SpareFontWork {
         TtfRuntimePrewarm(font, letters.data(), letters.size(), &stop);
         if (stop.load()) {
             return false;
+        }
+        if (!for_book) {
+            TtfRuntimeTrim(font);
         }
         open_file = !TtfRuntimePark(font);
         return true;  // also when a letter could not be drawn: the reader finds that out by itself
@@ -415,9 +420,13 @@ static void LoadFont(void* data) {
         auto& job = *static_cast<BookFontRuntimeFontReload*>(data);
         bool spare = false;
         int64_t opened_us = 0;
+        // Why a font was not ready, for the log.
+        const char* state = "none";
+        const size_t pool = s_spare_fonts.Size();
         try {
             job.fallbacks = MlReaderFallbackChoice();
             if (job.size > 0 && !job.unchanged) {
+                state = job.initial ? "book" : s_spare_fonts.StateOf({job.file, job.size});
                 job.ttf = job.initial ? TakeReadyFont(job.file, job.size) : TakeSpareFont(job.file, job.size);
                 spare = job.ok = job.ttf != nullptr;
             }
@@ -464,8 +473,8 @@ static void LoadFont(void* data) {
             ESP_LOGE("BookFont", "operation=load stage=execute result=no_memory");
         }
         const int64_t now_us = esp_timer_get_time();
-        ESP_LOGI(TAG, "operation=font_load result=%d duration_ms=%lld spare=%d letters=%u letters_ms=%lld", job.ok ? 1 : 0,
-                 static_cast<long long>((now_us - job.started_us) / 1000), spare ? 1 : 0,
+        ESP_LOGI(TAG, "operation=font_load result=%d duration_ms=%lld spare=%d was=%s of=%u letters=%u letters_ms=%lld", job.ok ? 1 : 0,
+                 static_cast<long long>((now_us - job.started_us) / 1000), spare ? 1 : 0, state, static_cast<unsigned>(pool),
                  static_cast<unsigned>(job.letters.size()),
                  static_cast<long long>(opened_us ? (now_us - opened_us) / 1000 : 0));
         job.done.store(true, std::memory_order_release);

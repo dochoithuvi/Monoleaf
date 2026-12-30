@@ -250,7 +250,7 @@ with tempfile.TemporaryDirectory() as temp:
     for name, text in stubs.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    for name in ("reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "text_spacing.h", "page_text_raster.cc",
+    for name in ("reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "bengali_letters.h", "reader_letters.h", "text_spacing.h", "page_text_raster.cc",
                  "monoleaf_stardict.h", "monoleaf_stardict.cc"):
         shutil.copy(reader / name, folder / name)
     shutil.copy(main / "infra/mono_ink.h", folder / "infra/mono_ink.h")

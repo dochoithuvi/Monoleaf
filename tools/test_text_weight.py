@@ -20,7 +20,7 @@ stubs["esp_heap_caps.h"] = """#pragma once
 #define MALLOC_CAP_8BIT 2
 #define MALLOC_CAP_INTERNAL 4
 inline size_t refuse=0,asked=0;
-inline void* heap_caps_malloc(size_t n,int){asked+=n==12*1024;return n==refuse?nullptr:malloc(n);}
+inline void* heap_caps_malloc(size_t n,int){asked+=n==12*1024;return n==refuse?nullptr:malloc(n);}inline void heap_caps_free(void* p){free(p);}
 inline size_t heap_caps_get_free_size(int){return 1<<30;}
 """
 program = r"""
@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as folder:
     for name, text in stubs.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    for name in ("reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "text_spacing.h", "page_text_raster.cc"):
+    for name in ("reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "bengali_letters.h", "reader_letters.h", "text_spacing.h", "page_text_raster.cc"):
         shutil.copy(reader / name, folder / name)
     shutil.copy(main / "infra/mono_ink.h", folder / "infra/mono_ink.h")
     (folder / "test.cc").write_text(program)

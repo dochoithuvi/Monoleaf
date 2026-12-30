@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <string>
 #include "lvgl.h"
-#include "text_encoding.h"
+#include "reader_letters.h"
 #include "vertical_text.h"
 
 /** @brief 识别允许收回行尾空白的逗号、顿号和句号 */
@@ -119,7 +119,7 @@ inline TextLineSpacing MakeTextLineSpacing(const lv_font_t* font, const std::str
     uint32_t last_cp = 0;
     for (size_t i = 0; i < text.size();) {
         uint32_t cp = 0;
-        const size_t n = Utf8Next(reinterpret_cast<const uint8_t*>(text.data()) + i, text.size() - i, &cp);
+        const size_t n = ReaderNextLetter(reinterpret_cast<const uint8_t*>(text.data()), text.size(), i, &cp);
         if (!n || cp == '\n' || cp == '\r') {
             return spacing;
         }

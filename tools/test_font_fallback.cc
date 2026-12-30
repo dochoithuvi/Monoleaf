@@ -75,6 +75,7 @@ int main(int argc, char** argv) {
     CHECK(readerly == sfnt::kLatin);
     const unsigned thai = sfnt::FileCoverage((root + "/fonts/fallback/NotoSerifThai-Thai-Regular.ttf").c_str());
     CHECK(thai == sfnt::kThai);
+    CHECK((sfnt::FileCoverage((root + "/tools/testdata/bengali/NotoSansBengali-Regular.ttf").c_str()) & ~sfnt::kLatin) == sfnt::kBengali);
     const unsigned manrope = sfnt::FileCoverage((root + "/fonts/atelier/Manrope-variable.ttf").c_str());
     CHECK((manrope & sfnt::kThai) == 0 && (manrope & sfnt::kJapanese) == 0);
     CHECK(sfnt::FileCoverage((root + "/fonts/atelier/Readerly-OFL.txt").c_str()) == 0);  // not a font

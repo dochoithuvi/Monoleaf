@@ -174,6 +174,16 @@ public:
         }
     }
 
+    /** @brief For the log: how far the task is with a font that is chosen now. */
+    const char* StateOf(const Key& key) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto open = Find(key);
+        if (open != entries_.end()) return open->ready ? "ready" : "open";
+        if (opening_ && *opening_ == key) return "opening";
+        if (!IsWanted(key)) return "not_wanted";
+        return std::find(refused_.begin(), refused_.end(), key) != refused_.end() ? "no_room" : "waiting";
+    }
+
     /** @brief The font used until now may be chosen again. Returns false when the caller has to close it. */
     bool Give(Key key, Font* font) {
         std::lock_guard<std::mutex> lock(mutex_);

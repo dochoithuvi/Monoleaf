@@ -31,6 +31,12 @@ static constexpr uint32_t kLayoutTouchRetryMs = 20;    // the finger is still do
 // Then the sheet is shown without the new text. One drawing takes about 0.7 s, so waiting for text that comes within this
 // time ends sooner than drawing the sheet first and the text after it.
 static constexpr uint32_t kLayoutPictureHoldMs = 1300;
+// Counted from the first of several quick taps, that time was over just when the text of the last one was made: the sheet
+// went to the panel alone and the text a refresh later, 2.2 s after the finger (1.9.2). Each tap waits this long for its text,
+// all of them together no longer than the second time.
+static constexpr uint32_t kLayoutTapHoldMs = 800;
+static constexpr int64_t kLayoutTapsHoldUs = 2300 * 1000;
+static int64_t s_layout_hold_from_us = 0;
 // The same for a book that is opened. From memory its first page is there well before this, or it does not come soon.
 // From the card it took 0.75 to 1.1 s (1.8.2, six books), and 0.6 s of that was the panel showing "Opening": reading the card
 // stands still while the panel is written. Without that picture the page comes in the first one.
@@ -40,7 +46,9 @@ static const char* s_picture_of = "change";
 static UiPageLifecycle s_text_picture;                 // tells when the text has reached the panel
 static int64_t s_text_from_us = 0;
 static mlperf::Stat s_text_of = mlperf::Stat::TapText;
-static constexpr int64_t kTextPictureUs = 400 * 1000;  // whatever happens to the picture, the other work then goes on
+// Whatever happens to the picture, the other work then goes on. Drawing it takes up to 0.45 s, and it may have to wait for a
+// refresh before it; at 0.4 s, until 1.9.3, just the slow ones were made slower by the work they should have had out of the way.
+static constexpr int64_t kTextPictureUs = 1200 * 1000;
 static int64_t s_text_until_us = 0;
 static constexpr int64_t kTextSeenUs = 1500 * 1000;
 static int64_t s_text_seen_until_us = 0;               // the picture is not seen yet; 0 when nobody will tell
@@ -49,6 +57,11 @@ static uint32_t s_text_frames = 0;                     // frames the panel had b
 void HoldLayoutPicture() {
     s_picture_from_us = esp_timer_get_time();
     s_picture_of = "change";
+    if (frame_hold::Active()) {
+        frame_hold::Extend(kLayoutTapHoldMs, s_layout_hold_from_us + kLayoutTapsHoldUs);
+        return;
+    }
+    s_layout_hold_from_us = s_picture_from_us;
     frame_hold::Begin(kLayoutPictureHoldMs);
 }
 

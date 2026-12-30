@@ -34,6 +34,18 @@ inline void Begin(uint32_t ms) {
     if (until_us.load() <= now) until_us.store(now + static_cast<int64_t>(ms) * 1000);
 }
 
+/**
+ * @brief UI task: one more change to the page that is waited for: wait at least `ms` from now, but not past `most_us`.
+ *        Without a hold this does nothing.
+ */
+inline void Extend(uint32_t ms, int64_t most_us) {
+    const int64_t now = esp_timer_get_time(), until = until_us.load();
+    if (until <= now) return;
+    const int64_t wanted = now + static_cast<int64_t>(ms) * 1000;
+    const int64_t longer = wanted < most_us ? wanted : most_us;
+    if (longer > until) until_us.store(longer);
+}
+
 /** @brief UI task: a new page waits at most `ms` from now, whatever the page before it was still waiting for. */
 inline void Restart(uint32_t ms) { until_us.store(esp_timer_get_time() + static_cast<int64_t>(ms) * 1000); }
 

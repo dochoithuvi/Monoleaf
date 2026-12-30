@@ -24,6 +24,7 @@ struct lv_font_t {
     int32_t line_height, base_line;
     int8_t underline_position, underline_thickness;
     const void* dsc;
+    void (*release_glyph)(const lv_font_t*, lv_font_glyph_dsc_t*);
 };
 inline uint32_t lv_draw_buf_width_to_stride(uint32_t width, int) { return width; }
 inline void lv_draw_buf_flush_cache(lv_draw_buf_t*, const void*) {}

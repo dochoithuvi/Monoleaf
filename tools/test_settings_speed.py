@@ -191,14 +191,15 @@ int main(){
     // It takes longer: the sheet does not wait for it, and the text follows.
     HoldLayoutPicture();now_us+=1299000;assert(frame_hold::Active());now_us+=2000;assert(!frame_hold::Active());
     ShowLayoutPicture("text");assert(!frame_hold::TakeWhole());
-    // Quick steps do not push the first picture away.
-    HoldLayoutPicture();now_us+=400000;HoldLayoutPicture();now_us+=901000;assert(!frame_hold::Active());ShowLayoutPicture("text");
+    // Quick steps wait for the text of the last one, but not without end.
+    HoldLayoutPicture();now_us+=1100000;HoldLayoutPicture();now_us+=799000;assert(frame_hold::Active());now_us+=2000;assert(!frame_hold::Active());ShowLayoutPicture("text");
+    HoldLayoutPicture();for(int i=0;i<11;++i){now_us+=200000;assert(frame_hold::Active());HoldLayoutPicture();}now_us+=101000;assert(!frame_hold::Active());ShowLayoutPicture("text");
     // A finger on the sheet keeps its controls as they are.
     HoldLayoutPicture();s_settings_sheet_paint.seq=2;finger=true;ShowLayoutPicture("failed");assert(sheets==1&&!frame_hold::Active());
     // The other work waits until the text is on its way to the panel, and not longer than a moment when it never is.
-    now_us+=1000000;assert(!TextPictureUnderWay());ShowLayoutPicture("text");assert(TextPictureUnderWay());
+    now_us+=1300000;assert(!TextPictureUnderWay());ShowLayoutPicture("text");assert(TextPictureUnderWay());
     now_us+=200000;assert(TextPictureUnderWay());frame_hold::Drawn();assert(!TextPictureUnderWay());
-    ShowLayoutPicture("text");now_us+=399000;assert(TextPictureUnderWay());now_us+=2000;assert(!TextPictureUnderWay());
+    ShowLayoutPicture("text");now_us+=1199000;assert(TextPictureUnderWay());now_us+=2000;assert(!TextPictureUnderWay());
     // The work after a book was opened waits until its page is seen, and ends waiting when nobody tells.
     now_us+=5000000;assert(!TextPictureNotSeen());
     HoldOpeningPicture(true);now_us+=300000;ShowLayoutPicture("text");frame_hold::Drawn();
@@ -263,7 +264,7 @@ with tempfile.TemporaryDirectory(prefix="monoleaf-settings-") as directory:
     for name, text in stubs.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    for name in ("reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "text_spacing.h", "page_text_raster.cc"):
+    for name in ("reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "bengali_letters.h", "reader_letters.h", "text_spacing.h", "page_text_raster.cc"):
         shutil.copy(reader / name, folder / name)
     shutil.copy(main / "infra/mono_ink.h", folder / "infra/mono_ink.h")
     shutil.copy(book / "reader/monoleaf_step_pace.h", folder / "monoleaf_step_pace.h")

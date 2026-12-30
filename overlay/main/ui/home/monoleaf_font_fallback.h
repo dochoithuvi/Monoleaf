@@ -6,6 +6,7 @@
  *        drawn with another font, without changing Reader → Font:
  *          - Thai: a font with Thai on the microSD card, else the built-in Noto Serif Thai;
  *          - Japanese: a font with kana and kanji on the microSD card (no Japanese font fits in the firmware);
+ *          - Bengali (1.9.3): a font with Bengali letters on the microSD card;
  *          - Latin and Vietnamese: Readerly R, for a reading font that has none (for example a Thai-only font).
  *        Fonts are looked for in metalio/e-ink/fonts_ttf (.ttf/.otf; fonts copied elsewhere on the card are moved
  *        there by the book import).

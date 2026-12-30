@@ -50,7 +50,7 @@ bool TtfRuntimeAddFallbackMemory(TtfRuntime*, const uint8_t*, size_t) {
     g_added.push_back("builtin");
     return true;
 }
-size_t TtfRuntimeMaxFallbacks() { return 3; }
+size_t TtfRuntimeMaxFallbacks() { return 4; }
 
 static void RunBackground() {
     if (g_timer_armed) {
@@ -165,9 +165,17 @@ int main(int argc, char** argv) {
         assert(sfnt::g_coverage_reads == reads);
         assert((g_added == std::vector<std::string>{"Sarabun-Regular.ttf", "MiSans-Normal.ttf"}));
     } else if (phase == "old_cache") {
-        MlPrewarmReaderFallbacks(primary.c_str());
-        RunBackground();
+        // The choice is used at once; the fonts are looked at once more, for Bengali, and never again.
+        g_added.clear();
+        MlAttachReaderFallbacks(font, primary.c_str());
+        assert((g_added == std::vector<std::string>{"Sarabun-Regular.ttf", "MiSans-Normal.ttf"}));
         assert(sfnt::g_coverage_reads == 0);
+        RunBackground();
+        assert(sfnt::g_coverage_reads == 3);
+        g_now += 200 * 1000 * 1000;
+        MlAttachReaderFallbacks(font, primary.c_str());
+        RunBackground();
+        assert(sfnt::g_coverage_reads == 3);
     } else if (phase == "many" || phase == "many_restart") {
         // 1.7.8: more fonts than were remembered before (64): each is read once, also over restarts.
         const auto put = [](const std::string& name, int coverage) {
@@ -237,6 +245,14 @@ int main(int argc, char** argv) {
         assert((picked("Some_Sans-Regular.ttf", 1) == Names{"NotoSansThai-Regular.ttf", "NotoSansJP-Regular.ttf"}));
         assert((picked("NotoSerifJP-Regular.ttf", 5) == Names{"NotoSerifThai-Regular.ttf"}));
         assert((picked("Thai_Only-Regular.ttf", 2) == Names{"Bookerly-Regular.ttf", "NotoSansJP-Regular.ttf"}));
+        put("NotoSansBengali-Regular.ttf", 8);
+        put("NotoSerifBengali-Bold.ttf", 8);
+        assert((picked("Other_Serif-Regular.ttf", 1) ==
+                Names{"NotoSerifThai-Regular.ttf", "NotoSerifJP-Regular.ttf", "NotoSansBengali-Regular.ttf"}));
+        assert((picked("NotoSansBengali-Regular.ttf", 8) ==
+                Names{"NotoSansJP-Regular.ttf", "NotoSansThai-Regular.ttf"}));  // JP: once, for Latin and Japanese
+        std::remove(TEST_ROOT "/fonts_ttf/NotoSansBengali-Regular.ttf");
+        std::remove(TEST_ROOT "/fonts_ttf/NotoSerifBengali-Bold.ttf");
         put("Readerly_R-Regular.ttf", 1);
         assert((picked("Thai_Two-Regular.ttf", 2) == Names{"Readerly_R-Regular.ttf", "NotoSansJP-Regular.ttf"}));
     } else {

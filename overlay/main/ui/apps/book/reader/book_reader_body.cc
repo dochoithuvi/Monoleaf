@@ -179,19 +179,18 @@ void OnReaderUnderlineDraw(lv_event_t* e) {
         return;
     }
     const auto* p = reinterpret_cast<const uint8_t*>(txt);
-    size_t left = std::strlen(txt);
+    const size_t size = std::strlen(txt);
     const int letter_space = lv_obj_get_style_text_letter_space(label, LV_PART_MAIN);
     int width = 0, ink_bottom = -1;
     // 正文为单行 label；同次字形查询同时取得宽度与最低墨迹边界。
-    while (left > 0) {
+    for (size_t at = 0; at < size;) {
         uint32_t cp = 0, next = 0;
-        const size_t n = Utf8Next(p, left, &cp);
+        const size_t n = ReaderNextLetter(p, size, at, &cp);
         if (!n || cp == '\n') {
             break;
         }
-        p += n;
-        left -= n;
-        Utf8Next(p, left, &next);
+        at += n;
+        ReaderNextLetter(p, size, at, &next);
         lv_font_glyph_dsc_t glyph{};
         lv_font_get_glyph_dsc(font, &glyph, cp, next);
         width += glyph.adv_w + letter_space;

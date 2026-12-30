@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -6,6 +7,8 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
@@ -18,11 +21,15 @@
 #include <ft2build.h>
 #include FT_ADVANCES_H
 #include FT_MODULE_H
+#include FT_OUTLINE_H
+#include FT_TRUETYPE_TABLES_H
 #include "ttf_runtime.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "infra/tasks/task_create.h"
 #include "boards/common/storage/sd_access.h"
 #include "ttf_face.h"
+#include "monoleaf_shaper.h"
+#include "business/reader/bengali_letters.h"
 
 static constexpr const char* TAG = "ttf_runtime";
 static constexpr size_t kMetricCount = 2048;
@@ -41,9 +48,14 @@ static constexpr int64_t kRequestTimeoutUs = 5 * 1000 * 1000;
 static constexpr int64_t kSlowFontRequestTimeoutUs = 30 * 1000 * 1000;
 // Monoleaf: fallback faces. A cached glyph value carries its face in the top byte (0 = main font), so the metric,
 // advance and bitmap caches work unchanged; glyph value 0 still means "no face has this character".
-static constexpr size_t kMaxFallbacks = 3;
+static constexpr size_t kMaxFallbacks = 4;
 static constexpr unsigned kFaceShift = 24;
 static constexpr uint32_t kFaceGlyphMask = (1u << kFaceShift) - 1;
+// Monoleaf 1.9.3: a glyph value with this bit is not a glyph of the face but a Bengali cluster, put together from several.
+static constexpr uint32_t kClusterGlyph = 1u << 23;
+static constexpr size_t kLayoutTableMost = 512 * 1024;   // GSUB, GPOS or GDEF of a font
+static constexpr unsigned kClusterPoints = 4096, kClusterContours = 512;
+static constexpr unsigned kClusterWidth = 256, kClusterHeight = 160;  // pixels; a cluster at 80 px is smaller
 enum class TtfRuntimeOperation {
     kOpen,     // 打开字体
     kMetrics,  // 查询字形度量
@@ -117,6 +129,21 @@ static void ReleaseQueuedRequest(TtfRuntimeQueuedRequest* queued) {
     }
 }
 
+// Monoleaf 1.9.3: how one font puts Bengali clusters together. Made when the first cluster is asked for.
+struct TtfRuntimeClusters {
+    FT_Face face = nullptr;                // the first face with Bengali letters; null: none has them
+    uint32_t face_bits = 0;                // of the glyph values
+    uint8_t* tables[3] = {};               // GSUB, GPOS, GDEF
+    ml_shape::Rules rules;
+    uint16_t advances[bengali::kMost];     // by the number of the cluster
+    // The cluster that was put together last, until the end of the request.
+    uint32_t loaded = 0;
+    bool outline_ready = false, rendered = false;
+    FT_Outline outline{};
+    FT_Bitmap bitmap{};                    // its size also before it is drawn
+    int left = 0, top = 0;
+};
+
 struct TtfRuntime {
     bool system_ui = false;                                // 系统界面使用较小的可选缓存
     lv_font_t font{};                                       // 提供给正文渲染和 LVGL 的字体
@@ -127,6 +154,7 @@ struct TtfRuntime {
     FT_Face fallbacks[kMaxFallbacks]{};                     // Monoleaf: faces for characters the main font lacks
     size_t fallback_count = 0;                              // Monoleaf: faces in use in fallbacks
     int size_px = 0;                                        // Monoleaf: pixel size, also set on fallback faces
+    TtfRuntimeClusters* clusters = nullptr;                 // Monoleaf: Bengali; only the font task makes it
     uint32_t loaded_glyph = 0;                              // FreeType 当前已加载的字形
     bool rendered = false;                                  // 当前字形是否已生成位图
     std::atomic<bool> io_failed{false};                     // 本次 FreeType 操作的文件读取状态
@@ -203,8 +231,228 @@ static FT_UInt GlyphIndex(uint32_t glyph) {
     return glyph & kFaceGlyphMask;
 }
 
+static bool IsClusterGlyph(uint32_t glyph) {
+    return (glyph & kClusterGlyph) != 0;
+}
+
+static void ReleaseClusterDrawing(TtfRuntime& font) {
+    auto* clusters = font.clusters;
+    if (!clusters) {
+        return;
+    }
+    if (clusters->outline.points) {
+        FT_Outline_Done(font.library, &clusters->outline);
+        clusters->outline = {};
+    }
+    heap_caps_free(clusters->bitmap.buffer);
+    clusters->bitmap = {};
+    clusters->loaded = 0;
+    clusters->outline_ready = clusters->rendered = false;
+}
+
+static void DeleteClusters(TtfRuntimeClusters* clusters) {
+    for (auto* table : clusters->tables) {
+        heap_caps_free(table);
+    }
+    clusters->~TtfRuntimeClusters();
+    heap_caps_free(clusters);
+}
+
+static void ReleaseClusters(TtfRuntime& font) {
+    ReleaseClusterDrawing(font);
+    if (font.clusters) {
+        DeleteClusters(font.clusters);
+        font.clusters = nullptr;
+    }
+}
+
+static ml_shape::Table LoadLayoutTable(FT_Face face, FT_ULong tag, uint8_t*& data) {
+    FT_ULong size = 0;
+    if (FT_Load_Sfnt_Table(face, tag, 0, nullptr, &size) != 0 || size < 8 || size > kLayoutTableMost) {
+        return {};
+    }
+    data = static_cast<uint8_t*>(FirmwareAllocatePsram(size));
+    if (!data || FT_Load_Sfnt_Table(face, tag, 0, data, &size) != 0) {
+        heap_caps_free(data);
+        data = nullptr;
+        return {};
+    }
+    return {data, size};
+}
+
+// Finds the face for Bengali and reads its rules. Null when there is no memory, or the card could not be read.
+static TtfRuntimeClusters* Clusters(TtfRuntime& font) {
+    if (font.clusters) {
+        return font.clusters;
+    }
+    void* memory = FirmwareAllocatePsram(sizeof(TtfRuntimeClusters));
+    if (!memory) {
+        return nullptr;
+    }
+    auto* clusters = new (memory) TtfRuntimeClusters;
+    std::fill_n(clusters->advances, bengali::kMost, kAdvanceUnknown);
+    font.io_failed.store(false);
+    for (size_t i = 0; i <= font.fallback_count && !clusters->face; ++i) {
+        const FT_Face face = i == 0 ? font.face : font.fallbacks[i - 1];
+        if (FT_Get_Char_Index(face, 0x0995) != 0) {
+            clusters->face = face;
+            clusters->face_bits = static_cast<uint32_t>(i) << kFaceShift;
+        }
+    }
+    if (clusters->face && !font.io_failed.load()) {
+        ml_shape::Source source;
+        source.context = clusters->face;
+        source.glyph_of = [](void* face, uint32_t cp) -> uint32_t { return FT_Get_Char_Index(static_cast<FT_Face>(face), cp); };
+        source.advance_of = [](void* face, uint32_t glyph) -> int {
+            FT_Fixed advance = 0;
+            return FT_Get_Advance(static_cast<FT_Face>(face), glyph, FT_LOAD_NO_SCALE, &advance) == 0 ? static_cast<int>(advance) : 0;
+        };
+        source.gsub = LoadLayoutTable(clusters->face, FT_MAKE_TAG('G', 'S', 'U', 'B'), clusters->tables[0]);
+        source.gpos = LoadLayoutTable(clusters->face, FT_MAKE_TAG('G', 'P', 'O', 'S'), clusters->tables[1]);
+        source.gdef = LoadLayoutTable(clusters->face, FT_MAKE_TAG('G', 'D', 'E', 'F'), clusters->tables[2]);
+        clusters->rules.Prepare(source);
+        ESP_LOGI(TAG, "operation=bengali face=%u gsub=%u gpos=%u", static_cast<unsigned>(clusters->face_bits >> kFaceShift),
+                 static_cast<unsigned>(source.gsub.size), static_cast<unsigned>(source.gpos.size));
+    }
+    if (font.io_failed.load()) {  // asked again with the next letter
+        DeleteClusters(clusters);
+        return nullptr;
+    }
+    font.clusters = clusters;
+    return clusters;
+}
+
+static bool ShapeCluster(TtfRuntime& font, uint32_t glyph, ml_shape::Shaped& shaped) {
+    auto* clusters = Clusters(font);
+    std::array<uint32_t, bengali::kLongest> letters;
+    bool word_start = false;
+    const size_t count = bengali::Characters(bengali::kFirst + (glyph & (kClusterGlyph - 1)), letters, &word_start);
+    return clusters && clusters->face && count != 0 &&
+           clusters->rules.Shape(letters.data(), count, word_start, shaped) && !font.io_failed.load();
+}
+
+static uint16_t ClusterAdvance(const TtfRuntime& font, const ml_shape::Shaped& shaped) {
+    const FT_Face face = font.clusters->face;
+    const long pixels = (FT_MulFix(shaped.advance, face->size->metrics.x_scale) + 32) >> 6;
+    return static_cast<uint16_t>(std::clamp<long>(pixels, 0, kAdvanceMissing - 1));
+}
+
+// Puts the outlines of a cluster into one, each where the font wants it. Its size and place are known then.
+static bool LoadCluster(TtfRuntime& font, uint32_t glyph) {
+    auto* clusters = Clusters(font);
+    if (clusters && clusters->outline_ready && clusters->loaded == glyph) {
+        return true;
+    }
+    ml_shape::Shaped shaped;
+    if (!clusters || !ShapeCluster(font, glyph, shaped)) {
+        return false;
+    }
+    if (!clusters->outline.points && FT_Outline_New(font.library, kClusterPoints, kClusterContours, &clusters->outline) != 0) {
+        clusters->outline = {};
+        ReportError(font, "cluster outline", FT_Err_Out_Of_Memory, glyph);
+        return false;
+    }
+    auto& outline = clusters->outline;
+    clusters->loaded = glyph;
+    clusters->outline_ready = clusters->rendered = false;
+    font.loaded_glyph = 0;  // the slot of the face is used for the parts
+    unsigned points = 0, contours = 0;
+    const FT_Face face = clusters->face;
+    for (size_t i = 0; i < shaped.count; ++i) {
+        const auto& part = shaped.glyphs[i];
+        const FT_Error error = FT_Load_Glyph(face, part.glyph, FT_LOAD_NO_BITMAP | FT_LOAD_TARGET_NORMAL);
+        if (error != 0 || font.io_failed.load()) {
+            ReportError(font, "load cluster", error ? error : FT_Err_Invalid_Stream_Read, glyph);
+            return false;
+        }
+        if (face->glyph->format != FT_GLYPH_FORMAT_OUTLINE) {
+            return false;
+        }
+        const auto& source = face->glyph->outline;
+        const unsigned add_points = source.n_points, add_contours = source.n_contours;
+        if (points + add_points > kClusterPoints || contours + add_contours > kClusterContours) {
+            break;
+        }
+        const FT_Pos dx = FT_MulFix(part.x, face->size->metrics.x_scale);
+        const FT_Pos dy = (FT_MulFix(part.y, face->size->metrics.y_scale) + 32) & ~63;  // hinted rows stay on the pixels
+        for (unsigned p = 0; p < add_points; ++p) {
+            outline.points[points + p] = {source.points[p].x + dx, source.points[p].y + dy};
+            outline.tags[points + p] = source.tags[p];
+        }
+        for (unsigned c = 0; c < add_contours; ++c) {
+            outline.contours[contours + c] = static_cast<std::remove_reference_t<decltype(outline.contours[0])>>(source.contours[c] + points);
+        }
+        outline.flags = (source.flags & ~FT_OUTLINE_OWNER) | FT_OUTLINE_OWNER;
+        points += add_points;
+        contours += add_contours;
+    }
+    using Count = decltype(outline.n_points);
+    outline.n_points = static_cast<Count>(points);
+    outline.n_contours = static_cast<decltype(outline.n_contours)>(contours);
+    FT_BBox box{};
+    if (points != 0) {
+        FT_Outline_Get_CBox(&outline, &box);
+    }
+    box.xMin &= ~63;
+    box.yMin &= ~63;
+    box.xMax = (box.xMax + 63) & ~63;
+    box.yMax = (box.yMax + 63) & ~63;
+    clusters->bitmap.width = static_cast<unsigned>(std::clamp<FT_Pos>((box.xMax - box.xMin) >> 6, 0, kClusterWidth));
+    clusters->bitmap.rows = static_cast<unsigned>(std::clamp<FT_Pos>((box.yMax - box.yMin) >> 6, 0, kClusterHeight));
+    clusters->left = static_cast<int>(box.xMin >> 6);
+    clusters->top = static_cast<int>(box.yMin >> 6) + static_cast<int>(clusters->bitmap.rows);
+    FT_Outline_Translate(&outline, -box.xMin, -box.yMin);
+    clusters->outline_ready = true;
+    return true;
+}
+
+static bool RenderCluster(TtfRuntime& font, uint32_t glyph) {
+    if (!LoadCluster(font, glyph)) {
+        return false;
+    }
+    auto& clusters = *font.clusters;
+    if (clusters.rendered) {
+        return true;
+    }
+    auto& bitmap = clusters.bitmap;
+    if (!bitmap.buffer) {
+        bitmap.buffer = static_cast<uint8_t*>(FirmwareAllocatePsram(kClusterWidth * kClusterHeight));
+        if (!bitmap.buffer) {
+            ReportError(font, "cluster bitmap", FT_Err_Out_Of_Memory, glyph);
+            return false;
+        }
+    }
+    bitmap.pitch = static_cast<int>(bitmap.width);
+    bitmap.num_grays = 256;
+    bitmap.pixel_mode = FT_PIXEL_MODE_GRAY;
+    std::memset(bitmap.buffer, 0, static_cast<size_t>(bitmap.width) * bitmap.rows);
+    if (bitmap.width != 0 && bitmap.rows != 0) {
+        if (const FT_Error error = FT_Outline_Get_Bitmap(font.library, &clusters.outline, &bitmap)) {
+            ReportError(font, "render cluster", error, glyph);
+            return false;
+        }
+    }
+    clusters.rendered = true;
+    return true;
+}
+
+// The font has none of the letters of a cluster. It counts as missing then, like a character the font lacks.
+static bool IsEmptyCluster(TtfRuntime& font, uint32_t glyph) {
+    ml_shape::Shaped shaped;
+    return IsClusterGlyph(glyph) && font.clusters && !font.io_failed.load() && !ShapeCluster(font, glyph, shaped) &&
+           !font.io_failed.load();
+}
+
 // Monoleaf: the main font first, then each fallback in order; 0 when no face has the character.
 static uint32_t FindGlyph(TtfRuntime& font, uint32_t codepoint) {
+    if (bengali::IsCluster(codepoint)) {
+        const auto* clusters = Clusters(font);
+        if (!clusters) {
+            font.io_failed.store(true);  // not known yet, rather than missing
+            return 0;
+        }
+        return clusters->face ? clusters->face_bits | kClusterGlyph | (codepoint - bengali::kFirst) : 0;
+    }
     const FT_UInt glyph = FT_Get_Char_Index(font.face, codepoint);
     if (glyph != 0 || font.io_failed.load()) {
         return glyph;
@@ -223,6 +471,9 @@ static uint32_t FindGlyph(TtfRuntime& font, uint32_t codepoint) {
 
 static bool LoadGlyph(TtfRuntime& font, uint32_t glyph, bool render) {
     font.io_failed.store(false);
+    if (IsClusterGlyph(glyph)) {
+        return render ? RenderCluster(font, glyph) : LoadCluster(font, glyph);
+    }
     FT_Error error = 0;
     const FT_Face face = GlyphFace(font, glyph);
     if (face == nullptr) {
@@ -270,6 +521,10 @@ static TtfRuntimeMetric* FindMetric(TtfRuntime& font, uint32_t codepoint) {
 }
 
 static void CacheAdvance(TtfRuntime& font, const TtfRuntimeMetric& metric) {
+    if (bengali::IsCluster(metric.codepoint) && font.clusters) {
+        font.clusters->advances[metric.codepoint - bengali::kFirst] = metric.glyph == 0 ? kAdvanceMissing : metric.advance;
+        return;
+    }
     if (!font.advances || metric.codepoint >= kAdvanceCount) {
         return;
     }
@@ -281,6 +536,14 @@ static void CacheAdvance(TtfRuntime& font, const TtfRuntimeMetric& metric) {
 }
 
 static bool FastAdvance(TtfRuntime& font, uint32_t glyph, uint16_t& advance) {
+    if (IsClusterGlyph(glyph)) {
+        ml_shape::Shaped shaped;
+        if (!ShapeCluster(font, glyph, shaped)) {
+            return false;
+        }
+        advance = ClusterAdvance(font, shaped);
+        return true;
+    }
     FT_Fixed value = 0;
     const FT_Face face = GlyphFace(font, glyph);
     if (face == nullptr ||
@@ -304,17 +567,22 @@ static TtfRuntimeMetric* LoadMetric(TtfRuntime& font, uint32_t codepoint) {
     }
     TtfRuntimeMetric value{};
     value.codepoint = codepoint;
-    value.glyph = glyph;
-    if (glyph != 0) {
-        if (!LoadGlyph(font, glyph, false)) {
+    const bool loaded = glyph != 0 && LoadGlyph(font, glyph, false);
+    value.glyph = !loaded && IsEmptyCluster(font, glyph) ? 0 : glyph;
+    if (value.glyph != 0) {
+        if (!loaded) {
             return nullptr;
         }
+        const bool cluster = IsClusterGlyph(glyph);
         const auto slot = GlyphFace(font, glyph)->glyph;
-        if (slot->bitmap.width > UINT16_MAX || slot->bitmap.rows > UINT16_MAX) {
+        const auto& bitmap = cluster ? font.clusters->bitmap : slot->bitmap;
+        const int left = cluster ? font.clusters->left : slot->bitmap_left;
+        const int top = cluster ? font.clusters->top : slot->bitmap_top;
+        if (bitmap.width > UINT16_MAX || bitmap.rows > UINT16_MAX) {
             ReportError(font, "glyph bounds", FT_Err_Invalid_Pixel_Size, glyph);
             return nullptr;
         }
-        value.advance = std::clamp<long>((slot->advance.x + 32) >> 6, 0, UINT16_MAX);
+        value.advance = cluster ? 0 : std::clamp<long>((slot->advance.x + 32) >> 6, 0, UINT16_MAX);
         uint16_t advance = 0;
         if (font.advances && codepoint < kAdvanceCount && font.advances[codepoint] < kAdvanceMissing) {
             value.advance = font.advances[codepoint];
@@ -324,10 +592,10 @@ static TtfRuntimeMetric* LoadMetric(TtfRuntime& font, uint32_t codepoint) {
         if (font.io_failed.load()) {
             return nullptr;
         }
-        value.width = slot->bitmap.width;
-        value.height = slot->bitmap.rows;
-        value.left = slot->bitmap_left;
-        value.bottom = slot->bitmap_top - static_cast<int>(slot->bitmap.rows);
+        value.width = bitmap.width;
+        value.height = bitmap.rows;
+        value.left = left;
+        value.bottom = top - static_cast<int>(bitmap.rows);
     }
     const size_t base = CacheIndex(codepoint, kMetricCount);
     size_t slot = base + font.metric_next[base / kCacheWays]++ % kCacheWays;
@@ -407,6 +675,9 @@ static bool CopyBitmap(TtfRuntime& font, uint32_t glyph, const uint8_t* pixels, 
     return true;
 }
 
+static void AllocateAdvances(TtfRuntime& font);
+static bool ResizeBitmaps(TtfRuntime& font, size_t budget);
+
 static void ReleaseRuntimeBitmaps(TtfRuntime& font) {
     if (!font.pixels) {
         return;
@@ -465,7 +736,7 @@ static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output
     if (!LoadGlyph(font, glyph, true)) {
         return false;
     }
-    const auto& source = GlyphFace(font, glyph)->glyph->bitmap;
+    const auto& source = IsClusterGlyph(glyph) ? font.clusters->bitmap : GlyphFace(font, glyph)->glyph->bitmap;
     if (source.pixel_mode != FT_PIXEL_MODE_GRAY && source.pixel_mode != FT_PIXEL_MODE_MONO) {
         ReportError(font, "pixel format", FT_Err_Unimplemented_Feature, glyph);
         return false;
@@ -488,6 +759,9 @@ static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output
         output->header.stride = stride;
         output->header.cf = LV_COLOR_FORMAT_A8;
         return true;
+    }
+    if (bytes > font.bitmap_budget && font.bitmap_budget < kBitmapMinimum && !font.system_ui) {
+        ResizeBitmaps(font, kBitmapMinimum);  // it was made as small as the letters it had
     }
     if (bytes > font.bitmap_budget || source.width > UINT16_MAX || source.rows > UINT16_MAX) {
         ReportError(font, "bitmap bounds", FT_Err_Invalid_Pixel_Size, glyph);
@@ -516,6 +790,7 @@ static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output
 
 static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
     if (request.operation == TtfRuntimeOperation::kClose) {
+        ReleaseClusters(font);
         for (size_t i = 0; i < font.fallback_count; ++i) {
             FT_Done_Face(font.fallbacks[i]);
             font.fallbacks[i] = nullptr;
@@ -590,6 +865,7 @@ static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
             return false;
         }
         font.fallbacks[font.fallback_count++] = face;
+        ReleaseClusters(font);  // the new face may be the one with Bengali letters
         // Characters cached as missing may now come from this face.
         std::fill_n(font.metrics, kMetricCount, TtfRuntimeMetric{});
         if (font.advances) {
@@ -640,6 +916,7 @@ static void Worker(void* context) {
     while (xQueueReceive(font.queue, &queued, portMAX_DELAY) == pdTRUE) {
         try {
             queued->request.ok = Execute(font, queued->request);
+            ReleaseClusterDrawing(font);
         } catch (const std::bad_alloc&) {
             queued->request.ok = false;
             queued->request.error = FT_Err_Out_Of_Memory;
@@ -831,9 +1108,11 @@ static bool GetLayoutMetrics(const lv_font_t* lv_font, lv_font_glyph_dsc_t* outp
     auto& font = *static_cast<TtfRuntime*>(const_cast<void*>(lv_font->dsc));
     const bool tab = codepoint == '\t';
     const uint32_t key = tab ? ' ' : codepoint;
-    if (font.advances && key < kAdvanceCount) {
+    const bool cluster = bengali::IsCluster(key);
+    if (cluster || (font.advances && key < kAdvanceCount)) {
         std::lock_guard<std::mutex> lock(font.mutex);
-        uint16_t advance = font.advances[key];
+        uint16_t advance = cluster ? font.clusters ? font.clusters->advances[key - bengali::kFirst] : kAdvanceUnknown
+                                   : font.advances[key];
         if (advance == kAdvanceUnknown) {
             TtfRuntimeMetric metric{};
             TtfRuntimeRequest request{TtfRuntimeOperation::kAdvance};
@@ -962,13 +1241,9 @@ TtfRuntime* TtfRuntimeOpen(const char* path, int size_px, TtfRuntimeUse use, int
         if (!font->pixels) {
             font->bitmap_budget = 0;
         }
-        if (!system_ui && FirmwarePsramCanAllocate(kAdvanceCount * sizeof(uint16_t))) {
-            font->advances = static_cast<uint16_t*>(
-                heap_caps_malloc(kAdvanceCount * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-        }
     }
-    if (font->advances) {
-        std::memset(font->advances, 0xFF, kAdvanceCount * sizeof(uint16_t));
+    if (use == TtfRuntimeUse::Reader) {
+        AllocateAdvances(*font);
     }
     if (error) {
         *error = 0;
@@ -1030,40 +1305,99 @@ const lv_font_t* TtfRuntimeLayoutFont(const TtfRuntime* font) {
     return font ? (font->advances ? &font->layout_font : &font->font) : nullptr;
 }
 
+// Moves the letters that are there to a buffer of `budget` bytes, which has room for all of them. The font is locked.
+static bool ResizeBitmaps(TtfRuntime& font, size_t budget) {
+    uint8_t* pixels = nullptr;
+    {
+        std::lock_guard<std::mutex> budget_lock(firmware_psram_budget_mutex);
+        if (FirmwarePsramCanAllocate(budget)) {
+            pixels = static_cast<uint8_t*>(heap_caps_malloc(budget, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        }
+    }
+    if (!pixels) {
+        return false;
+    }
+    uint64_t next = 0;
+    for (size_t i = 0; i < kBitmapCount; ++i) {
+        auto& bitmap = font.bitmaps[i];
+        const size_t bytes = static_cast<size_t>(bitmap.width) * bitmap.height;
+        if (bitmap.glyph == 0 || font.bitmap_next - bitmap.position > font.bitmap_budget || next + bytes > budget) {
+            bitmap = {};
+            continue;
+        }
+        std::memcpy(pixels + next, font.pixels + bitmap.position % font.bitmap_budget, bytes);
+        bitmap.position = next;
+        next += bytes;
+    }
+    heap_caps_free(font.pixels);
+    font.pixels = pixels;
+    font.bitmap_budget = budget;
+    font.bitmap_next = next;
+    return true;
+}
+
+static void AllocateAdvances(TtfRuntime& font) {
+    if (font.advances || font.system_ui) {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> budget_lock(firmware_psram_budget_mutex);
+        if (FirmwarePsramCanAllocate(kAdvanceCount * sizeof(uint16_t))) {
+            font.advances = static_cast<uint16_t*>(
+                heap_caps_malloc(kAdvanceCount * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        }
+    }
+    if (font.advances) {
+        std::memset(font.advances, 0xFF, kAdvanceCount * sizeof(uint16_t));
+    }
+}
+
 void TtfRuntimeAdopt(TtfRuntime* font) {
     if (!font || font->system_ui) {
         return;
     }
     std::lock_guard<std::mutex> lock(font->mutex);
+    if (!font->advances) {
+        AllocateAdvances(*font);
+        for (size_t i = 0; font->advances && i < kMetricCount; ++i) {
+            const auto& metric = font->metrics[i];
+            if (metric.codepoint < kAdvanceCount) {
+                font->advances[metric.codepoint] = metric.glyph == 0 ? kAdvanceMissing : metric.advance;
+            }
+        }
+    }
     if (!font->pixels || font->bitmap_budget >= kBitmapBudget) {
         return;  // full already, or given back: then the next letter that is drawn takes a cache again
     }
-    uint8_t* pixels = nullptr;
-    {
-        std::lock_guard<std::mutex> budget_lock(firmware_psram_budget_mutex);
-        if (FirmwarePsramCanAllocate(kBitmapBudget)) {
-            pixels = static_cast<uint8_t*>(heap_caps_malloc(kBitmapBudget, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-        }
-    }
-    if (!pixels) {
+    if (ResizeBitmaps(*font, kBitmapBudget) || font->bitmap_budget >= kBitmapMinimum ||
+        ResizeBitmaps(*font, kBitmapMinimum)) {
         return;
     }
-    uint64_t next = 0;
-    for (size_t i = 0; i < kBitmapCount; ++i) {
-        auto& bitmap = font->bitmaps[i];
-        if (bitmap.glyph == 0 || font->bitmap_next - bitmap.position > font->bitmap_budget) {
-            bitmap = {};
-            continue;
-        }
-        const size_t bytes = static_cast<size_t>(bitmap.width) * bitmap.height;
-        std::memcpy(pixels + next, font->pixels + bitmap.position % font->bitmap_budget, bytes);
-        bitmap.position = next;
-        next += bytes;
+    ReleaseRuntimeBitmaps(*font);  // what a spare font has is too little to read with
+}
+
+void TtfRuntimeTrim(TtfRuntime* font) {
+    static constexpr size_t kStep = 16 * 1024;
+    if (!font || font->system_ui) {
+        return;
     }
-    heap_caps_free(font->pixels);
-    font->pixels = pixels;
-    font->bitmap_budget = kBitmapBudget;
-    font->bitmap_next = next;
+    std::lock_guard<std::mutex> lock(font->mutex);
+    heap_caps_free(std::exchange(font->advances, nullptr));
+    if (!font->pixels) {
+        return;
+    }
+    size_t used = 0;
+    for (size_t i = 0; i < kBitmapCount; ++i) {
+        const auto& bitmap = font->bitmaps[i];
+        if (bitmap.glyph != 0 && font->bitmap_next - bitmap.position <= font->bitmap_budget) {
+            used += static_cast<size_t>(bitmap.width) * bitmap.height;
+        }
+    }
+    // Never more than a spare font has while its letters are drawn: a book that was read for long left it more of them.
+    const size_t budget = std::min(kBitmapMinimum, (used / kStep + 1) * kStep);
+    if (budget < font->bitmap_budget) {
+        ResizeBitmaps(*font, budget);
+    }
 }
 
 bool TtfRuntimePark(TtfRuntime* font) {

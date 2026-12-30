@@ -1055,7 +1055,7 @@ void PollReaderPageWork() {
         (!st.reader.session->LiveRelayoutPending() || st.reader.session->Info().format == BookFormat::kTxt) &&
         !st.reader.session->IsPageImagesMode() &&
         (prefetch_direction > 0 ? st.reader.session->HasNextPage() : st.reader.session->HasPrevPage()) &&
-        s_reader_paint.seq.load() == s_reader_paint.done.load() && FirmwarePrefetchAllowed()) {
+        s_reader_paint.seq.load() == s_reader_paint.done.load() && !TextPictureUnderWay() && FirmwarePrefetchAllowed()) {
         auto& session = *st.reader.session;
         const bool adjacent = prefetch_direction > 0
                                   ? session.ChapterIndex() + 1 < session.ChapterCount()

@@ -24,7 +24,7 @@ stubs["esp_heap_caps.h"] = """#pragma once
 #define MALLOC_CAP_SPIRAM 1
 #define MALLOC_CAP_8BIT 2
 #define MALLOC_CAP_INTERNAL 4
-inline void* heap_caps_malloc(size_t n,int){return malloc(n);}
+inline void* heap_caps_malloc(size_t n,int){return malloc(n);}inline void heap_caps_free(void* p){free(p);}
 inline size_t heap_caps_get_free_size(int){return 1<<30;}
 """
 
@@ -414,7 +414,7 @@ with tempfile.TemporaryDirectory() as folder:
     for name, text in stubs.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    for name in ("reader_types.h", "monoleaf_text_styles.h", "vertical_text.h", "text_spacing.h", "page_text_raster.cc",
+    for name in ("reader_types.h", "monoleaf_text_styles.h", "vertical_text.h", "bengali_letters.h", "reader_letters.h", "text_spacing.h", "page_text_raster.cc",
                  "monoleaf_word_hints.h", "page_text_raster.h"):
         shutil.copy(reader / name, folder / name)
     (folder / "infra").mkdir(exist_ok=True)

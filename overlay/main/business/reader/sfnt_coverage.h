@@ -199,12 +199,14 @@ enum Coverage : unsigned {
     kLatin = 1u << 0,     // a z and Vietnamese ệ ư (the built-in UI and reading languages)
     kThai = 1u << 1,      // ก า ่ ั
     kJapanese = 1u << 2,  // あ ア 日 本 。
+    kBengali = 1u << 3,   // ক র া ্
 };
 
 inline unsigned CoverageOf(Cmap& cmap) {
     static constexpr uint32_t kLatinProbe[] = {'a', 'z', 0x1EC7, 0x01B0};
     static constexpr uint32_t kThaiProbe[] = {0x0E01, 0x0E32, 0x0E48, 0x0E31};
     static constexpr uint32_t kJapaneseProbe[] = {0x3042, 0x30A2, 0x65E5, 0x672C, 0x3002};
+    static constexpr uint32_t kBengaliProbe[] = {0x0995, 0x09B0, 0x09BE, 0x09CD};
     const auto all = [&](const uint32_t* cps, size_t count) {
         for (size_t i = 0; i < count; ++i) {
             if (!cmap.Has(cps[i])) {
@@ -217,6 +219,7 @@ inline unsigned CoverageOf(Cmap& cmap) {
     if (all(kLatinProbe, sizeof(kLatinProbe) / sizeof(kLatinProbe[0]))) result |= kLatin;
     if (all(kThaiProbe, sizeof(kThaiProbe) / sizeof(kThaiProbe[0]))) result |= kThai;
     if (all(kJapaneseProbe, sizeof(kJapaneseProbe) / sizeof(kJapaneseProbe[0]))) result |= kJapanese;
+    if (all(kBengaliProbe, sizeof(kBengaliProbe) / sizeof(kBengaliProbe[0]))) result |= kBengali;
     return result;
 }
 

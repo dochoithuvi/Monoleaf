@@ -438,6 +438,7 @@ struct BookSessionTxtByteStream {
     }
 
     bool Seek(uint32_t offset) {
+        before = 0;
         if (offset >= file_base && offset <= file_base + end) {
             pos = offset - file_base;
             return true;
@@ -503,6 +504,23 @@ struct BookSessionTxtByteStream {
         }
     }
 
+    // Monoleaf 1.9.3: for the layout of a page, a Bengali cluster is one letter. Counting characters goes on one by one.
+    bool letters = false;
+    uint32_t before = 0;  // the letter before `pos`; 0 after a jump
+
+    size_t NextCluster(uint32_t* cp) {
+        Ensure(bengali::kLongest * 3);  // less at the end of the file
+        bengali::Collector cluster;
+        uint32_t next = 0;
+        for (size_t at = pos; bengali::detail::Decode(buf, end, at, &next) == 3 && cluster.Add(next); at += 3) {
+        }
+        const size_t count = cluster.First(bengali::LetterBefore(before), cp);
+        if (count == 0) {
+            bengali::detail::Decode(buf, end, pos, cp);
+        }
+        return std::max<size_t>(count, 1) * 3;
+    }
+
     // 取下一显示字符。skip_cr：吃掉 \r 不产出。返回 false=EOF。
     // out_off/out_len：该字符在源文件中的字节区间（不含被跳过的 \r）。
     bool NextGlyph(uint32_t* cp, uint32_t* out_off, uint16_t* out_len, bool* is_newline) {
@@ -519,6 +537,7 @@ struct BookSessionTxtByteStream {
             *out_off = Tell();
             if (b == '\n') {
                 ++pos;
+                before = 0;
                 *cp = '\n';
                 *out_len = 1;
                 *is_newline = true;
@@ -546,7 +565,16 @@ struct BookSessionTxtByteStream {
             if (!Ensure(4) && end - pos < 1) {
                 return false;
             }
-            const size_t n = Utf8Next(buf + pos, end - pos, &uni);
+            size_t n = 0;
+            if (letters && bengali::At(buf, end, pos)) {
+                n = NextCluster(&uni);
+            } else {
+                n = Utf8Next(buf + pos, end - pos, &uni);
+                if (letters && uni >= bengali::kFirst) {
+                    uni = 0xFFFD;
+                }
+            }
+            before = uni;
             pos += n;
             *cp = uni;
             *out_len = static_cast<uint16_t>(n);
@@ -558,7 +586,7 @@ struct BookSessionTxtByteStream {
 // 探测一行容量及足以判断阈值的尾词，避免为异常长单词扫描整段正文。
 static BookReadError ProbeTxtEnglishWord(BookSessionTxtByteStream& stream, uint32_t start, uint32_t end,
                                          std::string& word) {
-    const uint32_t saved = stream.Tell();
+    const uint32_t saved = stream.Tell(), before = stream.before;
     word.clear();
     if (!stream.Seek(start)) {
         ESP_LOGE(TAG, "operation=english_probe stage=seek errno=%d", errno);
@@ -573,6 +601,9 @@ static BookReadError ProbeTxtEnglishWord(BookSessionTxtByteStream& stream, uint3
         bool newline = false;
         uint32_t apostrophe_cp = '\'';
         auto append_utf8 = [&word](uint32_t value) {
+            if (bengali::Append(word, value)) {
+                return;
+            }
             if (value < 0x80) {
                 word.push_back(static_cast<char>(value));
             } else if (value < 0x800) {
@@ -613,6 +644,7 @@ static BookReadError ProbeTxtEnglishWord(BookSessionTxtByteStream& stream, uint3
     const bool read_ok = !std::ferror(stream.fp);
     const int read_error = errno;
     const bool restored = stream.Seek(saved);
+    stream.before = before;
     if (!read_ok || !restored) {
         ESP_LOGE(TAG, "operation=english_probe stage=restore read=%d errno=%d", read_ok,
                  read_ok ? errno : read_error);
@@ -623,7 +655,7 @@ static BookReadError ProbeTxtEnglishWord(BookSessionTxtByteStream& stream, uint3
 
 // 在现有回填缓冲内有界探测逻辑行，结束后恢复当前位置，不另开源文件。
 static bool ProbeTxtParagraph(BookSessionTxtByteStream& stream, uint32_t start, std::string& text, bool& complete) {
-    const uint32_t saved = stream.Tell();
+    const uint32_t saved = stream.Tell(), before = stream.before;
     text.clear();
     complete = true;
     if (!stream.Seek(start)) {
@@ -637,7 +669,8 @@ static bool ProbeTxtParagraph(BookSessionTxtByteStream& stream, uint32_t start, 
         if (newline) {
             break;
         }
-        if (cp < 0x80) {
+        if (bengali::Append(text, cp)) {
+        } else if (cp < 0x80) {
             text += static_cast<char>(cp);
         } else if (cp < 0x800) {
             text += static_cast<char>(0xC0 | (cp >> 6));
@@ -660,6 +693,7 @@ static bool ProbeTxtParagraph(BookSessionTxtByteStream& stream, uint32_t start, 
     }
     const bool read_ok = !std::ferror(stream.fp);
     const bool restored = stream.Seek(saved);
+    stream.before = before;
     if (!read_ok || !restored) {
         ESP_LOGE(TAG, "txt heading probe restore failed read=%d code=%d", read_ok, errno);
         return false;
@@ -1538,6 +1572,9 @@ uint32_t BookSession::FontFingerprint() const {
             h = h * 131u + glyph.box_w;
             h = h * 131u + static_cast<uint32_t>(glyph.ofs_x);
         }
+    }
+    if (lv_font_glyph_dsc_t glyph = {}; font_ && lv_font_get_glyph_dsc(font_, &glyph, 0x0995, 0)) {
+        h = (h * 131u + 0x424E4731u) * 131u + glyph.adv_w;  // Monoleaf 1.9.3 BNG1: Bengali laid out in clusters
     }
     h = h * 131u + static_cast<uint32_t>(text_style_.line_gap + 1);
     h = h * 131u + static_cast<uint32_t>(text_style_.letter_gap);
@@ -3508,7 +3545,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                 return false;
             uint32_t tail_cp = 0;
             const size_t count =
-                Utf8Next(reinterpret_cast<const uint8_t*>(line.data()) + j, line.size() - j, &tail_cp);
+                ReaderNextLetter(reinterpret_cast<const uint8_t*>(line.data()), line.size(), j, &tail_cp);
             if (!count)
                 return false;
             if (!vertical_writing_)
@@ -3690,7 +3727,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
                     english_end = i;
                 }
                 uint32_t cp = 0;
-                const size_t n = Utf8Next(data + i, block.text.size() - i, &cp);
+                const size_t n = ReaderNextLetter(data, block.text.size(), i, &cp);
                 if (!n) {
                     error_ = BookReadError::kInvalidData;
                     return false;
@@ -4446,6 +4483,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
     }
 
     BookSessionTxtByteStream stream;
+    stream.letters = true;
     if (!stream.InitBuf()) {
         error_ = BookReadError::kNoMemory;
         return false;
@@ -4491,6 +4529,15 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
     size_t english_prefix = SIZE_MAX;
 
     auto append_cp = [&](uint32_t cp) -> bool {
+        if (bengali::IsCluster(cp)) {
+            try {
+                bengali::Append(line, cp);
+            } catch (const std::bad_alloc&) {
+                error_ = BookReadError::kNoMemory;
+                return false;
+            }
+            return true;
+        }
         char ubuf[8];
         size_t un = 0;
         if (cp < 0x80u) {
@@ -4752,7 +4799,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
         }
         VerticalBreakState candidate = breaks;
         candidate.Observe(cp, goff, line.size(), !vertical_writing_);
-        const size_t utf8_bytes = cp < 0x80u ? 1 : cp < 0x800u ? 2 : cp < 0x10000u ? 3 : 4;
+        const size_t utf8_bytes = bengali::IsCluster(cp) ? glen : cp < 0x80u ? 1 : cp < 0x800u ? 2 : cp < 0x10000u ? 3 : 4;
         if (line_started &&
             ((line_w + cw > viewport_w_ &&
               (vertical_writing_ || !CanFitTrailingPunctuation(cp, line_w + cw, viewport_w_, candidate_spacing))) ||

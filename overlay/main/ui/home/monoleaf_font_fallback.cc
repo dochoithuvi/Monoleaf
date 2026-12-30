@@ -148,12 +148,11 @@ struct Pick {
     off_t size = 0;
     time_t modified = 0;
     unsigned primary_coverage = 0;
-    std::string best[3];  // Latin, Thai, Japanese
+    std::string best[4];  // Latin, Thai, Japanese, Bengali
 
     bool SameAs(const Pick& other) const {
         return primary == other.primary && size == other.size && modified == other.modified &&
-               primary_coverage == other.primary_coverage && best[0] == other.best[0] &&
-               best[1] == other.best[1] && best[2] == other.best[2];
+               primary_coverage == other.primary_coverage && std::equal(best, best + 4, other.best);
     }
 };
 
@@ -198,13 +197,13 @@ void LoadCacheLocked() {
     if (!file) {
         return;
     }
-    char line[640];
+    char line[1280];
     while (std::fgets(line, sizeof(line), file)) {
         std::vector<std::string> f = SplitTabs(line);
-        // "C": with the file name, as written before 1.7.8.
-        if (f.size() == 5 && ((f[0] == "C" && HasFontExtension(f[1].c_str())) || f[0] == "H")) {
+        // "C" and "H", written before 1.9.3, say nothing about Bengali: those fonts are looked at once more.
+        if (f.size() == 5 && f[0] == "K") {
             ScannedFont font;
-            font.name = f[0] == "C" ? NameHash(f[1]) : std::strtoull(f[1].c_str(), nullptr, 16);
+            font.name = std::strtoull(f[1].c_str(), nullptr, 16);
             font.size = static_cast<uint32_t>(std::strtoull(f[2].c_str(), nullptr, 10));
             font.modified = static_cast<time_t>(std::strtoll(f[3].c_str(), nullptr, 10));
             font.coverage = static_cast<uint8_t>(std::strtoul(f[4].c_str(), nullptr, 10));
@@ -215,7 +214,7 @@ void LoadCacheLocked() {
             if (!known && s_scanned.size() < kMaxScannedFonts) {
                 s_scanned.push_back(font);
             }
-        } else if (f.size() == 8 && f[0] == "P" && HasFontExtension(f[1].c_str()) && s_picks.size() < kMaxPicks) {
+        } else if ((f.size() == 8 || f.size() == 9) && f[0] == "P" && HasFontExtension(f[1].c_str()) && s_picks.size() < kMaxPicks) {
             Pick pick;
             pick.primary = f[1];
             pick.size = static_cast<off_t>(std::strtoll(f[2].c_str(), nullptr, 10));
@@ -224,6 +223,7 @@ void LoadCacheLocked() {
             pick.best[0] = f[5];
             pick.best[1] = f[6];
             pick.best[2] = f[7];
+            pick.best[3] = f.size() == 9 ? f[8] : std::string();  // before 1.9.3: none, until the check after a book opens
             s_picks.push_back(pick);
         }
     }
@@ -243,10 +243,10 @@ std::string CacheTextLocked() {
     for (const auto& pick : s_picks) {
         std::snprintf(number, sizeof(number), "\t%lld\t%lld\t%u", static_cast<long long>(pick.size),
                       static_cast<long long>(pick.modified), pick.primary_coverage);
-        text += "P\t" + pick.primary + number + "\t" + pick.best[0] + "\t" + pick.best[1] + "\t" + pick.best[2] + "\n";
+        text += "P\t" + pick.primary + number + "\t" + pick.best[0] + "\t" + pick.best[1] + "\t" + pick.best[2] + "\t" + pick.best[3] + "\n";
     }
     for (const auto& font : s_scanned) {
-        std::snprintf(number, sizeof(number), "H\t%016llx\t%lu\t%lld\t%u\n", static_cast<unsigned long long>(font.name),
+        std::snprintf(number, sizeof(number), "K\t%016llx\t%lu\t%lld\t%u\n", static_cast<unsigned long long>(font.name),
                       static_cast<unsigned long>(font.size), static_cast<long long>(font.modified), font.coverage);
         text += number;
     }
@@ -288,8 +288,7 @@ const Pick* FindPickLocked(const std::string& primary, const struct stat& info) 
 
 // Returns true when the stored pick changed.
 bool StorePickLocked(const Pick& pick) {
-    if (!SafeField(pick.primary) || !SafeField(pick.best[0]) || !SafeField(pick.best[1]) ||
-        !SafeField(pick.best[2])) {
+    if (!SafeField(pick.primary) || !std::all_of(pick.best, pick.best + 4, SafeField)) {
         return false;
     }
     for (auto it = s_picks.begin(); it != s_picks.end(); ++it) {
@@ -312,7 +311,7 @@ bool StorePickLocked(const Pick& pick) {
 std::atomic<bool> s_listing_old{false};  // fonts were added or deleted since the last listing began
 std::atomic<unsigned> s_choice{0};       // see MlReaderFallbackChoice()
 
-constexpr unsigned kGroups[] = {sfnt::kLatin, sfnt::kThai, sfnt::kJapanese};
+constexpr unsigned kGroups[] = {sfnt::kLatin, sfnt::kThai, sfnt::kJapanese, sfnt::kBengali};
 
 // Monoleaf 1.7.6: what one listing of fonts_ttf found. Listing the folder takes a while, and the answer is the same for
 // every reading font, so the fonts of the Fonts sheet share one. Kept are only the best two for each style of reading
@@ -326,7 +325,7 @@ struct Listing {
             return other.name.empty() || score > other.score || (score == other.score && name < other.name);
         }
     };
-    Candidate best[3][3][2];  // [Style() + 1][group]
+    Candidate best[3][4][2];  // [Style() + 1][group]
     unsigned mount = 0;
     int64_t at_us = -kListingValidUs;
 
@@ -336,7 +335,7 @@ struct Listing {
 
     void Add(const std::string& name, unsigned coverage) {
         for (int style = 0; style < 3; ++style) {
-            for (int g = 0; g < 3; ++g) {
+            for (int g = 0; g < 4; ++g) {
                 if (!(coverage & kGroups[g])) {
                     continue;
                 }
@@ -413,7 +412,7 @@ void ChooseFonts(std::vector<ScannedFont>& table, const Listing& listing, const 
         out.primary_coverage = CachedCoverage(table, primary_name, *primary_info);
     }
     const auto& best = listing.best[Style(primary_name) + 1];
-    for (int g = 0; g < 3; ++g) {
+    for (int g = 0; g < 4; ++g) {
         if (!(out.primary_coverage & kGroups[g])) {
             out.best[g] = best[g][best[g][0].name == primary_name ? 1 : 0].name;
         }
@@ -599,7 +598,11 @@ int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path, bool spa
     const unsigned primary = pick.primary_coverage;
     const std::string* best = pick.best;
     int added = 0;
+    std::string attached[4];
     const auto add_file = [&](const std::string& name, const char* what) {
+        if (!name.empty() && std::find(attached, attached + 4, name) != attached + 4) {
+            return true;  // one font may be the best for two kinds of letters
+        }
         if (name.empty() || added >= static_cast<int>(TtfRuntimeMaxFallbacks())) {
             return false;
         }
@@ -608,6 +611,7 @@ int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path, bool spa
             ESP_LOGW(kTag, "operation=attach kind=%s file=%s result=open_failed", what, name.c_str());
             return false;
         }
+        *std::find_if(attached, attached + 4, [](const std::string& other) { return other.empty(); }) = name;
         ++added;
         ESP_LOGI(kTag, "operation=attach kind=%s file=%s", what, name.c_str());
         return true;
@@ -623,6 +627,7 @@ int MlAttachReaderFallbacks(TtfRuntime* font, const char* primary_path, bool spa
         }
     }
     add_file(best[2], "japanese");
+    add_file(best[3], "bengali");
     ESP_LOGI(kTag, "operation=pick source=%s added=%d ms=%lld", source, added,
              static_cast<long long>((esp_timer_get_time() - started) / 1000));
     if (std::strcmp(source, "busy") == 0) {

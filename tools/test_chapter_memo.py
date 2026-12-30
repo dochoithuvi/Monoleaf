@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory(prefix="monoleaf-memo-") as directory:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body)
     for name in ("html_content.h", "html_content.cc", "reader_types.h", "monoleaf_text_styles.h", "monoleaf_chapter_memo.h",
-                 "vertical_text.h"):
+                 "vertical_text.h", "bengali_letters.h", "reader_letters.h"):
         (d / name).write_text((reader / name).read_text())
     (d / "test.cc").write_text(program)
     subprocess.run(["g++", "-std=c++20", "-O2", "-fsanitize=address,undefined", "-Wall", "-Wextra", "-I", str(d),

@@ -29,7 +29,7 @@ inline const void* lv_font_get_glyph_bitmap(lv_font_glyph_dsc_t* d,lv_draw_buf_t
 """,
     "infra/image/image_decode.h": "#pragma once\n#include <vector>\n#include <cstdint>\nstruct RasterImage{std::vector<uint8_t> pixels;uint16_t width=0,height=0;void Reset(){pixels.clear();width=height=0;}void BindDsc(){}};\n",
     "infra/diagnostics/firmware_memory.h": "#pragma once\n#include <mutex>\ninline std::mutex firmware_internal_budget_mutex;struct FirmwareMemoryDemand{explicit FirmwareMemoryDemand(size_t){}~FirmwareMemoryDemand(){}};inline bool FirmwarePsramCanAllocate(size_t){return true;}\n",
-    "esp_heap_caps.h": "#pragma once\n#include <cstdlib>\n#define MALLOC_CAP_SPIRAM 1\n#define MALLOC_CAP_8BIT 2\n#define MALLOC_CAP_INTERNAL 4\ninline void* heap_caps_malloc(size_t n,int){return malloc(n);}inline size_t heap_caps_get_free_size(int){return 1<<20;}\n",
+    "esp_heap_caps.h": "#pragma once\n#include <cstdlib>\n#define MALLOC_CAP_SPIRAM 1\n#define MALLOC_CAP_8BIT 2\n#define MALLOC_CAP_INTERNAL 4\ninline void* heap_caps_malloc(size_t n,int){return malloc(n);}inline void heap_caps_free(void* p){free(p);}inline size_t heap_caps_get_free_size(int){return 1<<20;}\n",
     "esp_log.h": "#pragma once\n#define ESP_LOGW(...) ((void)0)\n",
     "text_encoding.h": r"""#pragma once
 #include <cstddef>
@@ -128,7 +128,7 @@ with tempfile.TemporaryDirectory() as folder:
     for name, text in stubs.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    for name in ("html_content.h", "html_content.cc", "reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h",
+    for name in ("html_content.h", "html_content.cc", "reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "bengali_letters.h", "reader_letters.h",
                  "text_spacing.h", "page_text_raster.cc"):
         shutil.copy(reader / name, folder / name)
     shutil.copy(main / "infra/mono_ink.h", folder / "infra/mono_ink.h")

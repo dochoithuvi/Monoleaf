@@ -9,7 +9,7 @@ struct TtfRuntime;
 enum class TtfRuntimeUse {
     Reader, // 阅读正文，保留分页步进及大容量位图缓存
     SystemUi, // 系统界面，紧凑缓存且不长期占用 SD 文件句柄
-    ReaderSpare, // Monoleaf: a reading font that may be chosen next: smaller bitmap cache until TtfRuntimeAdopt
+    ReaderSpare, // Monoleaf: a reading font that may be chosen next: smaller caches until TtfRuntimeAdopt
 };
 
 /** @brief 打开按需渲染的 TTF/OTF 字体；失败返回空指针。 */
@@ -37,8 +37,11 @@ bool TtfRuntimeAddFallbackMemory(TtfRuntime* font, const uint8_t* data, size_t s
 /** @brief Monoleaf: number of fallback fonts a runtime can hold. */
 size_t TtfRuntimeMaxFallbacks();
 
-/** @brief Monoleaf: a spare font is in use now: give it the bitmap cache of a reading font, keeping what it has. */
+/** @brief Monoleaf: a spare font is in use now: give it the caches of a reading font, keeping what it has. */
 void TtfRuntimeAdopt(TtfRuntime* font);
+
+/** @brief Monoleaf: a font that is only kept ready gives back the memory its letters do not need, until TtfRuntimeAdopt. */
+void TtfRuntimeTrim(TtfRuntime* font);
 
 /**
  * @brief Monoleaf: close the files of a font that is only kept ready. They are opened again when they are read.

@@ -73,10 +73,10 @@ struct TtfFaceFontStream {
 
 static std::mutex source_mutex;
 static std::weak_ptr<TtfFaceFontSource> last_ui_source;
-// Monoleaf: the reader font and its fallback fonts (Latin, Thai, Japanese) are open together, so keep one shared
+// Monoleaf: the reader font and its fallback fonts (Latin, Thai, Japanese, Bengali) are open together, so keep one shared
 // source per file instead of only the last one; otherwise reopening the reader font re-reads and re-caches it.
-// 1.7.6: also the fonts kept ready while the Fonts sheet is open.
-static constexpr size_t kReaderSources = 12;
+// 1.7.6: also the fonts kept ready while the Fonts sheet is open (nine of them since 1.9.3).
+static constexpr size_t kReaderSources = 20;
 static std::weak_ptr<TtfFaceFontSource> reader_sources[kReaderSources];
 static size_t reader_source_next = 0;
 

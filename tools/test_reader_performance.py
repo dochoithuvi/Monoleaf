@@ -181,6 +181,6 @@ with tempfile.TemporaryDirectory() as temp:
     (temp / "test.cc").write_text(source)
     option = int("bool hyphenation" in baseline)
     subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra",
-                    f"-DBASELINE_HAS_OPTION={option}", str(temp / "test.cc"),
+                    f"-DBASELINE_HAS_OPTION={option}", "-I", str(header.parent), str(temp / "test.cc"),
                     "-o", str(temp / "test")], check=True)
     subprocess.run([str(temp / "test")], check=True)

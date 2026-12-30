@@ -594,3 +594,27 @@ On a device, same book, fonts and card, a log of 1.9.1 and one of 1.9.2:
 - Settings, Display and each other page five times: headings, hints, values and icons where they were.
 - Swedish: `sv.bin` of the hyphenation zip in `metalio/e-ink/hyphenation` on the card. A Swedish EPUB with Hyphenation on, then a Swedish TXT with SV chosen under Aa > More settings > Text layout. Without the file SV is not offered; with RU, UA and SV the choices take two rows.
 - Free PSRAM and its largest block after an hour of reading with font changes.
+
+## 1.9.3 trial (on 1.9.2): Bengali books, and quick taps in the Fonts sheet
+
+Waveforms, voltages, refresh rules, letters and pictures are unchanged. Host tests only; nothing here was measured on a device.
+
+Bengali. A font with Bengali letters is not enough: vowel signs stand before the letter they follow, and consonants join into one shape. The font has the rules for that (OpenType GSUB and GPOS).
+
+- `bengali_letters.h` cuts the text into clusters, what a reader sees as one letter; `monoleaf_shaper.cc` puts each together by the rules of the font. Layout, drawing, underlines and a held word take a cluster as one letter. At most 6144 different ones between two starts, of at most 15 characters; what does not fit is drawn letter by letter.
+- `test_bengali.py`: 377 made-up words (`tools/testdata/bengali`) have the glyphs and places HarfBuzz gives them with Noto Sans Bengali; 3000 damaged copies of the font tables do no harm; a page is laid out as wide as it is drawn.
+- The reading font does not need Bengali letters: any TTF or OTF on the card (`metalio/e-ink/fonts_ttf`) that has them is used for them, as for Thai and Japanese. The first check after the update reads each font of the card once more.
+- Not in this trial: Bengali in the Library, the contents and other screens; bitmap `.ef` fonts; hyphenation of Bengali, which its books do not need; other scripts that need joining (Hindi, Arabic).
+
+Fonts sheet.
+
+- A font that is kept ready gives back the memory its letters do not need. Up to nine are made ready instead of six, with the same 5 MiB that has to stay free. `operation=font_load was=` says how far the chosen font was: `ready`, `open`, `opening`, `waiting`, `no_room` or `not_wanted`; `of=` how many there were.
+- Counting pages, preparing the next page and opening fonts wait until the picture was handed to the panel, up to 1.2 s. It was 0.4 s, so that they ran next to the slowest pictures.
+- Quick taps wait for one picture. The wait was counted from the first tap and could end just before the text of the last one: the sheet then went to the panel alone and the text one refresh later. Now 0.8 s from each tap, 2.3 s at most.
+
+On a device, same book, fonts and card, a log of 1.9.2 and one of the trial:
+
+- A Bengali EPUB with a Latin reading font and a Bengali font on the card, then with the Bengali font as reading font: compare some lines with the same book on a phone. Font sizes, weights, bold and italic, justified and left-aligned; first letter of a paragraph; a held word, highlight and bookmark; closing and opening at the same place; without any Bengali font.
+- English, Vietnamese, Japanese and Thai books: the pages, their number and the place in the book are those of 1.9.2.
+- Aa > Fonts: ten steps of the size and ten fonts 3 s apart, then ten quick ones of each. The size and font shown at the end are the ones chosen last; page and text agree.
+- Turning pages quickly right after closing the sheet. Free PSRAM and its largest block after an hour with font changes.
