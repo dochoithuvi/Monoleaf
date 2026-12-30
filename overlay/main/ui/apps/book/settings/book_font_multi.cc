@@ -110,6 +110,10 @@ static bool FontMemoHasCurrent() {
             (s_font_memo.page == 0 && s_font_memo.asked == CurrentFontPath()));
 }
 
+bool ReadFontListKept() {
+    return FontMemoHasCurrent();
+}
+
 void ReadFontListShown() {
     if (s_font_hold && !Book_State().settings.font_scan_loading) {
         s_font_hold = false;

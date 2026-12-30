@@ -604,8 +604,8 @@ void OpenReadingWallpaper() {
 }
 
 void OpenReadingFontStore() {
-    CancelReadFontScan();  // drops the cached folder pages: new fonts are listed on return
-    ForgetReadFontList();
+    // The list of fonts and the font of the book are kept until something was downloaded: going back then opens neither again.
+    CancelReadFontScan();
     ReleaseSpareBookFonts();
     ScreenNavigateTo(MonoleafFontStore_Create, ResumeReadingSettings);
 }
@@ -910,6 +910,24 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
     }
 }
 
+// Monoleaf: with the Fonts sheet open the next change is tapped sooner than a page is turned. So the fonts it may need are
+// made ready first, and the pages of the chapter, which ask the same card and processors, are counted after them.
+static bool PagesWaitForFonts(bool fonts_shown) {
+    static constexpr int64_t kLongestUs = 3 * 1000 * 1000;
+    static int64_t since_us = 0;
+    const auto& reader = Book_State().reader;
+    if (!fonts_shown || !SpareBookFontsComing() || BookFontReloadBusy() || reader.layout_again ||
+        reader.layout_debounce_timer) {
+        since_us = 0;
+        return false;
+    }
+    const int64_t now_us = esp_timer_get_time();
+    if (since_us == 0) {
+        since_us = now_us;
+    }
+    return now_us - since_us < kLongestUs;
+}
+
 void PollReaderPageWork() {
 #if !METALIO_MINIMAL_UI  // Monoleaf: no online read-aloud
     BookAudiobookPoll();
@@ -999,7 +1017,7 @@ void PollReaderPageWork() {
     }
     const bool fonts_shown = st.reader.read_chrome == BookUiState::ReadChrome::kSettings && st.settings.reader_tab == 1 &&
                              !st.settings.font_multi && st.ttf.ttf_mode == BookUiState::TtfMode::kNone &&
-                             st.reader.content && st.reader.session && st.reader.session->IsOpen() &&
+                             !st.reader.opening.load() && st.reader.content && st.reader.session && st.reader.session->IsOpen() &&
                              !st.reader.session->IsPageImagesMode() && !st.reader.standby_paused &&
                              !st.reader.deferred_cleanup;
     PollSpareBookFonts(fonts_shown, fonts_shown && !ReaderPageWorkPending() && !BookFontReloadBusy() &&
@@ -1113,7 +1131,8 @@ void PollReaderPageWork() {
             break;
         }
     }
-    if (!page_work_busy && (!ready || ready->from_preview) && st.reader.content && st.reader.session &&
+    const bool fonts_first = PagesWaitForFonts(fonts_shown);
+    if (!fonts_first && !page_work_busy && (!ready || ready->from_preview) && st.reader.content && st.reader.session &&
         (!pending || waits_for_structure ||
          (st.reader.session->HasCurrentPagePreview() &&
           (pending_kind == BookNavKind::kRefresh || pending_kind == BookNavKind::kDelta))) &&

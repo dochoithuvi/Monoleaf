@@ -37,6 +37,15 @@ void OpeningPageLoadNow();
 /** @brief The page on the screen is the kept one, and the book cannot be asked for anything yet. */
 bool OpeningPageShown();
 
+/**
+ * @brief ... and the Fonts or Settings sheet is over it again, where the reader left for another screen. It is touched when the
+ *        book is there: until then a pane without a picture is over all of it.
+ */
+bool OpeningSheetShown();
+
+/** @brief The book of that sheet is open: it can be touched. */
+void OpeningSheetReady();
+
 /** @brief The page on the screen looks exactly like this one. */
 bool OpeningPageIs(const RasterImage& raster);
 

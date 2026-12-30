@@ -135,6 +135,9 @@ static void AsyncOpenDone(void* user_data) {
     }
 
     if (!msg->ok || !st.reader.session || !st.reader.session->IsOpen()) {
+        if (st.reader.read_chrome == BookUiState::ReadChrome::kSettings) {
+            HideReadChrome();  // Monoleaf: the sheet came with the kept page
+        }
         EndReadingTimeTracking();
         ReleaseBookFont();
         ShowLayoutPicture("failed");
@@ -176,8 +179,11 @@ static void AsyncOpenDone(void* user_data) {
     }
 
     const bool show_settings = st.reader.settings_resume_after_open;
+    const bool sheet_shown = show_settings && OpeningSheetShown();
     st.reader.settings_resume_after_open = false;
-    st.reader.read_chrome = BookUiState::ReadChrome::kReading;
+    if (!sheet_shown) {
+        st.reader.read_chrome = BookUiState::ReadChrome::kReading;
+    }
     if (st.reader.session) {
         st.reader.session->SetFont(BookLayoutFont(), BookFont());
     }
@@ -186,7 +192,10 @@ static void AsyncOpenDone(void* user_data) {
         // Create the first page job now instead of on the next UI poll; gates inside still apply.
         PollReaderPageWork();
     }
-    if (show_settings) {
+    if (sheet_shown) {
+        OpeningSheetReady();
+        SettingsSheetAfterOpen();
+    } else if (show_settings) {
         ShowReadSettingsSheet(false);
     }
     BeginReadingTimeTracking();

@@ -3301,6 +3301,9 @@ bool BookSession::PaginateChapter(int chapter, BookPageStore& built, uint32_t ge
         if (start && (start->by_block ? raw < start->block.chapter : (*source_sizes_)[source + 1] <= start->content)) {
             continue;
         }
+        if (preview && raw < preview->source_chapter) {
+            continue;  // Monoleaf: nothing of the page is in the files before it; they were read to the end for nothing
+        }
         if (!PaginateSourceChapter(source, built, generation, preview, cancelled, &range, nullptr, SIZE_MAX, start)) {
             return false;
         }
@@ -3937,6 +3940,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
     error_ = BookReadError::kInvalidData;
     bool ok = false;
     bool from_file = true;
+    chapter_memo::From from = chapter_memo::From::kNew;
     const int64_t started_us = esp_timer_get_time();
     try {
         if (ebook) {
@@ -3948,18 +3952,19 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
             int64_t yielded_us = started_us;
             const auto paced = [&](ContentBlock&& block) {
                 // Reading the file lets other tasks run now and then; text from memory has to do it here.
-                if (!from_file && esp_timer_get_time() - yielded_us >= 50000) {
+                if (from == chapter_memo::From::kMemory && esp_timer_get_time() - yielded_us >= 50000) {
                     vTaskDelay(1);
                     yielded_us = esp_timer_get_time();
                 }
                 return sink(std::move(block));
             };
-            ok = owner->chapter_memos_.For(chapter, static_cast<bool>(anchors)).Stream(
-                chapter, paced, anchors,
+            ok = owner->chapter_memos_.Stream(
+                chapter, range ? static_cast<int>(range->first.chapter) : chapter, preview != nullptr, paced, anchors,
                 [&](const ContentBlockSink& blocks, const HtmlAnchorSink& names) {
                     return epub->StreamChapterBlocks(chapter, blocks, names, cancelled, true);
                 },
-                [&] { return !interrupted(); }, from_file);
+                [&] { return !interrupted(); }, from);
+            from_file = from != chapter_memo::From::kMemory;
         }
         if ((page_limit_reached || range_complete) && !interrupted()) {
             ok = true;
@@ -3993,8 +3998,8 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         *preview_has_more = page_limit_reached;
     }
     if (const int ms = static_cast<int>((esp_timer_get_time() - started_us) / 1000); ms >= (preview ? 80 : 200)) {
-        ESP_LOGI(TAG, "perf chapter text=%s %s ms=%d skip_ms=%d letters=%u", from_file ? "file" : "memory",
-                 preview ? "page" : "pages", ms,
+        ESP_LOGI(TAG, "perf chapter text=%s missed=%s %s ms=%d skip_ms=%d letters=%u", from_file ? "file" : "memory",
+                 chapter_memo::Name(from), preview ? "page" : "pages", ms,
                  laid_out_from_us ? static_cast<int>((laid_out_from_us - started_us) / 1000) : ms,
                  static_cast<unsigned>(glyphs));
     }

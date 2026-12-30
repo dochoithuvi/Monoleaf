@@ -71,6 +71,9 @@ void ReleaseSpareBookFonts();
 /** @brief Monoleaf: the task that opens and closes spare fonts is running and may have files of the card open. */
 bool SpareBookFontsBusy();
 
+/** @brief Monoleaf: UI task: the next choices of the open Fonts sheet are being made ready, or will be in a moment. */
+bool SpareBookFontsComing();
+
 /**
  * @brief Monoleaf 1.7.8: the reading font is wanted for the book that is opened next. UI task, while no book is open.
  * @return true when a task has to call OpenReadyBookFont() for it, or AbandonReadyBookFont() if that cannot be started

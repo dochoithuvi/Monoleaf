@@ -245,22 +245,28 @@ void UpdateBookInformationView(BookInformationView& view, uint32_t positions, co
                 if (lv_obj_get_parent(label) != host) {
                     lv_obj_set_parent(label, host);
                 }
-                lv_obj_set_style_text_font(label, font, 0);
-                lv_obj_set_style_text_color(label, UiColorForeground(), 0);
+                if (lv_obj_get_style_text_font(label, LV_PART_MAIN) != font) {
+                    lv_obj_set_style_text_font(label, font, 0);
+                }
+                if (!lv_color_eq(lv_obj_get_style_text_color(label, LV_PART_MAIN), UiColorForeground())) {
+                    lv_obj_set_style_text_color(label, UiColorForeground(), 0);
+                }
                 lv_obj_set_size(label, part_widths[i], font->line_height);
                 const char* part = i == kBookInformationTitle ? title : text[i];
                 if (std::strcmp(part, lv_label_get_text(label)) != 0) {
                     lv_label_set_text(label, part);
                 }
                 lv_obj_set_pos(label, x, row == 0 && bottom_align_top ? lv_obj_get_height(host) - font->line_height : 0);
-                lv_obj_clear_flag(label, LV_OBJ_FLAG_HIDDEN);
+                if (lv_obj_has_flag(label, LV_OBJ_FLAG_HIDDEN)) {
+                    lv_obj_remove_flag(label, LV_OBJ_FLAG_HIDDEN);
+                }
                 displayed[i] = true;
                 x += part_widths[i] + gap;
             }
         }
     }
     for (int i = 0; i < kBookInformationCount; ++i) {
-        if (!displayed[i]) {
+        if (!displayed[i] && !lv_obj_has_flag(view.labels[i], LV_OBJ_FLAG_HIDDEN)) {
             lv_obj_add_flag(view.labels[i], LV_OBJ_FLAG_HIDDEN);
         }
     }
@@ -324,9 +330,12 @@ void UpdateReadFooter() {
     if (st.reader.footer_host) {
         const bool show_background =
             st.reader.background_image && st.reader.read_chrome != BookUiState::ReadChrome::kToc;
-        lv_obj_set_style_bg_opa(st.reader.footer_host, show_background ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-        if (st.reader.info_header) {
-            lv_obj_set_style_bg_opa(st.reader.info_header, show_background ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+        const lv_opa_t opacity = show_background ? LV_OPA_TRANSP : LV_OPA_COVER;
+        for (auto* host : {st.reader.footer_host, st.reader.info_header}) {
+            // Monoleaf: setting it draws the row again, also when it is what it was
+            if (host && lv_obj_get_style_bg_opa(host, LV_PART_MAIN) != opacity) {
+                lv_obj_set_style_bg_opa(host, opacity, 0);
+            }
         }
     }
     char buf[128];
@@ -349,7 +358,9 @@ void UpdateReadFooter() {
         return;
     }
 
-    lv_label_set_text(st.reader.page_label, "");
+    if (lv_label_get_text(st.reader.page_label)[0] != '\0') {
+        lv_label_set_text(st.reader.page_label, "");
+    }
     BookInformationView view;
     view.rows[0] = st.reader.info_header;
     view.rows[1] = st.reader.footer_host;

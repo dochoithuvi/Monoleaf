@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <lvgl.h>
+#include <utility>
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "ui/apps/book/reader/book_auto_turn.h"
 #include "ui/apps/book/book_screen_priv.h"
@@ -15,6 +16,7 @@
 #include "ui/apps/book/settings/book_ttf_panel.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/reader/monoleaf_dictionary_card.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
@@ -22,27 +24,42 @@
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 
+// Monoleaf: LVGL draws an object again whenever a style or a flag of it is set, also to what it was. These run after every
+// change of the text, and had the whole sheet drawn again with it.
+static void SetHidden(lv_obj_t* object, bool hidden) {
+    if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN) == hidden) {
+        return;
+    }
+    hidden ? lv_obj_add_flag(object, LV_OBJ_FLAG_HIDDEN) : lv_obj_remove_flag(object, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void SetBackgroundOpacity(lv_obj_t* object, lv_opa_t opacity) {
+    if (lv_obj_get_style_bg_opa(object, LV_PART_MAIN) != opacity) {
+        lv_obj_set_style_bg_opa(object, opacity, 0);
+    }
+}
+
 void SetReadStatusVisible(bool visible) {
     auto& st = Book_State();
     if (st.reader.status_bar != nullptr && lv_obj_is_valid(st.reader.status_bar)) {
         if (visible) {
             // 盖在正文上时需白底，否则字迹透出
-            lv_obj_set_style_bg_color(st.reader.status_bar, UiColorBackground(), 0);
-            lv_obj_set_style_bg_opa(st.reader.status_bar, LV_OPA_COVER, 0);
-            lv_obj_clear_flag(st.reader.status_bar, LV_OBJ_FLAG_HIDDEN);
+            if (!lv_color_eq(lv_obj_get_style_bg_color(st.reader.status_bar, LV_PART_MAIN), UiColorBackground())) {
+                lv_obj_set_style_bg_color(st.reader.status_bar, UiColorBackground(), 0);
+            }
+            SetBackgroundOpacity(st.reader.status_bar, LV_OPA_COVER);
+            SetHidden(st.reader.status_bar, false);
         } else {
-            lv_obj_add_flag(st.reader.status_bar, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_style_bg_opa(st.reader.status_bar, LV_OPA_TRANSP, 0);
+            SetHidden(st.reader.status_bar, true);
+            SetBackgroundOpacity(st.reader.status_bar, LV_OPA_TRANSP);
         }
     }
     if (st.reader.status_overlay != nullptr && lv_obj_is_valid(st.reader.status_overlay)) {
         // overlay 叠在图标行上，保持透明以免盖住电量/网络
         if (visible) {
-            lv_obj_set_style_bg_opa(st.reader.status_overlay, LV_OPA_TRANSP, 0);
-            lv_obj_clear_flag(st.reader.status_overlay, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(st.reader.status_overlay, LV_OBJ_FLAG_HIDDEN);
+            SetBackgroundOpacity(st.reader.status_overlay, LV_OPA_TRANSP);
         }
+        SetHidden(st.reader.status_overlay, !visible);
     }
 }
 
@@ -71,13 +88,13 @@ void SetReadSettingsSheetVisible(bool visible) {
     }
     if (visible) {
         ApplyReaderChromeSize();
-        lv_obj_clear_flag(st.settings.settings_sheet, LV_OBJ_FLAG_HIDDEN);
+        SetHidden(st.settings.settings_sheet, false);
     } else {
         const bool was_visible = lv_obj_is_visible(st.settings.settings_sheet);
         if (was_visible && !st.reader.standby_paused && st.reader.read_scr == lv_screen_active()) {
             EpdRequestContentChange();
         }
-        lv_obj_add_flag(st.settings.settings_sheet, LV_OBJ_FLAG_HIDDEN);
+        SetHidden(st.settings.settings_sheet, true);
         if (was_visible && !ReaderPageImagesHint()) {
             EpdRequestBlackEqualization();
         }
@@ -171,8 +188,22 @@ void SetSheetBtnEnabled(lv_obj_t* btn, bool enabled) {
     }
 }
 
+static bool s_sheet_waits = false;  // Monoleaf: something was to change on it while its book was being opened
+
+// Another task has the book then, and the sheet asks it for its name and its chapters.
+bool SheetWaitsForBook() {
+    s_sheet_waits = s_sheet_waits || Book_State().reader.opening.load();
+    return Book_State().reader.opening.load();
+}
+
+void SettingsSheetAfterOpen() {
+    if (std::exchange(s_sheet_waits, false)) {
+        RequestSettingsSheetPaint();
+    }
+}
+
 void RefreshSettingsSheet() {
-    if (Book_State().reader.standby_paused) {
+    if (Book_State().reader.standby_paused || SheetWaitsForBook()) {
         return;
     }
     if (Book_State().settings.reader_sheet_scrolling) {
@@ -196,8 +227,9 @@ void EnsureSettingsSheetAfterLayout() {
 
 void ShowReadSettingsSheet(bool default_duration) {
     auto& st = Book_State();
+    // Monoleaf: or it comes with the kept page, while its book is still closed (see OpeningSheetShown()).
     if (st.reader.read_scr == nullptr || st.reader.opening.load() || !st.reader.session ||
-        !st.reader.session->IsOpen()) {
+        (!st.reader.session->IsOpen() && !OpeningPageShown())) {
         return;
     }
     if (ReaderPageImagesHint()) {

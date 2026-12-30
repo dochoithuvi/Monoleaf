@@ -368,6 +368,7 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map)
     if (lv_display_flush_is_last(disp)) {
         frame_hold::render_us.store(static_cast<int32_t>(esp_timer_get_time() - s_render_from_us));
         frame_hold::copy_us.store(static_cast<int32_t>(s_copied_us));
+        frame_hold::area_percent.store(static_cast<int32_t>(frame_hold::changed_pixels * 100 / (int64_t{disp_w} * disp_h)));
         const bool force = s_force_full.exchange(false);
         // 待机或关机：只收集完整画面，由定格路径统一提交推白
         if (!s_defer_standby_commit.load(std::memory_order_relaxed)) {

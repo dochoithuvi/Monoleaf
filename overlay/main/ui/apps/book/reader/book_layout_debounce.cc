@@ -20,6 +20,7 @@
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/reader/monoleaf_opening_page.h"
+#include "ui/apps/book/reader/monoleaf_step_pace.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
@@ -62,8 +63,8 @@ static void LogTextSeen() {
     OpeningPageSeen();
     const int64_t took = esp_timer_get_time() - s_text_from_us;
     mlperf::Record(s_text_of, took);
-    ESP_LOGI("BookLayout", "perf %s seen_ms=%d render_ms=%d/%d", s_text_of == mlperf::Stat::TapBook ? "open" : "change",
-             static_cast<int>(took / 1000), frame_hold::RenderMs(), frame_hold::CopyMs());
+    ESP_LOGI("BookLayout", "perf %s seen_ms=%d render_ms=%d/%d area=%d", s_text_of == mlperf::Stat::TapBook ? "open" : "change",
+             static_cast<int>(took / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(), frame_hold::AreaPercent());
 }
 
 bool TextPictureUnderWay() {
@@ -72,6 +73,15 @@ bool TextPictureUnderWay() {
 
 bool TextPictureNotSeen() {
     return TextPictureUnderWay() || (s_text_seen_until_us != 0 && esp_timer_get_time() < s_text_seen_until_us);
+}
+
+static StepPace s_step_pace;
+
+uint32_t LayoutStepDelay() {
+    const auto& reader = Book_State().reader;
+    const bool under_way = s_picture_from_us != 0 || reader.layout_debounce_timer || reader.layout_again ||
+                           BookFontReloadBusy() || TextPictureNotSeen();
+    return s_step_pace.Tap(esp_timer_get_time(), under_way);
 }
 
 void ShowLayoutPicture(const char* why) {

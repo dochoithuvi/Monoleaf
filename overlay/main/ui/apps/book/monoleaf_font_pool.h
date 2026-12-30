@@ -26,13 +26,14 @@ struct Key {
 
 /**
  * @brief The next choices of the Fonts sheet, most likely first: the fonts next to the one in use, the one that was left for
- *        it, and [+] and [-]. Who changes the size is more likely to go on with that.
+ *        it, and [+] and [-]. Who changes the size is more likely to go on with that, the same way.
  * @param files other fonts, nearest first
  * @param left the font that was in use before, or empty
+ * @param size_step what the last change did: above 0 it made the letters larger, below 0 smaller, 0 when it was another font
  */
 inline std::vector<Key> NextChoices(const std::string& current, int size, int size_min, int size_max,
                                     std::vector<std::string> files, int file_size, const std::string& left,
-                                    bool size_changed, size_t most) {
+                                    int size_step, size_t most) {
     files.erase(std::remove(files.begin(), files.end(), current), files.end());
     const auto before = std::find(files.begin(), files.end(), left);
     if (before != files.end()) {
@@ -45,12 +46,14 @@ inline std::vector<Key> NextChoices(const std::string& current, int size, int si
             keys.push_back({std::move(files[next]), file_size});
         }
     };
-    if (!size_changed) {
+    if (size_step == 0) {
         add_files(2);
     }
     if (size > 0) {
-        for (const int other : {size + 1, size - 1}) {
-            if (other >= size_min && other <= size_max && keys.size() < most) {
+        // Two steps on: taps on one button come faster than a font is made ready. The size it was before is still there.
+        const int way = size_step < 0 ? -1 : 1;
+        for (const int other : {size + way, size_step ? size + 2 * way : 0, size - way}) {
+            if (other > 0 && other >= size_min && other <= size_max && keys.size() < most) {
                 keys.push_back({current, other});
             }
         }

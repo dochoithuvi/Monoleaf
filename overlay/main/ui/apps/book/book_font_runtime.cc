@@ -69,6 +69,7 @@ static font_pool::Pool<TtfRuntime> s_spare_fonts;
 static std::atomic<unsigned> s_spare_mount{0};             // the card they were opened from
 static std::mutex s_spare_letters_mutex;
 static std::vector<uint32_t> s_spare_letters;              // of the page on the screen
+static bool s_spare_waiting = false;                       // UI task: what is wanted next is asked for in a moment
 static constexpr size_t kMaxSpareFonts = 6;
 // A spare font takes about 0.7 MB when it is ready and up to 2 MB more while it is opened. Below this much free PSRAM no
 // other one is opened: the memory belongs to the pages.
@@ -312,19 +313,24 @@ static TtfRuntime* TakeReadyFont(const char* file, int size) {
     return font;
 }
 
+bool SpareBookFontsComing() {
+    return s_spare_waiting || s_spare_fonts.Busy();
+}
+
 void PollSpareBookFonts(bool shown, bool idle) {
     static bool settled = false;
     static int shown_scroll = 0, shown_size = 0;
     static unsigned shown_revision = 0;
     static std::string shown_file, left_file;  // the font in use, and the one before it
-    static bool size_changed = false;          // the last change was one of the size
+    static int size_step = 0;                  // the last change was one of the size, up or down
     const auto& settings = Book_State().settings;
     // Fonts from a card that was taken out are not used again.
     if (!s_spare_fonts.Empty() && s_spare_mount.load() != SdAccessMountGeneration()) {
         shown = false;
     }
     if (!shown) {
-        settled = size_changed = false;
+        settled = s_spare_waiting = false;
+        size_step = 0;
         shown_file.clear();
         left_file.clear();
         if (s_spare_fonts.Empty()) {
@@ -333,6 +339,7 @@ void PollSpareBookFonts(bool shown, bool idle) {
     } else {
         if (!idle) {
             settled = false;
+            s_spare_waiting = true;
             return;
         }
         const int scroll = settings.reader_scroll[1], size = BookReaderPrefsFontSize();
@@ -341,6 +348,7 @@ void PollSpareBookFonts(bool shown, bool idle) {
             return;
         }
         settled = true;
+        s_spare_waiting = false;
         shown_scroll = scroll;
         shown_revision = revision;
     }
@@ -353,9 +361,9 @@ void PollSpareBookFonts(bool shown, bool idle) {
                 shown_file = current;
             } else if (shown_file != current) {
                 left_file = std::exchange(shown_file, current);
-                size_changed = false;
+                size_step = 0;
             } else if (shown_size != size) {
-                size_changed = true;
+                size_step = size - shown_size;
             }
             shown_size = size;
             const auto& limits = GetUiResourceProfile();
@@ -364,7 +372,7 @@ void PollSpareBookFonts(bool shown, bool idle) {
                                        [](const std::string& file) { return !IsTtfFileName(file.c_str()); }),
                         files.end());
             keys = font_pool::NextChoices(current, size, limits.reader_font_min, limits.reader_font_max, std::move(files),
-                                          BookFontSizeForChoice(), left_file, size_changed, kMaxSpareFonts);
+                                          BookFontSizeForChoice(), left_file, size_step, kMaxSpareFonts);
             auto letters = LettersOnScreen();
             {
                 std::lock_guard<std::mutex> lock(s_spare_letters_mutex);

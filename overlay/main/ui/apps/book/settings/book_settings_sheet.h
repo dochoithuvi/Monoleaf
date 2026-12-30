@@ -48,6 +48,12 @@ void ClearSettingsSheetWidgetRefs();
 /** @brief 刷新设置卡内容 */
 void RefreshSettingsSheet();
 
+/** @brief Monoleaf: a sheet that came with the kept page: what it could not show while the book was being opened. */
+void SettingsSheetAfterOpen();
+
+/** @brief Monoleaf: the book is being opened and cannot be asked: the sheet is brought up to date after that. */
+bool SheetWaitsForBook();
+
 /** @brief 排版后保卡可见；控件已由 coalesce/Rebuild 就绪则不再叠刷 */
 void EnsureSettingsSheetAfterLayout();
 

@@ -144,6 +144,7 @@ int main(){
 """
 
 change_program = clock + r"""
+#include "monoleaf_step_pace.h"
 #include <atomic>
 #include <algorithm>
 #include <cstring>
@@ -152,8 +153,9 @@ change_program = clock + r"""
 struct Coalesce{std::atomic<uint32_t> seq{0},done{0};};static Coalesce s_settings_sheet_paint;
 static void ScreenPaintCoalesceReset(Coalesce* c){c->done.store(c->seq.load());}
 static int page_seen=0;static void OpeningPageSeen(){++page_seen;}
-struct BookUiState{enum class ReadChrome{kNone,kSettings};struct{ReadChrome read_chrome=ReadChrome::kSettings;int page=0;void* content=&page;}reader;struct{bool reader_sheet_scrolling=false;}settings;};
+struct BookUiState{enum class ReadChrome{kNone,kSettings};struct{ReadChrome read_chrome=ReadChrome::kSettings;int page=0;void* content=&page;void* layout_debounce_timer=nullptr;bool layout_again=false;}reader;struct{bool reader_sheet_scrolling=false;}settings;};
 static BookUiState state;static BookUiState& Book_State(){return state;}
+static bool font_busy=false;static bool BookFontReloadBusy(){return font_busy;}
 static int sheets=0;static void RefreshSettingsSheet(){++sheets;}
 static bool finger=false;static bool TouchUiFingerIsDown(){return finger;}
 static constexpr uint32_t kLayoutDebounceMs=300;
@@ -203,6 +205,13 @@ int main(){
     assert(!TextPictureUnderWay()&&TextPictureNotSeen());now_us+=690000;assert(TextPictureNotSeen());Seen();assert(!TextPictureNotSeen());
     HoldOpeningPicture(true);ShowLayoutPicture("text");now_us+=1499000;assert(TextPictureNotSeen());now_us+=2000;assert(!TextPictureNotSeen());
     HoldOpeningPicture(true);ShowLayoutPicture("failed");frame_hold::Drawn();assert(!TextPictureNotSeen());  // nobody will tell
+    // A tap on - or + starts at once, unless something of the change before it is not on the panel yet.
+    now_us+=5000000;assert(LayoutStepDelay()==StepPace::kNowMs);HoldLayoutPicture();now_us+=400000;
+    assert(LayoutStepDelay()==StepPace::kStepMs);ShowLayoutPicture("text");now_us+=600000;assert(LayoutStepDelay()==StepPace::kStepMs);
+    Seen();now_us+=1100000;assert(LayoutStepDelay()==StepPace::kNowMs);
+    for(int i=0;i<3;++i){now_us+=2000000;(i==0?font_busy:state.reader.layout_again)=i<2;if(i==1)font_busy=false;if(i==2)state.reader.layout_debounce_timer=&state;
+        assert(LayoutStepDelay()==StepPace::kStepMs);}
+    state.reader.layout_debounce_timer=nullptr;now_us+=2000000;assert(LayoutStepDelay()==StepPace::kNowMs);
     std::cout<<"font change ok\n";
 }
 """
@@ -257,6 +266,7 @@ with tempfile.TemporaryDirectory(prefix="monoleaf-settings-") as directory:
     for name in ("reader_types.h", "monoleaf_word_hints.h", "monoleaf_text_styles.h", "vertical_text.h", "text_spacing.h", "page_text_raster.cc"):
         shutil.copy(reader / name, folder / name)
     shutil.copy(main / "infra/mono_ink.h", folder / "infra/mono_ink.h")
+    shutil.copy(book / "reader/monoleaf_step_pace.h", folder / "monoleaf_step_pace.h")
     with ThreadPoolExecutor(4) as pool:
         jobs = [pool.submit(build, folder, *job) for job in (
             ("fonts", font_program), ("change", change_program),
@@ -276,6 +286,24 @@ assert "lv_timer_create" not in part(screen, "static void DisplayMore(", "static
 # A page that had to wait for the panel says in the log which picture it waited for.
 assert "frame_hold::LogWait(TAG, built_us);" in part(screen, "static void PageBuilt(", "\n}")
 assert "BuildAtelierDisplay(page);" in part(screen, "static void ShowAtelierCategory(int cat){", "static void ShowHome(){")
+# 1.9.2: a label of these pages gets its text when its font and size are set: it measures the text again for each of them.
+common = (main / "ui/apps/settings/settings_common.cc").read_text()
+for name, kind in (("void SettingsCreateSectionTitle(", "title"), ("lv_obj_t* SettingsCreateSectionHint(", "hint")):
+    made = part(common, name, "\n}")
+    assert made.index(f'lv_label_set_text_static({kind}, "");') < made.index("lv_obj_set_style_text_font(")
+    assert "lv_obj_set" not in made[made.index(f"lv_label_set_text({kind}, text);"):]
+row = part(common, "lv_obj_t* SettingsCreateListRow(", "\n}")
+for label, text in (("label", "title"), ("detail", "value")):
+    assert row.index(f"lv_obj_set_style_text_font({label},") < row.index(f"CenterSettingsRowText({label});") < row.index(
+        f"lv_label_set_text({label}, {text});")
+# 1.9.2: what is behind the sheet is set only where it differs: LVGL draws an object again for every style and flag that is
+# set, also to the value it has, and the sheet over it as well.
+overlay = (book / "reader/book_reader_overlay.cc").read_text()
+for name in ("void SetReadStatusVisible(bool visible) {", "void SetReadSettingsSheetVisible(bool visible) {"):
+    assert "lv_obj_add_flag(" not in part(overlay, name, "\n}") and "SetHidden(" in part(overlay, name, "\n}")
+# The pages of the chapter are counted after the fonts that may be tapped next, for a while.
+nav = (book / "book_nav.cc").read_text()
+assert "now_us - since_us < kLongestUs;" in part(nav, "static bool PagesWaitForFonts(bool fonts_shown) {", "\n}")
 # One picture for a chosen font or size: the sheet is not drawn before the text, and not again after it.
 select = part(fonts, "void OnSheetFontSelect(lv_event_t* e) {", "\n}")
 assert select.index("HoldLayoutPicture();") < select.index("ScheduleLayoutApply(true, kLayoutNowMs);")

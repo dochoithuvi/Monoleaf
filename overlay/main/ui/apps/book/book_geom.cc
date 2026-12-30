@@ -94,6 +94,20 @@ static lv_coord_t ReaderBottomHeight() {
     return mask ? ReaderFooterHeight() : 0;
 }
 
+// Monoleaf: LVGL draws an object again whenever one of these is set, also to what it was. Sizes and positions it compares.
+static void SetHidden(lv_obj_t* object, bool hidden) {
+    if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN) != hidden) {
+        lv_obj_set_flag(object, LV_OBJ_FLAG_HIDDEN, hidden);
+    }
+}
+
+static void Align(lv_obj_t* object, lv_align_t align, int x, int y) {
+    if (lv_obj_get_style_align(object, LV_PART_MAIN) != align) {
+        lv_obj_set_style_align(object, align, 0);
+    }
+    lv_obj_set_pos(object, x, y);
+}
+
 static lv_coord_t ResizeReaderContainers(bool show_footer) {
     auto& reader = Book_State().reader;
     const bool toc = reader.read_chrome == BookUiState::ReadChrome::kToc;
@@ -110,23 +124,23 @@ static lv_coord_t ResizeReaderContainers(bool show_footer) {
     const lv_coord_t body_h = top + ReaderLayoutHeight() - footer_h;
     if (reader.content && lv_obj_is_valid(reader.content)) {
         lv_obj_set_size(reader.content, LV_HOR_RES, body_h);
-        lv_obj_align(reader.content, LV_ALIGN_TOP_LEFT, 0, 0);
+        Align(reader.content, LV_ALIGN_TOP_LEFT, 0, 0);
         lv_obj_remove_flag(reader.content, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     }
     if (reader.footer_host && lv_obj_is_valid(reader.footer_host)) {
         lv_obj_set_size(reader.footer_host, ReaderLayoutWidth(), footer_h);
-        lv_obj_align(reader.footer_host, LV_ALIGN_TOP_LEFT, left, body_h);
-        lv_obj_set_flag(reader.footer_host, LV_OBJ_FLAG_HIDDEN, footer_h == 0);
+        Align(reader.footer_host, LV_ALIGN_TOP_LEFT, left, body_h);
+        SetHidden(reader.footer_host, footer_h == 0);
     }
     if (reader.page_label && lv_obj_is_valid(reader.page_label)) {
         lv_obj_set_width(reader.page_label, ReaderLayoutWidth() - UiSx(16));
-        lv_obj_set_flag(reader.page_label, LV_OBJ_FLAG_HIDDEN, !show_footer);
-        lv_obj_center(reader.page_label);
+        SetHidden(reader.page_label, !show_footer);
+        Align(reader.page_label, LV_ALIGN_CENTER, 0, 0);
     }
     if (reader.info_header) {
         lv_obj_set_size(reader.info_header, ReaderLayoutWidth(), header_h);
         lv_obj_set_pos(reader.info_header, left, top);
-        lv_obj_set_flag(reader.info_header, LV_OBJ_FLAG_HIDDEN, header_h == 0);
+        SetHidden(reader.info_header, header_h == 0);
     }
     return body_h;
 }
@@ -157,10 +171,16 @@ void ApplyReaderPageGeometry(ReaderGeomMode mode) {
 
     const auto area = ReadContentArea();
     // 分页、占位和解码共用扣除页边距及底栏后的视口。
-    lv_obj_set_style_pad_top(st.reader.content, area.y1, 0);
-    lv_obj_set_style_pad_bottom(st.reader.content, body_h - area.y2 - 1, 0);
-    lv_obj_set_style_pad_left(st.reader.content, 0, 0);
-    lv_obj_set_style_pad_right(st.reader.content, 0, 0);
+    auto* content = st.reader.content;
+    const int top = area.y1, bottom = body_h - area.y2 - 1;
+    if (lv_obj_get_style_pad_top(content, LV_PART_MAIN) != top ||
+        lv_obj_get_style_pad_bottom(content, LV_PART_MAIN) != bottom ||
+        lv_obj_get_style_pad_left(content, LV_PART_MAIN) != 0 || lv_obj_get_style_pad_right(content, LV_PART_MAIN) != 0) {
+        lv_obj_set_style_pad_top(content, top, 0);
+        lv_obj_set_style_pad_bottom(content, bottom, 0);
+        lv_obj_set_style_pad_left(content, 0, 0);
+        lv_obj_set_style_pad_right(content, 0, 0);
+    }
     st.reader.viewport_w = lv_area_get_width(&area);
     st.reader.viewport_h = lv_area_get_height(&area);
 }

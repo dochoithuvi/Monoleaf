@@ -248,26 +248,30 @@ void SettingsStyleBrightnessButton(lv_obj_t* button) {
     lv_obj_center(label);
 }
 
+// Monoleaf: a label measures the text it has, letter by letter, for each style and size it is given. So on these pages the
+// text comes last: it is measured once then, and once more by the layout.
 void SettingsCreateSectionTitle(lv_obj_t* page, const char* text) {
     lv_obj_t* title = lv_label_create(page);
-    lv_label_set_text(title, text);
+    lv_label_set_text_static(title, "");
     lv_obj_set_width(title, LV_PCT(100));
     lv_label_set_long_mode(title, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(title, MlFont(MlText::Key), 0);
     lv_obj_set_style_text_color(title, UiColorForeground(), 0);
     lv_obj_set_style_pad_left(title, UiSx(8), 0);
     lv_obj_clear_flag(title, LV_OBJ_FLAG_CLICKABLE);
+    lv_label_set_text(title, text);
 }
 
 lv_obj_t* SettingsCreateSectionHint(lv_obj_t* page, const char* text) {
     lv_obj_t* hint = lv_label_create(page);
-    lv_label_set_text(hint, text);
+    lv_label_set_text_static(hint, "");
     lv_obj_set_style_text_font(hint, UiFont(UiFontRole::Caption), 0);
     lv_obj_set_style_text_color(hint, UiColorForeground(), 0);
     lv_obj_set_width(hint, LV_PCT(100));
     lv_obj_set_style_pad_hor(hint, UiSx(8), 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
     lv_obj_clear_flag(hint, LV_OBJ_FLAG_CLICKABLE);
+    lv_label_set_text(hint, text);
     return hint;
 }
 
@@ -309,18 +313,22 @@ lv_obj_t* SettingsCreateListRow(lv_obj_t* parent, const char* title, const char*
         lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
     }
     auto* label = lv_label_create(row);
-    lv_label_set_text(label, title);
+    lv_label_set_text_static(label, "");
     lv_obj_set_width(label, 0);
     lv_obj_set_flex_grow(label, 1);
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(label, MlFont(MlText::Key), 0);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
+    CenterSettingsRowText(label);  // as the layout would, which then has nothing to change
+    lv_label_set_text(label, title);
     if (value && (value[0] || !show_arrow)) {
         auto* detail = lv_label_create(row);
-        lv_label_set_text(detail, value);
+        lv_label_set_text_static(detail, "");
         lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_set_style_text_font(detail, MlFont(MlText::Key), 0);
+        CenterSettingsRowText(detail);
+        lv_label_set_text(detail, value);
     }
     if (callback && show_arrow) {
         auto* arrow = lv_label_create(row);

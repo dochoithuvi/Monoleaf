@@ -179,6 +179,9 @@ bool BookScreen::OnVkKey(const char* key_name) {
         if (std::strcmp(key_name, "vk_prev") == 0 || std::strcmp(key_name, "vk_next") == 0) {
             ReaderAutoTurnManualInput();
         }
+        if (OpeningSheetShown()) {
+            return true;  // Monoleaf: pressed before the sheet and its page could be seen
+        }
         // 正文 vk_home 短按：设置/目录浮层→收起；长按经阅读退出清理回系统首页
         if (std::strcmp(key_name, "vk_home") == 0) {
             if (st.reader.read_chrome != BookUiState::ReadChrome::kReading) {

@@ -21,6 +21,7 @@
 #include "business/reader/monoleaf_font_store.h"
 #include "infra/monoleaf_status_prefs.h"
 #include "ui/apps/book/reader/monoleaf_dictionary_card.h"
+#include "ui/apps/book/settings/book_font_multi.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -220,6 +221,9 @@ struct InstallEvent {
 
 void ApplyInstall(void* data) {
     std::unique_ptr<InstallEvent> event(static_cast<InstallEvent*>(data));
+    if (event->done && event->shelf == Shelf::kFonts) {
+        ForgetReadFontList();  // also after a failure: some of the family's files may be there
+    }
     if (event->shelf != s_family_shelf || event->family != s_family) {
         return;
     }

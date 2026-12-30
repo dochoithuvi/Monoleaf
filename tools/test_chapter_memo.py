@@ -45,15 +45,16 @@ static bool ReadFile(const std::string& html,const ContentBlockSink& sink,const 
     for(size_t i=0;i<end;i+=2048)if(!parser.Feed(reinterpret_cast<const uint8_t*>(html.data())+i,std::min<size_t>(2048,end-i)))return false;
     return !broken&&parser.Finish();}
 // Reads until `stop` blocks have been taken; through the memo when there is one.
-struct Result{std::vector<Event> events;bool ok=false,file=true;};
-static Result Take(Memos* memos,int chapter,const std::string& html,bool with_anchors,size_t stop,bool broken=false,size_t pass=SIZE_MAX){
+struct Result{std::vector<Event> events;bool ok=false,file=true;From from=From::kNew;};
+static Result Take(Memos* memos,int chapter,const std::string& html,bool with_anchors,size_t stop,bool broken=false,size_t pass=SIZE_MAX,int group=-1,bool page=false){
     Result r;size_t blocks=0;
     const ContentBlockSink sink=[&](ContentBlock&& b){r.events.push_back({false,"",0,0,std::move(b)});return ++blocks<stop;};
     HtmlAnchorSink anchors;if(with_anchors)anchors=[&](const std::string& n,uint32_t b,uint32_t o){r.events.push_back({true,n,b,o,{}});};
     if(!memos){r.ok=ReadFile(html,sink,anchors,broken);return r;}
-    r.ok=memos->For(chapter,with_anchors).Stream(chapter,sink,anchors,
-        [&](const ContentBlockSink& s,const HtmlAnchorSink& a){return ReadFile(html,s,a,broken);},[&]{return pass--!=0;},r.file);
-    return r;}
+    From from;
+    r.ok=memos->Stream(chapter,group<0?chapter:group,page,sink,anchors,
+        [&](const ContentBlockSink& s,const HtmlAnchorSink& a){return ReadFile(html,s,a,broken);},[&]{return pass--!=0;},from);
+    r.file=from!=From::kMemory;r.from=from;return r;}
 static void Check(const Result& a,const Result& b){
     assert(a.ok==b.ok&&a.events.size()==b.events.size());for(size_t i=0;i<a.events.size();++i)assert(Same(a.events[i],b.events[i]));}
 int main(){
@@ -89,6 +90,46 @@ int main(){
         assert(!left.ok&&left.events.size()==50);
         Check(Take(&memos,1,html,false,SIZE_MAX),Take(nullptr,1,html,false,SIZE_MAX));
     }
+    const auto page_of=[&](Memos& memos,int file,int group,const std::string& html){return Take(&memos,file,html,false,5,false,SIZE_MAX,group,true);};
+    const auto pass_over=[&](Memos& memos,int file,int group,const std::string& html){
+        auto got=Take(&memos,file,html,false,SIZE_MAX,false,SIZE_MAX,group);Check(got,Take(nullptr,file,html,false,SIZE_MAX));return got.from;};
+    {   // A chapter of the contents that is many files: laid out again, it is not read again. Nor is it after the next one.
+        Memos memos(memory);std::vector<std::string> files;for(int i=0;i<26;++i)files.push_back(Chapter(100+i,5));
+        for(int i=0;i<12;++i)assert(pass_over(memos,i,0,files[i])==From::kNew);
+        for(int change=0;change<3;++change){
+            assert(!page_of(memos,7,0,files[7]).file);
+            for(int i=0;i<12;++i)assert(pass_over(memos,i,0,files[i])==From::kMemory);}
+        for(int i=12;i<26;++i)pass_over(memos,i,12,files[i]);
+        assert(!page_of(memos,7,0,files[7]).file);
+        assert(memos.Bytes()<=Memos::kTotal*kPiece);
+    }
+    {   // More than there is room for: what a pass kept stays, the rest is read each time, and the page always finds room.
+        Memos memos(memory);const std::string big[]={Chapter(201,280),Chapter(202,280),Chapter(203,280),Chapter(204,280)};
+        for(int i=0;i<4;++i)pass_over(memos,i,0,big[i]);
+        assert(size_t(taken)<=Memos::kTotal+1&&memos.Bytes()<=Memos::kTotal*kPiece);
+        assert(pass_over(memos,0,0,big[0])==From::kMemory);
+        assert(pass_over(memos,3,0,big[3])!=From::kMemory);
+        assert(page_of(memos,3,0,big[3]).ok==false);assert(!page_of(memos,3,0,big[3]).file);
+        assert(size_t(taken)<=Memos::kTotal+1);
+        for(int i=4;i<8;++i)pass_over(memos,i,4,big[i-4]);  // the next chapter takes the room of this one, the page's last
+        assert(size_t(taken)<=Memos::kTotal+1);
+    }
+    {   // The page that is read stays while the chapter after it is laid out, although it was read before the others.
+        Memos memos(memory);std::vector<std::string> files;for(int i=0;i<41;++i)files.push_back(Chapter(300+i,3));
+        page_of(memos,0,0,files[0]);
+        for(int i=1;i<20;++i)pass_over(memos,i,0,files[i]);
+        for(int i=20;i<41;++i)pass_over(memos,i,20,files[i]);
+        assert(!page_of(memos,0,0,files[0]).file&&pass_over(memos,1,0,files[1])==From::kPushed);
+        memos.Clear();assert(taken==0&&pass_over(memos,40,20,files[40])==From::kDropped);
+        Memos kept(memory);kept.Swap(memos);assert(memos.Bytes()==0&&pass_over(kept,40,20,files[40])==From::kMemory);
+        assert(pass_over(memos,40,20,files[40])==From::kNew);
+    }
+    {   // Others need the memory: a page takes what its neighbours hold, and goes on without any.
+        allowed=4;Memos memos(memory);const auto small=Chapter(400,3),other=Chapter(401,3);
+        for(int i=0;i<6;++i)pass_over(memos,i,0,small);
+        assert(taken<=4);page_of(memos,9,0,other);assert(!page_of(memos,9,0,other).file);
+        memos.Clear();allowed=0;assert(page_of(memos,9,0,other).from==From::kDropped);allowed=1<<20;
+    }
     assert(taken==0);
     std::cout<<cases<<" reads";
 }
@@ -122,6 +163,9 @@ for owner in ("void BookSession::ReclaimOptionalMemory(void* context) {", "void 
               "void BookSession::Close() {"):
     start = session.index(owner)
     assert "DropChapterMemos();" in session[start:session.index("\n}", start)], owner
+# A page is looked for in the file it is in, not in all files of the chapter before it.
+files = session[session.index("bool BookSession::PaginateChapter("):session.index("bool BookSession::ShowChapterPage(")]
+assert files.index("if (preview && raw < preview->source_chapter) {\n            continue;") < files.index("PaginateSourceChapter(source, built")
 assert "std::try_to_lock" in session[session.index("void BookSession::DropChapterMemos()"):][:300]
 assert "FirmwarePsramCanAllocate(bytes, kFirmwarePsramReserveBytes)" in session
 print(f"chapter text from memory equals the file: {result}, with enough, little and no memory")

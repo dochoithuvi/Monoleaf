@@ -14,6 +14,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
+#include <new>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -30,6 +32,11 @@ struct Memory {
     void* (*take)(size_t bytes);
     void (*give)(void* memory);
 };
+/** @brief Who has a piece of kPiece bytes for a memo, or nullptr. */
+struct Pieces {
+    void* (*take)(void* data);
+    void* data;
+};
 
 class Memo {
 public:
@@ -45,33 +52,24 @@ public:
         complete_ = full_ = false;
     }
 
-    /** @brief Exchanges what is held. Both get their memory from the same place. */
-    void Swap(Memo& other) {
-        std::swap(pieces_, other.pieces_);
-        std::swap(piece_count_, other.piece_count_);
-        std::swap(size_, other.size_);
-        std::swap(events_, other.events_);
-        std::swap(chapter_, other.chapter_);
-        std::swap(anchors_, other.anchors_);
-        std::swap(complete_, other.complete_);
-        std::swap(full_, other.full_);
-    }
-
     bool Holds(int chapter, bool anchors) const { return chapter >= 0 && chapter_ == chapter && anchors_ == anchors; }
     size_t Bytes() const { return size_; }
-    bool Complete() const { return complete_; }
+    int Chapter() const { return chapter_; }
+    size_t Pieces() const { return piece_count_; }
+    bool Full() const { return full_; }
 
     /**
      * @brief Gives the blocks and anchors of `chapter` to `sink` and `anchors`, as reading the file does.
      * @param read  bool(const ContentBlockSink&, const HtmlAnchorSink&): reads the file from the start of the chapter.
      * @param go_on bool(): asked while text that was already given is passed over; false ends the call.
-     * @param used_file set when the file was read, so that its error means something.
+     * @param more  gives the memory for what is read; used during this call only.
      * @return as `read`: false when a sink stopped or the file could not be read to the end.
      */
     template <class Read, class GoOn>
     bool Stream(int chapter, const ContentBlockSink& sink, const HtmlAnchorSink& anchors, Read&& read, GoOn&& go_on,
-                bool& used_file) {
-        used_file = false;
+                chapter_memo::Pieces more) {
+        more_ = more;
+        full_ = false;  // there may be room now
         const bool with_anchors = static_cast<bool>(anchors);
         if (!Holds(chapter, with_anchors)) {
             Clear();
@@ -97,7 +95,6 @@ public:
             if (!sink(std::move(block))) return false;
         }
         if (complete_) return true;
-        used_file = true;
         size_t index = 0;
         const ContentBlockSink blocks = [&](ContentBlock&& block) {
             if (index++ < known) return static_cast<bool>(go_on());
@@ -141,7 +138,7 @@ private:
             const size_t piece = size_ / kPiece, within = size_ % kPiece;
             if (piece == piece_count_) {
                 if (piece == kPieces) return false;
-                auto* memory = static_cast<uint8_t*>(memory_.take(kPiece));
+                auto* memory = static_cast<uint8_t*>(more_.take(more_.data));
                 if (!memory) return false;
                 pieces_[piece_count_++] = memory;
             }
@@ -219,6 +216,7 @@ private:
     }
 
     Memory memory_;
+    chapter_memo::Pieces more_{};
     uint8_t* pieces_[kPieces]{};
     size_t piece_count_ = 0;
     size_t size_ = 0;       // bytes kept
@@ -229,28 +227,164 @@ private:
     bool full_ = false;     // no more is kept
 };
 
-/** @brief The chapter that is read and the one next to it. */
+/** @brief Where the text of a chapter came from, and why it was not all in memory. */
+enum class From : uint8_t {
+    kMemory,
+    kNew,      // not read since the book was opened, or too long ago to know
+    kPart,     // the file was not read to its end the last time
+    kFull,     // more than is kept of one file, or no memory for the rest of it
+    kPushed,   // others were read since, and there was not room for all
+    kDropped,  // the memory was asked back
+    kNoRoom,   // not kept: what is held is of the same chapter, or there is no memory
+};
+inline const char* Name(From from) {
+    constexpr const char* kNames[] = {"none", "new", "part", "full", "pushed", "dropped", "no_room"};
+    return kNames[static_cast<int>(from)];
+}
+
+/**
+ * @brief The files that were read last. A chapter of the contents can be many small files, and all of them are laid out
+ *        after every change of the text: a pass over them must not push out what it is going to read again. So it only
+ *        takes the place of other chapters. The file of a page that is waited for takes any place.
+ */
 class Memos {
 public:
-    explicit Memos(Memory memory) : memos_{Memo(memory), Memo(memory)} {}
+    static constexpr int kSlots = 32;
+    static constexpr size_t kTotal = 2 * kPieces;  // 1 MiB for all of them
 
-    Memo& For(int chapter, bool anchors) {
-        const int found = memos_[last_].Holds(chapter, anchors) ? last_ : 1 - last_;
-        last_ = found;
-        return memos_[found];
+    explicit Memos(Memory memory) : memory_(memory) { std::fill(std::begin(gone_), std::end(gone_), int16_t{-1}); }
+    ~Memos() { Clear(); }
+    Memos(const Memos&) = delete;
+    Memos& operator=(const Memos&) = delete;
+
+    /**
+     * @brief Memo::Stream() of the file `file`.
+     * @param group the chapter it is read for
+     * @param page  one page of it is waited for, not all of them
+     * @param from  anything but kMemory once the file is read, so that its error means something
+     */
+    template <class Read, class GoOn>
+    bool Stream(int file, int group, bool page, const ContentBlockSink& sink, const HtmlAnchorSink& anchors, Read&& read,
+                GoOn&& go_on, From& from) {
+        from = From::kMemory;
+        Slot* slot = Find(file);
+        From why = !slot ? Gone(file) : slot->memo.Full() ? From::kFull : From::kPart;
+        if (!slot && !(slot = Free(group, page))) {
+            from = why == From::kNew ? From::kNoRoom : why;
+            return read(sink, anchors);
+        }
+        slot->group = group;
+        slot->used = ++all_->clock;
+        if (page) all_->page = file;
+        Asking asking{this, slot, page};
+        const auto read_file = [&](const ContentBlockSink& blocks, const HtmlAnchorSink& names) {
+            from = why;  // from here on; what the sink got before came from memory
+            return read(blocks, names);
+        };
+        return slot->memo.Stream(file, sink, anchors, read_file, go_on, {TakePiece, &asking});
     }
+
+    /** @brief Gives all memory back. */
     void Clear() {
-        for (auto& memo : memos_) memo.Clear();
+        if (!all_) return;
+        for (auto& slot : all_->slots) {
+            Note(slot.memo, true);
+            slot.~Slot();
+        }
+        memory_.give(std::exchange(all_, nullptr));
     }
     void Swap(Memos& other) {
-        for (int i = 0; i < 2; ++i) memos_[i].Swap(other.memos_[i]);
-        std::swap(last_, other.last_);
+        std::swap(all_, other.all_);
+        std::swap(gone_, other.gone_);
+        std::swap(gone_next_, other.gone_next_);
     }
-    size_t Bytes() const { return memos_[0].Bytes() + memos_[1].Bytes(); }
+    size_t Bytes() const {
+        size_t bytes = 0;
+        if (all_) for (const auto& slot : all_->slots) bytes += slot.memo.Bytes();
+        return bytes;
+    }
 
 private:
-    Memo memos_[2];
-    int last_ = 0;
+    struct Slot {
+        explicit Slot(Memory memory) : memo(memory) {}
+        Memo memo;
+        int group = -1;
+        uint32_t used = 0;
+    };
+    struct All {
+        uint32_t clock = 0;
+        int page = -1;  // the file of the page that was waited for last
+        Slot slots[kSlots];
+    };
+    struct Asking {
+        Memos* memos;
+        Slot* slot;
+        bool page;
+    };
+
+    Slot* Find(int file) {
+        if (all_) for (auto& slot : all_->slots) if (file >= 0 && slot.memo.Chapter() == file) return &slot;
+        return nullptr;
+    }
+    Slot* Free(int group, bool page) {
+        if (!all_) {
+            void* memory = memory_.take(sizeof(All));
+            if (!memory) return nullptr;
+            all_ = static_cast<All*>(memory);
+            all_->clock = 0;
+            all_->page = -1;
+            for (auto& slot : all_->slots) new (&slot) Slot(memory_);
+        }
+        for (auto& slot : all_->slots) if (slot.memo.Chapter() < 0) return &slot;
+        return Empty(nullptr, group, page);
+    }
+    // Empties the place that is missed least; nullptr when all of them are of more use than another one.
+    Slot* Empty(const Slot* keep, int group, bool page) {
+        Slot* least = nullptr;
+        const auto shown = [&](const Slot& slot) { return slot.memo.Chapter() == all_->page; };
+        for (auto& slot : all_->slots) {
+            if (&slot == keep || slot.memo.Chapter() < 0 || (!page && slot.group == group)) continue;
+            if (!least || shown(slot) < shown(*least) || (shown(slot) == shown(*least) && slot.used < least->used)) {
+                least = &slot;
+            }
+        }
+        if (least) {
+            Note(least->memo, false);
+            least->memo.Clear();
+        }
+        return least;
+    }
+    static void* TakePiece(void* data) {
+        const auto& asking = *static_cast<Asking*>(data);
+        auto& memos = *asking.memos;
+        do {
+            size_t pieces = 0;
+            for (const auto& slot : memos.all_->slots) pieces += slot.memo.Pieces();
+            if (pieces < kTotal) {
+                if (void* memory = memos.memory_.take(kPiece)) return memory;
+            }
+        } while (memos.Empty(asking.slot, asking.slot->group, asking.page));
+        return nullptr;
+    }
+
+    // For the log only: the last files that are not held any more.
+    void Note(const Memo& memo, bool dropped) {
+        if (memo.Chapter() < 0) return;
+        gone_[gone_next_] = static_cast<int16_t>(memo.Chapter() * 2 + dropped);
+        gone_next_ = (gone_next_ + 1) % std::size(gone_);
+    }
+    From Gone(int file) const {
+        for (size_t i = 1; i <= std::size(gone_); ++i) {
+            const int gone = gone_[(gone_next_ + std::size(gone_) - i) % std::size(gone_)];
+            if (gone >= 0 && gone / 2 == file) return gone % 2 ? From::kDropped : From::kPushed;
+        }
+        return From::kNew;
+    }
+
+    Memory memory_;
+    All* all_ = nullptr;  // taken with the first text: a session without any stays small, also on a stack
+    int16_t gone_[kSlots + 16];
+    size_t gone_next_ = 0;
 };
 
 }  // namespace chapter_memo

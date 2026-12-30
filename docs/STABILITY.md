@@ -569,3 +569,26 @@ Host tests only. To check on a device:
 
 - Transfer, for the hotspot and for the home network: open the page with Wi-Fi off and switch it on with the button, and with the tile; switch it off and on during a transfer; leave the page and look for Wi-Fi to go off after 30 seconds. Five minutes without a touch while a 50 MB file is sent. The router restarted during a transfer, and the same address afterwards.
 - Word spacing at -4, 0, 8 and 24: a Vietnamese and an English book, justified and left-aligned, with and without hyphenation, a title in the middle, word hints, a word held for the dictionary; the place in the book before and after a change; the restart of the reader; a backup of the settings and back.
+
+## 1.9.2 speed trial (on 1.9.1): from the tap to the picture in 1 s
+
+From a 1.9.0 device log: 40 of 93 operations took over 1 s, 0.69 s of each being the panel. Waveforms, voltages, refresh rules, letters and pictures are unchanged. Host tests only; nothing here was measured on a device.
+
+What changed, and the line of the log that shows it:
+
+- The chapter is kept in memory for the next font or size, also when it is made of many small files. There was room for two of them, which pushed each other out in turn, and the page above the sheet read all files before its own. Up to 32 files, 1 MiB together. `perf chapter text=` says memory or file, and `missed=` why it was not memory.
+- A single tap on − or + starts at once instead of after 90 ms. With the picture of the step before still on its way, or after a quick pair, taps are joined as before. In the model of `test_step_pace.py` quick rhythms are not slower; the first pair of someone who starts tapping quickly can be, because its first picture has the panel.
+- A new font or size no longer has the whole sheet drawn again: frames and flags behind it are set only where they differ. `area=` of `perf change` and `perf seen` is the part of the screen that was drawn, in percent.
+- After − or + the next two sizes the same way are made ready first, then the one back. The chapter's pages are counted after that, 3 s later at most.
+- Get fonts: the list and the font of the book stay unless something was downloaded. Coming back shows the page the book was left on together with the sheet; the book is opened behind it. `perf open last_page`, `operation=show from=memory_sheet`.
+- Settings pages: the texts are measured less often while a page is made (`built_ms`, `letters=`).
+
+On a device, same book, fonts and card, a log of 1.9.1 and one of the trial:
+
+- Aa > Fonts: ten steps of the size 3 s apart, ten fonts 3 s apart, then ten quick steps. The size and font shown at the end are the ones chosen last, page and text agree, no old rows above or behind the sheet after it is closed.
+- − and + at both ends of the range: the thin frame of the button that cannot go on. Weight, line spacing and margins as well.
+- A book of many small files and one of few large ones; word hints on and off; a TXT file. Chapters in the right order, nothing missing, the reading position kept.
+- Get fonts and back without a download, then with one: the new font is in the list, and the text uses it when chosen. Reading settings > background picture and back, with and without choosing one. Touches and keys right after coming back; Back key; standby in that moment; a card taken out there.
+- Status bar, footer and page number with the sheet open and after closing it, portrait and landscape, dark theme.
+- Settings, Display and each other page five times: headings, hints, values and icons where they were.
+- Free PSRAM and its largest block after an hour of reading with font changes.

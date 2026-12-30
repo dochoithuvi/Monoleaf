@@ -21,10 +21,12 @@ inline std::atomic<uint32_t> frames{0};      // frames given to the panel
 inline std::atomic<int64_t> drawn_us{0};     // when the last of them was
 inline std::atomic<int32_t> render_us{0};    // how long LVGL needed for it, layout included, and
 inline std::atomic<int32_t> copy_us{0};      // how much of that was turning its pixels into the panel's
+inline std::atomic<int32_t> area_percent{0}; // how much of the screen it changed
 
 /** @brief For the time lines of the pages. */
 inline int RenderMs() { return static_cast<int>(render_us.load() / 1000); }
 inline int CopyMs() { return static_cast<int>(copy_us.load() / 1000); }
+inline int AreaPercent() { return static_cast<int>(area_percent.load()); }
 
 /** @brief UI task: wait at most `ms` from now. A hold that is already active is not made longer. */
 inline void Begin(uint32_t ms) {
@@ -56,9 +58,12 @@ inline bool TakeWhole() { return whole.exchange(false); }
 // UI task: the part of the screen the frame changes, in its order left, top, right, bottom.
 inline int changed[4] = {};
 inline bool changed_new = true;
+inline int64_t changed_pixels = 0;
 
 /** @brief UI task: one of the areas of the frame that is being drawn. */
 inline void AddChanged(int x1, int y1, int x2, int y2) {
+    if (changed_new) changed_pixels = 0;
+    changed_pixels += static_cast<int64_t>(x2 - x1 + 1) * (y2 - y1 + 1);
     if (changed_new) {
         changed[0] = x1, changed[1] = y1, changed[2] = x2, changed[3] = y2;
         changed_new = false;

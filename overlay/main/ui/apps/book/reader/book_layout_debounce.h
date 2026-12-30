@@ -11,8 +11,11 @@ void CancelLayoutDebounce();
 /** @brief 提交尚未应用的排版设置，当前章节由既有排版任务重建 */
 void FlushLayoutDebounce();
 
-/** @brief Monoleaf: how long after the last touch a change is laid out: at once for a typeface, a moment for - and +. */
-inline constexpr uint32_t kLayoutNowMs = 1, kLayoutStepMs = 90;
+/** @brief Monoleaf: how long after the last touch a change is laid out: at once for a typeface, see StepPace for - and +. */
+inline constexpr uint32_t kLayoutNowMs = 1;
+
+/** @brief Monoleaf: the same for a tap on - or +. Asked once for each, and before its HoldLayoutPicture(). */
+uint32_t LayoutStepDelay();
 
 /** @brief 防抖调度排版应用 */
 void ScheduleLayoutApply(bool reload_font, uint32_t delay_ms = 0);

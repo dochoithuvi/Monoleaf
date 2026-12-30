@@ -491,6 +491,27 @@ assert re.search(r"ReaderPageDrawn\(background == 0 && !prepared->partial && Pag
 assert page.index("ReaderPageDrawn(false);") < page.index("PlacePageRaster(")
 # A message takes its place, a touch waits for the book, and a page is only kept while its book is open.
 assert "OpeningPageDrop();" in body(source("book_text_util.cc"), "void Book_ShowMessage(")
+# 1.9.2: back from another screen with the Fonts or Settings sheet: the kept page and the sheet are the first picture. Only a
+# page and a list from memory, only the sheets that do not ask the book, and nothing on them can be touched before it is open.
+begin = body(opening, "void OpeningPageBegin(const std::string& path)")
+again = begin[begin.index("settings_resume_after_open"):begin.index("s_opening.card = {")]
+assert "tab == 3 || (tab == 1 && ReadFontListKept())" in again and "FindLastPage(path, look)" in again and "return;" in again
+show = body(opening, "bool Show(LastPage& page, const char* from) {")
+assert show.index("ShowReaderPicture(") < show.index("ShowReadSettingsSheet(false);") < show.index("PlacePane(") < show.index("ShowLayoutPicture(")
+assert "RemovePane();" in body(opening, "void EndOpening() {")
+done = body(source("reader/book_open_worker.cc"), "static void AsyncOpenDone(void* user_data) {")
+assert done.index("HideReadChrome();") < done.index("OpeningSheetShown()") < done.index("RenderReaderPage();") < done.index("OpeningSheetReady();")
+sheet = source("settings/book_settings_sheet.cc")
+assert "SheetWaitsForBook()" in body(sheet, "void RebuildSettingsSheet() {")
+assert "SheetWaitsForBook()" in body(source("reader/book_reader_overlay.cc"), "void RefreshSettingsSheet() {")
+keys = body(source("book_vk.cc"), "bool BookScreen::OnVkKey(const char* key_name) {")
+assert keys.index("OpeningSheetShown()") < keys.index("AsyncHideReadChrome")
+assert "OpeningPageShown() ? 0 : ReadingSheetTextAbove()" in source("reader/book_page_work.cc")
+# Looking at the fonts to download changes nothing on the card: the list and the font of the book stay. A download ends both.
+assert "ForgetReadFontList" not in body(source("book_nav.cc"), "void OpenReadingFontStore() {")
+store = source("../../home/monoleaf_font_store_ui.cc")
+install = body(store, "void ApplyInstall(void* data) {")
+assert install.index("ForgetReadFontList();") < install.index("event->family != s_family")
 remember = body(opening, "void OpeningPageRemember(BookTapZoneAction action) {")
 assert remember.index("if (!s_opening.seen) {") < remember.index("s_opening.action = action;")
 assert body(source("book_nav.cc"), "void ReleaseReaderSessionForLeave() {").strip().startswith("ReaderPageKeep();")

@@ -29,7 +29,10 @@
 #include "ui/apps/book/reader/book_layout_debounce.h"
 #include "ui/apps/book/reader/book_open_worker.h"
 #include "ui/apps/book/reader/book_reader_body.h"
+#include "ui/apps/book/reader/book_reader_overlay.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
+#include "ui/apps/book/settings/book_font_multi.h"
+#include "ui/common/drawing/adapter/monoleaf_quiet_build.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/common/drawing/rendering/epd_content_role_extra.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
@@ -61,7 +64,32 @@ std::unique_ptr<LastPage> s_leaving;
 const RasterImage* s_leaving_picture = nullptr;
 lv_timer_t* s_save_timer = nullptr;
 
+lv_obj_t* s_pane = nullptr;  // over an opening sheet; it cannot be seen
+
+void PlacePane(lv_obj_t* screen) {
+    s_pane = lv_obj_create(screen);
+    lv_obj_remove_style_all(s_pane);
+    lv_obj_set_size(s_pane, LV_PCT(100), LV_PCT(100));
+    lv_obj_clear_flag(s_pane, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(
+        s_pane,
+        [](lv_event_t* event) {
+            if (s_pane == lv_event_get_target(event)) {
+                s_pane = nullptr;
+            }
+        },
+        LV_EVENT_DELETE, nullptr);
+}
+
+void RemovePane() {
+    if (s_pane) {
+        const QuietBuild quiet(s_pane);  // nothing to draw: there was nothing to see
+        lv_obj_delete(s_pane);
+    }
+}
+
 void EndOpening() {
+    RemovePane();
     const uint32_t turn = s_opening.turn + 1;
     s_opening = {};
     s_opening.turn = turn;
@@ -110,6 +138,10 @@ bool Show(LastPage& page, const char* from) {
     s_opening.shown = true;
     s_opening.card = {};
     ShowOpeningInformation({std::move(page.title), std::move(page.percent), std::move(page.pages), page.at});
+    if (reader.settings_resume_after_open) {
+        ShowReadSettingsSheet(false);
+        PlacePane(reader.read_scr);
+    }
     ESP_LOGI(kTag, "operation=show from=%s", from);
     ShowLayoutPicture("last_page");
     return true;
@@ -145,11 +177,21 @@ void OpeningPageBegin(const std::string& path) try {
     s_opening.waiting = true;
     s_drawn = {};
     ShowOpeningInformation({});
-    // With a sheet that is opened again over the page there would be two pictures instead of one.
-    if (path.empty() || Book_State().reader.settings_resume_after_open || BookReaderPrefsBackground() != 0) {
+    if (path.empty() || BookReaderPrefsBackground() != 0) {
         return;
     }
     const uint64_t look = ReaderPageLook();
+    if (Book_State().reader.settings_resume_after_open) {
+        // Back from another screen. The page and its sheet are one picture, or the sheet waits for the book as well: what has
+        // to come from the card first would be a second one. The other sheets say something about the open book.
+        const int tab = Book_State().settings.reader_tab;
+        if (tab == 3 || (tab == 1 && ReadFontListKept())) {
+            if (const auto page = FindLastPage(path, look)) {
+                Show(*page, "memory_sheet");
+            }
+        }
+        return;
+    }
     if (const auto page = FindLastPage(path, look); !page || !Show(*page, "memory")) {
         s_opening.card = {path, look, s_opening.turn};
     }
@@ -197,6 +239,14 @@ void OpeningPageLoadNow() try {
 
 bool OpeningPageShown() {
     return s_opening.shown;
+}
+
+bool OpeningSheetShown() {
+    return s_opening.shown && s_pane;
+}
+
+void OpeningSheetReady() {
+    RemovePane();
 }
 
 bool OpeningPageIs(const RasterImage& raster) {

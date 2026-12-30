@@ -1419,7 +1419,9 @@ static void AtelierSyncRow(lv_obj_t* row,int option,int value){
     for(uint32_t i=3;i<lv_obj_get_child_count(row);++i){
         auto* btn=lv_obj_get_child(row,i);
         const int d=static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(btn)));
-        if(d)StepButtonEnable(btn,d<0?value>minimum:value<maximum);
+        const bool enabled=d<0?value>minimum:value<maximum;
+        // Setting its styles draws it again, also when they are what they were.
+        if(d&&lv_obj_has_flag(btn,LV_OBJ_FLAG_CLICKABLE)!=enabled)StepButtonEnable(btn,enabled);
     }
 }
 // The slider row of `option` on the open sheet, or null. In landscape two of them share one row of the sheet.
@@ -1452,9 +1454,10 @@ static void AtelierStep(lv_event_t* event){
     // Same preference/layout path as the slider, without synthetic input events.
     AtelierSyncRow(row,option,value);
     if(option==kAdjustFont){
+        const uint32_t delay=LayoutStepDelay();  // before the picture of this step is waited for
         // The number, the button and the text in the new size come in one picture.
         HoldLayoutPicture();
-        ScheduleLayoutApply(true,kLayoutStepMs);
+        ScheduleLayoutApply(true,delay);
     }else AtelierApply(option,value);
 }
 static lv_obj_t* AtelierStepButton(lv_obj_t* row,int w,int h,int delta,bool enabled){
@@ -2398,9 +2401,9 @@ static UiPageLifecycle s_sheet_picture;
 static int64_t s_sheet_from_us = 0;
 static void LogSheetSeen() {
     mlperf::Record(mlperf::Stat::TapSheet, esp_timer_get_time() - s_sheet_from_us);
-    ESP_LOGI("BookSheet", "perf seen tab=%d page=%d ms=%d render=%d/%d drawn=%d letters=%u/%u", Book_State().settings.reader_tab,
+    ESP_LOGI("BookSheet", "perf seen tab=%d page=%d ms=%d render=%d/%d area=%d drawn=%d letters=%u/%u", Book_State().settings.reader_tab,
              Book_State().settings.reader_settings_page,
-             static_cast<int>((esp_timer_get_time() - s_sheet_from_us) / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(),
+             static_cast<int>((esp_timer_get_time() - s_sheet_from_us) / 1000), frame_hold::RenderMs(), frame_hold::CopyMs(), frame_hold::AreaPercent(),
              static_cast<int>((frame_hold::drawn_us.load() - s_sheet_from_us) / 1000),
              static_cast<unsigned>(g_glyph_lookups.read.exchange(0)), static_cast<unsigned>(g_glyph_lookups.asked.exchange(0)));
 }
@@ -3498,7 +3501,7 @@ bool DeferComicTextSetting() {
 }
 
 void RebuildSettingsSheet() {
-    if (Book_State().reader.standby_paused) {
+    if (Book_State().reader.standby_paused || SheetWaitsForBook()) {
         return;
     }
     const int64_t started_us = esp_timer_get_time();

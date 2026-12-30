@@ -13,6 +13,9 @@ void PrepareReadFontList();
 /** @brief Monoleaf: the folders changed (font added or removed): do not show the kept list again. */
 void ForgetReadFontList();
 
+/** @brief Monoleaf: the page of the list with the font in use is in memory: the Fonts sheet needs no card to be drawn. */
+bool ReadFontListKept();
+
 /** @brief Monoleaf: the sheet was built; its first picture does not have to wait for the list any more. */
 void ReadFontListShown();
 

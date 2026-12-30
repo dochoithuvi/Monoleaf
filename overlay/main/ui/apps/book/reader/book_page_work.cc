@@ -8,6 +8,7 @@
 #include "ui/apps/book/book_geom.h"
 #include "ui/apps/book/book_nav.h"
 #include "ui/apps/book/book_screen_priv.h"
+#include "ui/apps/book/reader/monoleaf_opening_page.h"
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 
@@ -58,7 +59,8 @@ bool StartReaderPageWork(std::unique_ptr<ReaderPageResult> result) {
     // Monoleaf: the text that is asked for because of a choice in the Fonts sheet is needed above that sheet only.
     if (work->result->kind == BookSession::NavigationKind::kRefresh && !work->result->prefetch && background == 0 &&
         !work->vertical && !st.reader.text_outdated) {
-        work->visible_height = ReadingSheetTextAbove();
+        // Whole, when it is compared with the kept page that is shown already.
+        work->visible_height = OpeningPageShown() ? 0 : ReadingSheetTextAbove();
     }
     const auto background_area = ReadBackgroundArea();
     work->screen_width = lv_area_get_width(&background_area);
