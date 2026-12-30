@@ -29,7 +29,7 @@ const displayTag=tag=>{
   const m=/^v(\d+\.\d+\.\d+)(?:-atelier-test)?$/.exec(tag);
   return m?m[1]:tag;
 };
-const VERSION="2.7.0";
+const VERSION="2.7.1";
 const $=s=>document.querySelector(s);
 let firmware=null,snapshot=null,backupUrl=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";

@@ -25,6 +25,7 @@ for name,transport in [("docs/index.html","serial"),("docs/mobile/index.html","w
     assert {v for v,_ in p.radios["transport"]}=={"webusb","serial"}
     assert [v for v,c in p.radios["transport"] if c]==[transport]
     assert p.facebook
+    assert 'href="https://discord.gg/wPvtWbF9C"' in (ROOT/name).read_text()
     assert 'shareStats' not in p.ids and 'analyticsConsent' not in p.ids  # no opt-in checkbox since 2026-12-25
     assert p.ids.index('statsNotice') < p.ids.index('auto')
     print("PASS",name)
@@ -40,7 +41,7 @@ for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<strong id="latestInfo">' in page
     assert '<select id="releases" class="latest-release"' in page
-    assert 'mobile.mjs?v=2.7.0' in page
+    assert 'mobile.mjs?v=2.7.1' in page
     assert '<p id="need"' in page and '<p id="help"' in page and 'id="macAllow" hidden' in page
 print('PASS latest version and five-release picker on desktop and mobile')
 

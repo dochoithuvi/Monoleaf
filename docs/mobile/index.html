@@ -14,6 +14,7 @@ h2{font-size:17px;letter-spacing:-.025em;margin:0 0 14px;display:flex;align-item
 h2 span{display:inline-grid;place-items:center;width:28px;height:28px;border:1px solid var(--line);border-radius:50%;font-size:12px;flex:none}
 p{margin:6px 0 12px}small,.muted{color:var(--muted);font-size:13px}a{color:inherit;text-underline-offset:3px}
 .badge{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12px;white-space:nowrap;text-decoration:none;background:var(--white)}
+.badges{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .lead{margin:0;color:var(--muted);font-size:13px}.notice{padding:12px 14px;border-left:3px solid var(--accent);background:#fff9ee;border-radius:4px;margin:14px 0}
 section{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0}
 button,select,.btn{font:inherit;color:var(--ink);background:var(--white);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:10px 14px;max-width:100%}
@@ -54,7 +55,7 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 </style>
 </head>
 <body data-platform="mobile"><main>
-<header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">Mobile Installer · Metalio E-Ink 4 Plus</p></div><a class="badge" href="../">Desktop ↗</a></header>
+<header><div><h1>monoleaf.</h1><p class="lead">A quieter way to read.</p><p class="lead">Mobile Installer · Metalio E-Ink 4 Plus</p></div><nav class="badges" aria-label="Links"><a class="badge" href="https://discord.gg/wPvtWbF9C" target="_blank" rel="noopener noreferrer">Discord ↗</a><a class="badge" href="../">Desktop ↗</a></nav></header>
 <div class="reader-preview demo-embed"><iframe src="../demo/?embed=1&amp;v=11" title="Monoleaf interface demo: try the reader's screens in your browser" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
 <div class="installer">
 <p class="notice"><strong>For Metalio 4 Plus (470-global) only.</strong> <a href="#backupRestore">Back up first (step 4)</a>, then install. Keep the cable connected and screen awake while flashing.</p>
@@ -104,6 +105,7 @@ footer{font-size:12px;color:var(--muted);padding:12px 2px}footer p{margin:8px 0}
 <progress id="snapshotProgress" max="100" value="0" aria-label="Backup and restore progress"></progress>
 <p id="snapshotStatus" role="status" style="font-weight:650;overflow-wrap:anywhere">Not connected.</p>
 <small>Use the USB transport and BOOT options under <a href="#advanced">advanced connection</a>. A full backup can take several minutes. Keep the screen awake and cable connected.</small></section>
+<section class="feedback"><div><h2>Join the Discord</h2><p>Talk about monoleaf. and your reader with other Metalio E-Ink 4 Plus owners.</p></div><a class="btn" href="https://discord.gg/wPvtWbF9C" target="_blank" rel="noopener noreferrer">Discord ↗</a></section>
 <section class="feedback"><div><h2>Firmware feedback</h2><p>Report a bug, suggest a feature or share your experience. Include your firmware version and steps to reproduce any issue.</p></div><a class="btn" href="https://www.facebook.com/thanhcopp/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></section>
-<footer><p>Stable firmware from version 1.4.0 on. Back up before installing, and do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="../">Desktop</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.7.0</p></footer>
-<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="./mobile.mjs?v=2.7.0"></script></body></html>
+<footer><p>Stable firmware from version 1.4.0 on. Back up before installing, and do not bypass verification if an error occurs. Files are processed locally in your browser, not uploaded to a server.</p><p><a href="https://github.com/dochoithuvi/Monoleaf/releases">Release notes</a> · <a href="https://github.com/dochoithuvi/Monoleaf">GitHub</a> · <a href="https://discord.gg/wPvtWbF9C" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="../">Desktop</a></p><p>Based on Cloud Zao firmware (MIT) · esptool-js (Apache-2.0) · Installer 2.7.1</p></footer>
+<noscript>JavaScript is required to install, back up or restore firmware.</noscript></div></main><script type="module" src="./mobile.mjs?v=2.7.1"></script></body></html>

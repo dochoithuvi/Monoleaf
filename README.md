@@ -4,7 +4,7 @@
 
 An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S31, 4.7-inch 684 × 1216 E-Ink), international Wi-Fi model `470-global`. It is built on Cloud Zao's open-source firmware and adds a calm monochrome interface, called Atelier, with careful typography.
 
-[**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
+[**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Discord**](https://discord.gg/wPvtWbF9C) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
 > **Updating to [Monoleaf 1.9.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.0)**
@@ -181,6 +181,8 @@ Clear text, responsive page turns and predictable battery life come before new f
 ## Feedback
 
 Report problems in [GitHub Issues](https://github.com/dochoithuvi/Monoleaf/issues) or on [Facebook](https://www.facebook.com/thanhcopp/), with the firmware version, the steps to reproduce, and photos or logs.
+
+To talk about monoleaf. with other readers, join the [Discord](https://discord.gg/wPvtWbF9C).
 
 ## Support monoleaf.
 
