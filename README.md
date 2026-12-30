@@ -19,12 +19,6 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
   <a href="docs/images/feature-cover.webp"><img src="docs/images/feature-cover.webp" alt="monoleaf. 1.9.0, a quieter way to read: a reader with a page of a book" width="720"></a>
 </p>
 
-<p align="center">
-  <a href="docs/images/monoleaf-interface.webp"><img src="docs/images/monoleaf-interface.webp" alt="Nine Monoleaf screens showing Home, Settings, Quick Settings, typography, Sync, reading, audiobook playback, OPDS and the library" width="720"></a>
-</p>
-
-<p align="center"><em>Top: an illustration. Bottom: some screens show earlier builds.</em></p>
-
 ### Choose your Home
 
 The first start asks which Home you want. One tap opens it, and **Settings → Home & library → Home layout** changes it at any time.
