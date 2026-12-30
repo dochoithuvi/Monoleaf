@@ -16,10 +16,14 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 ## Monoleaf on the device
 
 <p align="center">
+  <a href="docs/images/feature-cover.webp"><img src="docs/images/feature-cover.webp" alt="monoleaf. 1.9.0, a quieter way to read: a reader with a page of a book" width="720"></a>
+</p>
+
+<p align="center">
   <a href="docs/images/monoleaf-interface.webp"><img src="docs/images/monoleaf-interface.webp" alt="Nine Monoleaf screens showing Home, Settings, Quick Settings, typography, Sync, reading, audiobook playback, OPDS and the library" width="720"></a>
 </p>
 
-<p align="center"><em>Some screens show earlier builds.</em></p>
+<p align="center"><em>Top: an illustration. Bottom: some screens show earlier builds.</em></p>
 
 ### Choose your Home
 
@@ -37,9 +41,38 @@ The first start asks which Home you want. One tap opens it, and **Settings → H
 | **Classic** | The current book with progress and reading time, the time and battery on top, and shortcuts above the front buttons. |
 | **One book** | One large cover with the pages still to read beside it, the time and your reading streak. |
 
+<p align="center">
+  <a href="docs/images/feature-home.webp"><img src="docs/images/feature-home.webp" alt="The three Homes side by side: Minimal, Classic and One book" width="720"></a>
+</p>
+
 If you had already chosen a Home before 1.7.5, the page does not appear. Leaving it with Home or Back keeps Minimal.
 
 ## Features
+
+<table>
+  <tr>
+    <td width="50%"><a href="docs/images/feature-dictionary.webp"><img src="docs/images/feature-dictionary.webp" alt="Hold a word to look it up: the dictionary sheet over a page of a book"></a></td>
+    <td width="50%"><a href="docs/images/feature-word-hints.webp"><img src="docs/images/feature-word-hints.webp" alt="Word hints: short meanings above the rare words of a page"></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/images/feature-better-text.webp"><img src="docs/images/feature-better-text.webp" alt="Better text: weight, hyphenation, italic and bold words"></a></td>
+    <td width="50%"><a href="docs/images/feature-fonts.webp"><img src="docs/images/feature-fonts.webp" alt="Fonts to download on the reader"></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/images/feature-library.webp"><img src="docs/images/feature-library.webp" alt="Two views of the Library: covers, or a plain list of titles"></a></td>
+    <td width="50%"><a href="docs/images/feature-sleep-screen.webp"><img src="docs/images/feature-sleep-screen.webp" alt="Sleep screens: Monoleaf, the cover of the book, or your own picture"></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/images/feature-audiobooks.webp"><img src="docs/images/feature-audiobooks.webp" alt="Audiobooks: the player with cover, seeking, speed and sleep timer"></a></td>
+    <td width="50%"><a href="docs/images/feature-sync.webp"><img src="docs/images/feature-sync.webp" alt="Reading position shared with KOReader through a sync server"></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/images/feature-folders-bookmarks.webp"><img src="docs/images/feature-folders-bookmarks.webp" alt="Uploading whole folders over Wi-Fi, and bookmarks as a Markdown file"></a></td>
+    <td width="50%"><a href="docs/images/feature-less-waiting.webp"><img src="docs/images/feature-less-waiting.webp" alt="Less waiting: what the reader draws first"></a></td>
+  </tr>
+</table>
+
+<p align="center"><em>Select a picture to enlarge it. The pictures of this page with a headline are illustrations of 1.9.0, drawn on a computer, not photographed.</em></p>
 
 | Screen | What it does |
 | --- | --- |
