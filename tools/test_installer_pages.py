@@ -9,13 +9,12 @@ required = set(re.findall(r'\$\("#([\w-]+)"\)', js))
 required.update(["auto","pick","confirm","file","releases","reload","unofficial","cleanConfirm"])
 class Page(HTMLParser):
     def __init__(self):
-        super().__init__(); self.ids=[]; self.radios={}; self.facebook=False
+        super().__init__(); self.ids=[]; self.radios={}
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
         if "id" in a:self.ids.append(a["id"])
         if tag=="input" and a.get("type")=="radio":
             self.radios.setdefault(a["name"],[]).append((a["value"],"checked" in a))
-        if tag=="a" and a.get("href")=="https://www.facebook.com/thanhcopp/":self.facebook=True
 for name,transport in [("docs/index.html","serial"),("docs/mobile/index.html","webusb")]:
     p=Page();p.feed((ROOT/name).read_text())
     assert len(p.ids)==len(set(p.ids)), name
@@ -24,8 +23,8 @@ for name,transport in [("docs/index.html","serial"),("docs/mobile/index.html","w
     assert [v for v,c in p.radios["mode"] if c]==["full"]
     assert {v for v,_ in p.radios["transport"]}=={"webusb","serial"}
     assert [v for v,c in p.radios["transport"] if c]==[transport]
-    assert p.facebook
-    assert 'href="https://discord.gg/wPvtWbF9C"' in (ROOT/name).read_text()
+    assert "facebook" not in (ROOT/name).read_text().lower()
+    assert 'href="https://discord.gg/ZH5yn3PmED"' in (ROOT/name).read_text()
     assert 'shareStats' not in p.ids and 'analyticsConsent' not in p.ids  # no opt-in checkbox since 2026-12-25
     assert p.ids.index('statsNotice') < p.ids.index('auto')
     print("PASS",name)
@@ -41,7 +40,7 @@ for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<strong id="latestInfo">' in page
     assert '<select id="releases" class="latest-release"' in page
-    assert 'mobile.mjs?v=2.7.1' in page
+    assert 'mobile.mjs?v=2.7.2' in page
     assert '<p id="need"' in page and '<p id="help"' in page and 'id="macAllow" hidden' in page
 print('PASS latest version and five-release picker on desktop and mobile')
 
