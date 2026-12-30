@@ -1,7 +1,7 @@
 """Regression checks for the 1.5.3 firmware candidate (host; no hardware claims)."""
 from pathlib import Path
 import struct
-from build_font_data import load_pack, write_pack, FONTPACK_MAX
+from build_font_data import load_pack, write_pack, FONTPACK_MAX, PARTITION_SIZE
 from build_ui_fallback import UI_FALLBACK_KEY, jis, cjk
 
 repo=Path(__file__).resolve().parents[1]
@@ -21,6 +21,16 @@ for data in bank.values():
     w,h,x,y,adv=struct.unpack("<HHhhH",data[:10])
     assert len(data)==10+(w*h*2+7)//8
 assert len(write_pack(bank)) < FONTPACK_MAX//2
+
+# The offline fallback must cover Russian and Ukrainian at every UI/title size.
+font_image=load_pack(repo/"overlay/main/assets/fonts/font.fontpack")
+for cp in (0x0410,0x0430,0x0404,0x0454,0x0406,0x0456,0x0407,0x0457,0x0490,0x0491):
+    for size,bpp in ((18,2),(25,2),(28,2),(30,2),(34,2),(36,2),(42,2),
+                     (23|0x8000,2),(25|0x8000,2),(30|0x8000,2),(34|0x8000,2),
+                     (42|0x8000,2),(56|0x8000,2),(25,4),(30,4)):
+        assert ((cp<<32)|(size<<16)|bpp) in font_image, (hex(cp),size,bpp)
+assert len(write_pack(font_image)) <= FONTPACK_MAX
+assert (repo/"overlay/main/assets/fonts/font.fontpack").stat().st_size <= PARTITION_SIZE
 font=(root/"ui/common/drawing/font/fontpack_lvgl.cc").read_text()
 assert "slot->lv.fallback = &slot->unicode" in font
 assert "slot->unicode.fallback = &slot->sd" in font
