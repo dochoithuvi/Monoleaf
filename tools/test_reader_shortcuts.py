@@ -15,7 +15,7 @@ assert "PartialMd5(book_path);" not in kosync.split("std::string KosyncDocumentI
 assert kosync.count("KosyncDocumentId(config") == 4  # pull, push, position left behind, bookmarks
 assert 'settings.GetBool("match_fn", false)' in kosync and 'settings.SetBool("match_fn"' in kosync
 assert "book_path.find_last_of('/')" in kosync and "KosyncMd5Hex(name)" in kosync
-assert '"Match books by"' in kosync_ui and "OnMatchClicked" in kosync_ui
+assert 'LangString_SETTINGS_SYNC_MATCH_BY' in kosync_ui and "OnMatchClicked" in kosync_ui
 # Reference value: KOReader md5("Moby Dick.epub") for a book anywhere on the card.
 assert hashlib.md5(b"Moby Dick.epub").hexdigest() == hashlib.md5("/sdcard/Books/Moby Dick.epub".rsplit("/", 1)[1].encode()).hexdigest()
 
