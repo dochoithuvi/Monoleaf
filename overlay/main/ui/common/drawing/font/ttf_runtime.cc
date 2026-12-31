@@ -555,12 +555,13 @@ static bool FastAdvance(TtfRuntime& font, uint32_t glyph, uint16_t& advance) {
     return true;
 }
 
-static TtfRuntimeMetric* LoadMetric(TtfRuntime& font, uint32_t codepoint) {
+// `known` is the glyph of the character, when it was looked up already.
+static TtfRuntimeMetric* LoadMetric(TtfRuntime& font, uint32_t codepoint, uint32_t known = 0) {
     if (auto* cached = FindMetric(font, codepoint)) {
         return cached;
     }
     font.io_failed.store(false);
-    const auto glyph = FindGlyph(font, codepoint);
+    const auto glyph = known != 0 ? known : FindGlyph(font, codepoint);
     if (font.io_failed.load()) {
         ReportError(font, "lookup character", FT_Err_Invalid_Stream_Read);
         return nullptr;
@@ -713,7 +714,7 @@ static void CopyFontBitmapRows(const FT_Bitmap& source, uint8_t* destination, si
     }
 }
 
-static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output) {
+static void AllocateBitmaps(TtfRuntime& font) {
     if (!font.pixels && font.reclaimer) {
         const size_t budget = font.system_ui ? kUiBitmapBudget : kBitmapMinimum;
         FirmwarePrefetchScope cache(budget);
@@ -726,6 +727,39 @@ static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output
             }
         }
     }
+}
+
+// A place in the cache for the picture of a glyph, which the caller draws; null when it is too large.
+static uint8_t* ReserveBitmap(TtfRuntime& font, uint32_t glyph, unsigned width, unsigned rows) {
+    const size_t bytes = static_cast<size_t>(width) * rows;
+    if (bytes > font.bitmap_budget && font.bitmap_budget < kBitmapMinimum && !font.system_ui) {
+        ResizeBitmaps(font, kBitmapMinimum);  // it was made as small as the letters it had
+    }
+    if (bytes > font.bitmap_budget || width > UINT16_MAX || rows > UINT16_MAX) {
+        ReportError(font, "bitmap bounds", FT_Err_Invalid_Pixel_Size, glyph);
+        return nullptr;
+    }
+    const size_t offset = font.bitmap_next % font.bitmap_budget;
+    if (offset + bytes > font.bitmap_budget) {
+        font.bitmap_next += font.bitmap_budget - offset;
+    }
+    const size_t base = CacheIndex(glyph, kBitmapCount);
+    size_t slot = base + font.bitmap_slot_next[base / kCacheWays]++ % kCacheWays;
+    for (size_t i = 0; i < kCacheWays; ++i) {
+        const auto& entry = font.bitmaps[base + i];
+        if (entry.glyph == 0 || font.bitmap_next - entry.position > font.bitmap_budget) {
+            slot = base + i;
+            break;
+        }
+    }
+    font.bitmaps[slot] = {glyph, static_cast<uint16_t>(width), static_cast<uint16_t>(rows), font.bitmap_next};
+    auto* destination = font.pixels + font.bitmap_next % font.bitmap_budget;
+    font.bitmap_next += bytes;
+    return destination;
+}
+
+static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output) {
+    AllocateBitmaps(font);
     if (!font.pixels && !output) {
         return true;
     }
@@ -760,33 +794,209 @@ static bool RenderBitmap(TtfRuntime& font, uint32_t glyph, lv_draw_buf_t* output
         output->header.cf = LV_COLOR_FORMAT_A8;
         return true;
     }
-    if (bytes > font.bitmap_budget && font.bitmap_budget < kBitmapMinimum && !font.system_ui) {
-        ResizeBitmaps(font, kBitmapMinimum);  // it was made as small as the letters it had
-    }
-    if (bytes > font.bitmap_budget || source.width > UINT16_MAX || source.rows > UINT16_MAX) {
-        ReportError(font, "bitmap bounds", FT_Err_Invalid_Pixel_Size, glyph);
+    auto* destination = ReserveBitmap(font, glyph, source.width, source.rows);
+    if (!destination) {
         return false;
     }
-    const size_t offset = font.bitmap_next % font.bitmap_budget;
-    if (offset + bytes > font.bitmap_budget) {
-        font.bitmap_next += font.bitmap_budget - offset;
-    }
-    const size_t base = CacheIndex(glyph, kBitmapCount);
-    size_t slot = base + font.bitmap_slot_next[base / kCacheWays]++ % kCacheWays;
-    for (size_t i = 0; i < kCacheWays; ++i) {
-        const auto& entry = font.bitmaps[base + i];
-        if (entry.glyph == 0 || font.bitmap_next - entry.position > font.bitmap_budget) {
-            slot = base + i;
-            break;
-        }
-    }
-    auto& cached = font.bitmaps[slot];
-    cached = {glyph, static_cast<uint16_t>(source.width), static_cast<uint16_t>(source.rows), font.bitmap_next};
-    auto* destination = font.pixels + font.bitmap_next % font.bitmap_budget;
     CopyFontBitmapRows(source, destination, source.width);
-    font.bitmap_next += bytes;
     return !output || CopyBitmap(font, glyph, destination, source.width, source.rows, *output);
 }
+
+// Most fonts that were made from a variable one mark every letter: its lines may cross. FreeType draws such a letter four times as
+// large each way and takes the average. This gives the same pixels, but adds up what is inside a pixel at once.
+struct CrossedPicture {
+    uint8_t* last_row;  // the lowest one, where y is 0
+    size_t width;
+};
+
+static void AddCrossedSpans(int y, int count, const FT_Span* spans, void* context) {
+    const auto& picture = *static_cast<const CrossedPicture*>(context);
+    uint8_t* row = picture.last_row - static_cast<size_t>(y / 4) * picture.width;
+    for (; count > 0; --count, ++spans) {
+        const unsigned cover = (spans->coverage + 8u) / 16;
+        const auto add = [&](size_t pixel, unsigned parts) {
+            const unsigned sum = row[pixel] + cover * parts;  // at most 256, which stays 255
+            row[pixel] = static_cast<uint8_t>(sum - (sum >> 8));
+        };
+        unsigned x = static_cast<unsigned>(spans->x);
+        const unsigned end = x + spans->len;
+        while (x < end) {
+            const unsigned stop = std::min(end, (x / 4 + 1) * 4);
+            add(x / 4, stop - x);
+            x = stop;
+        }
+    }
+}
+
+static FT_Error DrawOutline(FT_Library library, FT_Outline& outline, uint8_t* pixels, unsigned width, unsigned rows) {
+    std::memset(pixels, 0, static_cast<size_t>(width) * rows);
+    if ((outline.flags & FT_OUTLINE_OVERLAP) == 0) {
+        FT_Bitmap bitmap{};
+        bitmap.width = width;
+        bitmap.rows = rows;
+        bitmap.pitch = static_cast<int>(width);
+        bitmap.buffer = pixels;
+        bitmap.num_grays = 256;
+        bitmap.pixel_mode = FT_PIXEL_MODE_GRAY;
+        return FT_Outline_Get_Bitmap(library, &outline, &bitmap);
+    }
+    for (int i = 0; i < outline.n_points; ++i) {
+        outline.points[i].x *= 4;
+        outline.points[i].y *= 4;
+    }
+    CrossedPicture picture{pixels + static_cast<size_t>(rows - 1) * width, width};
+    FT_Raster_Params params{};
+    params.flags = FT_RASTER_FLAG_AA | FT_RASTER_FLAG_DIRECT | FT_RASTER_FLAG_CLIP;
+    params.gray_spans = AddCrossedSpans;
+    params.user = &picture;
+    params.clip_box.xMax = static_cast<FT_Pos>(width) * 4;
+    params.clip_box.yMax = static_cast<FT_Pos>(rows) * 4;
+    return FT_Outline_Render(library, &outline, &params);
+}
+
+// Monoleaf 1.9.4: the letters of a page, one kind of work after the other for all of them: look up, load, draw.
+//
+// The code runs from flash through an instruction cache of 16 KB. Loading a letter and drawing it need more than that, so with
+// one letter after the other nearly all of the time went into reading the same code again.
+class LetterBatch {
+public:
+    LetterBatch(TtfRuntime& font, const TtfRuntimeRequest& request) : font_(font), request_(request) {
+        points_.reserve(kPoints);
+        tags_.reserve(kPoints);
+        contours_.reserve(256);
+        letters_.reserve(request.count);
+        glyphs_.assign(request.count, 0);
+    }
+
+    bool Run() {
+        AllocateBitmaps(font_);
+        for (size_t i = 0; i < request_.count; ++i) {
+            if (!Continue()) {
+                return false;
+            }
+            TtfRuntimeMetric metric{};
+            if (LoadAdvance(font_, request_.codepoints[i], metric)) {
+                glyphs_[i] = metric.glyph;
+            }  // otherwise the next step finds out why
+        }
+        for (size_t i = 0; i < request_.count; ++i) {
+            if (!Continue() || !Load(request_.codepoints[i], glyphs_[i])) {
+                return false;
+            }
+        }
+        return Draw();
+    }
+
+private:
+    static constexpr size_t kPoints = 2048;  // of the letters that wait to be drawn
+    struct Letter {
+        uint32_t glyph;
+        unsigned width, rows;
+        size_t point, contour, points, contours;
+        int flags;
+    };
+
+    bool Continue() {
+        if (SdAccessIsQuiescing() || (request_.cancelled && request_.cancelled->load())) {
+            return false;
+        }
+        if (esp_timer_get_time() - yielded_us_ >= 20000) {
+            vTaskDelay(1);
+            yielded_us_ = esp_timer_get_time();
+        }
+        return true;
+    }
+
+    bool Load(uint32_t codepoint, uint32_t known) {
+        const auto* metric = LoadMetric(font_, codepoint, known);
+        if (!metric) {
+            return false;
+        }
+        const uint32_t glyph = metric->glyph;
+        if (glyph == 0 || !font_.pixels || FindBitmap(font_, glyph)) {
+            return true;
+        }
+        if (IsClusterGlyph(glyph)) {
+            return RenderBitmap(font_, glyph, nullptr);
+        }
+        if (!LoadGlyph(font_, glyph, false)) {
+            return false;
+        }
+        const auto* slot = GlyphFace(font_, glyph)->glyph;
+        const size_t width = slot->bitmap.width, rows = slot->bitmap.rows;
+        const auto& outline = slot->outline;
+        const size_t points = outline.n_points, contours = outline.n_contours;
+        if (slot->format != FT_GLYPH_FORMAT_OUTLINE || points > kPoints || font_.rendered) {
+            return RenderBitmap(font_, glyph, nullptr);
+        }
+        if (width == 0 || rows == 0 || std::any_of(letters_.begin(), letters_.end(), [&](const Letter& letter) {
+                return letter.glyph == glyph;
+            })) {
+            return true;
+        }
+        if (points_.size() + points > kPoints && !Draw()) {
+            return false;
+        }
+        letters_.push_back({glyph, static_cast<unsigned>(width), static_cast<unsigned>(rows), points_.size(), contours_.size(),
+                            points, contours, static_cast<int>(outline.flags & ~FT_OUTLINE_OWNER)});
+        // The place FreeType gives the picture: whole pixels, its lower left corner at 0,0.
+        const FT_Pos left = FT_Pos{slot->bitmap_left} * 64, bottom = (FT_Pos{slot->bitmap_top} - static_cast<FT_Pos>(rows)) * 64;
+        for (size_t i = 0; i < points; ++i) {
+            points_.push_back({outline.points[i].x - left, outline.points[i].y - bottom});
+        }
+        tags_.insert(tags_.end(), outline.tags, outline.tags + points);
+        contours_.insert(contours_.end(), outline.contours, outline.contours + contours);
+        return true;
+    }
+
+    FT_Outline OutlineOf(const Letter& letter) {
+        FT_Outline outline{};
+        outline.n_points = static_cast<decltype(outline.n_points)>(letter.points);
+        outline.n_contours = static_cast<decltype(outline.n_contours)>(letter.contours);
+        outline.points = points_.data() + letter.point;
+        outline.tags = tags_.data() + letter.point;
+        outline.contours = contours_.data() + letter.contour;
+        outline.flags = letter.flags;
+        return outline;
+    }
+
+    bool Draw() {
+        for (const auto& letter : letters_) {
+            if (!Continue()) {
+                return false;
+            }
+            auto* pixels = ReserveBitmap(font_, letter.glyph, letter.width, letter.rows);
+            if (!pixels) {
+                return false;
+            }
+            auto outline = OutlineOf(letter);
+            if (const FT_Error error = DrawOutline(font_.library, outline, pixels, letter.width, letter.rows)) {
+                const size_t base = CacheIndex(letter.glyph, kBitmapCount);
+                for (size_t i = 0; i < kCacheWays; ++i) {
+                    if (font_.bitmaps[base + i].glyph == letter.glyph) {
+                        font_.bitmaps[base + i] = {};
+                    }
+                }
+                ReportError(font_, "render glyph", error, letter.glyph);
+                return false;
+            }
+        }
+        letters_.clear();
+        points_.clear();
+        tags_.clear();
+        contours_.clear();
+        return true;
+    }
+
+    TtfRuntime& font_;
+    const TtfRuntimeRequest& request_;
+    int64_t yielded_us_ = esp_timer_get_time();
+    std::vector<uint32_t> glyphs_;
+    std::vector<Letter> letters_;
+    std::vector<FT_Vector> points_;
+    std::vector<std::remove_pointer_t<decltype(FT_Outline::tags)>> tags_;
+    std::vector<std::remove_pointer_t<decltype(FT_Outline::contours)>> contours_;
+};
 
 static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
     if (request.operation == TtfRuntimeOperation::kClose) {
@@ -888,6 +1098,11 @@ static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
         return LoadAdvance(font, request.glyph, *request.metric);
     }
     if (request.operation == TtfRuntimeOperation::kPrewarm) {
+        try {
+            return LetterBatch(font, request).Run();
+        } catch (const std::bad_alloc&) {
+            // No memory for the batch: one letter after the other, as below.
+        }
         int64_t yielded_us = esp_timer_get_time();
         for (size_t i = 0; i < request.count; ++i) {
             if ((SdAccessIsQuiescing()) || (request.cancelled && request.cancelled->load())) {

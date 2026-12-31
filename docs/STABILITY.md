@@ -625,3 +625,20 @@ On a device, same book, fonts and card, a log of 1.9.2 and one of the trial:
 - Aa > Fonts: ten steps of the size and ten fonts 3 s apart, then ten quick ones of each. The size and font shown at the end are the ones chosen last; page and text agree.
 - Reading time: note the total, read some minutes, then close the book, use standby, switch off, each once; nothing of it is missing. The font chosen last and the page are there after switching off right after a change.
 - Turning pages quickly right after closing the sheet. Free PSRAM and its largest block after an hour with font changes.
+
+## 1.9.4 trial — the letters of a new font, drawn together
+
+Features are frozen. Waveforms, voltages, refresh rules, letters and pictures are unchanged. Host tests only: no time in this section was measured on a device.
+
+Program code runs from flash through an instruction cache of 16 KiB. A letter loaded and drawn by FreeType needs more code than that, so with one letter after the other the same code was read again for each. The log of 1.9.3 has 102 letters in 327 to 408 ms, the opening of the font included.
+
+- `ttf_runtime.cc`, `LetterBatch`: up to 32 letters are looked up, then loaded, then drawn. Counted with a cache of that size in cachegrind (x86 code, 14 fonts of the library at 38 px), a letter has 350 to 380 instead of 545 to 570 misses for fonts made from a variable one, 560 to 825 instead of 740 to 985 for the others.
+- Letters whose lines may cross are drawn four times as large each way and averaged, as FreeType does; what is inside a pixel is added at once.
+- Bitmap glyphs, Bengali clusters and very large outlines are drawn one by one as before, and so is everything when there is no memory for the batch.
+- `test_font_batch.py`: every font of the library and the Bengali one at three sizes, 32,490 letters: the same pixels as one by one and as FreeType gives them; stopped at any moment, with each allocation failing in turn and with small caches the letters drawn afterwards are right.
+
+On a device, same book, fonts and card, a log of 1.9.3 and one of the trial:
+
+- Aa > Fonts: ten sizes and ten fonts 3 s apart, then ten quick ones. `operation=ready_font … letters= duration_ms=`, `perf change seen_ms`.
+- Open a book that was not open before, five times; turn twenty pages; standby and wake on a page.
+- Vietnamese, italic and bold words, chapter titles, a Bengali and a Japanese book: letters as in 1.9.3.
