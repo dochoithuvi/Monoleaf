@@ -765,11 +765,23 @@ add_custom_target(check_main_dependencies
     VERBATIM)
 add_dependencies(${COMPONENT_LIB} check_main_dependencies)
 
-# Temporary, this branch only: show the linker script of the SDK that refuses code in PSRAM, then stop.
-if(NOT CMAKE_BUILD_EARLY_EXPANSION)
-    execute_process(COMMAND find "$ENV{IDF_PATH}/components/esp_system/ld" -maxdepth 2 -name "ld*sections*" COMMAND sed "s/^/LD| /")
-    foreach(_ld ld.flash.sections ld.ext_ram.sections ld.common)
-        execute_process(COMMAND find "$ENV{IDF_PATH}/components/esp_system/ld" -maxdepth 3 -name "${_ld}*" -exec sed "s/^/${_ld}| /" {} +)
-    endforeach()
-    message(FATAL_ERROR "linker script shown")
+# Trial: program code in PSRAM. The linker script of ESP-IDF 6.1 counts from the end of the constants to the variables in PSRAM,
+# but the texts that stay in the ELF file come between them in the same region, so that it would have to go backwards. The next
+# page after them is the right place, as long as that is the page after the constants; the build stops when it is not.
+if(NOT CMAKE_BUILD_EARLY_EXPANSION AND CONFIG_SPIRAM_XIP_FROM_PSRAM)
+    set(_ext_ram_ld "$ENV{IDF_PATH}/components/esp_system/ld/ld.ext_ram.sections")
+    file(READ "${_ext_ram_ld}" _ext_ram_text)
+    if(NOT _ext_ram_text MATCHES "Monoleaf")
+        set(_back "    . = _ext_ram_on_same_bus ? ORIGIN(ext_ram_seg) + (_rodata_reserved_end - _flash_rodata_dummy_start) : 0;\n")
+        set(_bss_end "    ALIGNED_SYMBOL(4, _ext_ram_bss_end)\n  } > ext_ram_seg\n")
+        string(FIND "${_ext_ram_text}" "${_back}" _back_at)
+        string(FIND "${_ext_ram_text}" "${_bss_end}" _bss_end_at)
+        if(_back_at LESS 0 OR _bss_end_at LESS 0)
+            message(FATAL_ERROR "Linker script of the SDK changed: review the place of variables in PSRAM")
+        endif()
+        string(REPLACE "${_back}" "" _ext_ram_text "${_ext_ram_text}")
+        string(REPLACE "${_bss_end}" "${_bss_end}  ASSERT(_ext_ram_bss_start == ALIGN(_rodata_reserved_end, _esp_mmu_page_size), \"Monoleaf: variables in PSRAM are not on the page after the constants\")\n"
+               _ext_ram_text "${_ext_ram_text}")
+        file(WRITE "${_ext_ram_ld}" "${_ext_ram_text}")
+    endif()
 endif()
