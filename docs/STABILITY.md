@@ -648,6 +648,6 @@ On a device, same book, fonts and card, a log of 1.9.3 and one of the trial:
 `CONFIG_SPIRAM_XIP_FROM_PSRAM`: at start the program and its constants, about 4.7 MB, are copied to PSRAM and run from there. A miss of the instruction cache then reads PSRAM instead of flash. Not for a release before a device was used with it for some days.
 
 - Free PSRAM is about 4.7 MB less everywhere. Fonts for the next choice are made ready down to 3 MiB free instead of 5.
-- The linker script of ESP-IDF 6.1 does not link this together with variables in PSRAM; `main/CMakeLists.txt` takes out the line that goes backwards, and the build stops when the variables are not where the start of the firmware expects them.
+- The linker script of ESP-IDF 6.1 does not link this together with variables in PSRAM; `main/CMakeLists.txt` puts the texts that stay in the ELF file after them, and the build stops when the variables are not where the start of the firmware expects them.
 - To look at on a device: time from power-on; standby and wake twenty times, also with Wi-Fi on; Wi-Fi transfer, software update check, Bluetooth; large pictures and PNG covers, a book of many files, one hour of reading with font changes; free PSRAM and its largest block; any line with `memory_reserve`.
 - The way back is the software update from the card or, when the device does not start, the web installer over USB.
