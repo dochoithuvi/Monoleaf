@@ -764,3 +764,12 @@ add_custom_target(check_main_dependencies
         --compile-commands "${CMAKE_BINARY_DIR}/compile_commands.json"
     VERBATIM)
 add_dependencies(${COMPONENT_LIB} check_main_dependencies)
+
+# Temporary, this branch only: show the linker script of the SDK that refuses code in PSRAM, then stop.
+if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+    foreach(_ld sections.ld.in memory.ld.in)
+        execute_process(COMMAND sed "s/^/LD| /" "$ENV{IDF_PATH}/components/esp_system/ld/${IDF_TARGET}/${_ld}")
+    endforeach()
+    execute_process(COMMAND sed -n "/XIP_FROM_PSRAM/,/^    config/s/^/KC| /p" "$ENV{IDF_PATH}/components/esp_psram/${IDF_TARGET}/Kconfig.spiram")
+    message(FATAL_ERROR "linker script shown")
+endif()
