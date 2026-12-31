@@ -987,6 +987,8 @@ void HomeMinimal_GetReadyNext() {
 // Unequal spacing is intentional: two gray bezel keys sit on the right.
 static constexpr int kKeyCenter[3] = {70, 439, 614};
 static const char* const* const kActionNames[] = {&LangString_HOME_ACTION_CONTINUE, &LangString_NAV_LIBRARY, &LangString_NAV_SETTINGS, &LangString_NAV_IMPORT};
+static const char* const* const kKeyCaptions[] = {&LangString_HOME_KEY_RESUME, &LangString_HOME_KEY_LIBRARY,
+                                               &LangString_HOME_KEY_SETTINGS, &LangString_NAV_IMPORT};
 static constexpr int kDefaultKeys = (1 << 2) | (2 << 4);
 static std::atomic<int> s_keymap{kDefaultKeys};
 static std::atomic<bool> s_keymap_loaded{false};
@@ -1045,7 +1047,7 @@ static void RefreshHomeKeys(void*) {
     for(int i=0;i<3;++i) {
         if(s.keys[i] && lv_obj_is_valid(s.keys[i])) lv_obj_invalidate(s.keys[i]);
         if(s.key_labels[i] && lv_obj_is_valid(s.key_labels[i]))
-            lv_label_set_text(s.key_labels[i],*kActionNames[KeyAction(i)]);
+            lv_label_set_text(s.key_labels[i],*kKeyCaptions[KeyAction(i)]);
     }
 }
 // Three small MRU covers, independently owned; no full library scan or SD I/O on UI.
@@ -1410,7 +1412,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
         auto* word=MlBox(root,false);
         lv_obj_set_pos(word,place.x,place.y);lv_obj_set_size(word,place.w,place.h);
         lv_obj_set_style_bg_opa(word,LV_OPA_TRANSP,0);
-        s.key_labels[i]=MlLabel(word,*kActionNames[KeyAction(i)],MlText::Body);  // follows RefreshHomeKeys
+        s.key_labels[i]=MlLabel(word,*kKeyCaptions[KeyAction(i)],MlText::Body);  // follows RefreshHomeKeys
         lv_obj_align(s.key_labels[i],i==0?LV_ALIGN_LEFT_MID:i==1?LV_ALIGN_CENTER:LV_ALIGN_RIGHT_MID,
                      i==0?kMargin:i==1?0:-kMargin,0);
         lv_obj_add_flag(word,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(word);
@@ -1490,7 +1492,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
         // on the hardware axes; clamp caption bounds at the screen edges.
         constexpr int label_w=132;
         const int label_x=kKeyCenter[i]-label_w/2;
-        auto* label=MlLabel(root,*kActionNames[KeyAction(i)],MlText::Meta,X(label_w),LV_LABEL_LONG_DOT);
+        auto* label=MlLabel(root,*kKeyCaptions[KeyAction(i)],MlText::Meta,X(label_w),LV_LABEL_LONG_DOT);
         s.key_labels[i]=label;
         pos(label,label_x,1088);
         lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);

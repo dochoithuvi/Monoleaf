@@ -40,7 +40,8 @@ clock = home[home.index("static void RefreshClock() {"):home.index("static void 
 assert "if(std::strcmp(lv_label_get_text(s.clock),text)!=0)lv_label_set_text(s.clock,text);" in clock
 assert "RefreshClock();" in home[home.index("static void OnTimer("):home.index("static constexpr int kKeyCenter")]
 one = home[home.index("static void BuildOneBook("):home.index("static void BuildAtelier(")]
-assert "s.key_labels[i]=MlLabel(word,*kActionNames[KeyAction(i)],MlText::Body);" in one
+assert "s.key_labels[i]=MlLabel(word,*kKeyCaptions[KeyAction(i)],MlText::Body);" in one
+assert "lv_label_set_text(s.key_labels[i],*kKeyCaptions[KeyAction(i)]);" in home
 assert "lv_obj_add_event_cb(word,OnHomeKeyClick," in one
 assert one.index("OnHomeKeyClick") < one.index("if(s.path.empty())return;"), "the words also show without a book"
 assert "RefreshClock" not in home[home.index("static void BuildAtelier("):]

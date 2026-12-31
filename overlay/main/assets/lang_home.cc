@@ -1707,6 +1707,9 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(NAV_IMPORT, "导入", "Import") \
     X(NAV_SETTINGS, "设置", "Settings") \
     X(HOME_ACTION_CONTINUE, "继续", "Continue") \
+    X(HOME_KEY_RESUME, "继续", "Resume") \
+    X(HOME_KEY_LIBRARY, "书库", "Library") \
+    X(HOME_KEY_SETTINGS, "设置", "Settings") \
     X(HOME_IMPORT_BOOKS_FONTS_FMT, "已加入 %d 本书和 %d 个字体", "Added %d book(s) and %d font(s)") \
     X(HOME_IMPORT_FONTS_FMT, "已加入 %d 个字体", "Added %d font(s) - pick them in the reading settings") \
     X(HOME_IMPORT_BOOKS_FMT, "已加入 %d 本新书", "Added %d new book(s) to the library") \

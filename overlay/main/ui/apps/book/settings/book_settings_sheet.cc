@@ -1505,7 +1505,8 @@ static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,
     const int button_h=stacked?control_h:control_h-UiSy(6);
     const int gap=UiSx(12);
     // The same for every slider of the tab, so that their tracks are below each other.
-    const int caption_w=stacked?0:ScreenMeasureTextWidth(font,LangString_BOOK_WEIGHT)+UiSx(8);
+    const int caption_w=stacked?0:std::max(ScreenMeasureTextWidth(font,LangString_BOOK_SIZE),
+                                          ScreenMeasureTextWidth(font,LangString_BOOK_WEIGHT))+UiSx(8);
     const int value_w=stacked?UiSx(60):ScreenMeasureTextWidth(font,"88")+2;
     const int left=stacked?0:caption_w+value_w+gap;
     auto* caption=SheetLabel(row,title,font);

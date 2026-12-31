@@ -33,6 +33,8 @@ assert "SheetGlyph::Contents,SheetGlyph::Fonts,SheetGlyph::Bookmark,SheetGlyph::
 nav = sheet.split("// Icon-only tabs", 1)[1].split("lv_obj_update_layout(body);", 1)[0]
 assert "SheetLabel" not in nav and "names[" not in nav
 assert "AtelierSlider(left,LangString_BOOK_SIZE,kAdjustFont" in sheet and "AtelierSlider(right,LangString_BOOK_WEIGHT" in sheet
+assert "std::max(ScreenMeasureTextWidth(font,LangString_BOOK_SIZE)," in sheet
+assert "ScreenMeasureTextWidth(font,LangString_BOOK_WEIGHT))+UiSx(8)" in sheet
 assert "BuildAtelierFontFamilies(body)" in sheet
 assert "kAtelierMarginSlider" in sheet
 assert "BookmarkDeleteOne" in sheet

@@ -15,13 +15,13 @@ assert "PartialMd5(book_path);" not in kosync.split("std::string KosyncDocumentI
 assert kosync.count("KosyncDocumentId(config") == 4  # pull, push, position left behind, bookmarks
 assert 'settings.GetBool("match_fn", false)' in kosync and 'settings.SetBool("match_fn"' in kosync
 assert "book_path.find_last_of('/')" in kosync and "KosyncMd5Hex(name)" in kosync
-assert '"Match books by"' in kosync_ui and "OnMatchClicked" in kosync_ui
+assert 'SettingsCreateListRow(group, LangString_SETTINGS_SYNC_MATCH_BY, "...", OnMatchClicked, 0)' in kosync_ui
 # Reference value: KOReader md5("Moby Dick.epub") for a book anywhere on the card.
 assert hashlib.md5(b"Moby Dick.epub").hexdigest() == hashlib.md5("/sdcard/Books/Moby Dick.epub".rsplit("/", 1)[1].encode()).hexdigest()
 
 # Info bar: Off / Minimal / Full / Classic in Customize, bound for in-place refresh.
 quick_settings = sheet.split("static void AtelierQuickSettings", 1)[1].split("static void BuildSheetSettings", 1)[0]
-assert '"Info bar"' in quick_settings and "const int values[]={1,0,3,2};" in quick_settings
+assert 'SheetLabel(info,LangString_BOOK_INFO_BAR,' in quick_settings and "const int values[]={1,0,3,2};" in quick_settings
 assert "s_sheet_bindings.push_back({chip,OnReadingPreset,values[i],false});" in quick_settings
 assert "if(preset<0||preset>3" in sheet
 assert "kBookReaderFooterTitle|kBookReaderFooterPages|kBookReaderFooterPercent" in sheet
