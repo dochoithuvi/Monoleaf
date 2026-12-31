@@ -145,14 +145,18 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
     time_t now = time(nullptr);
     struct tm tm_info = {};
     const bool valid = localtime_r(&now, &tm_info) != nullptr && tm_info.tm_year >= (2020 - 1900);
-    static const char* kWd[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    static const char* const* const kWd[] = {&LangString_DAY_SUNDAY, &LangString_DAY_MONDAY, &LangString_DAY_TUESDAY,
+        &LangString_DAY_WEDNESDAY, &LangString_DAY_THURSDAY, &LangString_DAY_FRIDAY, &LangString_DAY_SATURDAY};
+    static const char* const* const kMonths[] = {&LangString_MONTH_JANUARY, &LangString_MONTH_FEBRUARY, &LangString_MONTH_MARCH,
+        &LangString_MONTH_APRIL, &LangString_MONTH_MAY, &LangString_MONTH_JUNE, &LangString_MONTH_JULY, &LangString_MONTH_AUGUST,
+        &LangString_MONTH_SEPTEMBER, &LangString_MONTH_OCTOBER, &LangString_MONTH_NOVEMBER, &LangString_MONTH_DECEMBER};
     if (valid) {
-        auto* weekday = MlLabel(hero, kWd[tm_info.tm_wday % 7], MlText::HeroLight);
+        auto* weekday = MlLabel(hero, *kWd[tm_info.tm_wday % 7], MlText::HeroLight);
         const int weekday_y = MlD(14);
         lv_obj_set_pos(weekday, 0, weekday_y);
         char day[8], month[32];
         std::snprintf(day, sizeof(day), "%d", tm_info.tm_mday);
-        std::strftime(month, sizeof(month), "%B %Y", &tm_info);
+        std::snprintf(month, sizeof(month), "%s %d", *kMonths[tm_info.tm_mon], tm_info.tm_year + 1900);
         auto* numeral = MlLabel(hero, day, MlText::Huge);
         auto* date = MlLabel(hero, month, MlText::HeroLight);
         const int month_y = MlD(208);
@@ -162,9 +166,9 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
         lv_obj_set_pos(numeral, 0, numeral_y);
         lv_obj_set_pos(date, 0, std::max(month_y, numeral_y + numeral_h + static_cast<int>(MlD(8))));
     } else {
-        auto* unset = MlLabel(hero, "Date not set", MlText::HeroLight);
+        auto* unset = MlLabel(hero, LangString_STANDBY_DATE_NOT_SET, MlText::HeroLight);
         lv_obj_set_pos(unset, 0, MlD(28));
-        auto* tip = MlLabel(hero, "Connect Wi-Fi to set the date.", MlText::Body, MlD(220), LV_LABEL_LONG_WRAP);
+        auto* tip = MlLabel(hero, LangString_STANDBY_DATE_HINT, MlText::Body, MlD(220), LV_LABEL_LONG_WRAP);
         lv_obj_set_pos(tip, 0, MlD(65));
     }
 
@@ -176,8 +180,9 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
     }
     char duration[32], line[64];
     MlFormatDuration(today, duration, sizeof(duration));
-    if (!valid) std::snprintf(line, sizeof(line), "Today's reading time unavailable.");
-    else std::snprintf(line, sizeof(line), today >= 60 ? "You read for %s today." : "No reading yet today.", duration);
+    if (!valid) std::snprintf(line, sizeof(line), "%s", LangString_STANDBY_READING_UNAVAILABLE);
+    else if (today >= 60) std::snprintf(line, sizeof(line), LangString_STANDBY_READ_TODAY_FMT, duration);
+    else std::snprintf(line, sizeof(line), "%s", LangString_STANDBY_NO_READING);
     if (!powered_off) MlLabel(col, line, MlText::Body, LV_PCT(100), LV_LABEL_LONG_WRAP);
 
     auto* spacer = MlBox(col, false);
@@ -201,7 +206,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
         auto* detail = MlColumn(book, 8);
         lv_obj_set_width(detail, 0);
         lv_obj_set_flex_grow(detail, 1);
-        MlLabel(detail, "CURRENTLY READING", MlText::Caps, LV_PCT(100));
+        MlLabel(detail, LangString_HOME_CURRENTLY_READING, MlText::Caps, LV_PCT(100));
         std::string title, author;
         HomeMinimal_BookNames(path, title, author);
         auto* title_label = MlLabel(detail, title.c_str(), MlText::Title, LV_PCT(100), LV_LABEL_LONG_DOT);
@@ -216,11 +221,12 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
         auto* row = MlRow(detail, 6);
         lv_obj_set_width(row, LV_PCT(100));
         if (has) MlProgress(row, MlD(132), 7, std::clamp(static_cast<int>(peek.progress_x10), 0, 1000));
-        char pct[24] = "Progress unavailable";
+        char pct[48] = "";
+        std::snprintf(pct, sizeof(pct), "%s", LangString_STANDBY_PROGRESS_UNAVAILABLE);
         if (has) std::snprintf(pct, sizeof(pct), "%d%%", std::clamp(peek.progress_x10 / 10, 0, 100));
         MlLabel(row, pct, MlText::Meta);
     }
-    auto* hint = MlLabel(col, powered_off ? "Powered off" : "Press power to wake", MlText::Meta, LV_PCT(100));
+    auto* hint = MlLabel(col, powered_off ? LangString_POWERED_OFF : LangString_STANDBY_PRESS_WAKE, MlText::Meta, LV_PCT(100));
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_margin_top(hint, MlD(72), 0);
 }

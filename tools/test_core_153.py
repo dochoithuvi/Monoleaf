@@ -1,8 +1,46 @@
 """Regression checks for the 1.5.3 firmware candidate (host; no hardware claims)."""
 from pathlib import Path
+import os
 import struct
-from build_font_data import load_pack, write_pack, FONTPACK_MAX
+from build_font_data import load_pack, write_pack, FONTPACK_MAX, LATIN
 from build_ui_fallback import UI_FALLBACK_KEY, jis, cjk
+import re
+import subprocess
+import tempfile
+
+
+def parse_english_catalog(source):
+    macro = source.split("#define LANG_STRING_LIST(X)", 1)[1].split("// 构建时导出", 1)[0]
+    entries = re.findall(r'\bX\(([A-Z0-9_]+),\s*"(?:[^"\\]|\\.)*",\s*"((?:[^"\\]|\\.)*)"\)', macro, re.S)
+    assert entries and len(entries) == len({name for name, _ in entries}), "duplicate English IDs"
+    return dict(entries)
+
+
+def parse_sparse_locale(source):
+    entries = re.findall(r'\{\s*LangStringId::([A-Z0-9_]+)\s*,\s*(nullptr|"(?:[^"\\]|\\.)*")\s*\}', source, re.S)
+    assert len(entries) == len({name for name, _ in entries}), "duplicate locale IDs"
+    return dict(entries)
+
+
+def printf_signature(text):
+    signature = []
+    for match in re.finditer(r'%(?:[-+ #0]*)(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|h|ll|l|j|z|t|L)?(.)', text):
+        conversion = match.group(1)
+        if conversion != '%':
+            signature.append(match.group(0))
+    return signature
+
+
+def compile_cpp(source, *include_dirs):
+    with tempfile.TemporaryDirectory() as tmp:
+        cpp = Path(tmp) / "check.cc"
+        exe = Path(tmp) / ("check.exe" if os.name == "nt" else "check")
+        cpp.write_text(source, encoding="utf-8")
+        command = ["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror"]
+        command += [f"-I{path}" for path in include_dirs]
+        subprocess.run(command + [str(cpp), "-o", str(exe)], check=True)
+        subprocess.run([str(exe)], check=True)
+
 
 repo=Path(__file__).resolve().parents[1]
 root=repo/"overlay/main"
@@ -41,11 +79,183 @@ assert "(opened_ && (size != file_size_ || info.st_mtime != modified_))" in audi
 assert "(opened_ && header != header_)" in audio
 assert "if (!suspended)" in audio and "pdMS_TO_TICKS(50)" in audio
 
-lang=(root/"assets/lang_home.cc").read_text()
+lang=(root/"assets/lang_home.cc").read_text(encoding="utf-8")
 assert "kLangZh" not in lang
-assert 'return "en-US";' in lang
-assert 'saved != "en-US"' in lang
-assert '{"zh-CN",' not in (root/"ui/apps/settings/settings_language_tab.cc").read_text()
+assert 'std::strcmp(code, locale.choice.code) == 0' in lang
+assert 'return kLangLocales[0];' in lang and '{{"en-US", "English"}, nullptr, 0}' in lang
+assert 'const auto& locale = LangFindLocale(code);' in lang
+assert 'LangSetLanguage(saved.c_str(), false);' in lang
+assert 'saved != "en-US"' not in lang
+assert 'LangApplyLiterals(kLangEn);' in lang
+assert 'LangStringId::kCount' in lang
+assert 's_language_revision' in lang and '++s_language_revision;' in lang
+assert 'uint32_t LangRevision()' in lang
+persist = lang.split("static void LangPersistTask(void*)", 1)[1].split("const char* LangCurrent()", 1)[0]
+assert "lv_" not in persist and "Screen" not in persist
+assert 's_pending_language = normalized;' in lang and 's_language_writer' in lang
+assert 'if (code != s_pending_language)' in persist and 'failures >= 3' in persist
+english = parse_english_catalog(lang)
+languages = {
+    "pl-PL": ("Polski", "Języki", "Pl"),
+    "fr-FR": ("Français", "Langues", "Fr"),
+    "de-DE": ("Deutsch", "Sprachen", "De"),
+    "es-ES": ("Español", "Idiomas", "Es"),
+    "it-IT": ("Italiano", "Lingue", "It"),
+}
+catalogs = {}
+lang_headers = "\n".join(path.read_text(encoding="utf-8") for path in (root/"assets").glob("*.h"))
+for code, (name, title, suffix) in languages.items():
+    assert f'{{{{"{code}", "{name}"}}, kLang{suffix},' in lang
+    assert f'kLang{suffix}[] = {{\n#include "locales/{code}.inc"' in lang
+    catalog = parse_sparse_locale((root/f"assets/locales/{code}.inc").read_text(encoding="utf-8"))
+    assert catalog["SETTINGS_TAB_LANGUAGE"] == f'"{title}"', code
+    assert set(catalog) <= set(english), (code, set(catalog) - set(english))
+    for key, translated in catalog.items():
+        assert f"LangString_{key};" in lang_headers, f"missing declaration: {key}"
+        if translated not in ("nullptr", '""'):
+            assert printf_signature(english[key]) == printf_signature(translated[1:-1]), (code, key)
+            assert all(
+                any(lo <= ord(char) <= hi for lo, hi in LATIN)
+                for char in translated[1:-1] if char.isalpha()
+            ), (code, key)
+    catalogs[code] = catalog
+
+polish = catalogs["pl-PL"]
+settings_labels = {
+    "SETTINGS_KEY_HOME_KEY", "SETTINGS_KEY_BOTTOM_PREVIOUS_KEY", "SETTINGS_KEY_BOTTOM_NEXT_KEY",
+    "SETTINGS_KEYS_GESTURE_SWITCH", "SETTINGS_KEYS_GESTURE_RECOGNITION",
+    "SETTINGS_KEYS_FUNCTION_HELP", "SETTINGS_TAB_HAPTIC", "SETTINGS_TAB_FRONTLIGHT",
+    "SETTINGS_ABOUT_MODEL", "SETTINGS_ABOUT_CORES_FMT", "SETTINGS_DEVICE_INFORMATION",
+}
+settings_labels.update(key for key in english if key.startswith(("SETTINGS_UPDATE_", "SETTINGS_SYNC_")))
+assert settings_labels <= polish.keys(), settings_labels - polish.keys()
+for code in languages.keys() - {"pl-PL"}:
+    for key in polish.keys() | {"LIBRARY_BOOK_COUNT_ONE", "LIBRARY_BOOK_COUNT_OTHER"}:
+        assert catalogs[code].get(key) not in (None, '""', "nullptr"), (code, key)
+
+# Model the exact static-slot contract: English is restored before every nonempty override.
+def effective_slots(sparse):
+    slots = dict(english)
+    for key, value in sparse.items():
+        if value not in (None, "nullptr", '""'):
+            slots[key] = value[1:-1]
+    return slots
+for code, catalog in catalogs.items():
+    slots = effective_slots(catalog)
+    assert slots["SETTINGS_TAB_LANGUAGE"] == languages[code][1]
+    for key in english.keys() - catalog.keys():
+        assert slots[key] == english[key], (code, key)
+assert effective_slots({}) == english
+for empty in ('""', "nullptr"):
+    assert effective_slots({"NAV_HOME": empty})["NAV_HOME"] == english["NAV_HOME"]
+assert parse_sparse_locale('{LangStringId::NAV_HOME, nullptr}') == {"NAV_HOME": "nullptr"}
+assert printf_signature("%u h %u min and %.60s") == ["%u", "%u", "%.60s"]
+print("PASS localization catalogs: six language codes, coverage, fallback, format signatures and boot wiring")
+
+# Exercise the validation shared by NVS export and SD import with the menu's language codes.
+config = (root/"sysmgmt/storage/user_config.cc").read_text(encoding="utf-8")
+language_validation = config.split('if (HasKey(field, "language")) {', 1)[1].split('if (HasKey(field, "tap_zones"))', 1)[0]
+choice_codes = ", ".join(f'{{"{code}"}}' for code in ("en-US", *languages))
+compile_cpp(r'''
+#include <cassert>
+#include <cstddef>
+#include <cstring>
+
+struct LangLanguageChoice { const char* code; };
+static constexpr LangLanguageChoice choices[] = {''' + choice_codes + r'''};
+
+const LangLanguageChoice* LangLanguageAt(size_t index) {
+    return index < sizeof(choices) / sizeof(choices[0]) ? &choices[index] : nullptr;
+}
+
+static bool ValidLanguage(const char* text) {''' + language_validation + r'''
+
+int main() {
+    for (const auto& choice : choices) {
+        assert(ValidLanguage(choice.code));
+    }
+    assert(!ValidLanguage(""));
+    assert(!ValidLanguage("zz-ZZ"));
+    assert(!ValidLanguage("PL-pl"));
+}
+''')
+print("PASS settings synchronization accepts all menu languages and rejects unknown codes")
+
+plural_test = r'''
+#include "lang_plural.h"
+#include <cassert>
+#include <cstring>
+#include <string>
+static const char* active = "en-US";
+const char* LangCurrent() { return active; }
+const char* LangString_LIBRARY_BOOK_COUNT_ONE = "book";
+const char* LangString_LIBRARY_BOOK_COUNT_OTHER = "books";
+static std::string Count(unsigned value, size_t size = 64) {
+    char out[64];
+    std::memset(out, 0x5a, sizeof(out));
+    LangFormatBookCount(value, out, size);
+    assert(out[sizeof(out) - 1] == 0x5a);
+    return out;
+}
+int main() {
+    for (unsigned n : {0u, 1u, 2u, 4u, 5u, 11u, 12u, 13u, 14u, 21u, 22u, 23u, 24u, 25u,
+                       111u, 112u, 113u, 114u, 122u, 123u, 124u}) {
+        active = "en-US";
+        const std::string english = Count(n);
+        assert(english == std::to_string(n) + (n == 1 ? " book" : " books"));
+        active = "pl-PL";
+        const char* form = n == 1 ? " książka" :
+            (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " książki" : " książek");
+        assert(Count(n) == std::to_string(n) + form);
+    }
+    active = "pl-PL";
+    assert(Count(1) == "1 książka");
+    assert(Count(2) == "2 książki");
+    assert(Count(5) == "5 książek");
+    struct BookNouns {
+        const char* code;
+        const char* one;
+        const char* other;
+        const char* zero;
+    };
+    for (const auto& nouns : {
+             BookNouns{"fr-FR", "livre", "livres", "0 livre"},
+             BookNouns{"de-DE", "Buch", "Bücher", "0 Bücher"},
+             BookNouns{"es-ES", "libro", "libros", "0 libros"},
+             BookNouns{"it-IT", "libro", "libri", "0 libri"},
+         }) {
+        active = nouns.code;
+        LangString_LIBRARY_BOOK_COUNT_ONE = nouns.one;
+        LangString_LIBRARY_BOOK_COUNT_OTHER = nouns.other;
+        assert(Count(0) == nouns.zero);
+        assert(Count(1) == std::string("1 ") + nouns.one);
+        assert(Count(2) == std::string("2 ") + nouns.other);
+    }
+    active = "pl-PL";
+    char guarded[8];
+    std::memset(guarded, 0x5a, sizeof(guarded));
+    LangFormatBookCount(122, guarded, 4);
+    assert(guarded[3] == '\0' && guarded[4] == 0x5a);
+    guarded[0] = 0x5a;
+    LangFormatBookCount(5, guarded, 0);
+    assert(guarded[0] == 0x5a);
+}
+'''
+compile_cpp(plural_test, root/"assets")
+print("PASS actual plural helper: six languages and bounded output")
+
+settings_language = (root/"ui/apps/settings/settings_language_tab.cc").read_text()
+assert '{"zh-CN",' not in settings_language
+assert 'LangSetLanguage(code, true)' in settings_language
+assert 'std::strcmp(LangCurrent(), code) == 0' in settings_language
+assert 'SettingsScreen::RefreshLanguage();' in settings_language
+settings_source = (root/"ui/apps/settings/settings_screen.cc").read_text()
+assert 'void SettingsScreen::RefreshLanguage()' in settings_source
+assert 'CreateCurrent()' in settings_source and 'ScreenLoadReplace' in settings_source
+assert 'LangRevision()' in settings_source
+book_nav = (root/"ui/apps/book/book_nav.cc").read_text()
+assert 'language_revision' in book_nav and 'LangRevision()' in book_nav
+print("PASS localization wiring: UI-thread refresh, active rows, revision-gated reader reconstruction")
 sync=(root/"ui/apps/book/reader/monoleaf_kosync_reader.cc").read_text()
 assert "ScreenShowChoiceDialog" not in sync
 assert "s_revision != result->revision" in sync
@@ -68,7 +278,7 @@ assert "SetOnlineObserver(MonoleafKosyncOnNetworkReady)" in sync
 # Kept uploads also go out after the book is closed, so the observer stays registered.
 assert "SetOnlineObserver(nullptr)" not in sync and "KosyncRetryPushes();" in sync
 assert "MonoleafKosyncOnReaderNavigation();" in (root/"ui/apps/book/book_nav.cc").read_text()
-print("PASS UI bank: JIS coverage & Thai marks; audio remount/idle, English-only, automatic sync source regressions")
+print("PASS UI bank: JIS coverage & Thai marks; audio remount/idle and automatic sync source regressions")
 
 # Compile and execute the real Unicode scaler/bitmap callbacks with representative
 # glyphs from the committed bank and stand-ins for the LVGL draw-buffer types.
@@ -136,10 +346,5 @@ int main(){
  }
 }
 """
-with tempfile.TemporaryDirectory() as tmp:
-    cpp=Path(tmp)/"glyph.cc"
-    exe=Path(tmp)/"glyph"
-    cpp.write_text(headers+implementation+main)
-    subprocess.run(["c++","-std=c++17","-Wall","-Wextra","-Werror",str(cpp),"-o",str(exe)],check=True)
-    subprocess.run([str(exe)],check=True)
+compile_cpp(headers+implementation+main)
 print("PASS actual Unicode bitmap scaler: six interface sizes, glyph bounds, zero advance and buffer safety")

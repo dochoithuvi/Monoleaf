@@ -802,20 +802,11 @@ static int s_imported_fonts = 0;
 static void ShowImportedToast(void*) {
     static char text[120];
     if (s_imported_count > 0 && s_imported_fonts > 0) {
-        std::snprintf(text, sizeof(text),
-                      HomeMinimal_Text("Đã thêm %d sách và %d phông chữ", "Added %d book(s) and %d font(s)",
-                                       "已加入 %d 本书和 %d 个字体"),
-                      s_imported_count, s_imported_fonts);
+        std::snprintf(text, sizeof(text), LangString_HOME_IMPORT_BOOKS_FONTS_FMT, s_imported_count, s_imported_fonts);
     } else if (s_imported_fonts > 0) {
-        std::snprintf(text, sizeof(text),
-                      HomeMinimal_Text("Đã thêm %d phông chữ (chọn trong cài đặt đọc)",
-                                       "Added %d font(s) - pick them in the reading settings", "已加入 %d 个字体"),
-                      s_imported_fonts);
+        std::snprintf(text, sizeof(text), LangString_HOME_IMPORT_FONTS_FMT, s_imported_fonts);
     } else {
-        std::snprintf(text, sizeof(text),
-                      HomeMinimal_Text("Đã thêm %d sách mới vào thư viện", "Added %d new book(s) to the library",
-                                       "已将 %d 本新书加入书库"),
-                      s_imported_count);
+        std::snprintf(text, sizeof(text), LangString_HOME_IMPORT_BOOKS_FMT, s_imported_count);
     }
     ScreenShowToast(text);
 }
@@ -865,8 +856,9 @@ static void SetProgress(int progress_x10, uint32_t seconds) {
         char duration[32];
         char text[48];
         MlFormatDuration(seconds, duration, sizeof(duration));
-        if(MlAudioIsPath(s.path))std::snprintf(text,sizeof(text),"Audiobook");
-        else std::snprintf(text, sizeof(text), seconds < 60 ? "Unread" : "Read %s", duration);
+        if(MlAudioIsPath(s.path))std::snprintf(text,sizeof(text),"%s",LangString_HOME_AUDIOBOOK);
+        else if(seconds<60)std::snprintf(text,sizeof(text),"%s",LangString_HOME_UNREAD);
+        else std::snprintf(text,sizeof(text),LangString_HOME_READ_DURATION_FMT,duration);
         lv_label_set_text(s.read_time, text);
     }
 }
@@ -922,9 +914,9 @@ static void RefreshStreak() {
     }
     const bool capped=days>=static_cast<int>(kBookHomeSnapshotDayCount);
     char number[24];
-    std::snprintf(number,sizeof(number),capped?"%d+ days":"%d-day",days);
+    std::snprintf(number,sizeof(number),capped?LangString_HOME_DAYS_CAP_FMT:LangString_HOME_DAYS_FMT,days);
     lv_label_set_text(s.streak_number,number);
-    lv_label_set_text(s.streak_caption,capped?"of consecutive reading":"reading streak");
+    lv_label_set_text(s.streak_caption,capped?LangString_HOME_STREAK_OF:LangString_HOME_STREAK);
     lv_obj_clear_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -959,7 +951,7 @@ static void RefreshNotice(){
     const auto notice=firmware.Notice();
     const bool show=!notice.version.empty()&&!notice.opened;
     if(show){
-        const auto text="Update "+MonoleafDisplayVersion(notice.version.c_str())+(s.one?" available ›":" ›");
+        const auto text=LangString_HOME_UPDATE_PREFIX+MonoleafDisplayVersion(notice.version.c_str())+(s.one?LangString_HOME_UPDATE_AVAILABLE:LangString_HOME_UPDATE_OPEN);
         lv_label_set_text(lv_obj_get_child(s.notice,0),text.c_str());
     }
     lv_obj_set_flag(s.notice,LV_OBJ_FLAG_HIDDEN,!show);
@@ -994,7 +986,7 @@ void HomeMinimal_GetReadyNext() {
 // Native panel coordinates; calibrated provisionally from the front photo.
 // Unequal spacing is intentional: two gray bezel keys sit on the right.
 static constexpr int kKeyCenter[3] = {70, 439, 614};
-static constexpr const char* kActionNames[] = {"Continue", "Library", "Settings", "Import"};
+static const char* const* const kActionNames[] = {&LangString_HOME_ACTION_CONTINUE, &LangString_NAV_LIBRARY, &LangString_NAV_SETTINGS, &LangString_NAV_IMPORT};
 static constexpr int kDefaultKeys = (1 << 2) | (2 << 4);
 static std::atomic<int> s_keymap{kDefaultKeys};
 static std::atomic<bool> s_keymap_loaded{false};
@@ -1053,7 +1045,7 @@ static void RefreshHomeKeys(void*) {
     for(int i=0;i<3;++i) {
         if(s.keys[i] && lv_obj_is_valid(s.keys[i])) lv_obj_invalidate(s.keys[i]);
         if(s.key_labels[i] && lv_obj_is_valid(s.key_labels[i]))
-            lv_label_set_text(s.key_labels[i],kActionNames[KeyAction(i)]);
+            lv_label_set_text(s.key_labels[i],*kActionNames[KeyAction(i)]);
     }
 }
 // Three small MRU covers, independently owned; no full library scan or SD I/O on UI.
@@ -1319,20 +1311,20 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     lv_obj_set_style_line_color(chevron,UiColorForeground(),0);lv_obj_set_style_line_width(chevron,3,0);
     lv_obj_set_style_line_rounded(chevron,true,0);lv_obj_center(chevron);lv_obj_clear_flag(chevron,LV_OBJ_FLAG_CLICKABLE);
     auto* top_rule=MlBox(root,true);lv_obj_set_size(top_rule,X(612),1);pos(top_rule,36,88);
-    auto* heading=MlLabel(root,s.path.empty()?"YOUR LIBRARY":MlAudioIsPath(s.path)?"CONTINUE LISTENING":"CURRENTLY READING",MlText::Caps,X(612));pos(heading,36,110);center(heading);
+    auto* heading=MlLabel(root,s.path.empty()?LangString_HOME_YOUR_LIBRARY:MlAudioIsPath(s.path)?LangString_HOME_CONTINUE_LISTENING:LangString_HOME_CURRENTLY_READING,MlText::Caps,X(612));pos(heading,36,110);center(heading);
     ReadingCoverFrame(width,height,cover_w,cover_h);
     s.cover=MlBox(root,false);lv_obj_set_size(s.cover,cover_w,cover_h);pos(s.cover,158,145);
     lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);lv_obj_set_style_border_width(s.cover,1,0);
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     std::string by;
-    auto fallback=s.path.empty()?std::string("Add your first book"):MlAudioIsPath(s.path)?MlAudioTitle(s.path):KnownTitle(s.path,&by);
+    auto fallback=s.path.empty()?std::string(LangString_HOME_ADD_FIRST_BOOK):MlAudioIsPath(s.path)?MlAudioTitle(s.path):KnownTitle(s.path,&by);
     s.fallback=MlLabel(s.cover,fallback.c_str(),MlText::Title,cover_w-X(32),LV_LABEL_LONG_WRAP);
     center(s.fallback);lv_obj_set_height(s.fallback,cover_h-Y(60));lv_obj_align(s.fallback,LV_ALIGN_CENTER,0,Y(18));
     lv_obj_add_flag(s.cover,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(s.cover);
     lv_obj_add_event_cb(s.cover,s.path.empty()?OnLibraryClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
     s.title_width=X(612);s.title_height_limit=Y(84);
     s.title=MlLabel(root,"",MlText::Title,s.title_width,LV_LABEL_LONG_DOT);pos(s.title,36,685);center(s.title);
-    SetHomeTitle(s.path.empty()?"A quieter way to read":fallback);
+    SetHomeTitle(s.path.empty()?LangString_HOME_QUIET_READING:fallback);
     s.author=MlLabel(root,by.c_str(),MlText::Meta,X(612),LV_LABEL_LONG_DOT);pos(s.author,36,775);center(s.author);
     if(MlAudioIsPath(s.path))lv_label_set_text(s.author,MlAudioSubtitle(s.path).c_str());
     if(!s.path.empty()){
@@ -1343,9 +1335,9 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         s.percent=MlLabel(root,"--",MlText::MetaBold,X(86));pos(s.percent,540,810);
     }
     auto* divider=MlBox(root,true);lv_obj_set_size(divider,X(612),1);pos(divider,36,854);
-    auto* recent=MlLabel(root,"RECENT BOOKS",MlText::Caps,X(360));pos(recent,36,867);
+    auto* recent=MlLabel(root,LangString_HOME_RECENT_BOOKS,MlText::Caps,X(360));pos(recent,36,867);
     auto* all=MlBox(root,false);lv_obj_set_size(all,X(190),Y(48));pos(all,458,856);  // below the line
-    auto* all_text=MlLabel(all,"All books  >",MlText::MetaBold);lv_obj_align(all_text,LV_ALIGN_RIGHT_MID,0,0);
+    auto* all_text=MlLabel(all,LangString_HOME_ALL_BOOKS,MlText::MetaBold);lv_obj_align(all_text,LV_ALIGN_RIGHT_MID,0,0);
     lv_obj_add_flag(all,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(all);
     lv_obj_add_event_cb(all,OnLibraryClicked,LV_EVENT_CLICKED,nullptr);
     std::vector<std::string> recent_paths;BookHomeSnapshotLoadRecentAbsPaths(recent_paths);
@@ -1360,7 +1352,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         auto* thumb=MlBox(card,false);s.recent_covers[i]=thumb;
         lv_obj_set_size(thumb,X(144),Y(204));lv_obj_align(thumb,LV_ALIGN_TOP_MID,0,0);
         lv_obj_set_style_border_width(thumb,1,0);lv_obj_set_style_border_color(thumb,UiColorForeground(),0);
-        auto* placeholder=MlLabel(thumb,MlAudioIsPath(path)?"AUDIO":"BOOK",MlText::Caps);s.recent_fallbacks[i]=placeholder;lv_obj_center(placeholder);
+        auto* placeholder=MlLabel(thumb,MlAudioIsPath(path)?LangString_HOME_AUDIO_SHORT:LangString_HOME_BOOK_SHORT,MlText::Caps);s.recent_fallbacks[i]=placeholder;lv_obj_center(placeholder);
         const auto name=MlAudioIsPath(path)?std::string("Audio · ")+MlAudioTitle(path):KnownTitle(path);
         auto* label=s.recent_names[i]=MlLabel(card,name.c_str(),MlText::Meta,X(192),LV_LABEL_LONG_DOT);
         lv_obj_set_height(label,Y(60));lv_obj_set_pos(label,0,Y(214));center(label);
@@ -1369,10 +1361,10 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
     }
     RecentCoverFrame(width,height,s.recent_cover_w,s.recent_cover_h);
     if(!n){
-        auto* empty=MlLabel(root,"Your recently opened books will appear here.",MlText::Meta,X(612),LV_LABEL_LONG_WRAP);
+        auto* empty=MlLabel(root,LangString_HOME_RECENT_EMPTY,MlText::Meta,X(612),LV_LABEL_LONG_WRAP);
         pos(empty,36,937);center(empty);
         if(s.path.empty()){
-            auto* add=MlPillButton(root,"Import books",false,40,[](lv_event_t*){MlOpenTab(MlTab::Transfer);});
+            auto* add=MlPillButton(root,LangString_HOME_IMPORT_BOOKS,false,40,[](lv_event_t*){MlOpenTab(MlTab::Transfer);});
             lv_obj_set_width(add,X(280));pos(add,202,1020);
         }
     }else LoadRecentCovers(s.recent_cover_w,s.recent_cover_h);
@@ -1386,7 +1378,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     s.cover_shown_w=kCoverW;s.cover_shown_h=kCoverH;
     const bool audio=MlAudioIsPath(s.path);
     std::string by;
-    const auto title=s.path.empty()?std::string("Add your first book"):audio?MlAudioTitle(s.path):KnownTitle(s.path,&by);
+    const auto title=s.path.empty()?std::string(LangString_HOME_ADD_FIRST_BOOK):audio?MlAudioTitle(s.path):KnownTitle(s.path,&by);
     s.cover=MlBox(root,false);
     lv_obj_set_size(s.cover,kCoverW,kCoverH);lv_obj_set_pos(s.cover,kMargin,kCoverY);
     lv_obj_set_style_border_color(s.cover,UiColorForeground(),0);lv_obj_set_style_border_width(s.cover,3,0);
@@ -1397,7 +1389,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     lv_obj_add_event_cb(s.cover,s.path.empty()?OnImportClicked:OnContinueClicked,LV_EVENT_CLICKED,nullptr);
     s.title=MlLabel(root,"",MlText::Page,kTitleW,LV_LABEL_LONG_DOT);
     lv_obj_set_pos(s.title,kMargin,kCaptionY);lv_obj_add_flag(s.title,LV_OBJ_FLAG_HIDDEN);
-    s.author=MlLabel(root,s.path.empty()?"Tap to import.":audio?MlAudioSubtitle(s.path).c_str():by.c_str(),MlText::Body,
+    s.author=MlLabel(root,s.path.empty()?LangString_HOME_TAP_IMPORT:audio?MlAudioSubtitle(s.path).c_str():by.c_str(),MlText::Body,
                      kCoverW-2*kCardPad,LV_LABEL_LONG_DOT);
     const auto line=lv_font_get_line_height(MlFont(MlText::Body));
     lv_obj_set_height(s.author,line);
@@ -1410,7 +1402,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
     s.streak=MlRow(root,4);
     lv_obj_set_height(s.streak,line);lv_obj_align(s.streak,LV_ALIGN_TOP_RIGHT,-kMargin,kClockY);
     s.streak_number=MlLabel(s.streak,"",MlText::MetaBold);
-    s.streak_caption=MlLabel(s.streak,"reading streak",MlText::Meta);
+    s.streak_caption=MlLabel(s.streak,LangString_HOME_STREAK,MlText::Meta);
     lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
     AddNotice(root,0,DetailY(0),kPanelW-kMargin-kPercentW,kNoticeH,LV_ALIGN_LEFT_MID,kMargin);
     for(int i=0;i<3;++i){
@@ -1418,7 +1410,7 @@ static void BuildOneBook(lv_obj_t* root,int& cover_w,int& cover_h){
         auto* word=MlBox(root,false);
         lv_obj_set_pos(word,place.x,place.y);lv_obj_set_size(word,place.w,place.h);
         lv_obj_set_style_bg_opa(word,LV_OPA_TRANSP,0);
-        s.key_labels[i]=MlLabel(word,kActionNames[KeyAction(i)],MlText::Body);  // follows RefreshHomeKeys
+        s.key_labels[i]=MlLabel(word,*kActionNames[KeyAction(i)],MlText::Body);  // follows RefreshHomeKeys
         lv_obj_align(s.key_labels[i],i==0?LV_ALIGN_LEFT_MID:i==1?LV_ALIGN_CENTER:LV_ALIGN_RIGHT_MID,
                      i==0?kMargin:i==1?0:-kMargin,0);
         lv_obj_add_flag(word,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(word);
@@ -1460,7 +1452,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
     EpdSetContentRole(track,EpdContentRole::ApplicationImage);
     s.fill=MlBox(track,true); lv_obj_set_size(s.fill,X(6),1); lv_obj_set_style_radius(s.fill,LV_RADIUS_CIRCLE,0); lv_obj_add_flag(s.fill,LV_OBJ_FLAG_HIDDEN);
-    auto* state=MlLabel(root,s.path.empty()?"LIBRARY":MlAudioIsPath(s.path)?"LISTENING":"READING",MlText::Meta,X(160));
+    auto* state=MlLabel(root,s.path.empty()?LangString_NAV_LIBRARY:MlAudioIsPath(s.path)?LangString_HOME_LISTENING:LangString_HOME_READING,MlText::Meta,X(160));
     pos(state,514,382); lv_obj_set_style_text_letter_space(state,1,0);
     auto* progress_rule=MlBox(root,true);lv_obj_set_size(progress_rule,X(28),2);pos(progress_rule,514,421);
     s.percent=MlLabel(root,"--",MlText::HeroLight,X(154)); pos(s.percent,514,448);
@@ -1477,13 +1469,13 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
     s.title_width=X(608);
     s.title_height_limit=Y(150);
     s.title=MlLabel(book_info,"",MlText::Page,s.title_width,LV_LABEL_LONG_DOT);
-    SetHomeTitle(s.path.empty()?"Your first book":title);
+    SetHomeTitle(s.path.empty()?LangString_HOME_YOUR_FIRST_BOOK:title);
     auto* divider=MlBox(book_info,true);
     lv_obj_set_size(divider,X(30),2);
-    MlLabel(book_info,s.path.empty()?"Add a book to get started.":MlAudioIsPath(s.path)?"Tap the cover to listen.":"Tap the cover to continue.",MlText::Meta,X(608),LV_LABEL_LONG_WRAP);
+    MlLabel(book_info,s.path.empty()?LangString_HOME_ADD_BOOK_STARTED:MlAudioIsPath(s.path)?LangString_HOME_TAP_LISTEN:LangString_HOME_TAP_CONTINUE,MlText::Meta,X(608),LV_LABEL_LONG_WRAP);
     s.streak=MlRow(book_info,4);
     s.streak_number=MlLabel(s.streak,"",MlText::MetaBold);
-    s.streak_caption=MlLabel(s.streak,"reading streak",MlText::Meta);
+    s.streak_caption=MlLabel(s.streak,LangString_HOME_STREAK,MlText::Meta);
     lv_obj_add_flag(s.streak,LV_OBJ_FLAG_HIDDEN);
     for(int i=0;i<3;++i) {
         auto* key=MlBox(root,false); s.keys[i]=key;
@@ -1498,7 +1490,7 @@ static void BuildAtelier(lv_obj_t* root,lv_coord_t width,lv_coord_t height,int& 
         // on the hardware axes; clamp caption bounds at the screen edges.
         constexpr int label_w=132;
         const int label_x=kKeyCenter[i]-label_w/2;
-        auto* label=MlLabel(root,kActionNames[KeyAction(i)],MlText::Meta,X(label_w),LV_LABEL_LONG_DOT);
+        auto* label=MlLabel(root,*kActionNames[KeyAction(i)],MlText::Meta,X(label_w),LV_LABEL_LONG_DOT);
         s.key_labels[i]=label;
         pos(label,label_x,1088);
         lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
@@ -1519,7 +1511,7 @@ static lv_obj_t* s_key_section=nullptr;
 static lv_obj_t* s_key_labels[3]={};
 static lv_timer_t* s_key_save=nullptr;  // a choice that is not stored yet
 static void RefreshDraft() {
-    for(int i=0;i<3;++i) if(s_key_labels[i]) lv_label_set_text(s_key_labels[i],kActionNames[(s_key_draft>>(2*i))&3]);
+    for(int i=0;i<3;++i) if(s_key_labels[i]) lv_label_set_text(s_key_labels[i],*kActionNames[(s_key_draft>>(2*i))&3]);
 }
 static void DraftFromStored() {
     if(s_key_save||s_keymap_saving.load()) return;  // the draft is newer
@@ -1537,7 +1529,7 @@ static void LoadKeymap() {
 }
 static void KeysNotSaved() {
     if(!s_key_save) {s_key_draft=s_keymap.load();RefreshDraft();}
-    ScreenShowToast("Could not save key assignments");
+    ScreenShowToast(LangString_HOME_SAVE_KEYS_FAILED);
 }
 static void SaveKeyDraft(lv_timer_t*) {
     if(s_keymap_saving.exchange(true)) return;  // one is being stored: the timer comes back
@@ -1557,7 +1549,7 @@ static void SaveKeyDraft(lv_timer_t*) {
     },TaskDomain::Storage)) {s_keymap_saving.store(false);KeysNotSaved();}
 }
 static void KeyCycle(lv_event_t* e) {
-    if(!s_keymap_loaded.load()) {ScreenShowToast("Busy. Try again.");return;}
+    if(!s_keymap_loaded.load()) {ScreenShowToast(LangString_COMMON_BUSY_RETRY);return;}
     DraftFromStored();
     const int i=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     const int next=(((s_key_draft>>(2*i))&3)+1)&3;
@@ -1571,16 +1563,16 @@ static void KeyCycle(lv_event_t* e) {
 void HomeMinimal_BuildKeyRows(lv_obj_t* page) {
     LoadKeymap();
     DraftFromStored();
-    auto* section=SettingsCreateSection(page,"Front keys on Home");
+    auto* section=SettingsCreateSection(page,LangString_SETTINGS_FRONT_KEYS_HOME);
     s_key_section=section;
     auto* group=SettingsCreateListGroup(section);
     const char* keys[]={LangString_SETTINGS_KEY_HOME_KEY,LangString_SETTINGS_KEY_BOTTOM_PREVIOUS_KEY,
         LangString_SETTINGS_KEY_BOTTOM_NEXT_KEY};
     for(int i=0;i<3;++i) {
-        auto* row=SettingsCreateListRow(group,keys[i],kActionNames[(s_key_draft>>(2*i))&3],KeyCycle,i,false);
+        auto* row=SettingsCreateListRow(group,keys[i],*kActionNames[(s_key_draft>>(2*i))&3],KeyCycle,i,false);
         s_key_labels[i]=lv_obj_get_child(row,1);
     }
-    SettingsCreateSectionHint(section,"The keys below the screen, from left to right. Tap one to change what it opens on Home.");
+    SettingsCreateSectionHint(section,LangString_SETTINGS_FRONT_KEYS_HINT);
     lv_obj_add_event_cb(section,[](lv_event_t* e){
         if(lv_event_get_target_obj(e)!=s_key_section) return;
         s_key_section=nullptr;

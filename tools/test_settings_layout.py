@@ -35,32 +35,59 @@ assert "s->kind != Stroke::kEnd" in screen
 
 category = screen[screen.index("static void ShowAtelierCategory(int cat){"):screen.index("static void ShowHome(){")]
 buttons, connections = category.split("case kButtonsPage:")[1].split("case kSystemPage:")[0], category.split("case kConnectionsPage:")[1]
-assert '"Connections"' in screen and "Wi-Fi & Bluetooth" not in screen
+assert "LangString_SETTINGS_CATEGORY_CONNECTIONS" in screen and "Wi-Fi & Bluetooth" not in screen
 assert "SettingsTab::kPager" in connections and "SettingsTab::kPager" not in buttons, "the page turner is in one place"
 assert connections.index("kWifi") < connections.index("kBluetooth") < connections.index("kPager")
-# 1.7.9: Import has one entry, the only language is not a setting, and everything about the buttons is one page.
-assert "monoleaf. Drop" not in screen and "kLanguage" not in category
+# Import has one entry, Languages is only in System, and everything about the buttons is one page.
+assert "monoleaf. Drop" not in screen
+assert "case SettingsTab::kAbout: case SettingsTab::kPower: case SettingsTab::kDateTime: case SettingsTab::kLanguage:" in screen
+system_rows = category.split("case kSystemPage:", 1)[1].split("case kConnectionsPage:", 1)[0]
+assert "SettingsTab::kLanguage" in system_rows
+preferences = screen.split("auto* preferences = SettingsCreateListGroup", 1)[1].split("SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_SYSTEM)", 1)[0]
+assert "SettingsTab::kLanguage" not in preferences
+legacy_system = screen.split("auto* system = SettingsCreateListGroup", 1)[1].split("for (auto* group", 1)[0]
+assert "SettingsTab::kLanguage" in legacy_system
+language = (root / "settings_language_tab.cc").read_text()
+assert language.count("SettingsCreateListRow(group") == 1
+assert "LangLanguageAt(i)" in language
+assert "LangCurrent()" in language and "LangSetLanguage(code, true)" in language
+assert "SettingsScreen::RefreshLanguage();" in language
+assert 'LangCurrentName()' in screen
+assert 'LangSetLanguage(saved.c_str(), false);' in (root.parents[2] / "assets/lang_home.cc").read_text()
+assert 'SettingsCreateListRow(group, choice->name, "", OnLanguageSelected' in language
+assert "LV_LABEL_LONG_WRAP" in screen and "ScreenFitLabel" in screen
+polish = (root.parents[2] / "assets/locales/pl-PL.inc").read_text()
+for text in ("Języki", "Ustawienia", "Połączenia", "Ekran główny i biblioteka", "Zaawansowane ustawienia ekranu"):
+    assert text in polish, text
+print("PASS language selection: System-only placement, registry autonyms, restored active row and Polish labels")
 assert buttons.index("HomeMinimal_BuildKeyRows(page);") < buttons.index("SettingsTab::kHaptic") < buttons.index("SettingsKeysBuild(page);")
 assert "return CreateOnCategory<kButtonsPage>();" in screen.split("SettingsScreen::CreateKeys() {", 1)[1].split("\n}", 1)[0]
 home = (root.parents[1] / "home/home_minimal.cc").read_text()
 assert "HomeMinimal_CreateKeySettings" not in home + screen and home.count('SetInt("atelier_keys"') == 1
 assert "lv_timer_create(SaveKeyDraft,1000,nullptr)" in home, "tapping through the choices is one write"
 pages = re.search(r"enum AtelierPage:int\{(.*?),kAtelierPageCount\};", screen)[1].split(",")
-names = re.search(r"kAtelierCategories\[\]=\{(.*?)\};", screen)[1].split(",")
+names = re.search(r"kAtelierCategories\[\]=\{(.*?)\};", screen, re.S)[1].replace("\n", "").replace(" ", "").split(",")
 order = re.search(r"constexpr int order\[\]=\{(.*?)\};", screen)[1].split(",")
 row_icons = re.search(r"icons\[\]=\{(.*?)\};", screen, re.S)[1].replace("\n", "").replace(" ", "").split(",")
 assert len(pages) == len(names) == len(row_icons) and sorted(order) == sorted(pages)
-assert dict(zip(pages, names))["kHomePage"] == '"Home & library"' and dict(zip(pages, row_icons))["kHomePage"] == "settings_icons::kHome"
+assert dict(zip(pages, names))["kHomePage"] == "&LangString_SETTINGS_CATEGORY_HOME" and dict(zip(pages, row_icons))["kHomePage"] == "settings_icons::kHome"
 # One name and one order for a setting, wherever it is shown.
 quick = (root.parents[1] / "common/widgets/screen_frontlight.cc").read_text()
 sheet = (root.parents[1] / "apps/book/settings/book_settings_sheet.cc").read_text()
-assert '{"Clear","Balanced","Fast"}' in screen and '{"Clear","Balanced","Fast"}' in quick
+refresh_names = "LangString_SETTINGS_REFRESH_CLEAR,LangString_SETTINGS_REFRESH_BALANCED,LangString_SETTINGS_REFRESH_FAST"
+assert refresh_names in screen and refresh_names in quick
 for text in (screen, sheet):
-    assert '{"Crisp","Strong","Medium","Light"}' in text and "Text edges" in text and "Anti-aliasing" not in text
+    assert "LangString_SETTINGS_TEXT_CRISP,LangString_SETTINGS_TEXT_STRONG,LangString_SETTINGS_TEXT_MEDIUM,LangString_SETTINGS_TEXT_LIGHT" in text
+    assert "Anti-aliasing" not in text
+assert "LangString_SETTINGS_TEXT_EDGES" in screen and "LangString_BOOK_TEXT_EDGES_FAST" in sheet
 # 1.8.9: a choice keeps its outline when another one is chosen: ShowChosen only swaps the colors.
 choice = screen.split("static lv_obj_t* DisplayChoice(", 1)[1].split("\n}", 1)[0]
 assert "lv_obj_set_style_border_width(button," in choice and "lv_obj_set_style_border_color(button,UiColorForeground(),0);" in choice
 assert "MlPillButton(" not in screen.replace(choice, ""), "every pill of Settings is made by DisplayChoice"
+title = screen.split("static void AtelierTitle(const char* title){", 1)[1].split("\n}", 1)[0]
+assert "ScreenFitLabel(s_ui.title" in title and "MlFont(MlText::Page)" in title
+assert "ScreenFitLabel(label" in choice and "lv_obj_get_content_width(button)" in choice
+assert "LV_EVENT_SIZE_CHANGED" in choice
 assert "kRowHeight = UiSy(64)" in common and "UiSy(51)" not in common
 assert "std::clamp<int>(left/" in screen
 # The first page has the letters and icons of the pages inside: SettingsCreateListRow sets the text, one constant the icons.
@@ -107,7 +134,7 @@ print("PASS light sleep: 1, 2 or 5 minutes, saved, 5 by default")
 sleep = screen[screen.index("static void OpenSleepPictures("):screen.index("static void DisplayRefresh(")]
 assert "DisplayLight(page);DisplaySleep(page);DisplayRefresh(page);" in screen
 assert "ScreenNavigateTo(WallpaperScreen::CreateForReading);" in sleep
-assert 'names[]={"Monoleaf","Book cover","My picture"}' in sleep, "in the order of MlSleepScreen"
+assert 'names[]={LangString_SETTINGS_SLEEP_MONOLEAF,LangString_SETTINGS_SLEEP_COVER,LangString_SETTINGS_SLEEP_PICTURE}' in sleep, "in the order of MlSleepScreen"
 pick = sleep[sleep.index("static void SelectSleepScreen("):sleep.index("static void DisplaySleep(")]
 assert pick.index("Wallpaper_GetStandbyFilename().empty()") < pick.index("MonoleafSetSleepScreen(mode);"), \
     "without a picture the choice waits until one is chosen"

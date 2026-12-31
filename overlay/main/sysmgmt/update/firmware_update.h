@@ -17,6 +17,7 @@ struct FirmwareCheckResult {
     std::string version;                                       // 可用固件版本
     std::string url;                                           // 下载地址，不得输出日志
     std::string notes; // bounded release notes for the dedicated update page
+    const char* const* status_text = nullptr; // language slot resolved on the UI thread
 };
 
 /** @brief A newer release the device already knows about. */
