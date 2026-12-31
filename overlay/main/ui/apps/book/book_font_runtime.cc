@@ -75,7 +75,11 @@ static bool s_spare_waiting = false;                       // UI task: what is w
 static constexpr size_t kMaxSpareFonts = 9;
 // A spare font keeps only the memory its letters need, see TtfRuntimeTrim(), and takes up to 2 MB more while it is opened. Below this much free PSRAM no
 // other one is opened: the memory belongs to the pages.
+#if CONFIG_SPIRAM_XIP_FROM_PSRAM
+static constexpr size_t kSpareFontFreeBytes = 3 * 1024 * 1024;  // the program is in PSRAM as well, about 4.7 MB
+#else
 static constexpr size_t kSpareFontFreeBytes = 5 * 1024 * 1024;
+#endif
 static constexpr size_t kSpareFontFreeInternalBytes = 72 * 1024;  // its task and queue are there, about 1 KB each
 
 // Monoleaf 1.7.8: the reading font while no book is open. The one of the book that was left stays, or Home opens it, so

@@ -767,9 +767,9 @@ add_dependencies(${COMPONENT_LIB} check_main_dependencies)
 
 # Temporary, this branch only: show the linker script of the SDK that refuses code in PSRAM, then stop.
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
-    foreach(_ld sections.ld.in memory.ld.in)
-        execute_process(COMMAND sed "s/^/LD| /" "$ENV{IDF_PATH}/components/esp_system/ld/${IDF_TARGET}/${_ld}")
+    execute_process(COMMAND find "$ENV{IDF_PATH}/components/esp_system/ld" -maxdepth 2 -name "ld*sections*" COMMAND sed "s/^/LD| /")
+    foreach(_ld ld.flash.sections ld.ext_ram.sections ld.common)
+        execute_process(COMMAND find "$ENV{IDF_PATH}/components/esp_system/ld" -maxdepth 3 -name "${_ld}*" -exec sed "s/^/${_ld}| /" {} +)
     endforeach()
-    execute_process(COMMAND sed -n "/XIP_FROM_PSRAM/,/^    config/s/^/KC| /p" "$ENV{IDF_PATH}/components/esp_psram/${IDF_TARGET}/Kconfig.spiram")
     message(FATAL_ERROR "linker script shown")
 endif()
