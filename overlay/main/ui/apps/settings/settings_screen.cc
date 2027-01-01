@@ -51,6 +51,7 @@
 #include "ui/apps/settings/settings_keys.h"
 #include "assets/lang_charging.h"
 #include "assets/lang_config.h"
+#include "assets/lang_plural.h"
 #include "assets/lang_reader.h"
 #include "ui/apps/settings/settings_icons.h"
 #include "ui/apps/settings/settings_tabs.h"
@@ -116,12 +117,12 @@ static lv_obj_t* CreateFontSettings();
 static const char* s_keys_tab_name = nullptr;
 static const char* s_font_tab_name = nullptr;
 static const char* s_screen_tab_name = nullptr;
-static const char* s_pager_tab_name = "Remote (page turner)";  // Monoleaf: as in the quick panel
+static const char* s_pager_tab_name = nullptr;  // Monoleaf: as in the quick panel
 #if METALIO_MINIMAL_UI
 void SettingsSoftwareUpdate_Build(lv_obj_t* page);
-static const char* s_software_update_name = "Software update";
+static const char* s_software_update_name = nullptr;
 #endif
-static const char* s_kosync_tab_name = "Sync";  // Monoleaf
+static const char* s_kosync_tab_name = nullptr;  // Monoleaf
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kWifi, &LangString_COMMON_WIFI, BuildWifiPage, SettingsNetworkTab_Reset},
     {SettingsTab::kFont, &s_font_tab_name, SettingsFontTab_Build, SettingsFontTab_Reset},
@@ -178,6 +179,7 @@ static UiPageLifecycle s_page_lifecycle;
 static SettingsTab s_pending_tab = SettingsTab::kHome;
 static int s_pending_category = -1;  // Monoleaf: page of rows to open in place of the first one
 static lv_obj_t* s_settings_scr = nullptr;
+static uint32_t s_language_revision = 0;
 
 static void RefreshWifiPanel() {
     if (s_ui.active_tab < 0 || kTabs[s_ui.active_tab].id != SettingsTab::kWifi || !s_ui.wifi_hint) {
@@ -474,8 +476,8 @@ static void TabValue(SettingsTab id, char* summary, size_t size) {
             break;
         case SettingsTab::kBluetooth: {
             const auto mode = BluetoothCurrentMode();
-            const char* text = mode == BtMode::kMode1 ? "Built-in speaker" :
-                mode == BtMode::kMode2 ? (BluetoothConnectionState()==ConnState::kConnected?"Connected":"Bluetooth audio") :
+            const char* text = mode == BtMode::kMode1 ? LangString_SETTINGS_BLUETOOTH_SPEAKER :
+                mode == BtMode::kMode2 ? (BluetoothConnectionState()==ConnState::kConnected?LangString_SETTINGS_BLUETOOTH_CONNECTED:LangString_SETTINGS_BLUETOOTH_AUDIO) :
                 LangString_COMMON_UNKNOWN;
             std::snprintf(summary, size, "%s", text);
             break;
@@ -515,7 +517,7 @@ static void TabValue(SettingsTab id, char* summary, size_t size) {
             std::snprintf(summary, size, "%s", SdLogWriter_IsEnabled() ? LangString_SETTINGS_LOG_ON : LangString_SETTINGS_LOG_OFF);
             break;
         case SettingsTab::kLanguage:
-            std::snprintf(summary, size, "%s", LangString_SETTINGS_ENGLISH);
+            std::snprintf(summary, size, "%s", LangCurrentName());
             break;
         case SettingsTab::kKosync:
             std::snprintf(summary, size, "%s",
@@ -544,7 +546,9 @@ static void CreateHomeRow(lv_obj_t* parent, SettingsTab id) {
 static void ShowHome();
 static void ShowAtelierCategory(int cat);
 enum AtelierPage:int{kDisplayPage,kButtonsPage,kSyncPage,kImportPage,kSystemPage,kConnectionsPage,kHomePage,kUpdatePage,kAtelierPageCount};
-static const char* const kAtelierCategories[]={"Display","Buttons","Sync","Import","System","Connections","Home & library","Software update"};
+static const char* const* const kAtelierCategories[]={&LangString_SETTINGS_CATEGORY_DISPLAY,&LangString_SETTINGS_CATEGORY_BUTTONS,
+    &LangString_SETTINGS_CATEGORY_SYNC,&LangString_SETTINGS_CATEGORY_IMPORT,&LangString_SETTINGS_CATEGORY_SYSTEM,
+    &LangString_SETTINGS_CATEGORY_CONNECTIONS,&LangString_SETTINGS_CATEGORY_HOME,&LangString_SETTINGS_CATEGORY_UPDATE};
 static_assert(sizeof(kAtelierCategories)/sizeof(kAtelierCategories[0])==kAtelierPageCount);
 static void OnAtelierCategory(lv_event_t* e) {
     lv_async_call([](void* arg){
@@ -576,9 +580,8 @@ static constexpr ScreenFactory kCategoryFactories[]={CreateOnCategory<kDisplayPa
     SettingsScreen::Create,SettingsScreen::Create,CreateOnCategory<kSystemPage>,CreateOnCategory<kConnectionsPage>,
     CreateOnCategory<kHomePage>};
 static void AtelierTitle(const char* title){
-    SettingsScreen::SetTitle(title);
-    lv_obj_set_style_text_font(s_ui.title,MlFont(MlText::Page),0);
-    lv_obj_set_width(s_ui.title,LV_HOR_RES-UiSx(70));
+    lv_label_set_text(s_ui.title,title);
+    ScreenFitLabel(s_ui.title,LV_HOR_RES-UiSx(70),UiSy(52),MlFont(MlText::Page));
     lv_obj_set_style_text_align(s_ui.title,LV_TEXT_ALIGN_LEFT,0);
     lv_obj_align(s_ui.title,LV_ALIGN_LEFT_MID,UiSx(52),0);
     lv_obj_clear_flag(s_ui.back,LV_OBJ_FLAG_HIDDEN);
@@ -602,12 +605,12 @@ static void ShowChosen(lv_event_t* e){
 static void DisplayRefreshChoice(lv_event_t* e){
     const auto value=static_cast<EpdRefreshProfile>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     if(EpdSetRefreshProfile(value))ShowChosen(e);
-    else ScreenShowToast("Refresh profile unavailable.");
+    else ScreenShowToast(LangString_SETTINGS_REFRESH_UNAVAILABLE);
 }
 static void DisplayFullRefreshChoice(lv_event_t* e){
     const int value=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     if(!EpdSetFullRefreshCount(value)){
-        ScreenShowToast("Full refresh interval unavailable.");
+        ScreenShowToast(LangString_SETTINGS_FULL_REFRESH_UNAVAILABLE);
         return;
     }
     ShowChosen(e);
@@ -655,7 +658,16 @@ static lv_obj_t* DisplayChoice(lv_obj_t* row,const char* text,bool active,lv_eve
     // Also the chosen one: ShowChosen only changes the colors, and without it the outline was missing once another was chosen.
     lv_obj_set_style_border_color(button,UiColorForeground(),0);
     lv_obj_set_style_border_width(button,std::max<lv_coord_t>(2,MlD(1)),0);
-    lv_obj_set_style_text_font(lv_obj_get_child(button,0),MlFont(MlText::BodyBold),0);
+    auto* label=lv_obj_get_child(button,0);
+    lv_obj_set_style_text_font(label,MlFont(MlText::BodyBold),0);
+    lv_obj_add_event_cb(button,[](lv_event_t* e){
+        auto* button=lv_event_get_current_target_obj(e);
+        const auto width=lv_obj_get_content_width(button);
+        if(width>0){
+            auto* label=lv_obj_get_child(button,0);
+            ScreenFitLabel(label,width,lv_obj_get_content_height(button),MlFont(MlText::BodyBold));
+        }
+    },LV_EVENT_SIZE_CHANGED,nullptr);
     return button;
 }
 static void SelectLibraryView(lv_event_t* e){
@@ -665,7 +677,7 @@ static void SelectLibraryView(lv_event_t* e){
 static std::atomic<bool> s_home_style_saving{false};
 static void SelectHomeStyle(lv_event_t* e){
     const auto style=static_cast<HomeStyle>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-    if(s_home_style_saving.exchange(true)){ScreenShowToast("Saving. Try again.");return;}
+    if(s_home_style_saving.exchange(true)){ScreenShowToast(LangString_SETTINGS_SAVING_RETRY);return;}
     if(!TaskExecutor::Schedule([style]{
         const bool ok=BookHomeSnapshotSaveHomeStyle(style);
         s_home_style_saving.store(false);
@@ -673,30 +685,30 @@ static void SelectHomeStyle(lv_event_t* e){
             if(arg)HomeMinimal_OnStyleChanged();
             if(s_ui.content_page&&s_ui.atelier_category==kHomePage&&lv_obj_get_screen(s_ui.content_page)==lv_screen_active())
                 ShowAtelierCategory(kHomePage);
-            ScreenShowToast(arg?"Home layout saved":"Could not save Home layout");
+            ScreenShowToast(arg?LangString_SETTINGS_HOME_SAVED:LangString_SETTINGS_HOME_SAVE_FAILED);
         },reinterpret_cast<void*>(static_cast<intptr_t>(ok)));
     },TaskDomain::Storage)){
-        s_home_style_saving.store(false);ScreenShowToast("Could not save Home layout");
+        s_home_style_saving.store(false);ScreenShowToast(LangString_SETTINGS_HOME_SAVE_FAILED);
     }
 }
-static constexpr const char* kHomeStyles[]={"Minimal","Classic","One book"};
+static const char* const* const kHomeStyles[]={&LangString_SETTINGS_HOME_MINIMAL,&LangString_SETTINGS_HOME_CLASSIC,&LangString_SETTINGS_HOME_ONE_BOOK};
 static void BuildHomePage(lv_obj_t* page){
-    auto* layout=SettingsCreateSection(page,"Home layout");
+    auto* layout=SettingsCreateSection(page,LangString_SETTINGS_HOME_LAYOUT);
     auto* choices=MlRow(layout,6);lv_obj_set_width(choices,LV_PCT(100));
     const auto style=BookHomeSnapshotHomeStyle();
-    for(int i=0;i<3;++i)DisplayChoice(choices,kHomeStyles[i],style==static_cast<HomeStyle>(i),SelectHomeStyle,i);
-    SettingsCreateSectionHint(layout,"Minimal hides the status bar. One book shows only the current cover.");
-    auto* library=SettingsCreateSection(page,"Library view");
+    for(int i=0;i<3;++i)DisplayChoice(choices,*kHomeStyles[i],style==static_cast<HomeStyle>(i),SelectHomeStyle,i);
+    SettingsCreateSectionHint(layout,LangString_SETTINGS_HOME_LAYOUT_HINT);
+    auto* library=SettingsCreateSection(page,LangString_SETTINGS_LIBRARY_VIEW);
     auto* views=MlRow(library,6);lv_obj_set_width(views,LV_PCT(100));
-    DisplayChoice(views,"Covers",!MonoleafLibraryList(),SelectLibraryView,0);
-    DisplayChoice(views,"List",MonoleafLibraryList(),SelectLibraryView,1);
-    SettingsCreateSectionHint(library,"List shows titles and authors only.");
-    auto* words=SettingsCreateSection(page,"Dictionary");
+    DisplayChoice(views,LangString_SETTINGS_LIBRARY_COVERS,!MonoleafLibraryList(),SelectLibraryView,0);
+    DisplayChoice(views,LangString_SETTINGS_LIBRARY_LIST,MonoleafLibraryList(),SelectLibraryView,1);
+    SettingsCreateSectionHint(library,LangString_SETTINGS_LIBRARY_LIST_HINT);
+    auto* words=SettingsCreateSection(page,LangString_SETTINGS_DICTIONARY);
     auto* group=SettingsCreateListGroup(words);
-    AddIcon(SettingsCreateListRow(group,"Get dictionaries","",[](lv_event_t*){
+    AddIcon(SettingsCreateListRow(group,LangString_SETTINGS_GET_DICTIONARIES,"",[](lv_event_t*){
         ScreenNavigateTo(MonoleafDictionaryStore_Create);
     }),settings_icons::kBook,kIconSize);
-    SettingsCreateSectionHint(words,"Hold a word in a book to look it up.");
+    SettingsCreateSectionHint(words,LangString_SETTINGS_DICTIONARY_HINT);
 }
 static void DisplayRows(lv_obj_t* page,std::initializer_list<SettingsTab> tabs){
     auto* group=SettingsCreateListGroup(page);AtelierGroup(group);
@@ -717,53 +729,53 @@ static void SelectSleepScreen(lv_event_t* e){
     ShowChosen(e);
 }
 static void DisplaySleep(lv_obj_t* page){
-    auto* sleep=SettingsCreateSection(page,"Sleep screen");
+    auto* sleep=SettingsCreateSection(page,LangString_SETTINGS_SLEEP_SCREEN);
     auto* row=MlRow(sleep,4);lv_obj_set_width(row,LV_PCT(100));
     // Without a chosen picture the usual screen is what is shown.
     const auto mode=Wallpaper_HasStandbySelection()?MlSleepScreen::Picture:
         MonoleafSleepScreen()==MlSleepScreen::Cover?MlSleepScreen::Cover:MlSleepScreen::Monoleaf;
-    const char* names[]={"Monoleaf","Book cover","My picture"};
+    const char* names[]={LangString_SETTINGS_SLEEP_MONOLEAF,LangString_SETTINGS_SLEEP_COVER,LangString_SETTINGS_SLEEP_PICTURE};
     for(int i=0;i<3;++i)DisplayChoice(row,names[i],static_cast<int>(mode)==i,SelectSleepScreen,i);
     auto* group=SettingsCreateListGroup(sleep);AtelierGroup(group);
-    AddIcon(SettingsCreateListRow(group,"Choose a picture","",OpenSleepPictures),settings_icons::kPicture,kIconSize);
-    SettingsCreateSectionHint(sleep,"Book cover shows the book you are reading. Your own picture: send a .jpg or .png with Drop, then choose it here.");
+    AddIcon(SettingsCreateListRow(group,LangString_SETTINGS_CHOOSE_PICTURE,"",OpenSleepPictures),settings_icons::kPicture,kIconSize);
+    SettingsCreateSectionHint(sleep,LangString_SETTINGS_SLEEP_HINT);
 }
 // Names and order of the choices are the ones of the quick panel and of the reading settings.
 static void DisplayRefresh(lv_obj_t* page){
-    auto* refresh=SettingsCreateSection(page,"Refresh");
+    auto* refresh=SettingsCreateSection(page,LangString_SETTINGS_REFRESH);
     auto* row=MlRow(refresh,4);lv_obj_set_width(row,LV_PCT(100));
-    const char* profiles[]={"Clear","Balanced","Fast"};
+    const char* profiles[]={LangString_SETTINGS_REFRESH_CLEAR,LangString_SETTINGS_REFRESH_BALANCED,LangString_SETTINGS_REFRESH_FAST};
     for(int i=0;i<3;++i)
         DisplayChoice(row,profiles[i],static_cast<int>(EpdGetRefreshProfile())==i,DisplayRefreshChoice,i);
-    SettingsCreateSectionHint(refresh,"Clear is the sharpest. Fast responds sooner and leaves more ghosting.");
-    auto* full=SettingsCreateSection(page,"Full refresh (pages)");
+    SettingsCreateSectionHint(refresh,LangString_SETTINGS_REFRESH_HINT);
+    auto* full=SettingsCreateSection(page,LangString_SETTINGS_FULL_REFRESH);
     auto* intervals=MlRow(full,4);lv_obj_set_width(intervals,LV_PCT(100));
     for(int count:kEpdFullRefreshOptions){
         char label[12];std::snprintf(label,sizeof(label),"%d",count);
         DisplayChoice(intervals,label,EpdGetFullRefreshCount()==count,DisplayFullRefreshChoice,count);
     }
-    SettingsCreateSectionHint(full,"Clears ghosting after this many pages.");
+    SettingsCreateSectionHint(full,LangString_SETTINGS_FULL_REFRESH_HINT);
 }
 static void DisplayTextEdges(lv_obj_t* page){
-    auto* edges=SettingsCreateSection(page,"Text edges");
+    auto* edges=SettingsCreateSection(page,LangString_SETTINGS_TEXT_EDGES);
     auto* looks=MlRow(edges,4);lv_obj_set_width(looks,LV_PCT(100));
-    const char* look_names[]={"Crisp","Strong","Medium","Light"};
+    const char* look_names[]={LangString_SETTINGS_TEXT_CRISP,LangString_SETTINGS_TEXT_STRONG,LangString_SETTINGS_TEXT_MEDIUM,LangString_SETTINGS_TEXT_LIGHT};
     const int look=BookReaderPrefsAntialias()?std::clamp(BookReaderPrefsTextValue(BookTextOption::AaStrength),0,2):-1;
     for(int i=0;i<4;++i)DisplayChoice(looks,look_names[i],look==i-1,DisplayTextLook,i-1);
-    SettingsCreateSectionHint(edges,"In books. Crisp is black and white only and turns pages fastest; the others smooth the letters with grey.");
+    SettingsCreateSectionHint(edges,LangString_SETTINGS_TEXT_EDGES_HINT);
 }
 static void DisplayPictures(lv_obj_t* page){
     auto* section=SettingsCreateSection(page);
     auto* images=SettingsCreateListGroup(section);
-    auto* sharp=SettingsCreateToggle(images,"Sharp UI text",DisplayUiAntialias);
+    auto* sharp=SettingsCreateToggle(images,LangString_SETTINGS_SHARP_UI,DisplayUiAntialias);
     lv_obj_set_state(sharp,LV_STATE_CHECKED,MonoleafUiAntialias());
     auto* toggle=SettingsCreateToggle(images,LangString_BOOK_INLINE_IMAGES,DisplayImages);
     lv_obj_set_state(toggle,LV_STATE_CHECKED,BookReaderPrefsInlineImages()!=0);
-    auto* tones=SettingsCreateToggle(images,"Smooth image tones",DisplayImageDither);
+    auto* tones=SettingsCreateToggle(images,LangString_SETTINGS_SMOOTH_IMAGES,DisplayImageDither);
     lv_obj_set_state(tones,LV_STATE_CHECKED,MonoleafImageDither());
-    auto* battery=SettingsCreateToggle(images,"Battery percentage",DisplayBatteryPercent);
+    auto* battery=SettingsCreateToggle(images,LangString_SETTINGS_BATTERY_PERCENT,DisplayBatteryPercent);
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
-    SettingsCreateSectionHint(section,"Sharp UI text smooths the letters of the menus. Smooth image tones keeps the detail of dark pictures.");
+    SettingsCreateSectionHint(section,LangString_SETTINGS_DISPLAY_HINT);
 }
 static void DisplayMore(lv_obj_t* page){DisplayRows(page,{SettingsTab::kFont,SettingsTab::kScreen});}
 // Made whole at once: the lower part takes 20 ms, and a picture of its own for it keeps the panel busy for 0.8 s, just when
@@ -778,7 +790,7 @@ static void ShowAtelierCategory(int cat){
     TearDownActiveTab();lv_obj_clean(s_ui.content_page);
     SettingsSetPagedRange(s_ui.content_page,0,1);
     s_ui.active_tab=-1;s_ui.atelier_category=cat;
-    AtelierTitle(kAtelierCategories[cat]);
+    AtelierTitle(*kAtelierCategories[cat]);
     auto* page=s_ui.content_page;
     lv_obj_set_style_pad_row(page,kSettingsSectionGap,0);
     switch(cat){
@@ -790,7 +802,7 @@ static void ShowAtelierCategory(int cat){
             SettingsKeysBuild(page);
             break;
         case kSystemPage:
-            DisplayRows(page,{SettingsTab::kAbout,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLog});
+            DisplayRows(page,{SettingsTab::kAbout,SettingsTab::kPower,SettingsTab::kDateTime,SettingsTab::kLanguage,SettingsTab::kLog});
             break;
         case kConnectionsPage:
             DisplayRows(page,{SettingsTab::kWifi,SettingsTab::kBluetooth,SettingsTab::kPager,SettingsTab::kCellular});
@@ -800,7 +812,7 @@ static void ShowAtelierCategory(int cat){
     lv_obj_update_layout(s_ui.content_page);lv_obj_scroll_to_y(s_ui.content_page,0,LV_ANIM_OFF);
     VkKey_SetScreenFactory(kScreenId,kCategoryFactories[cat]);
     quiet.Changed(lv_obj_get_screen(s_ui.content_page));
-    PageBuilt(kAtelierCategories[cat],started_us);
+    PageBuilt(*kAtelierCategories[cat],started_us);
 }
 // What the first page says about a page, so that the common questions need no tap.
 static void AtelierValue(int page,char* text,size_t size){
@@ -810,11 +822,11 @@ static void AtelierValue(int page,char* text,size_t size){
         case kDisplayPage:
             if(BOARD_HAS_FRONTLIGHT){
                 const auto& light=Frontlight::GetInstance();
-                if(light.cct()==FrontlightCct::kOff)std::snprintf(text,size,"Light off");
-                else std::snprintf(text,size,"Light %u%%",light.target_brightness());
+                if(light.cct()==FrontlightCct::kOff)std::snprintf(text,size,"%s",LangString_SETTINGS_LIGHT_OFF);
+                else std::snprintf(text,size,LangString_SETTINGS_LIGHT_FMT,light.target_brightness());
             }
             break;
-        case kHomePage: std::snprintf(text,size,"%s",kHomeStyles[std::clamp(static_cast<int>(BookHomeSnapshotHomeStyle()),0,2)]); break;
+        case kHomePage: std::snprintf(text,size,"%s",*kHomeStyles[std::clamp(static_cast<int>(BookHomeSnapshotHomeStyle()),0,2)]); break;
         case kSyncPage: TabValue(SettingsTab::kKosync,text,size); break;
         default: break;
     }
@@ -840,7 +852,7 @@ static void ShowHome(){
     s_ui.active_tab=-1;s_ui.atelier_category=-1;
     for(auto& live:s_ui.live)live.label=nullptr;
     lv_obj_set_style_pad_row(s_ui.content_page,UiSy(8),0);
-    AtelierTitle("Settings");
+    AtelierTitle(LangString_NAV_SETTINGS);
     auto* banner=MlBox(s_ui.content_page,false);
     lv_obj_set_size(banner,LV_PCT(100),MlD(86));
     MlAtelierFirmwareArt(banner);
@@ -858,7 +870,7 @@ static void ShowHome(){
     static_assert(sizeof(order)/sizeof(order[0])==kAtelierPageCount);
     // The version stays here until it is installed, also after Home stopped mentioning it.
     auto update=FirmwareUpdate::GetInstance().Notice().version;
-    if(!update.empty())update="New "+MonoleafDisplayVersion(update.c_str());
+    if(!update.empty())update=LangString_SETTINGS_NEW_VERSION_PREFIX+MonoleafDisplayVersion(update.c_str());
     // The rows share the height left by the banner, so that the page needs no scrolling.
     lv_obj_update_layout(s_ui.content_page);
     const int left=lv_obj_get_content_height(s_ui.content_page)-MlD(86)-lv_obj_get_style_pad_row(s_ui.content_page,LV_PART_MAIN);
@@ -866,7 +878,7 @@ static void ShowHome(){
     for(int i:order){
         char value[sizeof(s_ui.live[0].text)]={};
         AtelierValue(i,value,sizeof(value));
-        auto* row=SettingsCreateListRow(group,kAtelierCategories[i],i==kUpdatePage?update.c_str():value,OnAtelierCategory,i);
+        auto* row=SettingsCreateListRow(group,*kAtelierCategories[i],i==kUpdatePage?update.c_str():value,OnAtelierCategory,i);
         lv_obj_set_style_min_height(row,row_height,0);
         if(i==kUpdatePage&&!update.empty())lv_obj_set_style_text_font(lv_obj_get_child(row,1),MlFont(MlText::MetaBold),0);
         if(value[0]){
@@ -922,19 +934,19 @@ static void ShowHome(){
              SettingsTab::kIncomingCall,
 #endif
 #if METALIO_MINIMAL_UI
-             SettingsTab::kKeys, SettingsTab::kPower, SettingsTab::kLanguage}) {  // Monoleaf: bỏ "Chat" (AI)
+             SettingsTab::kKeys, SettingsTab::kPower}) {  // Monoleaf: bỏ "Chat" (AI)
 #else
-             SettingsTab::kKeys, SettingsTab::kConversation, SettingsTab::kPower, SettingsTab::kLanguage}) {
+             SettingsTab::kKeys, SettingsTab::kConversation, SettingsTab::kPower}) {
 #endif
         CreateHomeRow(preferences, id);
     }
     SettingsCreateSectionTitle(s_ui.content_page, LangString_SETTINGS_SYSTEM);
     auto* system = SettingsCreateListGroup(s_ui.content_page);
 #if METALIO_MINIMAL_UI
-    for (auto id : {SettingsTab::kKosync, SettingsTab::kDateTime, SettingsTab::kLog,
+    for (auto id : {SettingsTab::kKosync, SettingsTab::kDateTime, SettingsTab::kLanguage, SettingsTab::kLog,
                     SettingsTab::kAbout}) {  // Monoleaf: bỏ "Test" (nhà máy)
 #else
-    for (auto id : {SettingsTab::kDateTime, SettingsTab::kTest, SettingsTab::kLog, SettingsTab::kAbout}) {
+    for (auto id : {SettingsTab::kDateTime, SettingsTab::kTest, SettingsTab::kLanguage, SettingsTab::kLog, SettingsTab::kAbout}) {
 #endif
         CreateHomeRow(system, id);
     }
@@ -1041,9 +1053,15 @@ static bool OnSettingsLongKey(const char* key) {
 }
 
 static lv_obj_t* CreateInternal() {
+    s_language_revision = LangRevision();
     s_keys_tab_name = LangString_SETTINGS_KEYS_GESTURES;
     s_font_tab_name = LangString_SETTINGS_FONT_SYSTEM_FONT;
-    s_screen_tab_name = "Advanced screen settings";  // what is left of it: menu transition, calibration, black depth
+    s_screen_tab_name = LangString_SETTINGS_ADVANCED_SCREEN;  // what is left of it: menu transition, calibration, black depth
+    s_pager_tab_name = LangString_SETTINGS_REMOTE_PAGER;
+    s_kosync_tab_name = LangString_SETTINGS_CATEGORY_SYNC;
+#if METALIO_MINIMAL_UI
+    s_software_update_name = LangString_SETTINGS_CATEGORY_UPDATE;
+#endif
     s_ui = {};
 
     lv_obj_t* scr = lv_obj_create(nullptr);
@@ -1162,6 +1180,17 @@ lv_obj_t* SettingsScreen::CreateSoftwareUpdate() {
 
 lv_obj_t* SettingsScreen::CreateKeys() {
     return CreateOnCategory<kButtonsPage>();  // Monoleaf: the keys are part of the Buttons page
+}
+
+void SettingsScreen::RefreshLanguage() {
+    if (s_settings_scr == nullptr || s_language_revision == LangRevision()) {
+        return;
+    }
+    lv_async_call([](void*) {
+        if (s_settings_scr != nullptr && s_settings_scr == lv_screen_active() && s_language_revision != LangRevision()) {
+            ScreenLoadReplace(CreateCurrent());
+        }
+    }, nullptr);
 }
 
 lv_obj_t* SettingsScreen::CreateCurrent() {

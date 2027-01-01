@@ -52,13 +52,18 @@ def main():
     items.update(ui_bank)
     cps=sorted({c for lo,hi in LATIN for c in range(lo,hi+1)})
     vi=set(range(0x1EA0,0x1EFA))|{0x102,0x103,0x110,0x111,0x1a0,0x1a1,0x1af,0x1b0}
+    polish={ord(c) for c in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"}
+    assert len(polish)==18 and polish<={c for lo,hi in LATIN for c in range(lo,hi+1)}
     with tempfile.TemporaryDirectory() as td:
         faces={}
         for weight in (500,700):
             font=TTFont(a.fonts/"Manrope-variable.ttf")
             font=instantiateVariableFont(font, {"wght":weight}, inplace=True)
-            missing=vi-set(font.getBestCmap())
+            cmap=set(font.getBestCmap())
+            missing=vi-cmap
             assert not missing, f"Manrope missing Vietnamese: {missing}"
+            missing_polish=polish-cmap
+            assert not missing_polish, f"Manrope missing Polish: {missing_polish}"
             path=Path(td)/f"{weight}.ttf"
             font.save(path)
             faces[weight]=path
@@ -78,7 +83,9 @@ def main():
     for name in ("Regular","Italic","Bold","BoldItalic"):
         path=a.fonts/f"Readerly_R-{name}.ttf"
         with TTFont(path) as font:
-            assert vi<=set(font.getBestCmap()), f"{path} lacks Vietnamese"
+            cmap=set(font.getBestCmap())
+            assert vi<=cmap, f"{path} lacks Vietnamese"
+            assert polish<=cmap, f"{path} lacks Polish: {sorted(polish-cmap)}"
             assert any("SIL Open Font License" in n.toUnicode() for n in font["name"].names if n.nameID==13)
         files[f"fonts_ttf/{path.name}"]=path.read_bytes()
     for license in ("Manrope-OFL.txt","Readerly-OFL.txt"):

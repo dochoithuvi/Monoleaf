@@ -630,11 +630,11 @@ static void UpdateNumericBounds(BookSettingsSheetNumericRow& row) {
 static const char* SettingsPageTitle(int page) {
     switch (page) {
         case kAtelierAdvanced:
-            return "More settings";
+            return LangString_BOOK_MORE_SETTINGS;
         case kSettingsRotation:
             return LangString_BOOK_ORIENT_TITLE;
         case kSettingsFooter:
-            return "Info bar";
+            return LangString_BOOK_INFO_BAR;
         case kSettingsFooterCustom:
             return LangString_BOOK_CUSTOM_LAYOUT;
         case kSettingsTapZones:
@@ -644,13 +644,13 @@ static const char* SettingsPageTitle(int page) {
         case kSettingsWriting:
             return LangString_BOOK_WRITING_TITLE;
         case kSettingsSpacing:
-            return "Spacing";
+            return LangString_BOOK_SPACING;
         case kSettingsUnderline:
             return LangString_BOOK_UNDERLINE;
         case kSettingsTurning:
             return LangString_BOOK_TURN_TITLE;
         case kSettingsHints:
-            return "Word hints";
+            return LangString_BOOK_WORD_HINTS;
         default:
             return LangString_BOOK_READING_SETTINGS;
     }
@@ -1318,9 +1318,12 @@ static void AtelierApply(int option,int value){
 // Monoleaf: short meanings above rare words. Turning them on or off gives each line another height; how many there are and
 // their language change only what is drawn.
 static const char* const* HintAmounts(){
-    static const char* names[]={nullptr,"Few","Medium","Most"};
+    static const char* names[]={nullptr,nullptr,nullptr,nullptr};
     static_assert(sizeof(names)/sizeof(names[0])==ml_hints::kMostHints+1);
     names[0]=LangString_COMMON_OFF;
+    names[1]=LangString_BOOK_HINT_FEW;
+    names[2]=LangString_BOOK_HINT_MEDIUM;
+    names[3]=LangString_BOOK_HINT_MOST;
     return names;
 }
 static void SheetHintAmount(lv_event_t* event){
@@ -1329,7 +1332,7 @@ static void SheetHintAmount(lv_event_t* event){
     const int before=TextValue(BookTextOption::Hints);
     if(amount==before)return;
     if(amount>0&&ml_hints::ListsOnCard()==0){
-        ScreenShowToast("First get a list of word hints: Settings › Home & library › Get dictionaries.");
+        ScreenShowToast(LangString_BOOK_HINTS_GET_LIST);
         return;
     }
     BookReaderPrefsSetTextValue(BookTextOption::Hints,amount);
@@ -1347,7 +1350,7 @@ static void SheetHintLanguage(lv_event_t* event){
     const int language=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
     if(language==HintLanguage())return;
     if((ml_hints::ListsOnCard()>>language&1)==0){
-        ScreenShowToast("This list is not on the memory card: Settings › Home & library › Get dictionaries.");
+        ScreenShowToast(LangString_BOOK_HINTS_NOT_ON_CARD);
         return;
     }
     BookReaderPrefsSetTextValue(BookTextOption::HintLanguage,language);
@@ -1502,7 +1505,8 @@ static void AtelierSlider(lv_obj_t* body,const char* title,int option,int value,
     const int button_h=stacked?control_h:control_h-UiSy(6);
     const int gap=UiSx(12);
     // The same for every slider of the tab, so that their tracks are below each other.
-    const int caption_w=stacked?0:ScreenMeasureTextWidth(font,"Weight")+UiSx(8);
+    const int caption_w=stacked?0:std::max(ScreenMeasureTextWidth(font,LangString_BOOK_SIZE),
+                                          ScreenMeasureTextWidth(font,LangString_BOOK_WEIGHT))+UiSx(8);
     const int value_w=stacked?UiSx(60):ScreenMeasureTextWidth(font,"88")+2;
     const int left=stacked?0:caption_w+value_w+gap;
     auto* caption=SheetLabel(row,title,font);
@@ -1581,7 +1585,7 @@ static void AtelierQuickSettings(lv_obj_t* body){
         choice(0,LangString_BOOK_TEXT_ALIGN,aligns,align_values,SheetTextAlign,BookReaderPrefsTextAlign());
         const char* switches[]={LangString_COMMON_OFF,LangString_COMMON_ON};
         const int switch_values[]={0,1};
-        choice(2*chip_w+gap+middle,"Hyphenation",switches,switch_values,SheetHyphenationSwitch,
+        choice(2*chip_w+gap+middle,LangString_BOOK_HYPHENATION,switches,switch_values,SheetHyphenationSwitch,
                BookReaderPrefsHyphenation()?1:0);
     }
     // "Info bar": one-tap reading information without opening More settings.
@@ -1589,8 +1593,8 @@ static void AtelierQuickSettings(lv_obj_t* body){
     {
         // Crisp = black/white text and the short waveform; the other three keep grey edges and the long one.
         auto* look=SheetBox(body,width,caption_h+row_h);
-        lv_obj_align(SheetLabel(look,"Text edges (Crisp = fastest)",UiFont(UiFontRole::Emphasis)),LV_ALIGN_TOP_LEFT,0,0);
-        const char* looks[]={"Crisp","Strong","Medium","Light"};
+        lv_obj_align(SheetLabel(look,LangString_BOOK_TEXT_EDGES_FAST,UiFont(UiFontRole::Emphasis)),LV_ALIGN_TOP_LEFT,0,0);
+        const char* looks[]={LangString_SETTINGS_TEXT_CRISP,LangString_SETTINGS_TEXT_STRONG,LangString_SETTINGS_TEXT_MEDIUM,LangString_SETTINGS_TEXT_LIGHT};
         const int look_gap=UiSx(8),look_w=std::max<int>(1,(width-3*look_gap)/4);
         for(int i=0;i<4;++i){
             auto* chip=SheetButton(look,looks[i],look_w,row_h,SheetTextLook,i-1,TextLook()==i-1,UiSx(14));
@@ -1600,11 +1604,11 @@ static void AtelierQuickSettings(lv_obj_t* body){
     }
     {
         auto* info=SheetBox(body,width,caption_h+row_h);
-        auto* title=SheetLabel(info,"Info bar",UiFont(UiFontRole::Emphasis));
+        auto* title=SheetLabel(info,LangString_BOOK_INFO_BAR,UiFont(UiFontRole::Emphasis));
         lv_obj_align(title,LV_ALIGN_TOP_LEFT,0,0);
         const int gap=UiSx(8);
         const int chip_w=std::max<int>(1,(width-3*gap)/4);
-        const char* names[]={"Off","Minimal","Full","Classic"};
+        const char* names[]={LangString_BOOK_INFO_OFF,LangString_BOOK_INFO_MINIMAL,LangString_BOOK_INFO_FULL,LangString_BOOK_INFO_CLASSIC};
         const int values[]={1,0,3,2};
         const int current=ReadingPreset();
         for(int i=0;i<4;++i){
@@ -1614,7 +1618,7 @@ static void AtelierQuickSettings(lv_obj_t* body){
         }
     }
     // "More settings": one big row with a chevron.
-    auto* more=SheetButton(body,"More settings",width,row_h,SettingsNavigate,kAtelierAdvanced,false,UiSx(14),true);
+    auto* more=SheetButton(body,LangString_BOOK_MORE_SETTINGS,width,row_h,SettingsNavigate,kAtelierAdvanced,false,UiSx(14),true);
     lv_obj_set_style_text_font(lv_obj_get_child(more,0),UiFont(UiFontRole::Emphasis),0);
     lv_obj_align(lv_obj_get_child(more,0),LV_ALIGN_LEFT_MID,UiSx(16),0);
     auto* go=SheetLabel(more,">",UiFont(UiFontRole::LargeEmphasis));
@@ -1645,7 +1649,7 @@ static void BuildSheetSettings(lv_obj_t* body) {
         const int pages[] = {kSettingsRotation, kSettingsFooter,  kSettingsTapZones,  kSettingsBackground,
                              kSettingsWriting,  kSettingsSpacing, kSettingsUnderline, kSettingsTurning,
                              kSettingsHints};
-        const char* bars[] = {"Minimal", LangString_COMMON_OFF, "Classic", "Full"};
+        const char* bars[] = {LangString_BOOK_INFO_MINIMAL, LangString_COMMON_OFF, LangString_BOOK_INFO_CLASSIC, LangString_BOOK_INFO_FULL};
         const int bar = ReadingPreset();
         const char* orientation =
             BookReaderPrefsOrient() == kBookReaderOrientAuto        ? LangString_BOOK_ORIENT_AUTO
@@ -1662,7 +1666,7 @@ static void BuildSheetSettings(lv_obj_t* body) {
             : bg == 2 ? LangString_BOOK_BACKGROUND_DOTS
                       : LangString_BOOK_CUSTOM,
             BookReaderPrefsWritingMode() ? LangString_BOOK_WRITING_VERTICAL : LangString_BOOK_WRITING_HORIZONTAL,
-            "Paragraphs, letters",
+            LangString_BOOK_PARAGRAPHS_LETTERS,
             BookReaderPrefsUnderlineMode() == 0   ? LangString_BOOK_TAP_ZONE_NONE
             : BookReaderPrefsUnderlineMode() == 1 ? LangString_BOOK_UNDERLINE_SOLID
                                                   : LangString_BOOK_UNDERLINE_DASHED,
@@ -1716,12 +1720,12 @@ static void BuildSheetSettings(lv_obj_t* body) {
             s_sheet_bindings.push_back({button, event, values[i], false});
         }
     } else if (page == kSettingsFooter) {
-        const int column = SettingsColumn(body, {"Show", LangString_BOOK_FOOTER_LAYOUT});
+        const int column = SettingsColumn(body, {LangString_BOOK_SHOW, LangString_BOOK_FOOTER_LAYOUT});
         const char* fields[] = {LangString_BOOK_FOOTER_TITLE, LangString_BOOK_INFO_PERCENT, LangString_BOOK_INFO_PAGES,
                                 LangString_COMMON_TIME, LangString_BOOK_FOOTER_BATTERY};
         const int bits[] = {kBookReaderFooterTitle, kBookReaderFooterPercent, kBookReaderFooterPages,
                             kBookReaderFooterTime, kBookReaderFooterBattery};
-        SettingsRow(body, "Show", 5, fields, OnSheetFooterBitToggle, bits,
+        SettingsRow(body, LangString_BOOK_SHOW, 5, fields, OnSheetFooterBitToggle, bits,
                     BookReaderPrefsFooterMask(), true, 2, column, 0, 2);
         const char* layouts[] = {LangString_BOOK_FOOTER_BOTTOM, LangString_BOOK_FOOTER_SPLIT, LangString_BOOK_CUSTOM_LAYOUT};
         const int values[] = {kBookReaderFooterBottom, kBookReaderFooterSplit, kBookReaderFooterCustom};
@@ -1741,7 +1745,7 @@ static void BuildSheetSettings(lv_obj_t* body) {
         }
         if (!BookReaderPrefsWritingMode()) {
             // Choosing a language also turns hyphenation on; the switch is on the first page.
-            std::vector<const char*> hyph_labels = {"Book language", "EN", "IT", "FR", "ES", "PT"};
+            std::vector<const char*> hyph_labels = {LangString_BOOK_HYPHENATION_BOOK_LANGUAGE, "EN", "IT", "FR", "ES", "PT"};
             std::vector<int> hyph_values = {0, 1, 2, 3, 4, 5};
             // RU, UK and SV use the existing external SD-card loader. Expose a choice only when its trie is usable.
             if (ReaderHyphPatternsFor("ru", "").valid()) {
@@ -1758,22 +1762,22 @@ static void BuildSheetSettings(lv_obj_t* body) {
             }
             static_assert(kBookHyphLangCount == 9, "hyphenation values follow kHyphLangCodes");
             const int selected = HyphenationChoice();
-            SettingsRow(body, "Hyphenation language", static_cast<int>(hyph_labels.size()), hyph_labels.data(),
+            SettingsRow(body, LangString_BOOK_HYPHENATION_LANGUAGE, static_cast<int>(hyph_labels.size()), hyph_labels.data(),
                         SheetHyphenation, hyph_values.data(), selected, false, 5, column, 0, 1);
         }
         AddSwitchRow(body, LangString_BOOK_INLINE_IMAGES, SheetInlineImagesToggle, column);
     } else if (page == kSettingsSpacing) {
         const int row_height = SettingsRowHeight();
         const int column =
-            SettingsColumn(body, {LangString_BOOK_PARA_GAP_TITLE, LangString_BOOK_LETTER_GAP, "Word spacing",
-                                  "Margin of one side", LangString_BOOK_INDENT});
+            SettingsColumn(body, {LangString_BOOK_PARA_GAP_TITLE, LangString_BOOK_LETTER_GAP, LangString_BOOK_WORD_SPACING,
+                                  LangString_BOOK_MARGIN_SIDE, LangString_BOOK_INDENT});
         AddNumericRow(body, LangString_BOOK_PARA_GAP_TITLE, static_cast<int>(BookTextOption::ParaGap),
                       TextValue(BookTextOption::ParaGap), BOARD_READER_PARA_GAP_MIN, BOARD_READER_PARA_GAP_MAX, 2, true,
                       column, row_height);
         AddNumericRow(body, LangString_BOOK_LETTER_GAP, static_cast<int>(BookTextOption::LetterGap),
                       TextValue(BookTextOption::LetterGap), -2, 12, 1, true, column, row_height);
         if (!BookReaderPrefsWritingMode()) {  // a column of vertical text has no word spaces to widen
-            AddNumericRow(body, "Word spacing", static_cast<int>(BookTextOption::WordGap),
+            AddNumericRow(body, LangString_BOOK_WORD_SPACING, static_cast<int>(BookTextOption::WordGap),
                           TextValue(BookTextOption::WordGap), kReaderWordGapMin, kReaderWordGapMax, 1, true, column,
                           row_height);
         }
@@ -1785,7 +1789,7 @@ static void BuildSheetSettings(lv_obj_t* body) {
         auto* margin = SheetBox(body, width, row_height * 2);
         lv_obj_set_height(margin, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(margin, LV_FLEX_FLOW_COLUMN);
-        SettingsRow(margin, "Margin of one side", 4, sides, OnMarginSide, options, static_cast<int>(s_margin_option),
+        SettingsRow(margin, LangString_BOOK_MARGIN_SIDE, 4, sides, OnMarginSide, options, static_cast<int>(s_margin_option),
                     false, 0, column, row_height);
         AddNumericRow(margin, "", static_cast<int>(s_margin_option), TextValue(s_margin_option),
                       BOARD_READER_MARGIN_MIN, BOARD_READER_MARGIN_MAX, 2, true, column, row_height);
@@ -1820,15 +1824,14 @@ static void BuildSheetSettings(lv_obj_t* body) {
     } else if (page == kSettingsHints) {
         const int amounts[] = {0, 1, 2, 3};
         static_assert(std::size(amounts) == ml_hints::kMostHints + 1);
-        SettingsRow(body, "Hints on a page", ml_hints::kMostHints + 1, HintAmounts(), SheetHintAmount, amounts, TextValue(BookTextOption::Hints));
+        SettingsRow(body, LangString_BOOK_HINTS_PAGE, ml_hints::kMostHints + 1, HintAmounts(), SheetHintAmount, amounts, TextValue(BookTextOption::Hints));
         const char* languages[] = {"English", "Vietnamese", "Spanish"};
         const int values[] = {0, 1, 2};
         static_assert(std::size(languages) == ml_hints::kLists && std::size(values) == ml_hints::kLists);
-        SettingsRow(body, "Hints in", ml_hints::kLists, languages, SheetHintLanguage, values, HintLanguage());
+        SettingsRow(body, LangString_BOOK_HINTS_LANGUAGE, ml_hints::kLists, languages, SheetHintLanguage, values, HintLanguage());
         const auto& session = Book_State().reader.session;
         const bool other = session && session->IsOpen() && !session->TakesHints();
-        auto* note = SheetLabel(body, other ? "This book is not in English, or has no lines of text across the page: it gets no hints."
-                                            : "A short meaning above rare words of English books. The lines are further apart.",
+        auto* note = SheetLabel(body, other ? LangString_BOOK_HINTS_UNSUPPORTED : LangString_BOOK_HINTS_DESCRIPTION,
                                 Book_ItemFont());
         lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(note, width);
@@ -2056,7 +2059,8 @@ static void FontFamilyPage(lv_event_t* e){
     ChangeSheetListPage(s_font_pages,static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e))));
 }
 static const char* FontStyleLabel(const std::string& name){
-    return name=="Regular"?"Regular":name=="Bold"?"Bold":name=="Italic"?"Italic":name=="Bold Italic"?"Bold Italic":name.c_str();
+    return name=="Regular"?LangString_BOOK_FONT_STYLE_REGULAR:name=="Bold"?LangString_BOOK_FONT_STYLE_BOLD:
+        name=="Italic"?LangString_BOOK_FONT_STYLE_ITALIC:name=="Bold Italic"?LangString_BOOK_FONT_STYLE_BOLD_ITALIC:name.c_str();
 }
 struct AtelierFontCards {
     std::vector<std::string> files, styles;  // one per card in the order of the cards; the styles of the font in use
@@ -2103,7 +2107,7 @@ static void FillFontStyles(const std::vector<int>* family,int current){
         const int index = family->front();
         const auto name = MlFontName(settings.font_entries[index].file).second;
         lv_obj_set_style_border_width(styles,0,0);
-        auto* key = SheetLabel(styles,"Style",emphasis);
+        auto* key = SheetLabel(styles,LangString_BOOK_STYLE,emphasis);
         lv_obj_align(key,LV_ALIGN_LEFT_MID,0,0);
         auto* value = SheetLabel(styles,FontStyleLabel(name),font);
         lv_obj_set_size(value,width*2/3,font->line_height);
@@ -2165,7 +2169,7 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
     const int rows = std::clamp((list_h + gap) / (row_h + gap), 1, landscape ? 2 : 3);
     const int card_h = std::max(row_h, (list_h + gap) / rows - gap);
     auto* section=SheetBox(body,width,pager_h);
-    auto* get=SheetButton(section,"Get fonts",UiSx(120),pager_h,[](lv_event_t* e){
+    auto* get=SheetButton(section,LangString_BOOK_GET_FONTS,UiSx(120),pager_h,[](lv_event_t* e){
         lv_event_stop_bubbling(e);
         if(!Book_State().reader.opening.load())OpenReadingFontStore();
     },0,false);
@@ -2174,7 +2178,7 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
     lv_obj_center(lv_obj_get_child(get,0));
     lv_obj_align(get,batch_count>1?LV_ALIGN_LEFT_MID:LV_ALIGN_RIGHT_MID,0,0);
     if(batch_count<=1){
-        auto* heading=SheetLabel(section,"Typeface",UiFont(UiFontRole::CaptionEmphasis));
+        auto* heading=SheetLabel(section,LangString_BOOK_TYPEFACE,UiFont(UiFontRole::CaptionEmphasis));
         lv_obj_align(heading,LV_ALIGN_LEFT_MID,0,0);
     }else{
         // Get fonts          [  <  ]  2 / 3  [  >  ]
@@ -2258,8 +2262,8 @@ static void BuildAtelierFontFamilies(lv_obj_t* body){
         lv_obj_set_pos(right,width-half,0);
         lv_obj_update_layout(both);
     }
-    AtelierSlider(left,"Size",kAdjustFont,size,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX,vector);
-    AtelierSlider(right,"Weight",static_cast<int>(BookTextOption::Weight),TextValue(BookTextOption::Weight),0,
+    AtelierSlider(left,LangString_BOOK_SIZE,kAdjustFont,size,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX,vector);
+    AtelierSlider(right,LangString_BOOK_WEIGHT,static_cast<int>(BookTextOption::Weight),TextValue(BookTextOption::Weight),0,
                   kReaderWeightMax);
 }
 #endif
@@ -2396,7 +2400,7 @@ static void BuildSheetFonts(lv_obj_t* body) {
         const int size = vector       ? BookReaderPrefsFontSize()
                          : index >= 0 ? st.settings.font_entries[index].size_px
                                       : BookFont()->line_height;
-        AtelierSlider(body,"Size",kAdjustFont,size,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX,vector);
+        AtelierSlider(body,LangString_BOOK_SIZE,kAdjustFont,size,BOARD_READER_FONT_MIN,BOARD_READER_FONT_MAX,vector);
     }
 }
 
@@ -2921,7 +2925,7 @@ static void BuildSheetBookmarks(lv_obj_t* body) {
     const int action_h=std::max<int>(UiSy(42),Book_ItemFont()->line_height+8);
     const bool marked=session.CurrentPageBookmarkId()!=0;
     // Primary action: black pill to add, outlined pill to remove; ribbon icon before the words.
-    auto* add=SheetButton(body,marked?"Remove bookmark":"Bookmark this page",width,action_h,BookmarkActionEvent,kBookmarkAdd,!marked,action_h/2);
+    auto* add=SheetButton(body,marked?LangString_BOOK_REMOVE_BOOKMARK:LangString_BOOK_BOOKMARK_THIS_PAGE,width,action_h,BookmarkActionEvent,kBookmarkAdd,!marked,action_h/2);
     lv_obj_set_style_border_width(add,marked?1:0,0);
     lv_obj_set_style_border_color(add,AtelierEdge(),0);
     {
@@ -2954,8 +2958,8 @@ static void BuildSheetBookmarks(lv_obj_t* body) {
         auto* mark=SheetVectorIcon(content,SheetGlyph::Bookmark,UiSx(16),UiColorForeground());
         lv_obj_align(mark,LV_ALIGN_LEFT_MID,0,0);
         char title[48];
-        if(entry.page>0)std::snprintf(title,sizeof(title),"Chapter %u, page %u",unsigned(entry.start.chapter+1),unsigned(entry.page+1));
-        else std::snprintf(title,sizeof(title),"Chapter %u",unsigned(entry.start.chapter+1));
+        if(entry.page>0)std::snprintf(title,sizeof(title),LangString_BOOK_CHAPTER_PAGE_FMT,unsigned(entry.start.chapter+1),unsigned(entry.page+1));
+        else std::snprintf(title,sizeof(title),LangString_BOOK_CHAPTER_NUMBER_FMT,unsigned(entry.start.chapter+1));
         auto* heading=SheetLabel(content,title,UiFont(UiFontRole::CaptionEmphasis));
         lv_obj_set_pos(heading,left,UiSy(2));
         auto* label=SheetLabel(content,entry.excerpt.c_str(),caption);

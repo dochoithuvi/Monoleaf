@@ -140,7 +140,12 @@ int main(int, char** argv) {
 with tempfile.TemporaryDirectory() as name:
     temp = Path(name)
     (temp / "lookup.cc").write_text("#include <algorithm>\n" + LOOKUP, encoding="utf-8")
-    subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-class-memaccess", "-pthread",
+    (temp / "empty.cc").write_text("", encoding="utf-8")
+    warning = "-Wno-class-memaccess"
+    supported = subprocess.run(["g++", "-Werror", warning, "-c", str(temp / "empty.cc"), "-o", str(temp / "empty.o")],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    warning_flags = [warning] if supported else []
+    subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", *warning_flags, "-pthread",
                     "-fsanitize=address,undefined", "-I", str(MAIN / "ui/common/drawing/font"), str(temp / "lookup.cc"),
                     "-o", str(temp / "lookup")], check=True)
     subprocess.run([str(temp / "lookup"), str(MAIN / "assets/fonts/font.fontpack")], check=True)

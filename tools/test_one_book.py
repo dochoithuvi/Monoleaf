@@ -14,7 +14,7 @@ header = (root / "business/reader/book_home_snapshot.h").read_text()
 # The older styles keep their stored values: 0 Minimal, 1 Classic. Firmware before One book reads 2 as Minimal (== 1).
 assert "enum class HomeStyle : int { Minimal = 0, Classic = 1, OneBook = 2 };" in header
 assert "saved==1?HomeStyle::Classic:saved==2?HomeStyle::OneBook:HomeStyle::Minimal" in snap
-assert 'kHomeStyles[]={"Minimal","Classic","One book"};' in settings
+assert 'kHomeStyles[]={&LangString_SETTINGS_HOME_MINIMAL,&LangString_SETTINGS_HOME_CLASSIC,&LangString_SETTINGS_HOME_ONE_BOOK};' in settings
 # A new style asks for its cover again, and only after the setting was saved.
 assert "if(arg)HomeMinimal_OnStyleChanged();" in settings
 # Each style has its own builder; the two older ones are reached exactly as before.
@@ -40,7 +40,8 @@ clock = home[home.index("static void RefreshClock() {"):home.index("static void 
 assert "if(std::strcmp(lv_label_get_text(s.clock),text)!=0)lv_label_set_text(s.clock,text);" in clock
 assert "RefreshClock();" in home[home.index("static void OnTimer("):home.index("static constexpr int kKeyCenter")]
 one = home[home.index("static void BuildOneBook("):home.index("static void BuildAtelier(")]
-assert "s.key_labels[i]=MlLabel(word,kActionNames[KeyAction(i)],MlText::Body);" in one
+assert "s.key_labels[i]=MlLabel(word,*kKeyCaptions[KeyAction(i)],MlText::Body);" in one
+assert "lv_label_set_text(s.key_labels[i],*kKeyCaptions[KeyAction(i)]);" in home
 assert "lv_obj_add_event_cb(word,OnHomeKeyClick," in one
 assert one.index("OnHomeKeyClick") < one.index("if(s.path.empty())return;"), "the words also show without a book"
 assert "RefreshClock" not in home[home.index("static void BuildAtelier("):]
@@ -51,7 +52,7 @@ assert one.index("s.streak=MlRow(root,4);") < one.index("if(s.path.empty())retur
 assert "AddNotice(root,0,DetailY(0),kPanelW-kMargin-kPercentW,kNoticeH," in one
 # Audio is the fourth word of the line, spaced like the others, and the Audio page draws the same line.
 assert "MonoleafLibrary_OneBookWords(root, s.filter," in grid and "lv_obj_set_pos(search, kMargin, kPagerY);" in grid
-assert 'names[kWords] = {"Books", "Authors", "Collections", "Audio"}' in library
+assert 'names[kWords] = {&LangString_LIBRARY_BOOKS, &LangString_LIBRARY_AUTHORS, &LangString_LIBRARY_COLLECTIONS, &LangString_LIBRARY_AUDIO}' in library
 audio = (root / "ui/home/monoleaf_audiobooks.cc").read_text()
 listing = audio[audio.index("void BuildOneBookList("):audio.index("bool OnListKey(")]
 for action in ("MonoleafLibrary_OneBookWords(root,3,", "MonoleafLibrary_OpenList(", "OpenBooks", "Rescan", "TurnList", "MlTab::Transfer"):

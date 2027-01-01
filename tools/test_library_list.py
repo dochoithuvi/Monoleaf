@@ -18,11 +18,12 @@ def cut(start, end):
 
 # The setting: Covers unless List was chosen, one place in Settings, read when the Library is made.
 assert "GetInt(kLibraryListKey, 0)" in prefs
-display = settings[settings.index("static constexpr const char* kHomeStyles[]="):settings.index("static void DisplayRows(")]
-assert display.index('"Classic","One book"') < display.index('"Home layout"') < display.index('"Library view"')
+display = settings[settings.index("kHomeStyles[]="):settings.index("static void DisplayRows(")]
+styles = "&LangString_SETTINGS_HOME_MINIMAL,&LangString_SETTINGS_HOME_CLASSIC,&LangString_SETTINGS_HOME_ONE_BOOK"
+assert display.index(styles) < display.index("LangString_SETTINGS_HOME_LAYOUT") < display.index("LangString_SETTINGS_LIBRARY_VIEW")
 assert "case kHomePage: BuildHomePage(page); break;" in settings  # Settings > Home & library
-assert 'DisplayChoice(views,"Covers",!MonoleafLibraryList(),SelectLibraryView,0);' in display
-assert 'DisplayChoice(views,"List",MonoleafLibraryList(),SelectLibraryView,1);' in display
+assert 'DisplayChoice(views,LangString_SETTINGS_LIBRARY_COVERS,!MonoleafLibraryList(),SelectLibraryView,0);' in display
+assert 'DisplayChoice(views,LangString_SETTINGS_LIBRARY_LIST,MonoleafLibraryList(),SelectLibraryView,1);' in display
 assert library.count("MonoleafLibraryList()") == 2
 assert "MonoleafLibraryList()" in cut("void MonoleafLibrary_GetReady() {", "return;"), "no cover is prepared for the list"
 
@@ -84,6 +85,10 @@ static MlText MlFont(MlText t) { return t; }
 static int lv_font_get_line_height(MlText t) { return t == MlText::Title ? 44 : t == MlText::Meta ? 32 : 38; }
 static lv_obj_t* MlBox(lv_obj_t*, bool) { return New(); }
 static lv_obj_t* MlLabel(lv_obj_t*, const char* t, MlText, int w = 0, int = 0) { auto* o = New(t); o->w = w; return o; }
+static constexpr auto LangString_LIBRARY_NEW = "New";
+static constexpr auto LangString_LIBRARY_DONE = "Done";
+static constexpr auto LangString_LIBRARY_SD_NOT_READY = "SD card not ready";
+static constexpr auto LangString_COMMON_BUSY_RETRY = "Device busy";
 static std::string toast;
 static void ScreenShowToast(const char* t) { toast = t; }
 
