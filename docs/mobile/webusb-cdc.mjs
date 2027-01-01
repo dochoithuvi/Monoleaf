@@ -43,11 +43,20 @@ export class EspUsbCdcPort {
       await this.setSignals({dataTerminalReady:false,requestToSend:false});
       const g=++this.generation,device=this.device;
       let cancelled=false;
+      // The reader drops a byte that is not fetched within about 50 ms. With a receive buffer asked for,
+      // transfers wait ahead for a whole packet, so a busy page does not lose any. Each is still one USB
+      // packet: a larger transfer would only end at a short one, which need not come.
+      const ahead=Math.min(128,Math.max(1,Math.floor((options.bufferSize||0)/input.packetSize))),waiting=[];
+      if(ahead>1)this.log("CDC transfers waiting ahead: "+ahead);
       this.readable=new ReadableStream({
         pull:async controller=>{
           try{
             while(!cancelled&&g===this.generation&&device.opened){
-              const r=await device.transferIn(input.endpointNumber,input.packetSize);
+              while(waiting.length<ahead){
+                const t=device.transferIn(input.endpointNumber,input.packetSize);
+                t.catch(()=>{});waiting.push(t); // a failure is reported in its turn
+              }
+              const r=await waiting.shift();
               if(cancelled||g!==this.generation)return;
               if(r.status!=="ok")throw Error("USB IN: "+r.status);
               if(r.data?.byteLength){

@@ -40,7 +40,7 @@ for name in ('docs/index.html','docs/mobile/index.html'):
     page=(ROOT/name).read_text()
     assert '<strong id="latestInfo">' in page
     assert '<select id="releases" class="latest-release"' in page
-    assert 'mobile.mjs?v=2.7.2' in page
+    assert 'mobile.mjs?v=2.7.3' in page
     assert '<p id="need"' in page and '<p id="help"' in page and 'id="macAllow" hidden' in page
 print('PASS latest version and five-release picker on desktop and mobile')
 

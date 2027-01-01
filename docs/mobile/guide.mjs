@@ -21,6 +21,8 @@ export function problem(error,{mac=false,manualBoot=false}={}){
     return "No reader was chosen. If the list was empty: turn the reader on and close USB Transfer, "+
       (mac?"choose Allow if macOS asks about the accessory, unplug and plug in again, ":"unplug and plug in again, ")+
       "then try another USB-C data cable or another port of the computer, without a hub. Still empty? "+BOOT;
+  if(/flash read stopped|backup md5 mismatch/i.test(text))
+    return "The reader answered, but data was lost on the way to this computer, also after several tries. Keep this tab in front and the computer awake until the backup is done. Plug the cable into the computer itself, without a hub or dock, and try another port, another USB-C data cable or another computer. Chrome on an Android phone works too. If it still fails, press Copy log and send us the text.";
   if(/partition table mismatch/i.test(text))
     return "This reader has another layout, as it can have with other firmware. Choose Full install in step 2, tick the confirmation and press Install again. Settings, Wi-Fi passwords and reading progress stored in the reader can be erased; the microSD card is not touched.";
   if(name==="InvalidStateError"||/failed to open|already open|access denied|unable to claim/i.test(text))

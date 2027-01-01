@@ -17,5 +17,10 @@ assert.match(problem(err("NetworkError","The device has been lost.")),/did not a
 assert.match(problem(err("Error","Failed to connect with the device"),{manualBoot:true}),/Leave BOOT mode/);
 assert.match(problem(err("Error","Partition table mismatch. No data written; full installation is not selected automatically.")),/Choose Full install/);
 assert.match(problem(err("Error","Wrong chip: ESP32-S31 required. No data written.")),/not a Metalio/);
+// Data lost during a backup is not a reader that does not answer: no BOOT button for it.
+for(const text of ["Flash read stopped at 37% (0x5f0000): Invalid SLIP escape (0xdb, 0x0)","Flash read stopped at 37% (0x5f0000): Invalid head of packet (0x12)","Flash read stopped while checking: No serial data received.","Backup MD5 mismatch. No file downloaded."]){
+  assert.match(problem(err("Error",text)),/lost on the way.*without a hub.*Copy log/);assert.doesNotMatch(problem(err("Error",text)),/BOOT/);
+}
+assert.match(problem(err("Error","Invalid head of packet (0x12): Possible serial noise or corruption.")),/BOOT button/);
 assert.equal(problem(err("Error","Something new")),"");
 console.log("PASS what the installer says before it can start, and when it cannot");

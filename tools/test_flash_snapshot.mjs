@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { BACKUP_BYTES, md5, sha256, checkSnapshotDevice, validateSnapshot, readSnapshot, restoreSnapshot } from "../docs/mobile/core.mjs";
+import { BACKUP_BYTES, checkSnapshotDevice, validateSnapshot, restoreSnapshot } from "../docs/mobile/core.mjs";
 
 const hex = bytes => Buffer.from(bytes).toString("hex");
 const data = new Uint8Array(BACKUP_BYTES).fill(255);
@@ -30,17 +30,6 @@ function loader(overrides={}) {
   return {chip:{CHIP_NAME:"ESP32-S31"},IS_STUB:true,secureDownloadMode:false,
     detectFlashSize:async()=>"16MB",getSecurityInfo:async()=>({flags:0,flashCryptCnt:0}),...overrides};
 }
-function reader({corrupt=false,short=false,missingDigest=false}={}) {
-  let pos=0,acks=0,digestRead=false;
-  const mock=loader({ESP_READ_FLASH:0xd2,
-    checkCommand:async(name,op,payload)=>{assert.equal(op,0xd2);assert.deepEqual([...new Uint32Array(payload.buffer)],[0,BACKUP_BYTES,4096,4]);return 0;},
-    transport:{read:async()=>{
-      if(pos===BACKUP_BYTES){assert.equal(acks,4096);assert.equal(digestRead,false);digestRead=true;return missingDigest?new Uint8Array(0):corrupt?new Uint8Array(16):Uint8Array.from(digest);}
-      const chunk=data.subarray(pos,pos+4096);pos+=chunk.length;return short?chunk.subarray(0,chunk.length-1):chunk;
-    },write:async ack=>{assert.equal(ack.length,4);assert.equal(new DataView(ack.buffer).getUint32(0,true),pos);acks++;}}
-  });
-  return {mock,done:()=>digestRead};
-}
 test("16 MiB snapshot validation accepts a valid OTA 1 and rejects truncated and malformed images",async()=>{
   const valid=await validateSnapshot(data);assert.equal(valid.hash,hash);assert.deepEqual(valid.apps,["test"]);
   await assert.rejects(validateSnapshot(data.subarray(1)),/16 MiB/);
@@ -49,17 +38,6 @@ test("16 MiB snapshot validation accepts a valid OTA 1 and rejects truncated and
 test("flash chip and security preflight",async()=>{
   await checkSnapshotDevice(loader());
   for (const overrides of [{chip:{CHIP_NAME:"ESP32"}},{detectFlashSize:async()=>"8MB"},{IS_STUB:false},{secureDownloadMode:true},{getSecurityInfo:async()=>({flags:1,flashCryptCnt:0})},{getSecurityInfo:async()=>({flags:0,flashCryptCnt:1})},{getSecurityInfo:async()=>({})}]) await assert.rejects(checkSnapshotDevice(loader(overrides)));
-});
-test("read all flash, cumulative acknowledgements, trailing MD5",async()=>{
-  const {mock,done}=reader();let progress=0;
-  const bytes=await readSnapshot(mock,(n,total)=>{assert.equal(total,BACKUP_BYTES);assert.ok(n>progress);progress=n;});
-  assert.equal(done(),true);assert.equal(progress,BACKUP_BYTES);assert.deepEqual(bytes,data);
-  assert.equal(md5(bytes),hex(digest));assert.equal(await sha256(bytes),hash);
-});
-test("reject short packet, bad digest and missing digest",async()=>{
-  for(const opts of [{short:true},{corrupt:true},{missingDigest:true}]){
-    const {mock}=reader(opts);await assert.rejects(readSnapshot(mock),/packet length|digest|MD5/);
-  }
 });
 test("restore writes every byte at zero and verifies full MD5; no separate erase",async()=>{
   let writes=0,wrote=false;

@@ -1,5 +1,6 @@
 import { ESPLoader,Transport } from "../vendor/esptool-js-0.7.1.bundle.js";
-import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BACKUP_BYTES,checkSnapshotDevice,validateSnapshot,readSnapshot,restoreSnapshot } from "./core.mjs?v=2.5.0";
+import { releaseCatalog,sha256,verifyFull,makePlan,checkDevice,writeVerified,BACKUP_BYTES,checkSnapshotDevice,validateSnapshot,restoreSnapshot } from "./core.mjs?v=2.7.3";
+import { readSnapshot,RECEIVE_BUFFER } from "./flash-read.mjs?v=2.7.3";
 import { FALLBACK } from "./catalog.mjs?v=2.6.0";
 // esptool-js 0.7.1's hard reset only releases RTS and never asserts it, so the
 // ESP32-S31 (USB Serial/JTAG) stays in the bootloader. Do the full sequence:
@@ -16,8 +17,8 @@ async function restartReader(loader){
   })();
   await Promise.race([pulse,pause(5000).then(()=>{throw Error("Reset signal timed out");})]);
 }
-import { problem,missing,READER_USB } from "./guide.mjs?v=2.7.0";
-import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.3";
+import { problem,missing,READER_USB } from "./guide.mjs?v=2.7.3";
+import { EspUsbCdcPort } from "./webusb-cdc.mjs?v=2.7.3";
 import { report } from "./analytics.mjs?v=4";
 // One version number from Monoleaf 1.1.0: tag vX.Y.Z (1.1.0 alone is tagged
 // v1.1.0-atelier-test so 1.0.x devices can update). Legacy test builds
@@ -29,7 +30,7 @@ const displayTag=tag=>{
   const m=/^v(\d+\.\d+\.\d+)(?:-atelier-test)?$/.exec(tag);
   return m?m[1]:tag;
 };
-const VERSION="2.7.2";
+const VERSION="2.7.3";
 const $=s=>document.querySelector(s);
 let firmware=null,snapshot=null,backupUrl=null,busy=false,catalog=FALLBACK.slice(),catalogLoading=false;
 const native=window.isSecureContext && typeof navigator.serial?.requestPort==="function";
@@ -264,6 +265,8 @@ async function scan(kind){
 $("#serialScan").onclick=()=>scan("serial");
 $("#usbScan").onclick=()=>scan("usb");
 document.querySelectorAll("input[name=transport]").forEach(el=>el.onchange=()=>{compat();refresh();});
+// Closing waits for a write that never ends when the reader is gone; do not wait with it.
+const closing=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error("The port does not close")),5000))]);
 async function run(action){
   const probe=action==="probe", backup=action==="backup", restore=action==="restore";
   const snapshotMode=backup||restore;
@@ -289,18 +292,25 @@ async function run(action){
     const useUsb=channel()==="webusb";
     log("monoleaf. Installer "+VERSION+" | "+navigator.userAgent);
     log("Transport: "+channel()+"; manual BOOT: "+$("#manualBoot").checked);
-    let port;
+    let port,device;
     if(useUsb){
-      const device=await navigator.usb.requestDevice({filters:[{vendorId:READER_USB,productId:0x1001}]});
+      device=await navigator.usb.requestDevice({filters:[{vendorId:READER_USB,productId:0x1001}]});
       usbPort=new EspUsbCdcPort(device,log);port=usbPort;
     }else port=await navigator.serial.requestPort({filters:[{usbVendorId:READER_USB}]}); // else a Mac lists Bluetooth ports too
     const info=port.getInfo();log("VID="+hex(info.usbVendorId)+" PID="+hex(info.usbProductId));
     if(navigator.wakeLock)try{wake=await navigator.wakeLock.request("screen");}catch(e){log("Could not acquire wake lock; keep the screen awake.");}
     const terminal={clean(){},writeLine:log,write:s=>log(s)};
-    transport=new Transport(port,false);
-    loader=new ESPLoader({transport,baudrate:115200,romBaudrate:115200,terminal});
+    const connect=async()=>{
+      transport=new Transport(port,false);
+      // The library notes read errors of the port only for itself; they tell why a read failed.
+      const trace=transport.trace.bind(transport);
+      transport.trace=s=>{if(/serial port error/i.test(s))log(s);trace(s);};
+      // Room for a whole packet while the page is busy. Only for a backup: nothing else reads much.
+      loader=new ESPLoader({transport,baudrate:115200,romBaudrate:115200,terminal,...(backup?{serialOptions:{bufferSize:RECEIVE_BUFFER}}:{})});
+      const desc=await loader.main($("#manualBoot").checked?"no_reset":"default_reset");log("Chip: "+desc);
+    };
     opStatus("Identifying chip…");
-    const desc=await loader.main($("#manualBoot").checked?"no_reset":"default_reset");log("Chip: "+desc);
+    await connect();
     if(loader.chip?.CHIP_NAME!=="ESP32-S31")throw Error("Wrong chip. No flash written.");
     if(probe){
       const flash=await loader.detectFlashSize();
@@ -313,10 +323,23 @@ async function run(action){
       opStatus("Checking flash and security settings…");
       await checkSnapshotDevice(loader);
       opStatus("Reading full flash… Keep connected.");
-      let last=-1;
-      const data=await readSnapshot(loader,(done,total)=>{
-        const percent=Math.min(99,Math.floor(done/total*100));
-        if(percent!==last){last=percent;progress.value=percent;opStatus("Reading flash · "+percent+"%");}
+      let last="";
+      const data=await readSnapshot(loader,{
+        onProgress:(done,total,repeats)=>{
+          const percent=Math.min(99,Math.floor(done/total*100));
+          const text="Reading flash · "+percent+"%"+(repeats?" · damaged parts read again: "+repeats:"");
+          if(text!==last){last=text;progress.value=percent;opStatus(text);}
+        },
+        onVerify:()=>opStatus("Checking the whole backup… Keep connected."),
+        log:s=>log(s+(document.hidden?" (tab in the background)":"")),
+        // The same port, chosen before; a port that hangs on closing ends the backup.
+        reconnect:async()=>{
+          await closing(useUsb?usbPort.close():transport.disconnect());
+          if(useUsb){usbPort=new EspUsbCdcPort(device,log);port=usbPort;}
+          await connect();
+          await checkSnapshotDevice(loader);
+          return loader;
+        }
       });
       opStatus("Calculating SHA-256…");
       const hash=await sha256(data);
@@ -377,7 +400,7 @@ async function run(action){
   }finally{
     // Transport.disconnect waits indefinitely for locked writers on failed writes.
     // For WebUSB close the device directly to cancel outstanding transfers.
-    try{if(usbPort)await usbPort.close();else if(transport)await transport.disconnect();}catch(e){log("Disconnect: "+e.message);}
+    try{if(usbPort)await closing(usbPort.close());else if(transport)await closing(transport.disconnect());}catch(e){log("Disconnect: "+e.message);}
     try{if(wake)await wake.release();}catch(_){}
     // Nothing was written and nothing was chosen anew: another try does not need the confirmation again.
     if(!probe&&(snapshotMode||wrote||verified)){$("#confirm").checked=false;$("#cleanConfirm").checked=false;}

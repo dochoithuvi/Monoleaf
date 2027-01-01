@@ -32,4 +32,19 @@ const bad=device();bad.claimInterface=async n=>{if(n===1)throw Error("claim refu
 await assert.rejects(new EspUsbCdcPort(bad).open(),/claim refused/);assert.equal(bad.opened,false);
 const short=device();short.transferOut=async()=>({status:"ok",bytesWritten:0});const q=new EspUsbCdcPort(short);await q.open();
 const w=q.writable.getWriter();await assert.rejects(w.write(Uint8Array.of(1)),/short write/);w.releaseLock();await q.close();
+// Transfers waiting ahead, only when a receive buffer is asked for: in order, never more than asked, failures in turn.
+{
+  const a=device();let asked=0,given=0,most=0;const open=[];
+  a.transferIn=async(ep,n)=>{assert.equal(n,64);asked++;most=Math.max(most,asked-given);return new Promise((yes,no)=>open.push({yes,no}));};
+  const give=b=>{given++;open.shift().yes({status:"ok",data:new DataView(b.buffer)});};
+  const r=new EspUsbCdcPort(a);await r.open({bufferSize:65536});
+  const rd=r.readable.getReader();let next=rd.read();await 0;await 0;assert.equal(asked,128);
+  for(let i=0;i<100;i++)give(Uint8Array.of(i)); // arrives while the page is busy
+  for(let i=0;i<100;i++){assert.deepEqual((await next).value,Uint8Array.of(i));next=rd.read();}
+  await new Promise(y=>setTimeout(y,5));assert.equal(asked,given+128);assert.ok(most<=128);
+  open.shift().no(Error("gone"));for(const o of open.splice(0))o.no(Error("gone too")); // must not end the process as unhandled
+  await assert.rejects(next,/gone$/);rd.releaseLock();await r.close();
+  const one=device();let n1=0;one.transferIn=()=>{n1++;return new Promise(()=>{});};
+  const o=new EspUsbCdcPort(one);await o.open({baudRate:115200});o.readable.getReader().read();await new Promise(y=>setTimeout(y,5));assert.equal(n1,1,"as before without it");
+}
 console.log("PASS: WebUSB CDC VID/PID, interfaces 0/1, bulk endpoints, DTR/RTS, line coding, I/O and failure cleanup.");
