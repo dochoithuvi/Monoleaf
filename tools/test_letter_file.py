@@ -37,6 +37,8 @@ assert "TtfRuntimeKeepLetters(font);" in body(screens, "struct SpareFontWork {")
 for start in ("bool StartBookFontReload() {", "void ReleaseSpareBookFonts() {", "static void CloseFonts(void (*close)(TtfRuntime*)) {"):
     assert "StopFontsAhead();" in body(screens, start)
 assert "if (!shown || !idle) {\n        StopFontsAhead();" in body(screens, "void PollSpareBookFonts(bool shown, bool idle) {")
+poll = body(screens, "void PollSpareBookFonts(bool shown, bool idle) {")
+assert poll.rindex("StopFontsAhead();  // the list was scrolled") < poll.index("s_spare_fonts.Want(") < poll.index("s_ahead.swap(ahead)")
 assert "s_font_tasks.load() != 0" in body(screens, "bool SpareBookFontsBusy() {")
 ahead = body(screens, "static void DrawFontsAhead() {")
 assert ahead.index("letter_file::Exists(") < ahead.index("work.open(key)") < ahead.index("stop.get()") < ahead.index("work.close(font)")

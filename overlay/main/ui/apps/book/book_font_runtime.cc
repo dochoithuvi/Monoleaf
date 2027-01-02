@@ -197,7 +197,7 @@ static std::vector<uint32_t> LettersOfNextPage() {
 // Letters are written while nobody waits for the card. What cannot be written now waits for the next time.
 static void WriteLetters() {
     picture_first::WaitSeen();
-    letter_file::WriteKept([] { 
+    letter_file::WriteKept([] {
         return s_spare_fonts.Busy() || SdAccessIsQuiescing() || picture_first::Showing() || Book_State().reader.opening.load();
     });
 }
@@ -457,6 +457,7 @@ void PollSpareBookFonts(bool shown, bool idle) {
         shown_scroll = scroll;
         shown_revision = revision;
     }
+    StopFontsAhead();  // the list was scrolled: what was drawn for the card belongs to the choices before
     bool open = false;
     try {
         std::vector<font_pool::Key> keys, ahead;
