@@ -354,7 +354,7 @@
 {LangStringId::SETTINGS_ABOUT_PSRAM, "PSRAM"},
 {LangStringId::SETTINGS_ABOUT_NONE, "Geen"},
 {LangStringId::OTA_CHECK_FAILED, "Controle mislukt. Controleer het netwerk en probeer opnieuw."},
-{LangStringId::OTA_ALREADY_LATEST, "Firmware is bijgewerkt"},
+{LangStringId::OTA_ALREADY_LATEST, "Firmware is actueel"},
 {LangStringId::OTA_TITLE, "Systeemupgrade"},
 {LangStringId::OTA_CUR_VER_FMT, "Huidig: %s"},
 {LangStringId::OTA_NEW_VER_FMT, "Nieuw: %s"},
