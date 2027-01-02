@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "清晰的界面文字"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "图片色调平滑"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "电量百分比"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "装饰图案"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "“清晰的界面文字”让菜单文字更平滑。“图片色调平滑”保留深色图片的细节。"},
 {LangStringId::SETTINGS_SAVING_RETRY, "正在保存，请重试。"},
 {LangStringId::SETTINGS_HOME_SAVED, "主页布局已保存"},

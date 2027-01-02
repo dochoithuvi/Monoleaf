@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "メニュー文字を鮮明に"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "画像の階調を滑らかに"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "電池残量の数字表示"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "装飾画像"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "「メニュー文字を鮮明に」はメニューの文字を滑らかにします。「画像の階調を滑らかに」は暗い画像の細部を残します。"},
 {LangStringId::SETTINGS_SAVING_RETRY, "保存中です。再試行してください。"},
 {LangStringId::SETTINGS_HOME_SAVED, "ホームの表示を保存しました"},

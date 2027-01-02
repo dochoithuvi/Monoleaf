@@ -7,8 +7,10 @@
 #include "assets/lang_plural.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <new>
+#include "infra/storage/settings.h"
 #include "infra/image/raster_image.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "business/reader/monoleaf_epub_import.h"
@@ -38,8 +40,28 @@ lv_coord_t MlD(int value) {
     return static_cast<lv_coord_t>((value * LV_HOR_RES + 180) / 360);
 }
 
+static std::atomic<int> s_decorative_art_hidden{-1};
+
+bool UiDecorativeArtHidden() {
+    int hidden = s_decorative_art_hidden.load(std::memory_order_relaxed);
+    if (hidden < 0) {
+        Settings settings("display");
+        hidden = settings.GetBool("art_enabled", true) ? 0 : 1;
+        s_decorative_art_hidden.store(hidden, std::memory_order_relaxed);
+    }
+    return hidden != 0;
+}
+
+bool UiSetDecorativeArtHidden(bool hidden) {
+    Settings settings("display", true);
+    if (!settings.SetBool("art_enabled", !hidden) || !settings.Commit()) return false;
+    s_decorative_art_hidden.store(hidden ? 1 : 0, std::memory_order_relaxed);
+    return true;
+}
+
 // Shared native-pixel L8 artwork; no full-screen bitmap and no image assets in flash.
 void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
+    if (UiDecorativeArtHidden()) return;
     if (LV_HOR_RES >= LV_VER_RES || UiThemeIsDark()) return;
     static RasterImage art[2];
     auto& a = art[header ? 1 : 0];
@@ -87,6 +109,7 @@ void MlAtelierArt(lv_obj_t* parent, bool header, int y) {
 // Firmware introduction: one right-aligned, compact illustration, fully contained
 // within the 86 du banner. The header itself is intentionally undecorated.
 void MlAtelierFirmwareArt(lv_obj_t* parent) {
+    if (UiDecorativeArtHidden()) return;
     if (LV_HOR_RES >= LV_VER_RES || UiThemeIsDark()) return;
     static RasterImage art;
     constexpr int w = 300, h = 163; // Native 684px panel; 86 du = 163 px.
@@ -132,6 +155,7 @@ void MlAtelierFirmwareArt(lv_obj_t* parent) {
 // Explicit L8 sun rather than LVGL background gradient: monochrome UI blend
 // otherwise thresholds it to white. Source is prequantized to panel grays.
 void MlAtelierSun(lv_obj_t* parent,int x,int y) {
+    if (UiDecorativeArtHidden()) return;
     if(UiThemeIsDark())return;
     static RasterImage sun;
     constexpr int side=380;

@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Keskin menü yazısı"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Yumuşak resim tonları"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Pil yüzdesi"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Dekoratif resimler"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Keskin menü yazısı menülerdeki harfleri düzeltir. Yumuşak resim tonları koyu resimlerde ayrıntıyı korur."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Kaydediliyor. Yeniden deneyin."},
 {LangStringId::SETTINGS_HOME_SAVED, "Ana ekran düzeni kaydedildi"},

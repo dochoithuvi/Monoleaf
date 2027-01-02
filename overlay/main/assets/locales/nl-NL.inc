@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Scherpe menutekst"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Vloeiende beeldtinten"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Batterijpercentage"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Decoratieve beelden"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Scherpe menutekst maakt letters in menu's gladder. Vloeiende beeldtinten bewaart details in donkere foto's."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Opslaan. Probeer het opnieuw."},
 {LangStringId::SETTINGS_HOME_SAVED, "Indeling van Start opgeslagen"},

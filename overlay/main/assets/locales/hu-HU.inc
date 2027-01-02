@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Éles menüszöveg"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Lágy képtónusok"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Töltöttség százalékban"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Díszítő képek"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Az Éles menüszöveg simítja a menük betűit. A Lágy képtónusok megőrzi a sötét képek részleteit."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Mentés folyamatban. Próbálja újra."},
 {LangStringId::SETTINGS_HOME_SAVED, "Kezdőlap kinézete mentve"},

@@ -1067,6 +1067,7 @@ extern const char* LangString_SETTINGS_TEXT_EDGES_HINT;
 extern const char* LangString_SETTINGS_SHARP_UI;
 extern const char* LangString_SETTINGS_SMOOTH_IMAGES;
 extern const char* LangString_SETTINGS_BATTERY_PERCENT;
+extern const char* LangString_SETTINGS_DECORATIVE_ART;
 extern const char* LangString_SETTINGS_DISPLAY_HINT;
 extern const char* LangString_SETTINGS_SAVING_RETRY;
 extern const char* LangString_SETTINGS_HOME_SAVED;

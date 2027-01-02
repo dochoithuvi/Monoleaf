@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Ostrý text nabídek"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Jemné tóny obrázků"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Baterie v procentech"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Ozdobné obrázky"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Ostrý text nabídek vyhlazuje písmena v nabídkách. Jemné tóny zachovají detaily tmavých obrázků."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Ukládám. Zkuste to znovu."},
 {LangStringId::SETTINGS_HOME_SAVED, "Vzhled Domů uložen"},

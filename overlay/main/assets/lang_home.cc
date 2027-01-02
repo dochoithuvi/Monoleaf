@@ -1832,6 +1832,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(SETTINGS_SHARP_UI, "清晰界面文字", "Sharp UI text") \
     X(SETTINGS_SMOOTH_IMAGES, "平滑图片色调", "Smooth image tones") \
     X(SETTINGS_BATTERY_PERCENT, "电池百分比", "Battery percentage") \
+    X(SETTINGS_DECORATIVE_ART, "装饰图案", "Decorative artwork") \
     X(SETTINGS_DISPLAY_HINT, "清晰界面文字会平滑菜单字体。平滑图片色调保留深色图片细节。", "Sharp UI text smooths the letters of the menus. Smooth image tones keeps the detail of dark pictures.") \
     X(SETTINGS_SAVING_RETRY, "正在保存，请重试。", "Saving. Try again.") \
     X(SETTINGS_HOME_SAVED, "首页布局已保存", "Home layout saved") \

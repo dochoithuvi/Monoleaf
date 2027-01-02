@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Chữ menu rõ nét"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Ảnh chuyển màu mịn"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Phần trăm pin"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Hình trang trí"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Chữ menu rõ nét làm mịn chữ trong menu. Ảnh chuyển màu mịn giữ chi tiết của ảnh tối."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Đang lưu. Hãy thử lại."},
 {LangStringId::SETTINGS_HOME_SAVED, "Đã lưu kiểu Trang chủ"},

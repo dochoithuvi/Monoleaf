@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Skarp menytekst"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Myke bildetoner"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Batteriprosent"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Dekorative bilder"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Skarp menytekst jevner ut bokstavene i menyene. Myke bildetoner bevarer detaljer i mørke bilder."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Lagrer. Prøv igjen."},
 {LangStringId::SETTINGS_HOME_SAVED, "Hjemskjerm lagret"},

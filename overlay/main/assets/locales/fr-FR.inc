@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Texte net dans les menus"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Dégradés d’image lissés"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Pourcentage de batterie"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Images décoratives"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Le texte net lisse les lettres des menus. Les dégradés lissés préservent les détails des images sombres."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Enregistrement en cours. Réessayez."},
 {LangStringId::SETTINGS_HOME_SAVED, "Disposition de l’accueil enregistrée"},

@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Teks menu tajam"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Rona gambar lembut"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Persentase baterai"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Gambar hiasan"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Teks menu tajam merapikan huruf di menu. Rona gambar lembut menjaga detail gambar gelap."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Sedang menyimpan. Coba lagi."},
 {LangStringId::SETTINGS_HOME_SAVED, "Tata letak Beranda disimpan"},

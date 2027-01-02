@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Scharfer Menütext"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Sanfte Bildabstufungen"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Akkustand in Prozent"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Dekorative Bilder"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Scharfer Menütext glättet die Buchstaben in Menüs. Sanfte Bildabstufungen erhalten Details in dunklen Bildern."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Wird gespeichert. Erneut versuchen."},
 {LangStringId::SETTINGS_HOME_SAVED, "Layout der Startseite gespeichert"},

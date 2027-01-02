@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Чёткий текст меню"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Плавные тона картинок"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Заряд в процентах"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Декоративные рисунки"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "«Чёткий текст меню» сглаживает буквы в меню. «Плавные тона» сохраняют детали тёмных картинок."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Сохранение. Повторите."},
 {LangStringId::SETTINGS_HOME_SAVED, "Вид главной сохранён"},

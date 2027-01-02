@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Чіткий текст меню"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "М’які тони зображень"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Заряд у відсотках"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Декоративні малюнки"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Чіткий текст меню згладжує літери в меню. М’які тони зберігають деталі темних зображень."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Зберігаємо. Спробуйте ще раз."},
 {LangStringId::SETTINGS_HOME_SAVED, "Вигляд головної збережено"},

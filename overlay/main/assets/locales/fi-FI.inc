@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Terävä valikkoteksti"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Pehmeät kuvasävyt"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Akun prosentti"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Koristekuvat"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Terävä valikkoteksti tasoittaa valikoiden kirjaimet. Pehmeät kuvasävyt säilyttävät tummien kuvien yksityiskohdat."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Tallennetaan. Yritä uudelleen."},
 {LangStringId::SETTINGS_HOME_SAVED, "Kotinäyttö tallennettu"},

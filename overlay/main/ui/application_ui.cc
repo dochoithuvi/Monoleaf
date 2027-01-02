@@ -297,6 +297,7 @@ void UiLoadApplicationPreferences() {
     HomeScreen::LoadCardStyle();
     UiFontRestore();
     BookReaderPrefsEnsureLoaded();
+    UiDecorativeArtHidden();  // read here once: the power-off task draws the sleep screen and cannot read flash
     BookTapZonesEnsureLoaded();
     HapticIsEnabled();
     Wallpaper_HydrateFromNvsNow();

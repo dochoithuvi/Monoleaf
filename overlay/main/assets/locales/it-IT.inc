@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Testo nitido nei menu"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Toni uniformi nelle immagini"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Percentuale batteria"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Immagini decorative"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Il testo nitido smussa le lettere dei menu. I toni uniformi preservano i dettagli delle immagini scure."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Salvataggio in corso. Riprova."},
 {LangStringId::SETTINGS_HOME_SAVED, "Layout della schermata Home salvato"},

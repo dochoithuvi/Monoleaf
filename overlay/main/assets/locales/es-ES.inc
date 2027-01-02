@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Texto nítido en los menús"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Tonos de imagen suaves"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Porcentaje de batería"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Ilustraciones decorativas"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "El texto nítido suaviza las letras de los menús. Los tonos suaves conservan los detalles de las imágenes oscuras."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Guardando. Inténtalo de nuevo."},
 {LangStringId::SETTINGS_HOME_SAVED, "Diseño de Inicio guardado"},

@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Skarp menytext"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Mjuka bildtoner"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Batteriprocent"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Dekorativa bilder"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Skarp menytext jämnar ut menyernas bokstäver. Mjuka bildtoner bevarar detaljer i mörka bilder."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Sparar. Försök igen."},
 {LangStringId::SETTINGS_HOME_SAVED, "Hemskärmens layout sparad"},

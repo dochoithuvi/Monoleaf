@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Skarp menutekst"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Bløde billedtoner"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Batteriprocent"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Dekorative billeder"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Skarp menutekst udjævner bogstaverne i menuerne. Bløde billedtoner bevarer detaljer i mørke billeder."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Gemmer. Prøv igen."},
 {LangStringId::SETTINGS_HOME_SAVED, "Hjemmeskærm gemt"},

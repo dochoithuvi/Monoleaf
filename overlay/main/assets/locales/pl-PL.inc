@@ -132,6 +132,7 @@
 {LangStringId::SETTINGS_SHARP_UI, "Ostry tekst interfejsu"},
 {LangStringId::SETTINGS_SMOOTH_IMAGES, "Płynne tony obrazów"},
 {LangStringId::SETTINGS_BATTERY_PERCENT, "Procent baterii"},
+{LangStringId::SETTINGS_DECORATIVE_ART, "Ozdobne obrazy"},
 {LangStringId::SETTINGS_DISPLAY_HINT, "Ostry tekst interfejsu wygładza litery menu. Płynne tony obrazów zachowują szczegóły ciemnych zdjęć."},
 {LangStringId::SETTINGS_SAVING_RETRY, "Zapisywanie. Spróbuj ponownie."},
 {LangStringId::SETTINGS_HOME_SAVED, "Zapisano układ strony głównej"},
