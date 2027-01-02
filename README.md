@@ -41,6 +41,23 @@ The first start asks which Home you want. One tap opens it, and **Settings → H
 
 If you had already chosen a Home before 1.7.5, the page does not appear. Leaving it with Home or Back keeps Minimal.
 
+## Languages
+
+From version 1.9.5 the screens speak twenty-one languages:
+
+English · Bahasa Indonesia · Čeština · Dansk · Deutsch · Español · Français · Italiano · Magyar · Nederlands · Norsk bokmål · Polski · Português (Brasil) · Suomi · Svenska · Tiếng Việt · Türkçe · Русский · Українська · 简体中文 · 日本語
+
+A new reader asks for your language before anything else, and **Choose your Home** follows in it. After the update, a reader with English screens asks once. **Settings → System → Languages** changes it at any time.
+
+<p align="center">
+  <a href="docs/images/language-choice.webp"><img src="docs/images/language-choice.webp" alt="Three Monoleaf screens: the Choose your language page with 21 languages, and the Choose your Home page in Vietnamese and in Ukrainian" width="720"></a>
+</p>
+
+<p align="center"><em>Drawn on a computer, not photographed.</em></p>
+
+- The audiobook player, OPDS catalogs, Get fonts, Bluetooth, the web pages of Transfer and the sleep and start pictures are still in English.
+- Most translations have not been read by native speakers yet. If a text is wrong or cut off, please [open an issue](https://github.com/dochoithuvi/Monoleaf/issues) with the language and the page.
+
 ## Features
 
 <table>
@@ -81,7 +98,7 @@ If you had already chosen a Home before 1.7.5, the page does not appear. Leaving
 | Import | USB or Wi-Fi transfer, microSD scan, and OPDS catalogs (Project Gutenberg and Unglue.it by default). |
 | Sync | KOReader-compatible reading-position sync. |
 
-- The interface is in English. Vietnamese text is supported, and Thai works in books without extra fonts; Japanese books need a Japanese font on the card.
+- The screens have [twenty-one languages](#languages). In books, Vietnamese and Thai work without extra fonts; Japanese books need a Japanese font on the card.
 - The interface uses Manrope and books use Readerly R. Add your own fonts, or use **Get fonts** in Aa → Font to download 14 open-licence families.
 - The voice assistant, online read-aloud, factory tests and camera support of the original firmware are removed, and its cloud features are hidden. The upstream reading engine stays.
 
