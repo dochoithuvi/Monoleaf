@@ -190,17 +190,6 @@ monoleaf. is free and built in spare time. A coffee on Ko-fi helps pay for test 
 
 [![Support monoleaf. on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20monoleaf.-FF5E5B?logo=ko-fi&logoColor=white&style=for-the-badge)](https://ko-fi.com/dochoithuvi)
 
-## Contributors
-
-Thank you to everyone who helps improve monoleaf.
-
-| Contributor | Contribution |
-| --- | --- |
-| [<img src="https://avatars.githubusercontent.com/u/279895208?v=4" width="40" height="40" alt="mrbean18779">](https://github.com/mrbean18779) [@mrbean18779](https://github.com/mrbean18779) | Early Home and Settings, KOReader sync client, GitHub updates and the first release workflow (since [0.2.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v0.2.0)). |
-| [<img src="https://avatars.githubusercontent.com/u/1392107?v=4" width="40" height="40" alt="nabobalis">](https://github.com/nabobalis) [@nabobalis](https://github.com/nabobalis) | [PR #4](https://github.com/dochoithuvi/Monoleaf/pull/4): image scaling, grey dithering and render tests ([1.5.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.4)). |
-| [<img src="https://avatars.githubusercontent.com/u/3692969?v=4" width="40" height="40" alt="sobakaio">](https://github.com/sobakaio) [@sobakaio](https://github.com/sobakaio) | [PR #5](https://github.com/dochoithuvi/Monoleaf/pull/5): system font for book titles ([1.5.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.5)).<br>[PR #11](https://github.com/dochoithuvi/Monoleaf/pull/11): image tests build with Clang ([1.5.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.5.8)).<br>[PR #13](https://github.com/dochoithuvi/Monoleaf/pull/13): quick settings rotation and Settings entry ([1.6.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.3)).<br>[PR #9](https://github.com/dochoithuvi/Monoleaf/pull/9): faster book, Library and OPDS loading, Russian and Ukrainian hyphenation ([1.6.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.6.4)). |
-| [<img src="https://avatars.githubusercontent.com/u/54600523?v=4" width="40" height="40" alt="michalbajdek">](https://github.com/michalbajdek) [@michalbajdek](https://github.com/michalbajdek) | [PR #18](https://github.com/dochoithuvi/Monoleaf/pull/18): interface in Polish, French, German, Spanish and Italian (coming in the next release). |
-
 ## Credits and license
 
 monoleaf. is an independent modification of [Cloud Zao's Metalio E-Ink4-Plus firmware](https://github.com/CloudZao/Metalio-E-INK4-Plus), released under the MIT license; see [NOTICE.md](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/NOTICE.md). Monoleaf's own contributions are GPL-3.0; see [LICENSE](https://github.com/dochoithuvi/Monoleaf/blob/feat/atelier-1.0/LICENSE).
