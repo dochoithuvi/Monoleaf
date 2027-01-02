@@ -7,7 +7,7 @@ An independent, reading-first firmware for the **Metalio E-Ink 4 Plus** (ESP32-S
 [**Web Installer**](https://dochoithuvi.github.io/Monoleaf/) · [**Mobile Installer**](https://dochoithuvi.github.io/Monoleaf/mobile/) · [**Firmware Releases**](https://github.com/dochoithuvi/Monoleaf/releases) · [**Discord**](https://discord.gg/ZH5yn3PmED) · [**Support on Ko-fi ☕**](https://ko-fi.com/dochoithuvi)
 
 > [!IMPORTANT]
-> **Updating to [Monoleaf 1.9.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.0)**
+> **Updating to [Monoleaf 1.9.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.5)**
 > - **From 1.5.3 or later:** use **Settings → Software update** over Wi-Fi.
 > - **From 1.5.2 or older, or any other firmware:** install the Full BIN over USB with the [Web Installer](https://dochoithuvi.github.io/Monoleaf/).
 >
@@ -165,18 +165,18 @@ Only the reading position is synced, not books or settings. With a CrossPoint Sy
 
 | Version | Highlights |
 | --- | --- |
+| [1.9.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.5) | Nine more languages, twenty-one in all, and a new reader asks for yours first; Simplified Chinese stays after a restart. |
+| [1.9.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.4) | The screens in twelve languages, and fonts that are ready sooner because their letters are kept on the card. |
+| [1.9.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.3) | Bengali books, and less waiting for a font: the picture comes first, saving after it. |
+| [1.9.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.2) | Less waiting when you change the font or the size of a book, and Swedish hyphenation. |
+| [1.9.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.1) | Wi-Fi stays on while you transfer books, word spacing in Aa, and Vietnamese word hints that show the meaning itself. |
 | [1.9.0](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.9.0) | The sleep screen you chose stays when the reader switches itself off, and a tap no longer waits for a scroll bar to go away. |
 | [1.8.9](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.9) | A choice in Settings keeps its outline when another one is chosen, and the page of pictures shows all its small pictures first. |
 | [1.8.8](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.8) | A sleep screen of your choice: Monoleaf, the cover of your book or your own picture, over the whole screen; arrows between pictures; a renamed or moved book keeps its place. |
 | [1.8.7](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.7) | New English word hints for about 7,300 words of stories, in the form of the word; a new book is no longer read to its end before the first page; less waiting in Aa and Library. |
 | [1.8.6](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.6) | An English–Spanish dictionary and word hints in Spanish, a line that ties each hint to its word, Few, Medium or Most of them, and about 1,250 common words added to English–Vietnamese. |
-| [1.8.5](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.5) | Fixes a freeze of 1.8.4 after a change of font or layout, adds short meanings above the rare words of English books, and draws less when you try another font. |
-| [1.8.4](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.4) | Hold a word to look it up, with English–Vietnamese and WordNet dictionaries to download, a book opens with the page you left, and waking up shows your page first. |
-| [1.8.3](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.3) | Upload a whole folder over Wi-Fi, bookmarks are also a Markdown file on the card and can go to CrossPoint Sync, and the front light has − and + buttons and a warmth slider in Settings. |
-| [1.8.2](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.2) | Hold a book in the Library to mark it as read, books are shown by their real title with the author on the sleep screen, and the cover no longer turns into "EPUB" there. |
-| [1.8.1](https://github.com/dochoithuvi/Monoleaf/releases/tag/v1.8.1) | Choosing a font changes the open sheet instead of building it again, with the next fonts prepared first, and Settings > Display comes in one picture. |
 
-The five latest versions. Older versions, full notes and downloads are on [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases).
+The ten latest versions. Older versions, full notes and downloads are on [GitHub Releases](https://github.com/dochoithuvi/Monoleaf/releases).
 
 ## Development
 
