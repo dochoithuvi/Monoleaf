@@ -126,7 +126,7 @@ assert len(letters) == 18 and all(letter in polish for letter in "ąćęłńóś
 library=(root/"ui/home/monoleaf_library.cc").read_text()
 assert "LangFormatBookCount" in library
 assert "LV_LABEL_LONG_WRAP" in home
-assert '{{"pl-PL", "Polski"}, kLangPl,' in (root/"assets/lang_home.cc").read_text()
+assert 'LANG_LOCALE("pl-PL", "Polski", kPlpl),' in (root/"assets/lang_home.cc").read_text()
 print("PASS Polish long-label fixtures and plural-aware Home composition")
 # The third Home style has its own geometry and Library checks.
 subprocess.run([sys.executable,str(Path(__file__).with_name("test_one_book.py"))],check=True)

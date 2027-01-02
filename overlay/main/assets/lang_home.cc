@@ -1,12 +1,15 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <new>
 #include <string>
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <zlib.h>
 #include "sysmgmt/tasks/task_executor.h"
 #include "assets/lang_app_store.h"
 #include "assets/lang_bluetooth.h"
@@ -22,10 +25,13 @@
 #include "assets/lang_screen.h"
 #include "assets/lang_wallpaper.h"
 #include "assets/lang_workbuddy.h"
+#include "assets/locales/packed_locales.h"
 #include "infra/storage/settings.h"
 #include "business/weather/weather_cache.h"
 
 #define TAG "Lang"
+
+static constexpr const char* kLangChosenKey = "lang_chosen";  // ui: only on the reader, not in the settings file
 
 static std::mutex s_language_persist_mutex;       // 保护最新保存请求与工作任务归属
 static const char* s_pending_language = nullptr;  // 仅借用规范化后的静态语言代码
@@ -2009,6 +2015,12 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(SETTINGS_SYNC_BUSY, "同步正在进行或已关闭。", "Sync is busy or disabled.") \
     X(SETTINGS_SYNC_START_FAILED, "无法启动同步。", "Sync could not start.") \
     X(SETTINGS_SYNC_ACCOUNT_HINT, "在 KOReader 中免费注册同步账号（工具 → 进度同步 → 注册），然后在此输入同一账号。进度以百分比匹配，可能相差几行。请在所有设备上使用同一种匹配方式：文件内容对应 Binary，文件名对应 Filename。", "Create a free KOReader account (Tools → Progress sync → Register), then enter the same credentials here. Position matches by percentage, so KOReader may differ by a few lines. Match books by must be the same on every device: File content = KOReader Binary, File name = KOReader Filename.") \
+    X(FIRST_HOME_TITLE, "选择主页布局", "Choose your Home") \
+    X(FIRST_HOME_TAP, "点按一种即可开始。", "Tap one to start.") \
+    X(FIRST_HOME_MINIMAL_HINT, "当前书籍和最近的封面，没有状态栏。", "Current book and recent covers. No status bar.") \
+    X(FIRST_HOME_CLASSIC_HINT, "当前书籍，顶部显示时间和电量。", "Current book, with time and battery on top.") \
+    X(FIRST_HOME_ONE_BOOK_HINT, "当前书籍的一张大封面。", "One large cover of your current book.") \
+    X(FIRST_HOME_LATER, "以后可在“设置 > 主页和书库”中更改。", "You can change this later in Settings > Home & library.") \
     X(WORKBUDDY_TITLE, "WorkBuddy", "WorkBuddy")
 
 // 构建时导出，网页及协议文案不进入固件运行时语言指针表。
@@ -2245,76 +2257,49 @@ static const char** const kLangTargets[] = {
 
 static_assert(sizeof(kLangTargets) / sizeof(kLangTargets[0]) == sizeof(kLangEn) / sizeof(kLangEn[0]));
 
-struct LangLocaleEntry {
-    LangStringId id;
-    const char* text;
+// The texts of the other languages are packed (tools/build_locales.py): plain, each would take about 16 KB of the program.
+static constexpr uint16_t kLangPackedIds[] = {
+#define LANG_PACKED_ID(name) static_cast<uint16_t>(LangStringId::name),
+    LANG_PACKED_IDS(LANG_PACKED_ID)
+#undef LANG_PACKED_ID
 };
-
-static constexpr LangLocaleEntry kLangPl[] = {
-#include "locales/pl-PL.inc"
-};
-
-static constexpr LangLocaleEntry kLangFr[] = {
-#include "locales/fr-FR.inc"
-};
-
-static constexpr LangLocaleEntry kLangDe[] = {
-#include "locales/de-DE.inc"
-};
-
-static constexpr LangLocaleEntry kLangEs[] = {
-#include "locales/es-ES.inc"
-};
-
-static constexpr LangLocaleEntry kLangIt[] = {
-#include "locales/it-IT.inc"
-};
-
-static constexpr LangLocaleEntry kLangNl[] = {
-#include "locales/nl-NL.inc"
-};
-
-static constexpr LangLocaleEntry kLangPt[] = {
-#include "locales/pt-BR.inc"
-};
-
-static constexpr LangLocaleEntry kLangRu[] = {
-#include "locales/ru-RU.inc"
-};
-
-static constexpr LangLocaleEntry kLangVi[] = {
-#include "locales/vi-VN.inc"
-};
-
-static constexpr LangLocaleEntry kLangHans[] = {
-#include "locales/zh-Hans.inc"
-};
-
-static constexpr LangLocaleEntry kLangJa[] = {
-#include "locales/ja-JP.inc"
-};
+static constexpr size_t kLangPackedCount = sizeof(kLangPackedIds) / sizeof(kLangPackedIds[0]);
 
 struct LangLocale {
     LangLanguageChoice choice;
-    const LangLocaleEntry* entries;
-    size_t entry_count;
+    const unsigned char* packed;  // nullptr: English, whose texts are in the program
+    size_t packed_size;
+    size_t size;
 };
 
+#define LANG_LOCALE(code, name, data) {{code, name}, packed_locales::data, sizeof(packed_locales::data), packed_locales::data##Size}
+// English, then by the name each language has for itself.
 static constexpr LangLocale kLangLocales[] = {
-    {{"en-US", "English"}, nullptr, 0},
-    {{"pl-PL", "Polski"}, kLangPl, sizeof(kLangPl) / sizeof(kLangPl[0])},
-    {{"fr-FR", "Français"}, kLangFr, sizeof(kLangFr) / sizeof(kLangFr[0])},
-    {{"de-DE", "Deutsch"}, kLangDe, sizeof(kLangDe) / sizeof(kLangDe[0])},
-    {{"es-ES", "Español"}, kLangEs, sizeof(kLangEs) / sizeof(kLangEs[0])},
-    {{"it-IT", "Italiano"}, kLangIt, sizeof(kLangIt) / sizeof(kLangIt[0])},
-    {{"nl-NL", "Nederlands"}, kLangNl, sizeof(kLangNl) / sizeof(kLangNl[0])},
-    {{"pt-BR", "Português (Brasil)"}, kLangPt, sizeof(kLangPt) / sizeof(kLangPt[0])},
-    {{"ru-RU", "Русский"}, kLangRu, sizeof(kLangRu) / sizeof(kLangRu[0])},
-    {{"vi-VN", "Tiếng Việt"}, kLangVi, sizeof(kLangVi) / sizeof(kLangVi[0])},
+    {{"en-US", "English"}, nullptr, 0, 0},
+    LANG_LOCALE("id-ID", "Bahasa Indonesia", kIdid),
+    LANG_LOCALE("cs-CZ", "Čeština", kCscz),
+    LANG_LOCALE("da-DK", "Dansk", kDadk),
+    LANG_LOCALE("de-DE", "Deutsch", kDede),
+    LANG_LOCALE("es-ES", "Español", kEses),
+    LANG_LOCALE("fr-FR", "Français", kFrfr),
+    LANG_LOCALE("it-IT", "Italiano", kItit),
+    LANG_LOCALE("hu-HU", "Magyar", kHuhu),
+    LANG_LOCALE("nl-NL", "Nederlands", kNlnl),
+    LANG_LOCALE("nb-NO", "Norsk bokmål", kNbno),
+    LANG_LOCALE("pl-PL", "Polski", kPlpl),
+    LANG_LOCALE("pt-BR", "Português (Brasil)", kPtbr),
+    LANG_LOCALE("fi-FI", "Suomi", kFifi),
+    LANG_LOCALE("sv-SE", "Svenska", kSvse),
+    LANG_LOCALE("vi-VN", "Tiếng Việt", kVivn),
+    LANG_LOCALE("tr-TR", "Türkçe", kTrtr),
+    LANG_LOCALE("ru-RU", "Русский", kRuru),
+    LANG_LOCALE("uk-UA", "Українська", kUkua),
     // Not "zh-CN": that code still chooses the pictures and web pages of the upstream firmware.
-    {{"zh-Hans", "简体中文"}, kLangHans, sizeof(kLangHans) / sizeof(kLangHans[0])},
-    {{"ja-JP", "日本語"}, kLangJa, sizeof(kLangJa) / sizeof(kLangJa[0])},
+    LANG_LOCALE("zh-Hans", "简体中文", kZhhans),
+    LANG_LOCALE("ja-JP", "日本語", kJajp),
 };
+#undef LANG_LOCALE
+static constexpr size_t kLangLocaleCount = sizeof(kLangLocales) / sizeof(kLangLocales[0]);
 
 static const LangLocale& LangFindLocale(const char* code) {
     if (code != nullptr) {
@@ -2354,7 +2339,7 @@ static void LangPersistTask(void*) {
         bool saved = false;
         try {
             Settings settings("ui", true);
-            const bool written = settings.SetString("language", code);
+            const bool written = settings.SetString("language", code) && settings.SetInt(kLangChosenKey, 1);
             saved = settings.Commit() && written;
         } catch (const std::bad_alloc&) {
             ESP_LOGE(TAG, "operation=save_language stage=allocate result=no_memory");
@@ -2385,23 +2370,58 @@ uint32_t LangRevision() {
     return s_language_revision;
 }
 
+/**
+ * @brief The texts of a language in the order of kLangPackedIds, each ended by a zero; nullptr when they cannot be had.
+ * @note Kept until the next start: screens and lists hold pointers into them, also after another language was chosen.
+ */
+static const char* LangUnpack(const LangLocale& locale) {
+    static char* s_unpacked[kLangLocaleCount] = {};
+    char*& kept = s_unpacked[&locale - kLangLocales];
+    if (kept != nullptr) {
+        return kept;
+    }
+    auto* text = static_cast<char*>(heap_caps_malloc(locale.size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (text == nullptr) {
+        ESP_LOGE(TAG, "operation=load_language code=%s result=no_memory", locale.choice.code);
+        return nullptr;
+    }
+    uLongf size = locale.size;
+    const int result = uncompress(reinterpret_cast<unsigned char*>(text), &size, locale.packed, locale.packed_size);
+    if (result != Z_OK || size != locale.size || text[size - 1] != '\0' ||
+        static_cast<size_t>(std::count(text, text + size, '\0')) != kLangPackedCount) {
+        ESP_LOGE(TAG, "operation=load_language code=%s result=%d", locale.choice.code, result);
+        heap_caps_free(text);
+        return nullptr;
+    }
+    return kept = text;
+}
+
+static bool s_language_never_chosen = false;  // start, then UI task only
+
+bool LangNeverChosen() {
+    return s_language_never_chosen;
+}
+
 bool LangSetLanguage(const char* code, bool persist) {
     const auto& locale = LangFindLocale(code);
     const char* normalized = locale.choice.code;
-    const bool changed = (LangCode == nullptr) || (std::strcmp(LangCode, normalized) != 0);
+    const char* text = locale.packed != nullptr ? LangUnpack(locale) : nullptr;
+    // Without its texts the screens are English, and so is everything that asks for the language. The choice is kept.
+    const char* active = text != nullptr ? normalized : kLangLocales[0].choice.code;
+    const bool changed = (LangCode == nullptr) || (std::strcmp(LangCode, active) != 0);
     LangApplyLiterals(kLangEn);
-    for (size_t i = 0; i < locale.entry_count; ++i) {
-        const auto& entry = locale.entries[i];
-        const size_t index = static_cast<size_t>(entry.id);
-        if (index < kLangStringCount && entry.text != nullptr && entry.text[0] != '\0') {
-            *kLangTargets[index] = entry.text;
+    for (size_t i = 0; text != nullptr && i < kLangPackedCount; ++i) {
+        if (text[0] != '\0') {
+            *kLangTargets[kLangPackedIds[i]] = text;
         }
+        text += std::strlen(text) + 1;
     }
-    LangCode = normalized;
+    LangCode = active;
     if (changed) {
         ++s_language_revision;
     }
     if (persist) {
+        s_language_never_chosen = false;
         std::lock_guard<std::mutex> lock(s_language_persist_mutex);
         s_pending_language = normalized;
         if (!s_language_writer) {
@@ -2418,6 +2438,9 @@ bool LangSetLanguage(const char* code, bool persist) {
 void LangInitFromNvs() {
     Settings settings("ui", false);
     const std::string saved = settings.GetString("language", "");
+    // The settings file on the card is written with "en-US" for everyone, so the code alone does not tell a choice.
+    const bool chosen = settings.GetInt(kLangChosenKey, 0) != 0;
+    s_language_never_chosen = !chosen && !settings.ReadFailed() && &LangFindLocale(saved.c_str()) == kLangLocales;
     LangSetLanguage(saved.c_str(), false);
 }
 

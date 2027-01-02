@@ -83,7 +83,7 @@ assert "if (!suspended)" in audio and "pdMS_TO_TICKS(50)" in audio
 lang=(root/"assets/lang_home.cc").read_text(encoding="utf-8")
 assert "kLangZh" not in lang
 assert 'std::strcmp(code, locale.choice.code) == 0' in lang
-assert 'return kLangLocales[0];' in lang and '{{"en-US", "English"}, nullptr, 0}' in lang
+assert 'return kLangLocales[0];' in lang and '{{"en-US", "English"}, nullptr, 0, 0}' in lang
 assert 'const auto& locale = LangFindLocale(code);' in lang
 assert 'LangSetLanguage(saved.c_str(), false);' in lang
 assert 'saved != "en-US"' not in lang
@@ -97,17 +97,26 @@ assert 's_pending_language = normalized;' in lang and 's_language_writer' in lan
 assert 'if (code != s_pending_language)' in persist and 'failures >= 3' in persist
 english = parse_english_catalog(lang)
 languages = {
-    "pl-PL": ("Polski", "Języki", "Pl"),
-    "fr-FR": ("Français", "Langues", "Fr"),
-    "de-DE": ("Deutsch", "Sprachen", "De"),
-    "es-ES": ("Español", "Idiomas", "Es"),
-    "it-IT": ("Italiano", "Lingue", "It"),
-    "nl-NL": ("Nederlands", "Talen", "Nl"),
-    "pt-BR": ("Português (Brasil)", "Idiomas", "Pt"),
-    "ru-RU": ("Русский", "Языки", "Ru"),
-    "vi-VN": ("Tiếng Việt", "Ngôn ngữ", "Vi"),
-    "zh-Hans": ("简体中文", "语言", "Hans"),
-    "ja-JP": ("日本語", "言語", "Ja"),
+    "id-ID": ("Bahasa Indonesia", "Bahasa"),
+    "cs-CZ": ("Čeština", "Jazyky"),
+    "da-DK": ("Dansk", "Sprog"),
+    "de-DE": ("Deutsch", "Sprachen"),
+    "es-ES": ("Español", "Idiomas"),
+    "fr-FR": ("Français", "Langues"),
+    "it-IT": ("Italiano", "Lingue"),
+    "hu-HU": ("Magyar", "Nyelvek"),
+    "nl-NL": ("Nederlands", "Talen"),
+    "nb-NO": ("Norsk bokmål", "Språk"),
+    "pl-PL": ("Polski", "Języki"),
+    "pt-BR": ("Português (Brasil)", "Idiomas"),
+    "fi-FI": ("Suomi", "Kielet"),
+    "sv-SE": ("Svenska", "Språk"),
+    "vi-VN": ("Tiếng Việt", "Ngôn ngữ"),
+    "tr-TR": ("Türkçe", "Diller"),
+    "ru-RU": ("Русский", "Языки"),
+    "uk-UA": ("Українська", "Мови"),
+    "zh-Hans": ("简体中文", "语言"),
+    "ja-JP": ("日本語", "言語"),
 }
 # Letters every reader has: the program brings the Russian ones, the bank of the font pack has Chinese and Japanese.
 letters_source = (root/"ui/common/drawing/font/monoleaf_russian_letters.h").read_text()
@@ -117,13 +126,13 @@ assert "kFaceSize[] = {" + ", ".join(str(size) for _, size in FACES) + "}" in le
 RUSSIAN = set(LETTERS)
 def has_glyph(code, char):
     cp = ord(char)
-    return any(lo <= cp <= hi for lo, hi in LATIN) or (code == "ru-RU" and cp in RUSSIAN) or cp in keys
+    return any(lo <= cp <= hi for lo, hi in LATIN) or (code in ("ru-RU", "uk-UA") and cp in RUSSIAN) or cp in keys
 catalogs = {}
 lang_headers = "\n".join(path.read_text(encoding="utf-8") for path in (root/"assets").glob("*.h"))
-for code, (name, title, suffix) in languages.items():
-    assert f'{{{{"{code}", "{name}"}}, kLang{suffix},' in lang
+names_in_order = [entry for entry in re.findall(r'LANG_LOCALE\("([^"]+)", "([^"]+)", (k\w+)\),', lang)]
+assert names_in_order == [(code, name, "k" + code.replace("-", "").capitalize()) for code, (name, _) in languages.items()]
+for code, (name, title) in languages.items():
     assert all(has_glyph(code, char) for char in name if char.isalpha()), name
-    assert f'kLang{suffix}[] = {{\n#include "locales/{code}.inc"' in lang
     catalog = parse_sparse_locale((root/f"assets/locales/{code}.inc").read_text(encoding="utf-8"))
     assert catalog["SETTINGS_TAB_LANGUAGE"] == f'"{title}"', code
     assert set(catalog) <= set(english), (code, set(catalog) - set(english))
@@ -167,12 +176,15 @@ for empty in ('""', "nullptr"):
     assert effective_slots({"NAV_HOME": empty})["NAV_HOME"] == english["NAV_HOME"]
 assert parse_sparse_locale('{LangStringId::NAV_HOME, nullptr}') == {"NAV_HOME": "nullptr"}
 assert printf_signature("%u h %u min and %.60s") == ["%u", "%u", "%.60s"]
-print("PASS localization catalogs: twelve language codes, coverage, fallback, format signatures and boot wiring")
+print("PASS localization catalogs: twenty-one languages, coverage, fallback, format signatures and boot wiring")
 
 # Exercise the validation shared by NVS export and SD import with the menu's language codes.
 config = (root/"sysmgmt/storage/user_config.cc").read_text(encoding="utf-8")
 language_validation = config.split('if (HasKey(field, "language")) {', 1)[1].split('if (HasKey(field, "tap_zones"))', 1)[0]
 choice_codes = ", ".join(f'{{"{code}"}}' for code in ("en-US", *languages))
+# The same limit guards the settings file on the card; a code it cuts off would be English again at the next start.
+language_limit = int(re.search(r'CFG_TEXT\("ui", "language", LANG_DEFAULT_CODE, (\d+)\)', config).group(1))
+assert max(map(len, languages)) <= language_limit
 compile_cpp(r'''
 #include <cassert>
 #include <cstddef>
@@ -245,6 +257,10 @@ int main() {
              BookNouns{"pt-BR", "livro", "livros", "0 livro"},
              BookNouns{"vi-VN", "cuốn", "cuốn", "0 cuốn"},
              BookNouns{"ja-JP", "冊", "冊", "0 冊"},
+             BookNouns{"sv-SE", "bok", "böcker", "0 böcker"},
+             BookNouns{"fi-FI", "kirja", "kirjaa", "0 kirjaa"},
+             BookNouns{"hu-HU", "könyv", "könyv", "0 könyv"},
+             BookNouns{"tr-TR", "kitap", "kitap", "0 kitap"},
          }) {
         active = nouns.code;
         LangString_LIBRARY_BOOK_COUNT_ONE = nouns.one;
@@ -253,9 +269,14 @@ int main() {
         assert(Count(1) == std::string("1 ") + nouns.one);
         assert(Count(2) == std::string("2 ") + nouns.other);
     }
-    active = "ru-RU";
-    for (const auto& form : {std::pair<unsigned, const char*>{0, "книг"}, {1, "книга"}, {2, "книги"}, {4, "книги"}, {5, "книг"},
+    active = "cs-CZ";
+    LangString_LIBRARY_BOOK_COUNT_ONE = "kniha";
+    LangString_LIBRARY_BOOK_COUNT_OTHER = "knih";
+    assert(Count(0) == "0 knih" && Count(1) == "1 kniha" && Count(2) == "2 knihy" && Count(4) == "4 knihy" && Count(5) == "5 knih" &&
+           Count(21) == "21 knih" && Count(22) == "22 knih");
+    for (const char* cyrillic : {"ru-RU", "uk-UA"}) for (const auto& form : {std::pair<unsigned, const char*>{0, "книг"}, {1, "книга"}, {2, "книги"}, {4, "книги"}, {5, "книг"},
                              {11, "книг"}, {12, "книг"}, {14, "книг"}, {21, "книга"}, {22, "книги"}, {111, "книг"}, {121, "книга"}}) {
+        active = cyrillic;
         assert(Count(form.first) == std::to_string(form.first) + " " + form.second);
     }
     const auto date = [](const char* language, bool month) {
@@ -269,6 +290,7 @@ int main() {
     for (const char* code : {"zh-Hans", "ja-JP"}) {
         assert(date(code, true) == "2027年M" && date(code, false) == "1月31日 D");
     }
+    assert(date("hu-HU", true) == "2027. M" && date("hu-HU", false) == "01. 31., D" && date("sv-SE", false) == "D, 31/1");
     active = "pl-PL";
     char guarded[8];
     std::memset(guarded, 0x5a, sizeof(guarded));
@@ -280,7 +302,7 @@ int main() {
 }
 '''
 compile_cpp(plural_test, root/"assets")
-print("PASS actual plural helper: twelve languages and bounded output")
+print("PASS actual plural helper: twenty-one languages and bounded output")
 
 settings_language = (root/"ui/apps/settings/settings_language_tab.cc").read_text()
 assert '{"zh-CN",' not in settings_language

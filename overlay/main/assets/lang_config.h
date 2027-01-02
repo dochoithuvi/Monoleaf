@@ -31,6 +31,9 @@ const char* LangCurrent();
 
 uint32_t LangRevision();
 
+/** @brief True while the screens are in English and nobody has chosen that: the first page asks for a language once. */
+bool LangNeverChosen();
+
 /** @brief 从 NVS 加载语言；无记录则用 LANG_DEFAULT_CODE */
 void LangInitFromNvs();
 
@@ -1104,6 +1107,12 @@ extern const char* LangString_BOOK_SIZE;
 extern const char* LangString_BOOK_REMOVE_BOOKMARK;
 extern const char* LangString_BOOK_BOOKMARK_THIS_PAGE;
 extern const char* LangString_BOOK_CHAPTER_PAGE_FMT;
+extern const char* LangString_FIRST_HOME_TITLE;
+extern const char* LangString_FIRST_HOME_TAP;
+extern const char* LangString_FIRST_HOME_MINIMAL_HINT;
+extern const char* LangString_FIRST_HOME_CLASSIC_HINT;
+extern const char* LangString_FIRST_HOME_ONE_BOOK_HINT;
+extern const char* LangString_FIRST_HOME_LATER;
 extern const char* LangString_IMPORT_COMPLETE;
 extern const char* LangString_IMPORT_SCAN_REQUESTED;
 extern const char* LangString_IMPORT_USB;

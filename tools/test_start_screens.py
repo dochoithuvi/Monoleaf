@@ -1,4 +1,4 @@
-"""1.7.5: the leaf while the reader starts, and the page that asks for a Home layout once."""
+"""1.7.5: the leaf while the reader starts, and the page that asks for a Home layout once. 1.9.5: the language before it."""
 from pathlib import Path
 import re
 import subprocess
@@ -126,7 +126,7 @@ assert setup.index("DisplaySetup_StartLeafShown()") < setup.index("RefreshDispla
 application = (ROOT / "ui/application_ui.cc").read_text()
 startup = application[application.index("static lv_obj_t* CreateStartupPage("):]
 startup = startup[:startup.index("\n}\n")]
-places = [startup.index(t) for t in ("TouchMissingScreen", "AgingTestLoadBootState", "LoadBootResume", "MonoleafFirstHomeDue", "= HomeScreen::Create()")]
+places = [startup.index(t) for t in ("TouchMissingScreen", "AgingTestLoadBootState", "LoadBootResume", "LangNeverChosen", "MonoleafFirstHomeDue", "= HomeScreen::Create()")]
 assert places == sorted(places)
 users = [p for p in ROOT.rglob("*.cc") if "DisplaySetup_ShowStartLeaf()" in p.read_text()]
 assert sorted(p.name for p in users) == ["epd_refresh.cc", "metalio_e_ink4_plus_board.cc"]  # never on waking
@@ -162,6 +162,12 @@ struct lv_obj_t {
     lv_obj_t* parent = nullptr; std::vector<lv_obj_t*> children; std::vector<Handler> handlers;
     int x = 0, y = 0, w = 0, h = 0, align = 0; bool clickable = false; std::string text; const void* image = nullptr;
 };
+struct lv_point_t { int x = 0, y = 0; };
+struct lv_font_t { int px; };
+#define LV_COORD_MAX 99999
+enum { LV_TEXT_FLAG_NONE };
+inline int letter_width = 30;
+inline void lv_text_get_size(lv_point_t* size, const char* text, const lv_font_t*, int, int, int, int) { size->x = letter_width * static_cast<int>(std::string(text).size()); }
 enum { LV_EVENT_CLICKED = 1, LV_EVENT_DELETE, LV_OBJ_FLAG_SCROLLABLE, LV_OBJ_FLAG_CLICKABLE, LV_ALIGN_LEFT_MID, LV_OPA_COVER };
 enum lv_label_long_mode_t { LV_LABEL_LONG_DOT, LV_LABEL_LONG_WRAP };
 #define LV_HOR_RES 680
@@ -188,9 +194,12 @@ inline void Delete(lv_obj_t* o) { Fire(o, LV_EVENT_DELETE); for (auto* c : o->ch
 inline int UiColorBackground() { return 1; }
 inline int UiColorForeground() { return 0; }
 enum class MlText { Page, Body, Hero, Meta };
+inline const lv_font_t* MlFont(MlText) { return nullptr; }
 inline lv_obj_t* MlBox(lv_obj_t* p, bool) { return lv_obj_create(p); }
 inline lv_obj_t* MlColumn(lv_obj_t* p, int) { return lv_obj_create(p); }
 inline lv_obj_t* MlLabel(lv_obj_t* p, const char* t, MlText, int w = 0, lv_label_long_mode_t = LV_LABEL_LONG_DOT) { auto* o = lv_obj_create(p); o->text = t; o->w = w; return o; }
+inline lv_obj_t* loaded = nullptr;
+inline void ScreenLoadReplace(lv_obj_t* o) { loaded = o; }
 inline void HapticAttachClick(lv_obj_t*) {}
 enum class EpdContentRole { ApplicationImage };
 inline int roles = 0;
@@ -204,7 +213,7 @@ inline void ScreenSetIsHome(bool v) { on_home = v; }
 inline bool ScreenIsHome() { return on_home; }
 inline void ScreenGoHome() { ++home_requests; }
 inline void HomeMinimal_OnStyleChanged() { ++style_changes; }
-inline void ScreenShowToast(const char* t) { if (std::string(t) != "Could not save Home layout") std::abort(); ++toasts; }
+inline void ScreenShowToast(const char* t) { if (std::string(t) != "TOAST") std::abort(); ++toasts; }
 inline bool ScreenLvAsync(void (*f)(void*), void* a) { f(a); return true; }
 enum class TaskDomain { Storage };
 inline std::vector<std::function<void()>> jobs;
@@ -224,9 +233,21 @@ names = ["esp_log.h", "infra/image/raster_image.h", "sysmgmt/tasks/task_executor
          "ui/common/drawing/ui_theme.h", "ui/common/runtime/haptic_feedback.h", "ui/common/runtime/input/vk_key_handler.h",
          "ui/common/runtime/lvgl/ui_dispatch.h", "ui/common/runtime/screen_common_nav.h", "ui/common/widgets/screen_common.h",
          "ui/home/home_minimal.h", "ui/home/monoleaf_ui.h", "lvgl.h"]
+catalog = re.findall(r'X\((\w+), "[^"]*", "([^"]*)"\)', (ROOT / "assets/lang_home.cc").read_text())
+english = dict(catalog)
+languages = re.findall(r'LANG_LOCALE\("([^"]+)", "([^"]+)"', (ROOT / "assets/lang_home.cc").read_text())
+used = sorted(set(re.findall(r"LangString_(\w+)", (ROOT / "ui/home/monoleaf_first_home.cc").read_text())))
+assert len(used) == 10 and len(languages) == 20
 files = {name: '#pragma once\n#include "fake.h"\n' for name in names}
 files["fake.h"] = "#include <cstdlib>\n" + fake
 files["zlib.h"] = ZLIB
+files["assets/lang_config.h"] = """#pragma once
+#include <cstddef>
+struct LangLanguageChoice { const char* code; const char* name; };
+const LangLanguageChoice* LangLanguageAt(size_t index);
+bool LangSetLanguage(const char* code, bool persist = true);
+const char* LangCurrent();
+""" + "".join(f"extern const char* LangString_{name};\n" for name in used)
 files["business/reader/book_home_snapshot.h"] = "#pragma once\n#include \"fake.h\"\n" + declared
 pictures = "ui/home/monoleaf_home_pictures.h"
 data = {name: unpacked(pictures, name) for name in ("kMinimal", "kClassic", "kOneBook")}
@@ -246,7 +267,26 @@ static void Start() {  // power on: RAM is empty, the settings are read
 READ
 }
 // The .cc is found beside its header; the fakes come first on the include path.
+#include "assets/lang_config.h"
+#include "ui/home/monoleaf_first_home.h"
+#include "ui/home/monoleaf_first_language.h"
+namespace language_page {  // both files have a kMargin and an OnDeleted of their own
+#include "ui/home/monoleaf_first_language.cc"
+}
 #include "ui/home/monoleaf_first_home.cc"
+STRINGS
+static constexpr LangLanguageChoice kChoices[] = {{"en-US", "English"}, LANGUAGES};
+static std::string language = "en-US";
+static int language_saves = 0;
+const LangLanguageChoice* LangLanguageAt(size_t i) { return i < sizeof(kChoices) / sizeof(kChoices[0]) ? &kChoices[i] : nullptr; }
+const char* LangCurrent() { return language.c_str(); }
+bool LangSetLanguage(const char* code, bool persist) {
+    assert(persist);
+    ++language_saves;
+    const bool changed = language != code;
+    if (changed) { language = code; LangString_FIRST_HOME_TITLE = "Translated"; }
+    return changed;
+}
 int zlib_result = 0;
 namespace plain { PICTURES }
 int Unpack(unsigned char* out, unsigned long* size, const unsigned char* in) {
@@ -276,9 +316,10 @@ int main() {
         const auto* image = reinterpret_cast<const lv_image_dsc_t*>(frame->children[0]->image);
         assert(image->w == home_pictures::kW);
     }
-    assert(rows[2]->children[1]->children[0]->text == "One book");
+    assert(rows[2]->children[1]->children[0]->text == "One book" && rows[2]->children[1]->children[0]->w == 416);
+    assert(page->children[0]->text == "Choose your Home" && page->children[0]->y == 32);
     assert(page->children.back()->text == "You can change this later in Settings > Home & library." && page->children.back()->y >= below &&
-           page->children.back()->y + 40 <= LV_VER_RES);
+           page->children.back()->y + 72 <= LV_VER_RES);  // two lines in some languages
     // One tap, and a second one on another row before the page is gone.
     Fire(rows[1], LV_EVENT_CLICKED); Fire(rows[2], LV_EVENT_CLICKED);
     assert(home_requests == 1 && style_changes == 1 && jobs.size() == 1 && BookHomeSnapshotHomeStyle() == HomeStyle::Classic);
@@ -302,11 +343,38 @@ int main() {
     nvs.clear(); Start(); page = MonoleafCreateFirstHome(); Delete(page); assert(jobs.empty()); Start(); assert(MonoleafFirstHomeDue());
     // A picture that cannot be unpacked leaves the names, and the page works.
     zlib_result = -3; page = MonoleafCreateFirstHome(); assert(Rows(page).size() == 3); Delete(page);
+    // A title that is too long for the large letters.
+    letter_width = 60; page = MonoleafCreateFirstHome(); assert(page->children[0]->y == 42); Delete(page); letter_width = 30;
+
+    // The language page: all of them, each row easy to hit, none over another or outside.
+    on_home = true; page = language_page::MonoleafCreateFirstLanguage(); assert(!on_home);
+    rows = Rows(page); assert(rows.size() == 21 && rows[0]->children[0]->text == "English" && rows[20]->children[0]->text == "日本語");
+    for (size_t a = 0; a < rows.size(); ++a) {
+        assert(rows[a]->x >= 36 && rows[a]->x + rows[a]->w <= LV_HOR_RES - 36 && rows[a]->y >= 160 && rows[a]->y + rows[a]->h <= LV_VER_RES - 16);
+        assert(rows[a]->h >= 80 && rows[a]->w >= 270);
+        for (size_t b = 0; b < a; ++b) assert(rows[a]->x >= rows[b]->x + rows[b]->w || rows[a]->y >= rows[b]->y + rows[b]->h);
+    }
+    // One tap leads to "Choose your Home" in that language; a second tap before the page is gone does nothing.
+    assert(MonoleafFirstHomeDue()); home_requests = 0;
+    Fire(rows[14], LV_EVENT_CLICKED); Fire(rows[3], LV_EVENT_CLICKED);
+    assert(language == kChoices[14].code && language_saves == 1 && home_requests == 0 && loaded && loaded->children[0]->text == "Translated");
+    Delete(page); assert(language_saves == 1);
+    Fire(Rows(loaded)[1], LV_EVENT_CLICKED); assert(home_requests == 1); on_home = true; Delete(loaded); loaded = nullptr; Work();
+    // A reader that has its Home goes there.
+    assert(!MonoleafFirstHomeDue()); language = "en-US"; page = language_page::MonoleafCreateFirstLanguage(); Fire(Rows(page)[0], LV_EVENT_CLICKED);
+    assert(language == "en-US" && language_saves == 2 && home_requests == 2 && !loaded); on_home = true; Delete(page); assert(language_saves == 2);
+    // Home or Back keeps English and settles it; another page or the power switch does not.
+    page = language_page::MonoleafCreateFirstLanguage(); on_home = true; Delete(page); assert(language == "en-US" && language_saves == 3);
+    page = language_page::MonoleafCreateFirstLanguage(); Delete(page); assert(language_saves == 3);
+    nvs.clear(); Start(); assert(MonoleafFirstHomeDue());
+    std::puts("PASS first language: 21 names, one tap, then the Home page in that language or Home");
     // Settings > Display settles it too.
     assert(BookHomeSnapshotSaveHomeStyle(HomeStyle::OneBook) && !MonoleafFirstHomeDue());
     std::puts("PASS first Home: asked once, one tap, kept through a failed save, a failed read and a switch-off");
 }
-'''.replace("STATE", state).replace("FUNCTIONS", functions).replace("READ", read).replace("PICTURES", "".join(c_array(k, v) for k, v in data.items()))
+'''.replace("STATE", state).replace("FUNCTIONS", functions).replace("READ", read).replace("STRINGS", "".join(
+    f'const char* LangString_{name} = "{"TOAST" if name == "SETTINGS_HOME_SAVE_FAILED" else english[name]}";\n' for name in used)).replace(
+    "LANGUAGES", ", ".join(f'{{"{code}", "{name}"}}' for code, name in languages)).replace("PICTURES", "".join(c_array(k, v) for k, v in data.items()))
 run(code, files)
 size = sum((ROOT / p).read_text().count(",") for p in (pictures, "ui/common/drawing/adapter/epdiy/monoleaf_start_leaf_picture.h"))
 assert size < 24 * 1024  # in the application, which has to stay below its update size

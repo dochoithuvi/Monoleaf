@@ -626,6 +626,19 @@ On a device, same book, fonts and card, a log of 1.9.2 and one of the trial:
 - Reading time: note the total, read some minutes, then close the book, use standby, switch off, each once; nothing of it is missing. The font chosen last and the page are there after switching off right after a change.
 - Turning pages quickly right after closing the sheet. Free PSRAM and its largest block after an hour with font changes.
 
+## 1.9.5 — twenty-one languages, and a page that asks for one
+
+Waveforms, voltages, refresh rules and letters are unchanged.
+
+- New: Swedish, Danish, Norwegian (bokmål), Finnish, Czech, Hungarian, Turkish, Ukrainian and Indonesian, 448 texts each. English comes first in the list, the others by their own names. Ukrainian and Czech have their plural forms, Hungarian dates start with the year.
+- Texts are packed (`tools/build_locales.py`, `assets/locales/packed_locales.h`): 83 KB for 20 languages; the 11 of 1.9.4 took about 16 KB each. The `.inc` files stay the source; run the tool after a change, `test_languages.py` compares. A language is unpacked into PSRAM when it is chosen, 9 to 18 KB, and kept until the next start because screens hold pointers into it. Without memory, or with damaged data, the screens are English and the choice is tried again at the next start.
+- `monoleaf_first_language.*`: shown in place of Home while the screens are in English and `ui/lang_chosen` is not set. A tap saves the language and goes on to "Choose your Home" in that language, or to Home. Home and Back keep English and settle it; another page, a switch-off or a failed save does not. Settings that cannot be read are not taken for "never chosen".
+- The settings file on the card always has a language, "en-US" for everyone who chose none, so a reader that was set to English by hand before is asked once as well. `lang_chosen` is only in the reader. Starting into a book comes first, as before; the page then waits for a start without one.
+- "Choose your Home" is translated. Its last line was cut off in English and has two lines now; a long title takes the smaller size.
+- Simplified Chinese was lost at the next start with a card in the reader: the settings file allowed five characters for the code, `zh-Hans` has seven, and the file won with "en-US". Fixed; readers that lost it are asked for a language now.
+
+Not seen on a device yet: both pages, each new language in the places named for 1.9.4, Chinese after a restart. `operation=load_language` in the log is a language that could not be unpacked.
+
 ## 1.9.4 — fonts ready sooner, and the screens in twelve languages
 
 Waveforms, voltages, refresh rules, letters and pictures are unchanged.

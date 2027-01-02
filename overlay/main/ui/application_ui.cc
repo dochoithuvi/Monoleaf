@@ -53,6 +53,7 @@
 #include "ui/home/home_screen.h"
 #include "ui/home/home_minimal.h"
 #include "ui/home/monoleaf_first_home.h"
+#include "ui/home/monoleaf_first_language.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/runtime/input/input_dispatch.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
@@ -205,6 +206,9 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
     if (defer_restore && BookScreen::LoadBootResume()) {
         pending = BookScreen::CreateBootResume;
         return CreateOpeningPage();
+    }
+    if (LangNeverChosen()) {
+        return MonoleafCreateFirstLanguage();  // goes on to the next page by itself
     }
     if (MonoleafFirstHomeDue()) {
         return MonoleafCreateFirstHome();

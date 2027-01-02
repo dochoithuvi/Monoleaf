@@ -85,7 +85,7 @@ struct ConfigField {
 #define CFG_SCREEN(key, value, low, high) {"screen", key, ConfigKind::Integer, ConfigScope::Device, value, low, high}
 #define CFG_READING(key, kind, value, text, limit) {"reader", key, ConfigKind::kind, ConfigScope::Reading, value, 0, limit, text}
 static const ConfigField kFields[] = {
-    CFG_TEXT("ui", "language", LANG_DEFAULT_CODE, 5),
+    CFG_TEXT("ui", "language", LANG_DEFAULT_CODE, 15),
     CFG_BOOL("display", "dark", BOARD_THEME_DARK_DEFAULT),
     CFG_INT("display", "card_style", BOARD_HOME_STYLE_DEFAULT, kHomeStyleWhite, kHomeStyleCount - 1),
     CFG_TEXT("display", "system_font", "", SD_FILE_NAME_MAX_BYTES),

@@ -10,6 +10,7 @@
 #include <vector>
 #include <esp_log.h>
 #include <zlib.h>
+#include "assets/lang_config.h"
 #include "business/reader/book_home_snapshot.h"
 #include "infra/image/raster_image.h"
 #include "sysmgmt/tasks/task_executor.h"
@@ -25,22 +26,22 @@
 #include "ui/home/monoleaf_ui.h"
 
 static constexpr const char* kTag = "MlFirstHome";
-static constexpr int kMargin = 36, kFirstRowY = 178, kRowPitch = 318, kRowH = 300;
+static constexpr int kMargin = 36, kFirstRowY = 172, kRowPitch = 316, kRowH = 300;
 static constexpr int kPictureX = 36, kTextX = 228;
 
 struct FirstHomeRow {
     HomeStyle style;
-    const char* name;
-    const char* text;
+    const char* const* name;  // in the language of the screens, which may have been chosen on the page before
+    const char* const* text;
     const unsigned char* picture;
     size_t picture_size;
 };
 static constexpr FirstHomeRow kRows[] = {
-    {HomeStyle::Minimal, "Minimal", "Current book and recent covers. No status bar.", home_pictures::kMinimal,
+    {HomeStyle::Minimal, &LangString_SETTINGS_HOME_MINIMAL, &LangString_FIRST_HOME_MINIMAL_HINT, home_pictures::kMinimal,
      sizeof(home_pictures::kMinimal)},
-    {HomeStyle::Classic, "Classic", "Current book, with time and battery on top.", home_pictures::kClassic,
+    {HomeStyle::Classic, &LangString_SETTINGS_HOME_CLASSIC, &LangString_FIRST_HOME_CLASSIC_HINT, home_pictures::kClassic,
      sizeof(home_pictures::kClassic)},
-    {HomeStyle::OneBook, "One book", "One large cover of your current book.", home_pictures::kOneBook,
+    {HomeStyle::OneBook, &LangString_SETTINGS_HOME_ONE_BOOK, &LangString_FIRST_HOME_ONE_BOOK_HINT, home_pictures::kOneBook,
      sizeof(home_pictures::kOneBook)},
 };
 static bool s_chosen = false;  // UI task only
@@ -51,7 +52,7 @@ bool MonoleafFirstHomeDue() {
 
 // Not saved: the chosen Home is open all the same, and the question comes again at the next start.
 static void SaveFailed(void*) {
-    ScreenShowToast("Could not save Home layout");
+    ScreenShowToast(LangString_SETTINGS_HOME_SAVE_FAILED);
 }
 static void Save(HomeStyle style) {
     if (!TaskExecutor::Schedule(
@@ -96,7 +97,7 @@ static void AddPicture(lv_obj_t* parent, const FirstHomeRow& row) {
         std::vector<uint8_t> packed(static_cast<size_t>(kW / 2) * kH);
         uLongf size = packed.size();
         if (uncompress(packed.data(), &size, row.picture, row.picture_size) != Z_OK || size != packed.size()) {
-            ESP_LOGW(kTag, "picture of %s unreadable", row.name);
+            ESP_LOGW(kTag, "picture %d unreadable", static_cast<int>(row.style));
             return;
         }
         image->pixels.resize(packed.size() * 2);
@@ -126,8 +127,11 @@ lv_obj_t* MonoleafCreateFirstHome() {
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
     ScreenSetIsHome(false);
     const lv_coord_t width = LV_HOR_RES - 2 * kMargin;
-    lv_obj_set_pos(MlLabel(scr, "Choose your Home", MlText::Page, width), kMargin, 36);
-    lv_obj_set_pos(MlLabel(scr, "Tap one to start.", MlText::Body, width), kMargin, 116);
+    lv_point_t size{};
+    lv_text_get_size(&size, LangString_FIRST_HOME_TITLE, MlFont(MlText::Page), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const bool large = size.x <= width;  // some languages need more words for it
+    lv_obj_set_pos(MlLabel(scr, LangString_FIRST_HOME_TITLE, large ? MlText::Page : MlText::Hero, width), kMargin, large ? 32 : 42);
+    lv_obj_set_pos(MlLabel(scr, LangString_FIRST_HOME_TAP, MlText::Body, width), kMargin, 112);
     for (int i = 0; i < 3; ++i) {
         const auto& item = kRows[i];
         const int y = kFirstRowY + i * kRowPitch;
@@ -142,8 +146,8 @@ lv_obj_t* MonoleafCreateFirstHome() {
         AddPicture(frame, item);
         auto* text = MlColumn(row, 4);
         lv_obj_align(text, LV_ALIGN_LEFT_MID, kTextX, 0);
-        MlLabel(text, item.name, MlText::Hero);
-        MlLabel(text, item.text, MlText::Meta, LV_HOR_RES - kTextX - kMargin, LV_LABEL_LONG_WRAP);
+        MlLabel(text, *item.name, MlText::Hero, LV_HOR_RES - kTextX - kMargin);
+        MlLabel(text, *item.text, MlText::Meta, LV_HOR_RES - kTextX - kMargin, LV_LABEL_LONG_WRAP);
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(row);
         lv_obj_add_event_cb(row, OnRow, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(item.style)));
@@ -153,8 +157,8 @@ lv_obj_t* MonoleafCreateFirstHome() {
             lv_obj_set_pos(rule, kMargin, y + kRowH + (kRowPitch - kRowH) / 2);
         }
     }
-    lv_obj_set_pos(MlLabel(scr, "You can change this later in Settings > Home & library.", MlText::Meta, width), kMargin,
-                   kFirstRowY + 3 * kRowPitch + 14);
+    lv_obj_set_pos(MlLabel(scr, LangString_FIRST_HOME_LATER, MlText::Meta, width, LV_LABEL_LONG_WRAP), kMargin,
+                   kFirstRowY + 3 * kRowPitch + 6);
     lv_obj_add_event_cb(scr, OnDeleted, LV_EVENT_DELETE, nullptr);
     VkKeyScreenDesc keys;
     keys.factory = MonoleafCreateFirstHome;
