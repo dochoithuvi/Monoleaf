@@ -169,6 +169,15 @@ static void OpenReadingFontStore() {}
 static void Book_ShowMessage(lv_obj_t* p, const char* t, const lv_font_t* f) { SheetLabel(p, t, f); }
 static const char* StorageErrorText(int) { return "error"; }
 #define LangString_BOOK_FONT_LOADING "loading"
+#define LangString_BOOK_FONT_STYLE_REGULAR "Regular"
+#define LangString_BOOK_FONT_STYLE_BOLD "Bold"
+#define LangString_BOOK_FONT_STYLE_ITALIC "Italic"
+#define LangString_BOOK_FONT_STYLE_BOLD_ITALIC "Bold italic"
+#define LangString_BOOK_STYLE "Style"
+#define LangString_BOOK_GET_FONTS "Get fonts"
+#define LangString_BOOK_TYPEFACE "Typeface"
+#define LangString_BOOK_SIZE "Size"
+#define LangString_BOOK_WEIGHT "Weight"
 #define LangString_BOOK_FONT_EMPTY "empty"
 #define ESP_LOGI(...) ((void)0)
 static int64_t esp_timer_get_time() { return 0; }

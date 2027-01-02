@@ -64,7 +64,8 @@ assert "slot->lv.fallback = &slot->unicode" in font
 assert "slot->unicode.fallback = &slot->sd" in font
 assert "slot->unicode.static_bitmap = 0" in font
 assert "out->adv_w = ScaleUnicode(source.advance" in font
-assert "PackGlyph(dsc->gid.index, kUnicodeSourceKey, 2" in font
+assert font.count("UnicodeSource(") == 3, "metrics and picture must come from the same glyph"
+assert "font == &f->lv && RussianIndex(letter) >= 0" in font, "the thin letters of the pack must not win"
 
 ui=(root/"ui/home/monoleaf_audiobooks.cc").read_text()
 play=ui.split("void Play(lv_event_t*){",1)[1].split("void SeekTo",1)[0]
@@ -101,11 +102,27 @@ languages = {
     "de-DE": ("Deutsch", "Sprachen", "De"),
     "es-ES": ("Español", "Idiomas", "Es"),
     "it-IT": ("Italiano", "Lingue", "It"),
+    "nl-NL": ("Nederlands", "Talen", "Nl"),
+    "pt-BR": ("Português (Brasil)", "Idiomas", "Pt"),
+    "ru-RU": ("Русский", "Языки", "Ru"),
+    "vi-VN": ("Tiếng Việt", "Ngôn ngữ", "Vi"),
+    "zh-Hans": ("简体中文", "语言", "Hans"),
+    "ja-JP": ("日本語", "言語", "Ja"),
 }
+# Letters every reader has: the program brings the Russian ones, the bank of the font pack has Chinese and Japanese.
+letters_source = (root/"ui/common/drawing/font/monoleaf_russian_letters.h").read_text()
+from build_russian_letters import LETTERS, FACES
+assert "kLetters[] = {" + ", ".join(map(hex, LETTERS)) + "}" in letters_source, "run tools/build_russian_letters.py"
+assert "kFaceSize[] = {" + ", ".join(str(size) for _, size in FACES) + "}" in letters_source
+RUSSIAN = set(LETTERS)
+def has_glyph(code, char):
+    cp = ord(char)
+    return any(lo <= cp <= hi for lo, hi in LATIN) or (code == "ru-RU" and cp in RUSSIAN) or cp in keys
 catalogs = {}
 lang_headers = "\n".join(path.read_text(encoding="utf-8") for path in (root/"assets").glob("*.h"))
 for code, (name, title, suffix) in languages.items():
     assert f'{{{{"{code}", "{name}"}}, kLang{suffix},' in lang
+    assert all(has_glyph(code, char) for char in name if char.isalpha()), name
     assert f'kLang{suffix}[] = {{\n#include "locales/{code}.inc"' in lang
     catalog = parse_sparse_locale((root/f"assets/locales/{code}.inc").read_text(encoding="utf-8"))
     assert catalog["SETTINGS_TAB_LANGUAGE"] == f'"{title}"', code
@@ -115,8 +132,8 @@ for code, (name, title, suffix) in languages.items():
         if translated not in ("nullptr", '""'):
             assert printf_signature(english[key]) == printf_signature(translated[1:-1]), (code, key)
             assert all(
-                any(lo <= ord(char) <= hi for lo, hi in LATIN)
-                for char in translated[1:-1] if char.isalpha()
+                has_glyph(code, char)
+                for char in translated[1:-1] if char.isalpha() or ord(char) >= 0x2E80
             ), (code, key)
     catalogs[code] = catalog
 
@@ -150,7 +167,7 @@ for empty in ('""', "nullptr"):
     assert effective_slots({"NAV_HOME": empty})["NAV_HOME"] == english["NAV_HOME"]
 assert parse_sparse_locale('{LangStringId::NAV_HOME, nullptr}') == {"NAV_HOME": "nullptr"}
 assert printf_signature("%u h %u min and %.60s") == ["%u", "%u", "%.60s"]
-print("PASS localization catalogs: six language codes, coverage, fallback, format signatures and boot wiring")
+print("PASS localization catalogs: twelve language codes, coverage, fallback, format signatures and boot wiring")
 
 # Exercise the validation shared by NVS export and SD import with the menu's language codes.
 config = (root/"sysmgmt/storage/user_config.cc").read_text(encoding="utf-8")
@@ -186,6 +203,7 @@ plural_test = r'''
 #include <cassert>
 #include <cstring>
 #include <string>
+#include <utility>
 static const char* active = "en-US";
 const char* LangCurrent() { return active; }
 const char* LangString_LIBRARY_BOOK_COUNT_ONE = "book";
@@ -223,6 +241,10 @@ int main() {
              BookNouns{"de-DE", "Buch", "Bücher", "0 Bücher"},
              BookNouns{"es-ES", "libro", "libros", "0 libros"},
              BookNouns{"it-IT", "libro", "libri", "0 libri"},
+             BookNouns{"nl-NL", "boek", "boeken", "0 boeken"},
+             BookNouns{"pt-BR", "livro", "livros", "0 livro"},
+             BookNouns{"vi-VN", "cuốn", "cuốn", "0 cuốn"},
+             BookNouns{"ja-JP", "冊", "冊", "0 冊"},
          }) {
         active = nouns.code;
         LangString_LIBRARY_BOOK_COUNT_ONE = nouns.one;
@@ -230,6 +252,22 @@ int main() {
         assert(Count(0) == nouns.zero);
         assert(Count(1) == std::string("1 ") + nouns.one);
         assert(Count(2) == std::string("2 ") + nouns.other);
+    }
+    active = "ru-RU";
+    for (const auto& form : {std::pair<unsigned, const char*>{0, "книг"}, {1, "книга"}, {2, "книги"}, {4, "книги"}, {5, "книг"},
+                             {11, "книг"}, {12, "книг"}, {14, "книг"}, {21, "книга"}, {22, "книги"}, {111, "книг"}, {121, "книга"}}) {
+        assert(Count(form.first) == std::to_string(form.first) + " " + form.second);
+    }
+    const auto date = [](const char* language, bool month) {
+        active = language;
+        char out[48];
+        month ? LangFormatMonthYear("M", 2027, out, sizeof(out)) : LangFormatDay("D", 31, 1, out, sizeof(out));
+        return std::string(out);
+    };
+    assert(date("en-US", true) == "M 2027" && date("en-US", false) == "D, 31/1");
+    assert(date("ru-RU", true) == "M 2027" && date("vi-VN", true) == "M, 2027" && date("vi-VN", false) == "D, 31/1");
+    for (const char* code : {"zh-Hans", "ja-JP"}) {
+        assert(date(code, true) == "2027年M" && date(code, false) == "1月31日 D");
     }
     active = "pl-PL";
     char guarded[8];
@@ -242,7 +280,7 @@ int main() {
 }
 '''
 compile_cpp(plural_test, root/"assets")
-print("PASS actual plural helper: six languages and bounded output")
+print("PASS actual plural helper: twelve languages and bounded output")
 
 settings_language = (root/"ui/apps/settings/settings_language_tab.cc").read_text()
 assert '{"zh-CN",' not in settings_language
@@ -294,7 +332,7 @@ headers = r"""
 #include <cstddef>
 #include <vector>
 struct GlyphInfo { uint16_t width,height; int16_t x_offset,y_offset; uint16_t advance,bmp_len; const uint8_t* bitmap; };
-struct FontpackLvglFontpackLvFont {uint16_t size;};
+struct FontpackLvglFontpackLvFont {uint16_t size,bpp=2; uint8_t embolden=0;};
 struct lv_font_t {const void* dsc; int16_t line_height,base_line;};
 enum {LV_FONT_GLYPH_FORMAT_A8=8, LV_COLOR_FORMAT_A8=8};
 struct lv_font_glyph_dsc_t {
@@ -323,7 +361,7 @@ int main(){
  for(unsigned px:{23u,25u,30u,34u,42u,56u}){
    FontpackLvglFontpackLvFont f{static_cast<uint16_t>(px|0x8000)};
    lv_font_t lv{&f,static_cast<int16_t>(px+px/5),static_cast<int16_t>(px/5)};
-   for(auto cp:{0x65e5u,0x8a9eu,0x30abu,0x0e40u,0x0e08u,0x0e49u,0x0e32u}){
+   for(auto cp:{0x65e5u,0x8a9eu,0x30abu,0x0e40u,0x0e08u,0x0e49u,0x0e32u,0x42fu}){
      lv_font_glyph_dsc_t dsc{};
      assert(UnicodeGlyph(&lv,&dsc,cp,0));
      assert(dsc.box_h<=lv.line_height && dsc.ofs_y>=-lv.base_line);
@@ -346,5 +384,43 @@ int main(){
  }
 }
 """
-compile_cpp(headers+implementation+main)
+compile_cpp(letters_source.replace("#pragma once","")+headers+implementation+main)
+# Every Russian letter at every size of the screens: the right face, its picture untouched at its own size, inside the line.
+main=r"""
+int main(){
+ using namespace russian_letters;
+ struct Case{unsigned size,bpp,embolden,face;};
+ for(const Case& c:{Case{25,2,0,0},{30,2,0,1},{34,2,0,1},{42,2,0,1},{18,2,0,0},{23|0x8000,2,0,2},{25|0x8000,2,0,2},{30|0x8000,2,0,2},
+                    {34|0x8000,4,0,3},{42|0x8000,4,0,3},{56|0x8000,4,0,3},{25,4,0,2},{30,4,0,2},{42,4,0,1},{30,2,1,2}}){
+   FontpackLvglFontpackLvFont f{static_cast<uint16_t>(c.size),static_cast<uint16_t>(c.bpp),static_cast<uint8_t>(c.embolden)};
+   const int px=c.size&0x7fff;
+   lv_font_t lv{&f,static_cast<int16_t>(px*7/5),static_cast<int16_t>(px*3/10)};  // about what EstimateMetrics() finds
+   assert(RussianFace(&f)==c.face);
+   for(unsigned i=0;i<kLetterCount;++i){
+     assert(RussianIndex(kLetters[i])==int(i));
+     lv_font_glyph_dsc_t dsc{};
+     assert(UnicodeGlyph(&lv,&dsc,kLetters[i],0));
+     assert((dsc.gid.index&0xffffff)==kLetters[i] && dsc.adv_w>0 && dsc.adv_w<=px+px/4);
+     assert(dsc.ofs_y>=-lv.base_line && dsc.ofs_y+dsc.box_h<=lv.line_height-lv.base_line);
+     const unsigned stride=lv_draw_buf_width_to_stride(dsc.box_w,8),n=stride*dsc.box_h;
+     std::vector<uint8_t> bytes(n+16,0xfe);
+     lv_draw_buf_t buf{{stride,0,0,0},n,bytes.data()};
+     assert(UnicodeBitmap(&dsc,&buf)==&buf);
+     assert(std::all_of(bytes.begin()+n,bytes.end(),[](auto x){return x==0xfe;}));
+     if(px==kFaceSize[c.face]){
+       const auto& g=kGlyphs[c.face][i];
+       assert(dsc.box_w==g.width && dsc.box_h==g.height && dsc.ofs_x==g.x && dsc.ofs_y==g.y && dsc.adv_w==g.advance);
+       for(unsigned k=0;k<unsigned(g.width)*g.height;++k)
+         assert(bytes[k/g.width*stride+k%g.width]==((kBits[g.bits+k/4]>>(6-2*(k%4)))&3)*85);
+     }
+   }
+   for(auto cp:{0x40fu,0x452u,0x3ffu,0x492u,0x41u}) assert(RussianIndex(cp)<0);
+   lv_font_glyph_dsc_t bad{};bad.box_w=bad.box_h=4;bad.gid.index=0x410u|9u<<24;uint8_t pixels[64];
+   lv_draw_buf_t buf{{8,0,0,0},64,pixels};
+   assert(!UnicodeBitmap(&bad,&buf));
+ }
+}
+"""
+compile_cpp(letters_source.replace("#pragma once","")+headers+implementation+main)
+print("PASS Russian letters: %d letters at every size of the screens, bold where the Latin ones are" % len(LETTERS))
 print("PASS actual Unicode bitmap scaler: six interface sizes, glyph bounds, zero advance and buffer safety")

@@ -2270,6 +2270,30 @@ static constexpr LangLocaleEntry kLangIt[] = {
 #include "locales/it-IT.inc"
 };
 
+static constexpr LangLocaleEntry kLangNl[] = {
+#include "locales/nl-NL.inc"
+};
+
+static constexpr LangLocaleEntry kLangPt[] = {
+#include "locales/pt-BR.inc"
+};
+
+static constexpr LangLocaleEntry kLangRu[] = {
+#include "locales/ru-RU.inc"
+};
+
+static constexpr LangLocaleEntry kLangVi[] = {
+#include "locales/vi-VN.inc"
+};
+
+static constexpr LangLocaleEntry kLangHans[] = {
+#include "locales/zh-Hans.inc"
+};
+
+static constexpr LangLocaleEntry kLangJa[] = {
+#include "locales/ja-JP.inc"
+};
+
 struct LangLocale {
     LangLanguageChoice choice;
     const LangLocaleEntry* entries;
@@ -2283,6 +2307,13 @@ static constexpr LangLocale kLangLocales[] = {
     {{"de-DE", "Deutsch"}, kLangDe, sizeof(kLangDe) / sizeof(kLangDe[0])},
     {{"es-ES", "Español"}, kLangEs, sizeof(kLangEs) / sizeof(kLangEs[0])},
     {{"it-IT", "Italiano"}, kLangIt, sizeof(kLangIt) / sizeof(kLangIt[0])},
+    {{"nl-NL", "Nederlands"}, kLangNl, sizeof(kLangNl) / sizeof(kLangNl[0])},
+    {{"pt-BR", "Português (Brasil)"}, kLangPt, sizeof(kLangPt) / sizeof(kLangPt[0])},
+    {{"ru-RU", "Русский"}, kLangRu, sizeof(kLangRu) / sizeof(kLangRu[0])},
+    {{"vi-VN", "Tiếng Việt"}, kLangVi, sizeof(kLangVi) / sizeof(kLangVi[0])},
+    // Not "zh-CN": that code still chooses the pictures and web pages of the upstream firmware.
+    {{"zh-Hans", "简体中文"}, kLangHans, sizeof(kLangHans) / sizeof(kLangHans[0])},
+    {{"ja-JP", "日本語"}, kLangJa, sizeof(kLangJa) / sizeof(kLangJa[0])},
 };
 
 static const LangLocale& LangFindLocale(const char* code) {

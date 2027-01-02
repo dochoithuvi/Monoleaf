@@ -4,6 +4,7 @@
  */
 #include "ui/home/monoleaf_ui.h"
 #include "assets/lang_config.h"
+#include "assets/lang_plural.h"
 
 #include <algorithm>
 #include <cmath>
@@ -430,7 +431,7 @@ const char* MlTodayText() {
     }
     static const char* const* const kDays[] = {&LangString_DAY_SUNDAY, &LangString_DAY_MONDAY, &LangString_DAY_TUESDAY,
         &LangString_DAY_WEDNESDAY, &LangString_DAY_THURSDAY, &LangString_DAY_FRIDAY, &LangString_DAY_SATURDAY};
-    std::snprintf(text, sizeof(text), "%s, %d/%d", *kDays[local.tm_wday % 7], local.tm_mday, local.tm_mon + 1);
+    LangFormatDay(*kDays[local.tm_wday % 7], local.tm_mday, local.tm_mon + 1, text, sizeof(text));
     return text;
 }
 
