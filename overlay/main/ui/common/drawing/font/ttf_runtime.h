@@ -44,6 +44,12 @@ void TtfRuntimeAdopt(TtfRuntime* font);
 void TtfRuntimeTrim(TtfRuntime* font);
 
 /**
+ * @brief Monoleaf: leaves the letters that were drawn for the card, see monoleaf_letter_file.h; the next time this font is opened
+ *        they are read instead. Does nothing when there are only a few new ones. letter_file::WriteKept() writes them.
+ */
+void TtfRuntimeKeepLetters(TtfRuntime* font);
+
+/**
  * @brief Monoleaf: close the files of a font that is only kept ready. They are opened again when they are read.
  * @return false when a file stays open, because another font reads the same one
  */

@@ -66,7 +66,7 @@ static void CenterSettingsRowText(lv_obj_t* label) {
         return;
     }
     lv_font_glyph_dsc_t glyph{};
-    const uint32_t letter = std::strcmp(LangCode, "zh-CN") == 0 ? 0x4e2d : 'H';
+    const uint32_t letter = std::strncmp(LangCode, "zh-", 3) == 0 || std::strcmp(LangCode, "ja-JP") == 0 ? 0x4e2d : 'H';
     if (lv_font_get_glyph_dsc(font, &glyph, letter, 0) && glyph.box_h > 0) {
         const int offset = font->base_line + glyph.ofs_y + (static_cast<int>(glyph.box_h) - font->line_height) / 2;
         if (lv_obj_get_style_translate_y(label, LV_PART_MAIN) != offset) {

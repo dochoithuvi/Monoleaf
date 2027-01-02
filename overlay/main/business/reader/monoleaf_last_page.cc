@@ -161,8 +161,9 @@ std::unique_ptr<LastPage> Unpack(const Bytes& file, const std::string& path) {
     return page;
 }
 
-// The file of this book, whole and undamaged, or nothing.
-std::shared_ptr<const Bytes> ReadFile(uint64_t path_hash) {
+// The file of this book, whole and undamaged, or nothing. `look` is the one that is wanted: after another font was chosen all
+// these files have another look, and the end of a file tells it without reading the rest while the book is being opened.
+std::shared_ptr<const Bytes> ReadFile(uint64_t path_hash, const uint64_t* look = nullptr, bool* other_look = nullptr) {
     struct Handle {
         int fd;
         ~Handle() {
@@ -173,6 +174,18 @@ std::shared_ptr<const Bytes> ReadFile(uint64_t path_hash) {
     if (handle.fd < 0 || fstat(handle.fd, &info) != 0 || info.st_size <= static_cast<off_t>(sizeof(Trailer)) ||
         info.st_size > static_cast<off_t>(kMaxPacked + 3 * kMaxText + sizeof(Trailer))) {
         return nullptr;
+    }
+    if (look) {
+        Trailer end;
+        if (lseek(handle.fd, info.st_size - static_cast<off_t>(sizeof(end)), SEEK_SET) < 0 ||
+            read(handle.fd, &end, sizeof(end)) != static_cast<ssize_t>(sizeof(end)) || end.magic != kMagic ||
+            end.path_hash != path_hash) {
+            return nullptr;
+        }
+        *other_look = end.look != *look;
+        if (*other_look || lseek(handle.fd, 0, SEEK_SET) != 0) {
+            return nullptr;
+        }
     }
     auto file = std::make_shared<Bytes>(static_cast<size_t>(info.st_size));
     for (size_t at = 0; at < file->size();) {
@@ -364,9 +377,10 @@ std::unique_ptr<LastPage> LoadLastPage(const std::string& path, uint64_t look) t
     if (!transaction) {
         return nullptr;
     }
-    const auto file = ReadFile(PathHash(path));
+    bool other_look = false;
+    const auto file = ReadFile(PathHash(path), &look, &other_look);
     std::unique_ptr<LastPage> page;
-    const char* result = "none";
+    const char* result = other_look ? "other_look" : "none";
     if (file) {
         const Trailer end = End(*file);
         if (end.look != look) {

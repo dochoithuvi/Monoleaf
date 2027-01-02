@@ -62,6 +62,34 @@ inline std::vector<Key> NextChoices(const std::string& current, int size, int si
     return keys;
 }
 
+/**
+ * @brief What comes after the fonts of the pool: their letters are drawn once and kept on the card, so that they are there at the
+ *        first choice as well. More sizes of the font in use come first, those on the way the size was changed before the others.
+ * @param ready the keys from NextChoices
+ */
+inline std::vector<Key> ChoicesAhead(const std::vector<Key>& ready, const std::string& current, int size, int size_min,
+                                     int size_max, const std::vector<std::string>& files, int file_size, int size_step,
+                                     size_t most) {
+    static constexpr int kSteps = 4;
+    std::vector<Key> keys;
+    const auto add = [&](const std::string& file, int pixels) {
+        Key key{file, pixels};
+        if (keys.size() < most && pixels >= size_min && pixels <= size_max && !(file == current && pixels == size) &&
+            std::find(ready.begin(), ready.end(), key) == ready.end() && std::find(keys.begin(), keys.end(), key) == keys.end()) {
+            keys.push_back(std::move(key));
+        }
+    };
+    const int way = size_step < 0 ? -1 : 1;
+    for (int step = 1; size > 0 && step <= kSteps; ++step) {
+        add(current, size + way * step);
+        add(current, size - way * step);
+    }
+    for (const auto& file : files) {
+        add(file, file_size);
+    }
+    return keys;
+}
+
 template <typename Font>
 class Pool {
 public:

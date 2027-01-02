@@ -625,3 +625,59 @@ On a device, same book, fonts and card, a log of 1.9.2 and one of the trial:
 - Aa > Fonts: ten steps of the size and ten fonts 3 s apart, then ten quick ones of each. The size and font shown at the end are the ones chosen last; page and text agree.
 - Reading time: note the total, read some minutes, then close the book, use standby, switch off, each once; nothing of it is missing. The font chosen last and the page are there after switching off right after a change.
 - Turning pages quickly right after closing the sheet. Free PSRAM and its largest block after an hour with font changes.
+
+## 1.9.4 — fonts ready sooner, and the screens in twelve languages
+
+Waveforms, voltages, refresh rules, letters and pictures are unchanged.
+
+### First trial: the letters of a new font, drawn together
+
+Program code runs from flash through an instruction cache of 16 KiB. A letter loaded and drawn by FreeType needs more code than that, so with one letter after the other the same code was read again for each. The log of 1.9.3 has 102 letters in 327 to 408 ms, the opening of the font included.
+
+- `ttf_runtime.cc`, `LetterBatch`: up to 32 letters are looked up, then loaded, then drawn. Counted with a cache of that size in cachegrind (x86 code, 14 fonts of the library at 38 px), a letter has 350 to 380 instead of 545 to 570 misses for fonts made from a variable one, 560 to 825 instead of 740 to 985 for the others.
+- Letters whose lines may cross are drawn four times as large each way and averaged, as FreeType does; what is inside a pixel is added at once.
+- Bitmap glyphs, Bengali clusters and very large outlines are drawn one by one as before, and so is everything when there is no memory for the batch.
+- `test_font_batch.py`: every font of the library and the Bengali one at three sizes, 32,490 letters: the same pixels as one by one and as FreeType gives them; stopped at any moment, with each allocation failing in turn and with small caches the letters drawn afterwards are right.
+
+To check on a device, same book, fonts and card, with a log of 1.9.3 and one of the trial:
+
+- Aa > Fonts: ten sizes and ten fonts 3 s apart, then ten quick ones. `operation=ready_font … letters= duration_ms=`, `perf change seen_ms`.
+- Open a book that was not open before, five times; turn twenty pages; standby and wake on a page.
+- Vietnamese, italic and bold words, chapter titles, a Bengali and a Japanese book: letters as in 1.9.3.
+
+### Third trial: drawn letters are kept on the card
+
+Log of the first trial: 31 font and size changes, median 1,035 ms from touch to picture, 1,460 ms at most; about 780 ms of that is rendering and the panel. A font that was not ready spent 120 to 360 ms on its letters. A second trial, with the program in PSRAM, needed about twice as long for a letter while other work was going on and left 1.6 MB of PSRAM free, and was given up.
+
+- `monoleaf_letter_file.*`: the letters drawn with a font file at one size go to `books/cache/letters` in the folder for temporary files, at most 256 files of at most 320 letters or 256 KB of pictures each. The next time the font is opened at that size they are read instead. A file belongs to the path, size and date of the font file, the pixel size and the FreeType version, and has a sum over its contents; anything else is not used and the letters are drawn. Scripts with thousands of characters and Bengali clusters are not kept.
+- Each font file has its own letters, also when it is a fallback for another one. Which font a letter comes from is decided as before.
+- Written only when at least eight letters are new, together with those in the file, by a background task that waits for the picture and stops between two files. Never between a tap and its picture. What waits is at most 16 files and 768 KB.
+- With the Fonts sheet open and nothing to do for a second, up to 14 more choices (four sizes up and down, the next fonts) are drawn for the card, each of them once. A tap, closing the sheet, leaving the book and standby stop it.
+- The picture of the last page: its end is read first, so a picture made with another font no longer costs the reading of the whole file while the book is opened.
+- `test_letter_file.py`: 56 fonts at three sizes, 24,696 letters read back the same as drawn with no outline loaded; mixed fonts and fallbacks, 300 files with one wrong bit, files cut short, a replaced font, no memory at each place, stopping, a card that cannot be written, 600 fonts in 256 files.
+
+On a device, besides the list above:
+
+- The same ten sizes and ten fonts twice, the second time after a restart. `operation=read_letters px= files= letters= ms=`, `operation=save … ms=` (MlLetters), `operation=fonts_ahead drawn=`, `perf change seen_ms`.
+- Free PSRAM after that, size of `books/cache/letters` in the folder for temporary files, and the font list after deleting a font with the sheet open a moment before.
+
+Logs of the same reader and book, from touch to picture:
+
+| | First trial | Third trial |
+| --- | --- | --- |
+| Font or size changed | 31, median 1,035 ms, 21 over 1 s | 32, median 966 ms, 12 over 1 s |
+| The same, tapped after the picture before was there | 26, median 1,026 ms, 16 over 1 s | 19, median 910 ms, 3 over 1 s |
+| Book opened | 9, median 1,062 ms, 6 over 1 s | 8, median 958 ms, 3 over 1 s |
+| Font made ready at start | 1,048 ms | 307 ms |
+
+Still over 1 s: quick taps while the picture before is on its way, a book without a kept page, Connections while Wi-Fi connects.
+
+### Languages
+
+- PR #18: Polish, French, German, Spanish and Italian. Added after it: Dutch, Brazilian Portuguese, Russian, Vietnamese, Simplified Chinese and Japanese, 442 texts each in `assets/locales`. A text that is missing is shown in English.
+- Only letters that the font pack of every reader has, because an update does not replace the font pack. The pack has Russian in one thin weight only, so the program brings the letters of Manrope, 33 KB (`tools/build_russian_letters.py`, `UnicodeSource` in `fontpack_lvgl.cc`); Russian titles of books use them too. Chinese and Japanese from the bank that book titles use. `test_core_153.py` checks each letter of each text.
+- Simplified Chinese is `zh-Hans`: `zh-CN` would bring back pictures and the upload page of the upstream firmware.
+- Year, month and day stand in this order in Chinese and Japanese; Russian has its three plural forms.
+- The sleep and boot pictures, the web pages of Transfer and the names of fonts stay in English.
+
+Not seen on a device yet, for each language: Home in all three styles, Library, the Aa sheet, quick settings, every page of Settings, the sleep screen. Look for cut words, lines that touch and captions under the keys.

@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory() as name:
 pack = read("ui/common/drawing/font/fontpack_lvgl.cc")
 # Letters are measured and drawn with the kept answers; the pack itself is asked in one place, and for the set-up of a font.
 body = pack[pack.index("static bool LookupGlyph("):pack.index("static void EstimateMetrics(")]
-assert "get_glyph(" not in body and body.count("PackGlyph(") == 4
+assert "get_glyph(" not in body and body.count("PackGlyph(") == 3
 assert pack.index('"fontpack ready items') < pack.index("s_lookup.Start(")
 fonts = read("ui/common/drawing/font/ui_fonts.cc")
 assert re.search(r"s_other_font\.load\([^)]*\)\) \{\s*std::lock_guard", fonts)

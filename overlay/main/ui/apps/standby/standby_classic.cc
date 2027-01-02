@@ -7,6 +7,7 @@
 #include <lvgl.h>
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "assets/lang_config.h"
+#include "assets/lang_plural.h"
 #include "ui/apps/standby/standby_classic_priv.h"
 #include "ui/apps/standby/standby_classic_todos.h"
 #include "ui/apps/standby/standby_classic_ui.h"
@@ -156,7 +157,7 @@ static void StandbyMinimal_BuildUi(lv_obj_t* root, bool powered_off = false) {
         lv_obj_set_pos(weekday, 0, weekday_y);
         char day[8], month[32];
         std::snprintf(day, sizeof(day), "%d", tm_info.tm_mday);
-        std::snprintf(month, sizeof(month), "%s %d", *kMonths[tm_info.tm_mon], tm_info.tm_year + 1900);
+        LangFormatMonthYear(*kMonths[tm_info.tm_mon], tm_info.tm_year + 1900, month, sizeof(month));
         auto* numeral = MlLabel(hero, day, MlText::Huge);
         auto* date = MlLabel(hero, month, MlText::HeroLight);
         const int month_y = MlD(208);

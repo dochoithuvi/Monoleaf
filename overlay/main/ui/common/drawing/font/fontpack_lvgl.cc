@@ -19,6 +19,7 @@
 #include "font_bitmap_expand.h"
 #include "font_loader.h"
 #include "monoleaf_glyph_lookup.h"
+#include "monoleaf_russian_letters.h"
 #include "epdfont.h"
 #include "ui_fonts.h"
 #include "ui/common/drawing/ui_profile.h"
@@ -171,6 +172,8 @@ static lv_font_glyph_format_t FormatForBpp(uint16_t bpp) {
     return LV_FONT_GLYPH_FORMAT_A4;
 }
 
+static int RussianIndex(uint32_t letter);
+
 static bool GetGlyphDscCb(const lv_font_t* font, lv_font_glyph_dsc_t* dsc_out, uint32_t letter,
                           uint32_t /*letter_next*/) {
     auto* f = static_cast<FontpackLvglFontpackLvFont*>(const_cast<void*>(font->dsc));
@@ -179,6 +182,9 @@ static bool GetGlyphDscCb(const lv_font_t* font, lv_font_glyph_dsc_t* dsc_out, u
     }
     if (letter == '\t') {
         letter = ' ';
+    }
+    if (font == &f->lv && RussianIndex(letter) >= 0) {
+        return false;  // Monoleaf: the unicode font, next in line, has better ones
     }
     GlyphInfo g{};
     GlyphData sd;
@@ -286,35 +292,81 @@ static const void* GetGlyphBitmapCb(lv_font_glyph_dsc_t* g_dsc, lv_draw_buf_t* d
 static constexpr uint16_t kUnicodeSourceSize = 30;
 static constexpr uint16_t kUnicodeSourceKey = 0x4000 | kUnicodeSourceSize;
 
-static int ScaleUnicode(int value, int px) {
-    const int rounded = (std::abs(value) * px + kUnicodeSourceSize / 2) / kUnicodeSourceSize;
+static int ScaleUnicode(int value, int px, int source_px) {
+    const int rounded = (std::abs(value) * px + source_px / 2) / source_px;
     return value < 0 ? -rounded : rounded;
+}
+
+// Monoleaf 1.9.4: the font pack has Russian letters in one thin weight and two sizes only, and an update does not replace the
+// pack. The program brings those of Manrope. Above a letter in gid.index: the face its picture comes from, plus one.
+static constexpr unsigned kFaceShift = 24;
+
+static unsigned RussianFace(const FontpackLvglFontpackLvFont* f) {
+    using namespace russian_letters;
+    const unsigned px = f->size & 0x7fffu;
+    // The emphasis of the upstream screens has four bits per pixel at 25 and 30 px.
+    const bool bold = (f->size & 0x8000u) || f->embolden || (f->bpp == 4 && px <= 30);
+    const unsigned end = bold ? sizeof(kFaceSize) : kFirstBold;
+    unsigned face = bold ? kFirstBold : 0;
+    while (face + 1 < end && kFaceSize[face] < px) ++face;
+    return face;
+}
+
+static int RussianIndex(uint32_t letter) {
+    using namespace russian_letters;
+    if (letter < kLetters[0] || letter > kLetters[kLetterCount - 1]) return -1;
+    const auto* found = std::lower_bound(kLetters, kLetters + kLetterCount, letter);
+    return *found == letter ? static_cast<int>(found - kLetters) : -1;
+}
+
+static bool UnicodeSource(uint32_t index, GlyphInfo* source, int* source_px) {
+    const unsigned face = index >> kFaceShift;
+    if (face == 0) {
+        *source_px = kUnicodeSourceSize;
+        return PackGlyph(index, kUnicodeSourceKey, 2, source);
+    }
+    const int letter = RussianIndex(index & ((1u << kFaceShift) - 1));
+    if (letter < 0 || face > sizeof(russian_letters::kFaceSize)) return false;
+    const auto& glyph = russian_letters::kGlyphs[face - 1][letter];
+    *source = GlyphInfo{};
+    source->width = glyph.width;
+    source->height = glyph.height;
+    source->x_offset = glyph.x;
+    source->y_offset = glyph.y;
+    source->advance = glyph.advance;
+    source->bitmap = russian_letters::kBits + glyph.bits;
+    source->bmp_len = (static_cast<unsigned>(glyph.width) * glyph.height + 3) / 4;
+    *source_px = russian_letters::kFaceSize[face - 1];
+    return true;
 }
 
 static bool UnicodeGlyph(const lv_font_t* font, lv_font_glyph_dsc_t* out, uint32_t letter, uint32_t) {
     const auto* f = static_cast<const FontpackLvglFontpackLvFont*>(font->dsc);
     const int px = f->size & 0x7fff;
+    const uint32_t index = RussianIndex(letter) >= 0 ? letter | (RussianFace(f) + 1) << kFaceShift : letter;
     GlyphInfo source{};
-    if (px > 64 || !PackGlyph(letter, kUnicodeSourceKey, 2, &source)) {
+    int source_px = 0;
+    if (px > 64 || !UnicodeSource(index, &source, &source_px)) {
         return false;
     }
-    out->adv_w = ScaleUnicode(source.advance, px); // Thai combining marks have zero advance.
-    out->box_w = source.width ? std::max(1, ScaleUnicode(source.width, px)) : 0;
-    out->box_h = source.height ? std::min<int>(font->line_height, std::max(1, ScaleUnicode(source.height, px))) : 0;
-    out->ofs_x = ScaleUnicode(source.x_offset, px);
-    out->ofs_y = std::clamp<int>(ScaleUnicode(source.y_offset, px), -font->base_line,
+    out->adv_w = ScaleUnicode(source.advance, px, source_px); // Thai combining marks have zero advance.
+    out->box_w = source.width ? std::max(1, ScaleUnicode(source.width, px, source_px)) : 0;
+    out->box_h = source.height ? std::min<int>(font->line_height, std::max(1, ScaleUnicode(source.height, px, source_px))) : 0;
+    out->ofs_x = ScaleUnicode(source.x_offset, px, source_px);
+    out->ofs_y = std::clamp<int>(ScaleUnicode(source.y_offset, px, source_px), -font->base_line,
                                font->line_height - font->base_line - out->box_h);
     out->stride = 0;
     out->format = LV_FONT_GLYPH_FORMAT_A8;
     out->is_placeholder = 0;
-    out->gid.index = letter;
+    out->gid.index = index;
     return true;
 }
 
 static const void* UnicodeBitmap(lv_font_glyph_dsc_t* dsc, lv_draw_buf_t* buf) {
     if (!dsc || dsc->req_raw_bitmap || !buf || !buf->data || !dsc->box_w || !dsc->box_h) return nullptr;
     GlyphInfo source{};
-    if (!PackGlyph(dsc->gid.index, kUnicodeSourceKey, 2, &source) ||
+    int source_px = 0;
+    if (!UnicodeSource(dsc->gid.index, &source, &source_px) ||
         !source.bitmap || !source.width || !source.height ||
         (static_cast<size_t>(source.width)*source.height+3)/4 > source.bmp_len) return nullptr;
     const unsigned w = dsc->box_w, h = dsc->box_h;
