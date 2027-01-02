@@ -1121,7 +1121,7 @@ static bool TransferNeedsWifi() {
 
 static void ShowTransferWifiOff() {
     auto& st = s_cloud;
-    SetRadioStatus("Wi-Fi is off.\nTransfers need it.");
+    SetRadioStatus(LangString_CLOUD_WIFI_OFF);
     if (st.chrome.radio_status_lbl != nullptr && st.chrome.wifi_on_btn != nullptr) {
         ShowObj(st.chrome.wifi_on_btn, true);
         lv_obj_move_foreground(st.chrome.wifi_on_btn);
@@ -1156,7 +1156,7 @@ static void PollTransferWifi() {
         return;
     }
     if (step == TransferWifiStep::ShowSwitching) {
-        SetRadioStatus(state == NetworkSwitchState::kDisabling ? "Turning off Wi-Fi..." : "Turning on Wi-Fi...");
+        SetRadioStatus(state == NetworkSwitchState::kDisabling ? LangString_CLOUD_WIFI_TURNING_OFF : LangString_CLOUD_WIFI_TURNING_ON);
         return;
     }
     // The codes and the address on the page lead nowhere now, and nothing is left to keep the device awake for.
@@ -1168,7 +1168,7 @@ static void PollTransferWifi() {
     }
     ShowTransferWifiOff();
     if (waited && state == NetworkSwitchState::kFailed) {
-        ScreenShowToast("Wi-Fi could not be turned on");
+        ScreenShowToast(LangString_CLOUD_WIFI_ON_FAILED);
     }
 }
 
@@ -1636,7 +1636,7 @@ static void BuildCloudMainChrome(lv_obj_t* scr, lv_coord_t status_height) {
     lv_obj_clear_flag(st.chrome.radio_status_lbl, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(st.chrome.radio_status_lbl, LV_OBJ_FLAG_HIDDEN);
     Cloud_DisableScroll(st.chrome.radio_status_lbl);
-    st.chrome.wifi_on_btn = MlPillButton(list_frame, "Turn on Wi-Fi", true, 44, OnTurnWifiOn);
+    st.chrome.wifi_on_btn = MlPillButton(list_frame, LangString_CLOUD_TURN_ON_WIFI, true, 44, OnTurnWifiOn);
     lv_obj_add_flag(st.chrome.wifi_on_btn, LV_OBJ_FLAG_FLOATING);
     lv_obj_add_flag(st.chrome.wifi_on_btn, LV_OBJ_FLAG_HIDDEN);
 

@@ -182,7 +182,7 @@ static lv_obj_t* CreateOpeningPage() {
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
     lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_align(MlLabel(screen, kMlWordmark, MlText::Hero), LV_ALIGN_CENTER, 0, -MlD(18));
-    lv_obj_align(MlLabel(screen, "Opening your book", MlText::Body), LV_ALIGN_CENTER, 0, MlD(18));
+    lv_obj_align(MlLabel(screen, LangString_APP_OPENING_BOOK, MlText::Body), LV_ALIGN_CENTER, 0, MlD(18));
     return screen;
 }
 
@@ -373,7 +373,7 @@ void UiReportSdCard(bool ready) {
         return;
     }
     ScreenLvAsync([](void*) {
-        ScreenShowToast("SD card ready");
+        ScreenShowToast(LangString_APP_SD_READY);
         if (ScreenIsHome()) {
             ScreenGoHome();
         }

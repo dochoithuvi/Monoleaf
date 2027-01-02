@@ -21,7 +21,7 @@ assert "classic?status.height:0" in screen
 assert 'GetInt("home_classic",-1)' in snap and 'SetInt("home_classic",static_cast<int>(style))' in snap
 assert "kDefaultFooterMask = kBookReaderFooterPercent | kBookReaderFooterPages" in prefs
 assert "kDefaultFooterLayout = kBookReaderFooterBottom" in prefs
-assert 'const char* names[]={"Off","Minimal","Full","Classic"};' in sheet  # Info bar, on the first page of the sheet
+assert 'const char* names[]={LangString_BOOK_INFO_OFF,LangString_BOOK_INFO_MINIMAL,LangString_BOOK_INFO_FULL,LangString_BOOK_INFO_CLASSIC};' in sheet  # Info bar, on the first page of the sheet
 assert "ApplyInformationGeometry(area);" in sheet
 assert "ScreenFrontlightHide();UiOpenApp(UiAppId::Settings);" in quick
 assert "ScreenFrontlightSetHomeSettingsAction" not in screen
@@ -118,5 +118,15 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(glyph_dir),str(source),"-o",str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
 print("PASS Minimal/Classic Home, native A8 glyph coverage, buffer bounds and toolbar geometry")
+polish = (root/"assets/locales/pl-PL.inc").read_text()
+for text in ("Zaimportuj książki", "Ostatnio otwarte książki pojawią się tutaj.", "Twoja pierwsza książka"):
+    assert text in polish, text
+letters = "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+assert len(letters) == 18 and all(letter in polish for letter in "ąćęłńóśźż")
+library=(root/"ui/home/monoleaf_library.cc").read_text()
+assert "LangFormatBookCount" in library
+assert "LV_LABEL_LONG_WRAP" in home
+assert '{{"pl-PL", "Polski"}, kLangPl,' in (root/"assets/lang_home.cc").read_text()
+print("PASS Polish long-label fixtures and plural-aware Home composition")
 # The third Home style has its own geometry and Library checks.
 subprocess.run([sys.executable,str(Path(__file__).with_name("test_one_book.py"))],check=True)

@@ -8,7 +8,7 @@ landing = (ROOT / "ui/home/monoleaf_ui.cc").read_text()
 home = (ROOT / "ui/home/home_minimal.cc").read_text()
 
 # Library > Import > OPDS only; nothing new on Home.
-assert '"OPDS catalog"' in landing and "ScreenNavigateTo(MonoleafOpds_Create)" in landing
+assert 'LangString_IMPORT_OPDS' in landing and "ScreenNavigateTo(MonoleafOpds_Create)" in landing
 assert "for(int i=0;i<4;++i)" in landing
 assert "Opds" not in home and "opds" not in home
 
@@ -50,7 +50,7 @@ for name in ("ui/home/monoleaf_opds_ui.cc", "ui/home/monoleaf_library.cc", "ui/a
 assert "s.show_password = !s.show_password;" in ui
 assert "show_password" in (ROOT / "ui/apps/settings/settings_kosync_tab.cc").read_text()
 assert "BookScreen::CreateForPath(path)" in ui and "OnRowLongPress" in ui
-assert 'TileCaption(lock,"Touch",w,caption_lane);' in (ROOT / "ui/common/widgets/screen_frontlight.cc").read_text()
+assert 'TileCaption(lock,LangString_QUICK_TOUCH,w,caption_lane);' in (ROOT / "ui/common/widgets/screen_frontlight.cc").read_text()
 print("PASS 1.2.1 input and OPDS refinements")
 
 # 1.3.6: migrate only once; never overwrite an unread catalog list or

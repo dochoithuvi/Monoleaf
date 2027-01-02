@@ -34,7 +34,7 @@ assert "TYPE_LABEL ? kMonoInkCoverage - 1 : 127" in policy
 
 # Both choosers offer Crisp next to the three smooth strengths; nothing turns anti-aliasing back on by itself.
 for text in (settings, sheet):
-    assert '{"Crisp","Strong","Medium","Light"}' in text
+    assert 'LangString_SETTINGS_TEXT_CRISP,LangString_SETTINGS_TEXT_STRONG,LangString_SETTINGS_TEXT_MEDIUM,LangString_SETTINGS_TEXT_LIGHT' in text
     assert "BookReaderPrefsSetAntialias(look>=0);" in text
     assert "BookReaderPrefsSetAntialias(1)" not in text
 

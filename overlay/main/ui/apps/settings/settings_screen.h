@@ -29,6 +29,8 @@ public:
     /** @brief 按当前主题与语言重建设置页，保留子页及列表位置。 */
     static lv_obj_t* CreateCurrent();
 
+    static void RefreshLanguage();
+
     /** @brief 更新当前设置子页的导航标题。 */
     static void SetTitle(const char* title);
 
