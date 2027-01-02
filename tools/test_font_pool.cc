@@ -57,6 +57,16 @@ static void Choices() {
     // The font that was left is often chosen again, to compare; it is still there.
     assert(Names(NextChoices("a", 40, 20, 60, near, 40, "e", 0, 6)) == "e40 b40 a41 a39 c40 d40 ");
     assert(Names(NextChoices("a", 40, 20, 60, near, 40, "gone", 0, 3)) == "b40 c40 a41 ");
+    // After them: more sizes of this font, then the other fonts, none of them twice and none that is open already.
+    using font_pool::ChoicesAhead;
+    const auto ready = NextChoices("a", 40, 20, 60, near, 40, "", 0, 6);
+    assert(Names(ready) == "b40 c40 a41 a39 d40 e40 ");
+    assert(Names(ChoicesAhead(ready, "a", 40, 20, 60, {"b", "c", "d", "e", "a", "f", "g", "f"}, 40, 0, 20)) ==
+           "a42 a38 a43 a37 a44 a36 f40 g40 ");
+    assert(Names(ChoicesAhead(ready, "a", 40, 20, 60, {"f", "g"}, 40, -1, 7)) == "a38 a42 a37 a43 a36 a44 f40 ");
+    assert(Names(ChoicesAhead({}, "a", 21, 20, 22, {"b"}, 21, 1, 9)) == "a22 a20 b21 ");
+    assert(Names(ChoicesAhead({}, "a.ef", 0, 20, 60, {"b"}, 40, 0, 9)) == "b40 ");
+    assert(ChoicesAhead({}, "a", 40, 20, 60, {"b"}, 40, 0, 0).empty());
     // Who changes the size goes on with it.
     // The same way again: two sizes ahead, then back, then the fonts.
     assert(Names(NextChoices("a", 40, 20, 60, near, 40, "e", 1, 6)) == "a41 a42 a39 e40 b40 c40 ");

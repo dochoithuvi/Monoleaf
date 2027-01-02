@@ -642,3 +642,19 @@ On a device, same book, fonts and card, a log of 1.9.3 and one of the trial:
 - Aa > Fonts: ten sizes and ten fonts 3 s apart, then ten quick ones. `operation=ready_font … letters= duration_ms=`, `perf change seen_ms`.
 - Open a book that was not open before, five times; turn twenty pages; standby and wake on a page.
 - Vietnamese, italic and bold words, chapter titles, a Bengali and a Japanese book: letters as in 1.9.3.
+
+### Third trial: drawn letters are kept on the card
+
+Log of the first trial: 31 font and size changes, median 1,035 ms from touch to picture, 1,460 ms at most; about 780 ms of that is rendering and the panel. A font that was not ready spent 120 to 360 ms on its letters. A second trial, with the program in PSRAM, needed about twice as long for a letter while other work was going on and left 1.6 MB of PSRAM free, and was given up.
+
+- `monoleaf_letter_file.*`: the letters drawn with a font file at one size go to `book_cache/letters`, at most 256 files of at most 320 letters or 256 KB of pictures each. The next time the font is opened at that size they are read instead. A file belongs to the path, size and date of the font file, the pixel size and the FreeType version, and has a sum over its contents; anything else is not used and the letters are drawn. Scripts with thousands of characters and Bengali clusters are not kept.
+- Each font file has its own letters, also when it is a fallback for another one. Which font a letter comes from is decided as before.
+- Written only when at least eight letters are new, together with those in the file, by a background task that waits for the picture and stops between two files. Never between a tap and its picture. What waits is at most 16 files and 768 KB.
+- With the Fonts sheet open and nothing to do for a second, up to 14 more choices (four sizes up and down, the next fonts) are drawn for the card, each of them once. A tap, closing the sheet, leaving the book and standby stop it.
+- The picture of the last page: its end is read first, so a picture made with another font no longer costs the reading of the whole file while the book is opened.
+- `test_letter_file.py`: 56 fonts at three sizes, 24,696 letters read back the same as drawn with no outline loaded; mixed fonts and fallbacks, 300 files with one wrong bit, files cut short, a replaced font, no memory at each place, stopping, a card that cannot be written, 600 fonts in 256 files.
+
+On a device, besides the list above:
+
+- The same ten sizes and ten fonts twice, the second time after a restart. `operation=read_letters px= files= letters= ms=`, `operation=save … ms=` (MlLetters), `operation=fonts_ahead drawn=`, `perf change seen_ms`.
+- Free PSRAM after that, size of `book_cache/letters`, and the font list after deleting a font with the sheet open a moment before.

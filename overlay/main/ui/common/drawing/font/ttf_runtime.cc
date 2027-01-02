@@ -28,6 +28,7 @@
 #include "infra/tasks/task_create.h"
 #include "boards/common/storage/sd_access.h"
 #include "ttf_face.h"
+#include "monoleaf_letter_file.h"
 #include "monoleaf_shaper.h"
 #include "business/reader/bengali_letters.h"
 
@@ -43,6 +44,8 @@ static constexpr size_t kUiBitmapBudget = 128 * 1024; // 系统字体按字号�
 static constexpr size_t kCacheWays = 4;
 static constexpr size_t kPrewarmBatch = 32;
 static constexpr uint32_t kWorkerStack = 48 * 1024;
+static constexpr int kLettersWorthReading = 10;      // Monoleaf: fewer are drawn sooner than the file with all is read
+static constexpr unsigned kLettersWorthKeeping = 8;  // Monoleaf: fewer new ones are drawn again rather than written
 static constexpr int64_t kErrorLogIntervalUs = 5 * 1000 * 1000;
 static constexpr int64_t kRequestTimeoutUs = 5 * 1000 * 1000;
 static constexpr int64_t kSlowFontRequestTimeoutUs = 30 * 1000 * 1000;
@@ -62,6 +65,7 @@ enum class TtfRuntimeOperation {
     kAdvance,  // 仅查询分页步进，不加载字形轮廓
     kBitmap,   // 读取字形位图
     kPrewarm,  // 批量预热码点
+    kReadLetters,  // Monoleaf: take letters that were drawn earlier from the card
     kClose,    // 关闭字体
     kAddFallback,  // Monoleaf: open a fallback face (file or memory) at the same size
 };
@@ -155,6 +159,9 @@ struct TtfRuntime {
     size_t fallback_count = 0;                              // Monoleaf: faces in use in fallbacks
     int size_px = 0;                                        // Monoleaf: pixel size, also set on fallback faces
     TtfRuntimeClusters* clusters = nullptr;                 // Monoleaf: Bengali; only the font task makes it
+    bool spare = false;                                     // Monoleaf: small caches, until TtfRuntimeAdopt
+    bool letters_read = false;                              // Monoleaf: what the card has of them is here
+    unsigned letters_drawn = 0;                             // Monoleaf: that the card does not have
     uint32_t loaded_glyph = 0;                              // FreeType 当前已加载的字形
     bool rendered = false;                                  // 当前字形是否已生成位图
     std::atomic<bool> io_failed{false};                     // 本次 FreeType 操作的文件读取状态
@@ -555,6 +562,21 @@ static bool FastAdvance(TtfRuntime& font, uint32_t glyph, uint16_t& advance) {
     return true;
 }
 
+static TtfRuntimeMetric& StoreMetric(TtfRuntime& font, const TtfRuntimeMetric& value) {
+    const size_t base = CacheIndex(value.codepoint, kMetricCount);
+    size_t slot = base + font.metric_next[base / kCacheWays]++ % kCacheWays;
+    for (size_t i = 0; i < kCacheWays; ++i) {
+        if (font.metrics[base + i].codepoint == UINT32_MAX) {
+            slot = base + i;
+            break;
+        }
+    }
+    auto& metric = font.metrics[slot];
+    metric = value;
+    CacheAdvance(font, value);
+    return metric;
+}
+
 // `known` is the glyph of the character, when it was looked up already.
 static TtfRuntimeMetric* LoadMetric(TtfRuntime& font, uint32_t codepoint, uint32_t known = 0) {
     if (auto* cached = FindMetric(font, codepoint)) {
@@ -598,18 +620,7 @@ static TtfRuntimeMetric* LoadMetric(TtfRuntime& font, uint32_t codepoint, uint32
         value.left = left;
         value.bottom = top - static_cast<int>(bitmap.rows);
     }
-    const size_t base = CacheIndex(codepoint, kMetricCount);
-    size_t slot = base + font.metric_next[base / kCacheWays]++ % kCacheWays;
-    for (size_t i = 0; i < kCacheWays; ++i) {
-        if (font.metrics[base + i].codepoint == UINT32_MAX) {
-            slot = base + i;
-            break;
-        }
-    }
-    auto& metric = font.metrics[slot];
-    metric = value;
-    CacheAdvance(font, value);
-    return &metric;
+    return &StoreMetric(font, value);
 }
 
 static bool LoadAdvance(TtfRuntime& font, uint32_t codepoint, TtfRuntimeMetric& metric) {
@@ -922,6 +933,7 @@ private:
         if (!LoadGlyph(font_, glyph, false)) {
             return false;
         }
+        font_.letters_drawn += letter_file::IsKept(codepoint) ? 1 : 0;
         const auto* slot = GlyphFace(font_, glyph)->glyph;
         const size_t width = slot->bitmap.width, rows = slot->bitmap.rows;
         const auto& outline = slot->outline;
@@ -997,6 +1009,81 @@ private:
     std::vector<std::remove_pointer_t<decltype(FT_Outline::tags)>> tags_;
     std::vector<std::remove_pointer_t<decltype(FT_Outline::contours)>> contours_;
 };
+
+// Takes the letters that were drawn earlier from the card: all of them for a font that is read with, and for a spare one only
+// those that are asked for, as it has to stay small. A fallback font is only asked when one of these letters comes from it.
+static void ReadLetters(TtfRuntime& font, const TtfRuntimeRequest& request) {
+    const int64_t started_us = esp_timer_get_time();
+    std::vector<uint32_t> wanted(request.codepoints, request.codepoints + request.count);
+    std::sort(wanted.begin(), wanted.end());
+    AllocateBitmaps(font);
+    size_t taken = 0, bytes = 0;
+    unsigned files = 0, faces = 1;  // a bit for each face to ask
+    for (size_t face = 0; font.pixels && face <= font.fallback_count; ++face) {
+        if (face == 1) {
+            for (const uint32_t cp : wanted) {
+                if (letter_file::IsKept(cp) && !FindMetric(font, cp)) {
+                    font.io_failed.store(false);
+                    faces |= 1u << (FindGlyph(font, cp) >> kFaceShift);
+                }
+            }
+        }
+        TtfFaceFile source;
+        if ((faces & 1u << face) == 0 || !TtfFaceFileOf(GlyphFace(font, static_cast<uint32_t>(face) << kFaceShift), source)) {
+            continue;
+        }
+        if (SdAccessIsQuiescing() || (request.cancelled && request.cancelled->load())) {
+            break;
+        }
+        const auto file = letter_file::Read({source.path, source.size, source.modified, font.size_px});
+        if (!file) {
+            continue;
+        }
+        ++files;
+        for (const auto& letter : file->Letters()) {
+            if (letter.glyph == 0 || letter.glyph >= kClusterGlyph || !letter_file::IsKept(letter.codepoint) ||
+                (font.spare && !std::binary_search(wanted.begin(), wanted.end(), letter.codepoint))) {
+                continue;
+            }
+            const uint32_t glyph = static_cast<uint32_t>(face) << kFaceShift | letter.glyph;
+            const size_t size = static_cast<size_t>(letter.width) * letter.height;
+            if (bytes + size > font.bitmap_budget) {
+                break;  // it would take the place of the first ones
+            }
+            if (const auto* metric = FindMetric(font, letter.codepoint)) {
+                if (metric->glyph != glyph) {
+                    continue;
+                }
+            } else {
+                font.io_failed.store(false);
+                if (face != 0 && FindGlyph(font, letter.codepoint) != glyph) {
+                    continue;  // here another font has this letter
+                }
+                TtfRuntimeMetric value{};
+                value.codepoint = letter.codepoint;
+                value.glyph = glyph;
+                value.advance = letter.advance;
+                value.width = letter.width;
+                value.height = letter.height;
+                value.left = letter.left;
+                value.bottom = letter.bottom;
+                StoreMetric(font, value);
+            }
+            if (size != 0 && !FindBitmap(font, glyph)) {
+                auto* pixels = ReserveBitmap(font, glyph, letter.width, letter.height);
+                if (!pixels) {
+                    break;
+                }
+                std::memcpy(pixels, letter.picture, size);
+                bytes += size;
+            }
+            ++taken;
+        }
+    }
+    ESP_LOGI(TAG, "operation=read_letters px=%d files=%u letters=%u/%u bytes=%u ms=%d", font.size_px, files,
+             static_cast<unsigned>(taken), static_cast<unsigned>(request.count), static_cast<unsigned>(bytes),
+             static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+}
 
 static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
     if (request.operation == TtfRuntimeOperation::kClose) {
@@ -1075,6 +1162,7 @@ static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
             return false;
         }
         font.fallbacks[font.fallback_count++] = face;
+        font.letters_read = false;
         ReleaseClusters(font);  // the new face may be the one with Bengali letters
         // Characters cached as missing may now come from this face.
         std::fill_n(font.metrics, kMetricCount, TtfRuntimeMetric{});
@@ -1096,6 +1184,10 @@ static bool Execute(TtfRuntime& font, TtfRuntimeRequest& request) {
     }
     if (request.operation == TtfRuntimeOperation::kAdvance) {
         return LoadAdvance(font, request.glyph, *request.metric);
+    }
+    if (request.operation == TtfRuntimeOperation::kReadLetters) {
+        ReadLetters(font, request);
+        return true;
     }
     if (request.operation == TtfRuntimeOperation::kPrewarm) {
         try {
@@ -1399,6 +1491,7 @@ TtfRuntime* TtfRuntimeOpen(const char* path, int size_px, TtfRuntimeUse use, int
         return nullptr;
     }
     font->system_ui = system_ui;
+    font->spare = use == TtfRuntimeUse::ReaderSpare;
     font->metrics = static_cast<TtfRuntimeMetric*>(
         FirmwareAllocatePsram(kMetricCount * sizeof(TtfRuntimeMetric)));
     font->bitmaps = static_cast<TtfRuntimeBitmap*>(
@@ -1572,6 +1665,9 @@ void TtfRuntimeAdopt(TtfRuntime* font) {
         return;
     }
     std::lock_guard<std::mutex> lock(font->mutex);
+    if (std::exchange(font->spare, false)) {
+        font->letters_read = false;  // it took only those of one page
+    }
     if (!font->advances) {
         AllocateAdvances(*font);
         for (size_t i = 0; font->advances && i < kMetricCount; ++i) {
@@ -1612,6 +1708,52 @@ void TtfRuntimeTrim(TtfRuntime* font) {
     const size_t budget = std::min(kBitmapMinimum, (used / kStep + 1) * kStep);
     if (budget < font->bitmap_budget) {
         ResizeBitmaps(*font, budget);
+    }
+}
+
+void TtfRuntimeKeepLetters(TtfRuntime* font) {
+    if (!font || font->system_ui) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(font->mutex);
+    if (font->letters_drawn < kLettersWorthKeeping || !font->pixels) {
+        return;
+    }
+    bool kept = true;
+    try {
+        for (size_t face = 0; face <= font->fallback_count; ++face) {
+            TtfFaceFile source;
+            if (!TtfFaceFileOf(GlyphFace(*font, static_cast<uint32_t>(face) << kFaceShift), source)) {
+                continue;
+            }
+            std::vector<letter_file::Letter> letters;
+            for (size_t i = 0; i < kMetricCount; ++i) {
+                const auto& metric = font->metrics[i];
+                if (metric.codepoint == UINT32_MAX || metric.glyph == 0 || metric.glyph >> kFaceShift != face ||
+                    IsClusterGlyph(metric.glyph) || !letter_file::IsKept(metric.codepoint)) {
+                    continue;
+                }
+                const uint8_t* picture = nullptr;
+                if (metric.width != 0 && metric.height != 0) {
+                    const auto* bitmap = FindBitmap(*font, metric.glyph);
+                    if (!bitmap || bitmap->width != metric.width || bitmap->height != metric.height) {
+                        continue;  // measured but not drawn
+                    }
+                    picture = font->pixels + bitmap->position % font->bitmap_budget;
+                }
+                letters.push_back({metric.codepoint, GlyphIndex(metric.glyph), metric.advance, metric.width, metric.height,
+                                   metric.left, metric.bottom, picture});
+            }
+            if (!letters.empty()) {
+                const letter_file::Font name{source.path, source.size, source.modified, font->size_px};
+                kept = letter_file::Keep(name, letter_file::File::Make(name, letters)) && kept;
+            }
+        }
+    } catch (const std::bad_alloc&) {
+        return;
+    }
+    if (kept) {
+        font->letters_drawn = 0;
     }
 }
 
@@ -1667,6 +1809,23 @@ bool TtfRuntimePrewarm(TtfRuntime* font,const uint32_t* codepoints, size_t count
     if (!font || (!codepoints && count != 0)) {
         return false;
     }
+    const auto missing = [font](uint32_t codepoint) {
+        const auto* metric = FindMetric(*font, codepoint);
+        return !metric || (metric->glyph != 0 && metric->width != 0 && metric->height != 0 && !FindBitmap(*font, metric->glyph));
+    };
+    if (!font->system_ui) {
+        std::lock_guard<std::mutex> lock(font->mutex);
+        if (!font->letters_read && !(cancelled && cancelled->load()) &&
+            std::count_if(codepoints, codepoints + count, [&](uint32_t codepoint) {
+                return letter_file::IsKept(codepoint) && missing(codepoint);
+            }) >= kLettersWorthReading) {
+            TtfRuntimeRequest request{TtfRuntimeOperation::kReadLetters};
+            request.codepoints = codepoints;
+            request.count = count;
+            request.cancelled = cancelled;
+            font->letters_read = Send(*font, request) && !(cancelled && cancelled->load());
+        }
+    }
     for (size_t begin = 0; begin < count; begin += kPrewarmBatch) {
         std::lock_guard<std::mutex> lock(font->mutex);
         if ((SdAccessIsQuiescing()) || (cancelled && cancelled->load())) {
@@ -1675,9 +1834,7 @@ bool TtfRuntimePrewarm(TtfRuntime* font,const uint32_t* codepoints, size_t count
         const size_t batch = std::min(kPrewarmBatch, count - begin);
         bool ready = true;
         for (size_t i = 0; i < batch; ++i) {
-            const auto* metric = FindMetric(*font, codepoints[begin + i]);
-            if (!metric || (metric->glyph != 0 && metric->width != 0 && metric->height != 0 &&
-                            !FindBitmap(*font, metric->glyph))) {
+            if (missing(codepoints[begin + i])) {
                 ready = false;
                 break;
             }

@@ -17,6 +17,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
 #include <freertos/task.h>
+#include <sys/stat.h>
 #include <lvgl.h>
 #include <strings.h>
 #include "ui/common/drawing/ui_profile.h"
@@ -30,6 +31,7 @@
 #include "business/reader/vertical_text.h"
 #include "ui/common/drawing/font/epdfont.h"
 #include "ui/common/drawing/font/ui_fonts.h"
+#include "ui/common/drawing/font/monoleaf_letter_file.h"
 #include "ui/common/drawing/font/ttf_runtime.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/book_nav.h"
@@ -37,6 +39,7 @@
 #include "ui/apps/book/settings/book_settings_sheet.h"
 #include "ui/apps/book/settings/book_ttf_panel.h"
 #include "infra/diagnostics/firmware_memory.h"
+#include "infra/monoleaf_picture_first.h"
 #include "business/reader/book_reader_prefs.h"
 #include "ui/home/monoleaf_font_fallback.h"
 
@@ -77,6 +80,15 @@ static constexpr size_t kMaxSpareFonts = 9;
 // other one is opened: the memory belongs to the pages.
 static constexpr size_t kSpareFontFreeBytes = 5 * 1024 * 1024;
 static constexpr size_t kSpareFontFreeInternalBytes = 72 * 1024;  // its task and queue are there, about 1 KB each
+
+// Monoleaf 1.9.4: when the spare fonts are ready, the letters of some more choices are drawn for the card (ChoicesAhead() in
+// monoleaf_font_pool.h, monoleaf_letter_file.h). Each of them is opened, and closed again, just once.
+static constexpr size_t kMostFontsAhead = 14;
+static constexpr int kAheadPauseMs = 1000;                 // after the spare fonts, for the finger that is on its way
+static std::mutex s_ahead_mutex;
+static std::vector<font_pool::Key> s_ahead;                // for the task that gets to it first
+static std::shared_ptr<std::atomic<bool>> s_ahead_stop;    // of the task that draws them
+static std::atomic<int> s_font_tasks{0};                   // OpenSpareFonts, until the last file is closed
 
 // Monoleaf 1.7.8: the reading font while no book is open. The one of the book that was left stays, or Home opens it, so
 // that the next book does not wait for its file and for each of its letters. Its files are closed.
@@ -182,6 +194,14 @@ static std::vector<uint32_t> LettersOfNextPage() {
     return letters;
 }
 
+// Letters are written while nobody waits for the card. What cannot be written now waits for the next time.
+static void WriteLetters() {
+    picture_first::WaitSeen();
+    letter_file::WriteKept([] { 
+        return s_spare_fonts.Busy() || SdAccessIsQuiescing() || picture_first::Showing() || Book_State().reader.opening.load();
+    });
+}
+
 struct SpareFontWork {
     std::vector<uint32_t> letters;
     int opened = 0;
@@ -219,17 +239,80 @@ struct SpareFontWork {
         if (stop.load()) {
             return false;
         }
+        TtfRuntimeKeepLetters(font);
         if (!for_book) {
             TtfRuntimeTrim(font);
         }
         open_file = !TtfRuntimePark(font);
         return true;  // also when a letter could not be drawn: the reader finds that out by itself
     }
-    void close(TtfRuntime* font) { TtfRuntimeClose(font); }
+    void close(TtfRuntime* font) {
+        TtfRuntimeKeepLetters(font);
+        TtfRuntimeClose(font);
+    }
 };
 
-static void OpenSpareFonts(void*) {
+static void StopFontsAhead() {
+    std::lock_guard<std::mutex> lock(s_ahead_mutex);
+    s_ahead.clear();
+    if (s_ahead_stop) {
+        s_ahead_stop->store(true);
+        s_ahead_stop.reset();
+    }
+}
+
+static void DrawFontsAhead() {
+    std::vector<font_pool::Key> keys;
+    const auto stop = std::make_shared<std::atomic<bool>>(false);
     {
+        std::lock_guard<std::mutex> lock(s_ahead_mutex);
+        if (s_ahead.empty()) {
+            return;
+        }
+        keys.swap(s_ahead);
+        s_ahead_stop = stop;
+    }
+    for (int ms = 0; ms < kAheadPauseMs && !stop->load(); ms += 50) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    PowerCpuWorkHold cpu_work;
+    const int64_t started_us = esp_timer_get_time();
+    int drawn = 0;
+    SpareFontWork work;
+    const auto letters = LettersOfNextPage();
+    for (const auto& key : keys) {
+        if (stop->load() || SdAccessIsQuiescing()) {
+            break;
+        }
+        {
+            SdAccessTransaction transaction;
+            char path[SD_FILE_PATH_CAPACITY];
+            FontPath(path, sizeof(path), key.file.c_str(), key.size);
+            struct stat info{};
+            if (!transaction || stat(path, &info) != 0 || info.st_mtime == 0 ||
+                letter_file::Exists({path, static_cast<uint64_t>(info.st_size), static_cast<int64_t>(info.st_mtime), key.size})) {
+                continue;
+            }
+        }
+        TtfRuntime* font = work.open(key);
+        if (!font) {
+            break;  // no room now
+        }
+        TtfRuntimePrewarm(font, letters.data(), letters.size(), stop.get());
+        drawn += stop->load() ? 0 : 1;
+        work.close(font);  // also keeps what it has when it was stopped
+        if (!stop->load()) {
+            WriteLetters();
+        }
+    }
+    if (drawn != 0) {
+        ESP_LOGI(TAG, "operation=fonts_ahead drawn=%d of=%u duration_ms=%lld", drawn, static_cast<unsigned>(keys.size()),
+                 static_cast<long long>((esp_timer_get_time() - started_us) / 1000));
+    }
+}
+
+static void OpenSpareFonts(void* open) {
+    if (open) {  // and not only what comes after them
         PowerCpuWorkHold cpu_work;
         const int64_t started_us = esp_timer_get_time();
         SpareFontWork work;
@@ -244,16 +327,24 @@ static void OpenSpareFonts(void*) {
                  static_cast<long long>((esp_timer_get_time() - started_us) / 1000),
                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
     }
+    try {
+        WriteLetters();
+        DrawFontsAhead();
+    } catch (const std::bad_alloc&) {
+        ESP_LOGW(TAG, "operation=fonts_ahead result=no_memory");
+    }
+    s_font_tasks.fetch_sub(1);
     vTaskDeleteWithCaps(nullptr);
 }
 
 void ReleaseSpareBookFonts() {
+    StopFontsAhead();
     s_spare_fonts.Drop(TtfRuntimeClose);
     s_ready_fonts.Drop(TtfRuntimeClose);
 }
 
 bool SpareBookFontsBusy() {
-    return s_spare_fonts.Busy() || s_ready_fonts.Busy();
+    return s_spare_fonts.Busy() || s_ready_fonts.Busy() || s_font_tasks.load() != 0;
 }
 
 bool WantReadyBookFont() {
@@ -294,9 +385,15 @@ void OpenReadyBookFont() {
         s_ready_fonts.Abandon();
         ESP_LOGW(TAG, "operation=ready_font result=no_memory");
     }
+    const int64_t ready_us = esp_timer_get_time();
+    try {
+        WriteLetters();
+    } catch (const std::bad_alloc&) {
+        // they wait for the next time
+    }
     ESP_LOGI(TAG, "operation=ready_font opened=%d ready=%u letters=%u duration_ms=%lld psram=%u", work.opened,
              static_cast<unsigned>(s_ready_fonts.Size()), static_cast<unsigned>(work.letters.size()),
-             static_cast<long long>((esp_timer_get_time() - started_us) / 1000),
+             static_cast<long long>((ready_us - started_us) / 1000),
              static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
 }
 
@@ -333,6 +430,9 @@ void PollSpareBookFonts(bool shown, bool idle) {
     if (!s_spare_fonts.Empty() && s_spare_mount.load() != SdAccessMountGeneration()) {
         shown = false;
     }
+    if (!shown || !idle) {
+        StopFontsAhead();
+    }
     if (!shown) {
         settled = s_spare_waiting = false;
         size_step = 0;
@@ -357,8 +457,9 @@ void PollSpareBookFonts(bool shown, bool idle) {
         shown_scroll = scroll;
         shown_revision = revision;
     }
+    bool open = false;
     try {
-        std::vector<font_pool::Key> keys;
+        std::vector<font_pool::Key> keys, ahead;
         if (shown) {
             const std::string current = BookReaderPrefsFontFile();
             const int size = BookReaderPrefsFontSize();
@@ -376,8 +477,10 @@ void PollSpareBookFonts(bool shown, bool idle) {
             files.erase(std::remove_if(files.begin(), files.end(),
                                        [](const std::string& file) { return !IsTtfFileName(file.c_str()); }),
                         files.end());
-            keys = font_pool::NextChoices(current, size, limits.reader_font_min, limits.reader_font_max, std::move(files),
+            keys = font_pool::NextChoices(current, size, limits.reader_font_min, limits.reader_font_max, files,
                                           BookFontSizeForChoice(), left_file, size_step, kMaxSpareFonts);
+            ahead = font_pool::ChoicesAhead(keys, current, size, limits.reader_font_min, limits.reader_font_max, files,
+                                            BookFontSizeForChoice(), size_step, kMostFontsAhead);
             auto letters = LettersOnScreen();
             {
                 std::lock_guard<std::mutex> lock(s_spare_letters_mutex);
@@ -385,17 +488,29 @@ void PollSpareBookFonts(bool shown, bool idle) {
             }
             s_spare_mount.store(SdAccessMountGeneration());
         }
-        if (!s_spare_fonts.Want(std::move(keys))) {
-            return;
+        open = s_spare_fonts.Want(std::move(keys));
+        {
+            std::lock_guard<std::mutex> lock(s_ahead_mutex);
+            s_ahead.swap(ahead);
+            if (!open && (s_ahead.empty() || s_spare_fonts.Busy())) {
+                return;  // the task that is running draws them
+            }
         }
     } catch (const std::bad_alloc&) {
         ReleaseSpareBookFonts();
         return;
     }
-    if (FirmwareCreateTask(OpenSpareFonts, "book_spare", 12 * 1024, nullptr, 1, nullptr, tskNO_AFFINITY,
+    static bool opens = true;
+    s_font_tasks.fetch_add(1);
+    if (FirmwareCreateTask(OpenSpareFonts, "book_spare", 12 * 1024, open ? &opens : nullptr, 1, nullptr, tskNO_AFFINITY,
                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
-        s_spare_fonts.Abandon();
-        ReleaseSpareBookFonts();
+        s_font_tasks.fetch_sub(1);
+        if (open) {
+            s_spare_fonts.Abandon();
+            ReleaseSpareBookFonts();
+        } else {
+            StopFontsAhead();
+        }
     }
 }
 
@@ -638,6 +753,7 @@ bool StartBookFontReload() {
     if (s_reload) {
         return false;
     }
+    StopFontsAhead();
     if (s_prepared_file[0] && (s_prepared_base_size != BookReaderPrefsFontSize() ||
                                std::strcmp(s_prepared_base_file, BookReaderPrefsFontFile()) != 0)) {
         ClearPreparedFont();
@@ -753,6 +869,7 @@ void ReleaseRetiredBookFont() {
 }
 
 static void CloseFonts(void (*close)(TtfRuntime*)) {
+    StopFontsAhead();
     s_spare_fonts.Drop(close);
     CloseRetiredFont(close);
     close(s_ttf_font);
@@ -784,6 +901,7 @@ static void CloseFontLater(TtfRuntime* font) {
         if (*access && TaskExecutor::Schedule(
                            [font, access] {
                                SdAccessTransaction transaction(*access);
+                               TtfRuntimeKeepLetters(font);
                                TtfRuntimeClose(font);
                            },
                            TaskDomain::Cleanup)) {

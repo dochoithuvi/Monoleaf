@@ -297,6 +297,18 @@ bool TtfParkFace(FT_Face face) {
     return true;
 }
 
+bool TtfFaceFileOf(FT_Face face, TtfFaceFile& file) {
+    if (!face || !face->stream || face->stream->read != Read) {
+        return false;
+    }
+    const auto& source = *static_cast<TtfFaceFontStream*>(face->stream->descriptor.pointer)->source;
+    if (source.transient || source.modified == 0 || source.generation != SdAccessMountGeneration()) {
+        return false;
+    }
+    file = {source.path, source.size, static_cast<int64_t>(source.modified)};
+    return true;
+}
+
 bool TtfFaceIsCurrent(FT_Face face) {
     if (!face || !face->stream || face->stream->read != Read) {
         return true;

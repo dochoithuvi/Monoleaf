@@ -1,6 +1,9 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <string>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
@@ -13,6 +16,14 @@ bool TtfOpenFace(FT_Library library, const char* path, FT_Face* face, std::atomi
  * @return false when the file stays open, because another open font uses it or it cannot be told from a changed one
  */
 bool TtfParkFace(FT_Face face);
+
+/** @brief Monoleaf: what tells the file of a reading font from every other one. False for a font that has none to go by. */
+struct TtfFaceFile {
+    std::string path;
+    size_t size = 0;
+    int64_t modified = 0;
+};
+bool TtfFaceFileOf(FT_Face face, TtfFaceFile& file);
 
 /** @brief Monoleaf: the font still is what is on the card. True for a font that is not read from there. */
 bool TtfFaceIsCurrent(FT_Face face);

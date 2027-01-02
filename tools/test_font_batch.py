@@ -26,7 +26,7 @@ else:
             "c++", "-std=c++20", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined",
             "-fno-sanitize-recover=undefined", "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-pthread",
             "-I", str(REPO / "tools/stubs_ttf"), "-I", str(ROOT), "-I", str(FREETYPE), str(REPO / "tools/test_font_batch.cc"),
-            str(FONT / "ttf_runtime.cc"), str(FONT / "ttf_face.cc"), str(FONT / "monoleaf_shaper.cc"), "-lfreetype",
+            str(FONT / "ttf_runtime.cc"), str(FONT / "ttf_face.cc"), str(FONT / "monoleaf_letter_file.cc"), str(FONT / "monoleaf_shaper.cc"), "-lfreetype",
             "-o", binary], check=True)
 
         def run(arguments):

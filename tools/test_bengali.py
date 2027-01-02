@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor() as pool:
     test = REPO / "tools/test_bengali.cc"
     letters = pool.submit(build, folder, "letters", [test], CHECK)
     if (FREETYPE / "ft2build.h").exists():
-        fonts = build(folder, "fonts", [test, folder / "page_text_raster.cc", FONT / "monoleaf_shaper.cc", FONT / "ttf_runtime.cc",
+        fonts = build(folder, "fonts", [test, folder / "page_text_raster.cc", FONT / "monoleaf_shaper.cc", FONT / "ttf_runtime.cc", FONT / "monoleaf_letter_file.cc",
                                         FONT / "ttf_face.cc"], ["-DFONTS", *CHECK])
         noto, latin = DATA / "NotoSansBengali-Regular.ttf", REPO / "fonts/library/Alegreya-Regular.ttf"
         jobs = [pool.submit(compare, fonts, folder), pool.submit(run, fonts, "break", noto), pool.submit(run, fonts, "page", noto, latin)]
