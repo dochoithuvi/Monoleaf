@@ -74,6 +74,8 @@ static constexpr const char* TAG = "MonoleafLibrary";
 #include "ui/common/widgets/screen_keyboard.h"
 #include "ui/home/home_minimal.h"
 #include "ui/home/monoleaf_one_book.h"
+#include "ui/home/monoleaf_test_books.h"
+#include "sysmgmt/power/policy/power_policy.h"
 #include "ui/home/monoleaf_ui.h"
 
 LV_FONT_DECLARE(font_awesome_30_1);
@@ -1469,8 +1471,83 @@ static void CloseSearch(){
     if(s.search_panel&&lv_obj_is_valid(s.search_panel))lv_obj_delete(s.search_panel);
     s.search_keyboard=nullptr;s.search_panel=nullptr;s.search_text=nullptr;
 }
+// Trial builds only: test books made or removed in short jobs, so that the card stays free for the rest of the reader.
+struct TestBatch {
+    int next = 1, last = 0;
+    bool make = false, ok = true;
+    int64_t started_us = 0;
+};
+static bool s_test_running = false;  // UI task
+static void NextTestBatch(void* data);
+static void RunTestBatch(TestBatch* batch) {
+    const bool scheduled = TaskExecutor::Schedule([batch] {
+        {
+            SdAccessTransaction transaction;
+            batch->ok = transaction && !SdAccessIsQuiescing();
+            for (int n = 0; n < 10 && batch->ok && batch->next <= batch->last; ++n) {
+                batch->ok = batch->make ? test_books::Make(SD_PATH_BOOKS, batch->next) : test_books::Remove(SD_PATH_BOOKS, batch->next);
+                if (batch->ok) ++batch->next;
+            }
+            if (batch->ok && !batch->make && batch->next > batch->last) {
+                MetaLoad();
+                {
+                    std::lock_guard<std::mutex> lock(s_meta_mutex);
+                    for (int i = 1; i <= test_books::kAll; ++i) {
+                        if (s_meta.erase(test_books::Path(SD_PATH_BOOKS, i))) {
+                            s_meta_dirty = true;
+                            ++s_meta_generation;
+                        }
+                    }
+                }
+                MetaSave();
+            }
+        }
+        if (!ScreenLvAsync(NextTestBatch, batch)) {
+            s_test_running = false;
+            delete batch;
+        }
+    }, TaskDomain::Storage);
+    if (!scheduled) {
+        batch->ok = false;
+        NextTestBatch(batch);
+    }
+}
+static void NextTestBatch(void* data) {
+    auto* batch = static_cast<TestBatch*>(data);
+    const int done = batch->next - 1;
+    char text[96];
+    if (batch->ok && done < batch->last) {
+        PowerPolicy::GetInstance().NotifyUserActivity();  // no standby half way
+        if (done % 200 == 0) {
+            std::snprintf(text, sizeof(text), "Test books: %d / %d", done, batch->last);
+            ScreenShowToast(text);
+        }
+        RunTestBatch(batch);
+        return;
+    }
+    ESP_LOGI(kTag, "test books make=%d done=%d/%d ms=%d", batch->make, done, batch->last,
+             static_cast<int>((esp_timer_get_time() - batch->started_us) / 1000));
+    std::snprintf(text, sizeof(text), batch->ok ? "Test books: done. Go Home, then open the Library." : "Test books stopped at %d. Type it again.", done);
+    delete batch;
+    s_test_running = false;
+    InvalidateBookLibraryCache();
+    ScreenShowToast(text);
+}
+static bool StartTestBooks(const std::string& typed) {
+    const int wanted = test_books::Wanted(typed);
+    if (wanted < 0) return false;
+    if (std::exchange(s_test_running, true)) return true;
+    auto* batch = new TestBatch;
+    batch->make = wanted > 0;
+    batch->last = batch->make ? wanted : test_books::kAll;
+    batch->started_us = esp_timer_get_time();
+    ScreenShowToast(batch->make ? "Making test books…" : "Removing test books…");
+    RunTestBatch(batch);
+    return true;
+}
 static void ApplySearch(void*){
     if(!s.screen||!s.search_panel)return;
+    if(StartTestBooks(Lower(s.draft))){CloseSearch();return;}
     s.query=s.draft;CloseSearch();s.group_key.clear();s.group_label.clear();s.group_page=0;ApplyFilter();
     if(!s.query.empty())EnsureIndex();
 }
