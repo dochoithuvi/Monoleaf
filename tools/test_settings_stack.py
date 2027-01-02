@@ -66,5 +66,5 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The Software update page names a release as such, and only a release.
 about = (ROOT / "ui/apps/settings/settings_about_tab.cc").read_text()
-assert 'release?"Stable · A quieter way to read.":"Test build"' in about and "Test channel" not in about
+assert "release?LangString_SETTINGS_UPDATE_STABLE:LangString_SETTINGS_UPDATE_TEST_BUILD" in about
 print("PASS release line on the Software update page")

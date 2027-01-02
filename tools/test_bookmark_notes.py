@@ -136,7 +136,8 @@ assert "if (result->request->ok) {" in apply.split("BookNotesSave(", 1)[0]
 # The switch is on the Sync page only, below the server, and hidden for every other server.
 page = (ROOT / "ui/apps/settings/settings_kosync_tab.cc").read_text()
 assert "LV_OBJ_FLAG_HIDDEN, !KosyncServerTakesBookmarks(config.server)" in page
-where = [p.name for p in ROOT.rglob("*.cc") if "Send bookmarks to CrossPoint Sync" in p.read_text(errors="replace")]
+assert "SettingsCreateToggle(group, LangString_SETTINGS_SYNC_BOOKMARKS, OnBookmarksToggle)" in page
+where = [p.name for p in ROOT.rglob("*.cc") if "LangString_SETTINGS_SYNC_BOOKMARKS," in p.read_text(errors="replace")]
 assert where == ["settings_kosync_tab.cc"], where
 client = (ROOT / "business/reader/monoleaf_kosync.cc").read_text()
 assert 'settings.GetBool("send_bmk", false)' in client

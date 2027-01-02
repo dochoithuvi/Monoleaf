@@ -17,6 +17,7 @@
 #include "src/misc/cache/instance/lv_image_header_cache.h"
 #include "ui/apps/book/reader/book_reader_body.h"
 #include "assets/lang_config.h"
+#include "assets/lang_plural.h"
 #include "business/reader/page_text_raster.h"
 #include "business/reader/reader.h"
 #include "business/reader/reader_page_render.h"
@@ -256,6 +257,7 @@ void AttachReaderUnderline(lv_obj_t* label, int mode) {
 
 lv_obj_t* CreateReaderScreen(const BookInfo& info) {
     auto& st = Book_State();
+    st.reader.language_revision = LangRevision();
     // 硬护栏：layout/open worker 仍用旧 session 时禁止 make_unique 拆掉（UAF）
     if (ReaderWorkersBusy()) {
         WarnReaderWorkersBusy("CreateReaderScreen");

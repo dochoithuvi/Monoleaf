@@ -22,7 +22,7 @@ const char* StorageErrorText(const StorageError& error) {
         default:
             // Monoleaf: the card answered but its file system can't be read.
             if (error.stage == StorageStage::Mount && error.platform_error == -1 /* ESP_FAIL */) {
-                return "SD card found, but its format can't be read. Format it as FAT32 and retry.";
+                return LangString_STORAGE_FORMAT_ERROR;
             }
             return error.stage == StorageStage::Mount ? LangString_STORAGE_MOUNT_FAILED
                                                          : LangString_STORAGE_IO_ERROR;
@@ -36,7 +36,7 @@ const char* StorageCardProblemText() {
     }
     if (status.code == StorageErrorCode::NotReady ||
         (status.code == StorageErrorCode::Timeout && status.stage == StorageStage::Mount)) {
-        return "No SD card detected. Insert a FAT32 card; it is found within a minute.";
+        return LangString_STORAGE_INSERT_CARD;
     }
     return StorageErrorText(status);
 }

@@ -112,6 +112,7 @@ struct BookUiState {
         std::unique_ptr<BookSession> session;
         RasterImage toc_cover;
         lv_obj_t* read_scr = nullptr;
+        uint32_t language_revision = 0;
         lv_obj_t* content = nullptr;
         lv_obj_t* text_raster_image = nullptr;  // Cleared by the image's DELETE event.
         lv_obj_t* background_layer = nullptr;

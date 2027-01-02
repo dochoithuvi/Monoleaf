@@ -32,7 +32,9 @@ print("PASS quick-control state wiring and edge gesture/reader control source ch
 assert "SheetGlyph::Contents,SheetGlyph::Fonts,SheetGlyph::Bookmark,SheetGlyph::Settings" in sheet
 nav = sheet.split("// Icon-only tabs", 1)[1].split("lv_obj_update_layout(body);", 1)[0]
 assert "SheetLabel" not in nav and "names[" not in nav
-assert "AtelierSlider(left,\"Size\",kAdjustFont" in sheet and "AtelierSlider(right,\"Weight\"" in sheet
+assert "AtelierSlider(left,LangString_BOOK_SIZE,kAdjustFont" in sheet and "AtelierSlider(right,LangString_BOOK_WEIGHT" in sheet
+assert "std::max(ScreenMeasureTextWidth(font,LangString_BOOK_SIZE)," in sheet
+assert "ScreenMeasureTextWidth(font,LangString_BOOK_WEIGHT))+UiSx(8)" in sheet
 assert "BuildAtelierFontFamilies(body)" in sheet
 assert "kAtelierMarginSlider" in sheet
 assert "BookmarkDeleteOne" in sheet
@@ -102,7 +104,7 @@ assert "y+(row_h-32)/2" not in panel
 fonts = sheet.split("static void BuildSheetFonts",1)[1].split("static bool RefreshSheetFontControls",1)[0]
 assert "auto* footer=SheetBox(body,width,pager_height)" in fonts
 assert "AddNumericRow" not in fonts
-assert "AtelierSlider(body,\"Size\",kAdjustFont" in fonts
+assert "AtelierSlider(body,LangString_BOOK_SIZE,kAdjustFont" in fonts
 assert "⌄" not in sheet and "↕" not in sheet and "↔" not in sheet
 # Independent arithmetic checks of the fixed lanes at 470 portrait/landscape.
 for width, height in ((684,1216),(1216,684)):
@@ -130,7 +132,7 @@ assert ("EpdSetContentRole(sheet, MonoleafUiAntialias() ? EpdContentRole::Applic
         "EpdContentRole::Monochrome)") in sheet
 assert "static lv_color_t AtelierMuted(){return lv_color_hex(0xffffff);}" in sheet
 assert "display->RequestFullOnNextCommit();" not in sheet.split("void SelectReadingSheetTab",1)[1].split("bool CancelBookmarkMultiSelection",1)[0]
-assert "More settings" in sheet and '"..."' not in sheet
+assert "LangString_BOOK_MORE_SETTINGS" in sheet and '"..."' not in sheet
 assert '"Aa B"' not in sheet and "FontStyleLabel(name)" in sheet
 assert "s_toc_page_label" in sheet and "AtelierChevron(footer" in sheet
 assert "lv_obj_check_type(slider,&lv_slider_class)" in sheet

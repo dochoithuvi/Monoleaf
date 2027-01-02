@@ -3,6 +3,7 @@
  * @brief Monoleaf option C building blocks.
  */
 #include "ui/home/monoleaf_ui.h"
+#include "assets/lang_config.h"
 
 #include <algorithm>
 #include <cmath>
@@ -285,9 +286,9 @@ static void TransferOpen(lv_event_t* e) {
     if (mode == 2) {
         if(const char* problem=StorageCardProblemText()){ScreenShowToast(problem);return;}
         const bool queued=MonoleafScheduleEpubImport(0,[](int,int) {
-            ScreenLvAsync([](void*){ScreenShowToast("Import complete. Open Library.");});
+            ScreenLvAsync([](void*){ScreenShowToast(LangString_IMPORT_COMPLETE);});
         });
-        ScreenShowToast(queued?"SD scan requested.":"Busy. Try again.");
+        ScreenShowToast(queued?LangString_IMPORT_SCAN_REQUESTED:LangString_COMMON_BUSY_RETRY);
         return;
     }
     if (mode == 3) {
@@ -316,11 +317,11 @@ static lv_obj_t* CreateTransferLanding() {
     lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
     // Back to the page that opened Import: Library, Home, Audiobooks or a page of Settings.
     MlPillButton(col,"‹",false,28,[](lv_event_t*){lv_async_call([](void*){ScreenNavigateBack();},nullptr);});
-    MlLabel(col,"Import",MlText::Page);
+    MlLabel(col,LangString_NAV_IMPORT,MlText::Page);
     auto* rule=MlBox(col,true);lv_obj_set_size(rule,MlD(22),2);
-    const char* title[]={"USB-C","monoleaf. Drop","Scan storage","OPDS catalog"};
-    const char* detail[]={"Copy books over USB","Receive books over Wi-Fi · QR","Find new EPUBs on the SD card",
-                          "Calibre, Kavita, Komga… over Wi-Fi"};
+    const char* title[]={LangString_IMPORT_USB,LangString_IMPORT_DROP,LangString_IMPORT_SCAN,LangString_IMPORT_OPDS};
+    const char* detail[]={LangString_IMPORT_USB_HINT,LangString_IMPORT_DROP_HINT,LangString_IMPORT_SCAN_HINT,
+                          LangString_IMPORT_OPDS_HINT};
     const char* icons[]={FONT_AWESOME_ANGLE_RIGHT,FONT_AWESOME_WIFI,FONT_AWESOME_IMAGE,FONT_AWESOME_GLOBE};
     for(int i=0;i<4;++i){
         auto* card=MlCard(col,14);
@@ -381,7 +382,7 @@ lv_obj_t* MlPillNav(lv_obj_t* parent, MlTab active) {
     lv_obj_set_style_radius(nav, LV_RADIUS_CIRCLE, 0);
     lv_obj_add_flag(nav, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_align(nav, LV_ALIGN_BOTTOM_MID, 0, -MlD(14));
-    const char* names[] = {"Home", "Library", "Import", "Settings"};
+    const char* names[] = {LangString_NAV_HOME, LangString_NAV_LIBRARY, LangString_NAV_IMPORT, LangString_NAV_SETTINGS};
     for (int i = 0; i < 4; ++i) {
         const bool on = i == static_cast<int>(active);
         auto* cell = MlBox(nav, !on ? true : false);
@@ -427,8 +428,9 @@ const char* MlTodayText() {
         text[0] = '\0';
         return text;
     }
-    static const char* const kDays[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-    std::snprintf(text, sizeof(text), "%s, %d/%d", kDays[local.tm_wday % 7], local.tm_mday, local.tm_mon + 1);
+    static const char* const* const kDays[] = {&LangString_DAY_SUNDAY, &LangString_DAY_MONDAY, &LangString_DAY_TUESDAY,
+        &LangString_DAY_WEDNESDAY, &LangString_DAY_THURSDAY, &LangString_DAY_FRIDAY, &LangString_DAY_SATURDAY};
+    std::snprintf(text, sizeof(text), "%s, %d/%d", *kDays[local.tm_wday % 7], local.tm_mday, local.tm_mon + 1);
     return text;
 }
 
@@ -436,12 +438,12 @@ void MlFormatDuration(uint32_t seconds, char* out, size_t size) {
     const uint32_t minutes = seconds / 60;
     if (minutes >= 60) {
         if (minutes % 60 == 0) {
-            std::snprintf(out, size, "%u h", static_cast<unsigned>(minutes / 60));
+            std::snprintf(out, size, LangString_DURATION_H_FMT, static_cast<unsigned>(minutes / 60));
         } else {
-            std::snprintf(out, size, "%u h %u min", static_cast<unsigned>(minutes / 60),
+            std::snprintf(out, size, LangString_DURATION_HM_FMT, static_cast<unsigned>(minutes / 60),
                           static_cast<unsigned>(minutes % 60));
         }
     } else {
-        std::snprintf(out, size, "%u min", static_cast<unsigned>(minutes));
+        std::snprintf(out, size, LangString_DURATION_MIN_FMT, static_cast<unsigned>(minutes));
     }
 }

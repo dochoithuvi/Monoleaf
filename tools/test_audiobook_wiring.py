@@ -6,7 +6,7 @@ audio=(r/"ui/home/monoleaf_audiobooks.cc").read_text()
 model=(r/"business/reader/monoleaf_audio.cc").read_text()
 snapshot=(r/"business/reader/book_home_snapshot.cc").read_text()
 assert 'ScreenNavigateReplace(MonoleafAudiobooks_Create)' in library
-assert 'MlActivityRecent(activity)' in home and 'CONTINUE LISTENING' in home
+assert 'MlActivityRecent(activity)' in home and 'LangString_HOME_CONTINUE_LISTENING' in home
 assert 'MlActivityRecent(recent_paths)' in home and 'MonoleafAudioPlayer_CreateForPath(path)' in home
 assert 'MlActivityNote(book_abs_path)' in snapshot
 assert 'AppAudioPlay(player.audio,&cfg)' in audio and 'XZ_APP_AUDIO_MP3' in audio

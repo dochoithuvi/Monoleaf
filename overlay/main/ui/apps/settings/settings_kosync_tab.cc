@@ -3,6 +3,7 @@
  * @brief Monoleaf: Settings → KOReader Sync. Server, username and password are typed on the on-screen keyboard.
  */
 #include "ui/apps/settings/settings_kosync_tab.h"
+#include "assets/lang_config.h"
 
 #include <atomic>
 #include <ctime>
@@ -83,10 +84,10 @@ void Refresh() {
     if (s_ui.toggle != nullptr) {
         lv_obj_set_state(s_ui.toggle, LV_STATE_CHECKED, config.enabled);
     }
-    SetRowValue(s_ui.server_row, config.server.empty() ? "Not set" : config.server.c_str());
-    SetRowValue(s_ui.user_row, config.username.empty() ? "Not set" : config.username.c_str());
-    SetRowValue(s_ui.password_row, config.userkey.empty() ? "Not set" : "Saved");
-    SetRowValue(s_ui.match_row, config.match_filename ? "File name" : "File content");
+    SetRowValue(s_ui.server_row, config.server.empty() ? LangString_SETTINGS_SYNC_NOT_SET : config.server.c_str());
+    SetRowValue(s_ui.user_row, config.username.empty() ? LangString_SETTINGS_SYNC_NOT_SET : config.username.c_str());
+    SetRowValue(s_ui.password_row, config.userkey.empty() ? LangString_SETTINGS_SYNC_NOT_SET : LangString_SETTINGS_SYNC_SAVED);
+    SetRowValue(s_ui.match_row, config.match_filename ? LangString_SETTINGS_SYNC_FILE_NAME : LangString_SETTINGS_SYNC_FILE_CONTENT);
     if (s_ui.bookmarks != nullptr) {
         lv_obj_set_state(s_ui.bookmarks, LV_STATE_CHECKED, config.send_bookmarks);
         lv_obj_set_flag(lv_obj_get_parent(s_ui.bookmarks), LV_OBJ_FLAG_HIDDEN, !KosyncServerTakesBookmarks(config.server));
@@ -98,12 +99,12 @@ void OnMatchClicked(lv_event_t*) {
     KosyncConfig config = KosyncLoadConfig();
     config.match_filename = !config.match_filename;
     if (!KosyncSaveConfig(config)) {
-        SetStatus("Could not save the setting.");
+        SetStatus(LangString_SETTINGS_SYNC_SAVE_FAILED);
         return;
     }
     SetStatus(config.match_filename
-                  ? "Books now match by file name. Set KOReader to Filename too."
-                  : "Books now match by file content (KOReader default: Binary).");
+                  ? LangString_SETTINGS_SYNC_MATCH_NAME_HINT
+                  : LangString_SETTINGS_SYNC_MATCH_CONTENT_HINT);
     Refresh();
 }
 
@@ -158,7 +159,7 @@ void SaveEditor() {
     const bool saved = KosyncSaveConfig(config);
     CloseEditor();
     Refresh();
-    SetStatus(saved ? "Saved." : "Could not save.");
+    SetStatus(saved ? LangString_SETTINGS_SYNC_SAVED : LangString_SETTINGS_SYNC_SAVE_FAILED);
 }
 
 void OnKeyboard(ScreenKeyboardEvent event, const char* text, void*) {
@@ -189,7 +190,8 @@ void OnKeyboard(ScreenKeyboardEvent event, const char* text, void*) {
 
 lv_obj_t* MakeButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb) {
     lv_obj_t* btn = lv_button_create(parent);
-    lv_obj_set_size(btn, UiSx(120), UiSy(44));
+    lv_obj_set_width(btn, UiSx(140));
+    lv_obj_set_style_pad_hor(btn, UiSx(4), 0);
     lv_obj_set_style_bg_color(btn, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(btn, UiColorForeground(), 0);
@@ -200,7 +202,7 @@ lv_obj_t* MakeButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb) {
     lv_label_set_text(label, text);
     lv_obj_set_style_text_color(label, UiColorForeground(), 0);
     lv_obj_set_style_text_font(label, UiFont(), 0);
-    lv_obj_center(label);
+    ScreenLayoutTextButton(btn, label, UiSy(44));
     lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
     return btn;
 }
@@ -209,20 +211,20 @@ void OpenEditor(lv_obj_t* anchor, KosyncField field) {
     CloseEditor();
     const KosyncConfig config = KosyncLoadConfig();
     s_ui.field = field;
-    const char* title = "Server";
-    const char* hint = "Example: https://sync.koreader.rocks";
+    const char* title = LangString_SETTINGS_SYNC_SERVER;
+    const char* hint = LangString_SETTINGS_SYNC_SERVER_HINT;
     switch (field) {
         case KosyncField::kServer:
             s_ui.text = config.server;
             break;
         case KosyncField::kUser:
-            title = "Username";
-            hint = "Your KOReader sync username.";
+            title = LangString_SETTINGS_SYNC_USERNAME;
+            hint = LangString_SETTINGS_SYNC_USERNAME_HINT;
             s_ui.text = config.username;
             break;
         case KosyncField::kPassword:
-            title = "Password";
-            hint = "Only the password MD5 hash is stored, as in KOReader.";
+            title = LangString_SETTINGS_SYNC_PASSWORD;
+            hint = LangString_SETTINGS_SYNC_PASSWORD_HINT;
             s_ui.text.clear();
             break;
     }
@@ -273,17 +275,17 @@ void OpenEditor(lv_obj_t* anchor, KosyncField field) {
     lv_obj_set_size(buttons, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(buttons, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    MakeButton(buttons, "Cancel", [](lv_event_t*) { CloseEditor(); });
+    MakeButton(buttons, LangString_COMMON_CANCEL, [](lv_event_t*) { CloseEditor(); });
     if (field == KosyncField::kPassword) {
-        lv_obj_t* reveal = MakeButton(buttons, "Show", [](lv_event_t* e) {
+        lv_obj_t* reveal = MakeButton(buttons, LangString_SETTINGS_SYNC_SHOW, [](lv_event_t* e) {
             s_ui.show_password = !s_ui.show_password;
             lv_obj_t* label = lv_obj_get_child(lv_event_get_current_target_obj(e), 0);
-            lv_label_set_text(label, s_ui.show_password ? "Hide" : "Show");
+            lv_label_set_text(label, s_ui.show_password ? LangString_SETTINGS_SYNC_HIDE : LangString_SETTINGS_SYNC_SHOW);
             RefreshEditLabel();
         });
         (void)reveal;
     }
-    MakeButton(buttons, "Save", [](lv_event_t*) { SaveEditor(); });
+    MakeButton(buttons, LangString_SETTINGS_SYNC_SAVE, [](lv_event_t*) { SaveEditor(); });
 
     s_ui.keyboard = ScreenKeyboardCreate(screen, nullptr, OnKeyboard);
     if (s_ui.keyboard != nullptr) {
@@ -300,9 +302,9 @@ void OnToggle(lv_event_t* e) {
     config.enabled = lv_obj_has_state(lv_event_get_current_target_obj(e), LV_STATE_CHECKED);
     KosyncSaveConfig(config);
     if (config.enabled && !KosyncReady(config)) {
-        SetStatus("Enter server, username and password to start syncing.");
+        SetStatus(LangString_SETTINGS_SYNC_NEED_ACCOUNT);
     } else {
-        SetStatus(config.enabled ? "Sync enabled." : "Sync disabled.");
+        SetStatus(config.enabled ? LangString_SETTINGS_SYNC_ENABLED : LangString_SETTINGS_SYNC_DISABLED);
     }
 }
 
@@ -310,12 +312,12 @@ void OnBookmarksToggle(lv_event_t* e) {
     KosyncConfig config = KosyncLoadConfig();
     config.send_bookmarks = lv_obj_has_state(lv_event_get_current_target_obj(e), LV_STATE_CHECKED);
     if (!KosyncSaveConfig(config)) {
-        SetStatus("Could not save the setting.");
+        SetStatus(LangString_SETTINGS_SYNC_SAVE_FAILED);
         Refresh();
         return;
     }
-    SetStatus(config.send_bookmarks ? "Bookmarks go to CrossPoint Sync with the reading position, with the first words of the page."
-                                    : "Bookmarks stay on this reader.");
+    SetStatus(config.send_bookmarks ? LangString_SETTINGS_SYNC_BOOKMARKS_REMOTE
+                                    : LangString_SETTINGS_SYNC_BOOKMARKS_LOCAL);
 }
 
 void OnFieldClicked(lv_event_t* e) {
@@ -328,16 +330,17 @@ void ShowAuthResult(void* user_data) {
         return;
     }
     if (s_auth_ok) {
-        SetStatus("Connected. Account verified.");
+        SetStatus(LangString_SETTINGS_SYNC_VERIFIED);
         return;
     }
     char text[96];
     if (s_auth_status == 401 || s_auth_status == 403) {
-        std::snprintf(text, sizeof(text), "Invalid username or password (HTTP %d).", s_auth_status);
+        std::snprintf(text, sizeof(text), LangString_SETTINGS_SYNC_AUTH_FAILED_FMT, s_auth_status);
     } else if (s_auth_status == 0) {
-        std::snprintf(text, sizeof(text), "Cannot connect. Check Wi-Fi and server address.");
+        SetStatus(LangString_SETTINGS_SYNC_UNREACHABLE);
+        return;
     } else {
-        std::snprintf(text, sizeof(text), "Server returned HTTP %d.", s_auth_status);
+        std::snprintf(text, sizeof(text), LangString_SETTINGS_SYNC_HTTP_ERROR_FMT, s_auth_status);
     }
     SetStatus(text);
 }
@@ -345,10 +348,10 @@ void ShowAuthResult(void* user_data) {
 void OnTestClicked(lv_event_t*) {
     const KosyncConfig config = KosyncLoadConfig();
     if (config.server.empty() || config.username.empty() || config.userkey.empty()) {
-        SetStatus("Enter server, username and password first.");
+        SetStatus(LangString_SETTINGS_SYNC_NEED_ACCOUNT);
         return;
     }
-    SetStatus("Checking...");
+    SetStatus(LangString_SETTINGS_SYNC_CHECKING);
     const uint32_t generation = s_generation.load();
     const bool scheduled = KosyncRequestAuth(config, [generation](bool ok, int status) {
         s_auth_ok = ok;
@@ -356,7 +359,7 @@ void OnTestClicked(lv_event_t*) {
         ScreenLvAsync(ShowAuthResult, reinterpret_cast<void*>(static_cast<uintptr_t>(generation)));
     });
     if (!scheduled) {
-        SetStatus("Busy. Try again.");
+        SetStatus(LangString_COMMON_BUSY_RETRY);
     }
 }
 
@@ -364,44 +367,45 @@ void UpdateLastSync(){
     if(!s_ui.last_sync)return;
     const time_t when=static_cast<time_t>(KosyncLastPushTime(s_ui.book_path));
     struct tm local{};
-    char text[64]="Not confirmed";
-    if(when>1577836800&&localtime_r(&when,&local))std::strftime(text,sizeof(text),"%b %d, %H:%M",&local);
-    lv_label_set_text(s_ui.last_sync,text);
+    char text[32];
+    const bool known=when>1577836800&&localtime_r(&when,&local)&&
+        std::strftime(text,sizeof(text),"%Y-%m-%d %H:%M",&local);
+    lv_label_set_text(s_ui.last_sync,known?text:LangString_SETTINGS_SYNC_UNCONFIRMED);
 }
-struct ManualResult{uint32_t generation;std::string message;};
-void FinishManual(uint32_t generation,const char* message){
+struct ManualResult{uint32_t generation;const char* const* message;};
+void FinishManual(uint32_t generation,const char* const* message){
     auto* result=new(std::nothrow) ManualResult{generation,message};
     if(!result)return;
     if(!ScreenLvAsync([](void* arg){
         std::unique_ptr<ManualResult> result(static_cast<ManualResult*>(arg));
         if(result->generation!=s_generation.load())return;
         if(s_ui.sync_button)lv_obj_clear_state(s_ui.sync_button,LV_STATE_DISABLED);
-        SetStatus(result->message.c_str());UpdateLastSync();
+        SetStatus(*result->message);UpdateLastSync();
     },result))delete result;
 }
 void OnSyncNow(lv_event_t*){
-    if(!KosyncReady(KosyncLoadConfig())){SetStatus("Enable sync and set up your account first.");return;}
+    if(!KosyncReady(KosyncLoadConfig())){SetStatus(LangString_SETTINGS_SYNC_SETUP_FIRST);return;}
     const auto path=s_ui.book_path;
     BookSession::ProgressPeek peek{};
     if(path.empty()||!BookProgressCacheTryGet(path.c_str(),peek)||peek.progress_x10<0){
-        SetStatus("Open your book first to load its reading position.");return;
+        SetStatus(LangString_SETTINGS_SYNC_OPEN_BOOK);return;
     }
     const auto generation=s_generation.load();
     const int local=peek.progress_x10;
     lv_obj_add_state(s_ui.sync_button,LV_STATE_DISABLED);
-    SetStatus("Checking remote progress...");
+    SetStatus(LangString_SETTINGS_SYNC_CHECK_REMOTE);
     if(!KosyncRequestPull(path,[generation,path,local](bool ok,const KosyncRemote& remote){
         if(generation!=s_generation.load())return;
-        if(!ok){FinishManual(generation,"Could not check remote progress. Nothing uploaded.");return;}
+        if(!ok){FinishManual(generation,&LangString_SETTINGS_SYNC_PULL_FAILED);return;}
         if(remote.found&&!remote.outdated&&remote.permille>local){
-            FinishManual(generation,"Remote position is ahead. Open the book to resume it.");return;
+            FinishManual(generation,&LangString_SETTINGS_SYNC_REMOTE_AHEAD);return;
         }
         // The manual screen has percentage only. Do not replace an equal remote XPointer.
-        if(remote.found&&remote.permille==local){FinishManual(generation,"Progress already matches.");return;}
+        if(remote.found&&remote.permille==local){FinishManual(generation,&LangString_SETTINGS_SYNC_MATCHES);return;}
         if(!KosyncRequestPush(path,local,-1,[generation](bool saved){
-            FinishManual(generation,saved?"Reading progress uploaded.":"Upload failed. Try again.");
-        }))FinishManual(generation,"Sync is busy or disabled.");
-    }))FinishManual(generation,"Sync could not start.");
+            FinishManual(generation,saved?&LangString_SETTINGS_SYNC_UPLOADED:&LangString_SETTINGS_SYNC_UPLOAD_FAILED);
+        }))FinishManual(generation,&LangString_SETTINGS_SYNC_BUSY);
+    }))FinishManual(generation,&LangString_SETTINGS_SYNC_START_FAILED);
 }
 
 }  // namespace
@@ -415,7 +419,7 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
     lv_obj_set_size(hero,LV_PCT(100),MlD(106));
     MlAtelierArt(hero,true,0);
     auto* brand=MlLabel(hero,"monoleaf. sync",MlText::Title);lv_obj_set_pos(brand,MlD(10),MlD(14));
-    auto* intro=MlLabel(hero,"Keep your reading position across devices.",MlText::Key,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(intro,MlD(10),MlD(38));
+    auto* intro=MlLabel(hero,LangString_SETTINGS_SYNC_INTRO,MlText::Key,MlD(210),LV_LABEL_LONG_WRAP);lv_obj_set_pos(intro,MlD(10),MlD(38));
     s_ui.book_path=BookHomeSnapshotLoadLatestAbsPath();
     auto* card=MlCard(page,10);
     auto* book=MlRow(card,8);lv_obj_set_width(book,LV_PCT(100));
@@ -424,40 +428,36 @@ void SettingsKosyncTab_Build(lv_obj_t* page) {
         auto* placeholder=MlLabel(cover,"EPUB",MlText::Meta);lv_obj_center(placeholder);
     }
     auto* detail=MlColumn(book,4);lv_obj_set_width(detail,0);lv_obj_set_flex_grow(detail,1);
-    MlLabel(detail,"CURRENT BOOK",MlText::Caps);
-    const auto title=s_ui.book_path.empty()?std::string("No book selected"):TitleFromPath(s_ui.book_path.c_str());
+    MlLabel(detail,LangString_SETTINGS_SYNC_CURRENT_BOOK,MlText::Caps,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    const auto title=s_ui.book_path.empty()?std::string(LangString_SETTINGS_SYNC_NO_BOOK):TitleFromPath(s_ui.book_path.c_str());
     MlLabel(detail,title.c_str(),MlText::Key,LV_PCT(100),LV_LABEL_LONG_DOT);
     BookSession::ProgressPeek peek{};
     const bool known=!s_ui.book_path.empty()&&BookProgressCacheTryGet(s_ui.book_path.c_str(),peek)&&peek.progress_x10>=0;
-    char progress[32]="Progress unavailable";
-    if(known)std::snprintf(progress,sizeof(progress),"%d%% read",peek.progress_x10/10);
-    MlLabel(detail,progress,MlText::Key);
+    char progress[64];
+    if(known)std::snprintf(progress,sizeof(progress),LangString_SETTINGS_SYNC_PROGRESS_FMT,peek.progress_x10/10);
+    MlLabel(detail,known?progress:LangString_SETTINGS_SYNC_PROGRESS_UNKNOWN,MlText::Key,LV_PCT(100),LV_LABEL_LONG_WRAP);
     if(known)MlProgress(detail,MlD(170),5,peek.progress_x10);
-    auto* toggle_section = SettingsCreateSection(page, "Reading progress");
+    auto* toggle_section = SettingsCreateSection(page, LangString_BOOK_READING_PROGRESS);
     auto* toggle_group = SettingsCreateListGroup(toggle_section);
-    auto* last_row = SettingsCreateListRow(toggle_group, "Last upload", "Not confirmed", nullptr, 0, false);
+    auto* last_row = SettingsCreateListRow(toggle_group, LangString_SETTINGS_SYNC_LAST_UPLOAD, LangString_SETTINGS_SYNC_UNCONFIRMED, nullptr, 0, false);
     s_ui.last_sync = RowValueLabel(last_row);
     UpdateLastSync();
-    s_ui.toggle = SettingsCreateToggle(toggle_group, "Automatic sync", OnToggle);
-    s_ui.sync_button=MlPillButton(page,"Sync now",true,44,OnSyncNow);
-    s_ui.status=SettingsCreateSectionHint(page,"Pulls progress when opening a book; saves changed progress while reading (Wi-Fi woken at most every 15 min) and when closing.");
-    auto* account = SettingsCreateSection(page, "Account");
+    s_ui.toggle = SettingsCreateToggle(toggle_group, LangString_SETTINGS_SYNC_AUTOMATIC, OnToggle);
+    s_ui.sync_button=MlPillButton(page,LangString_SETTINGS_SYNC_NOW,true,44,OnSyncNow);
+    s_ui.status=SettingsCreateSectionHint(page,LangString_SETTINGS_SYNC_HINT);
+    auto* account = SettingsCreateSection(page, LangString_SETTINGS_SYNC_ACCOUNT);
     auto* group = SettingsCreateListGroup(account);
-    s_ui.server_row = SettingsCreateListRow(group, "Server", "...", OnFieldClicked,
+    s_ui.server_row = SettingsCreateListRow(group, LangString_SETTINGS_SYNC_SERVER, "...", OnFieldClicked,
                                             static_cast<intptr_t>(KosyncField::kServer));
-    s_ui.bookmarks = SettingsCreateToggle(group, "Send bookmarks to CrossPoint Sync", OnBookmarksToggle);
+    s_ui.bookmarks = SettingsCreateToggle(group, LangString_SETTINGS_SYNC_BOOKMARKS, OnBookmarksToggle);
     s_ui.user_row =
-        SettingsCreateListRow(group, "Username", "...", OnFieldClicked, static_cast<intptr_t>(KosyncField::kUser));
-    s_ui.password_row = SettingsCreateListRow(group, "Password", "...", OnFieldClicked,
+        SettingsCreateListRow(group, LangString_SETTINGS_SYNC_USERNAME, "...", OnFieldClicked, static_cast<intptr_t>(KosyncField::kUser));
+    s_ui.password_row = SettingsCreateListRow(group, LangString_SETTINGS_SYNC_PASSWORD, "...", OnFieldClicked,
                                               static_cast<intptr_t>(KosyncField::kPassword));
-    s_ui.match_row = SettingsCreateListRow(group, "Match books by", "...", OnMatchClicked, 0);
-    SettingsCreateListRow(group, "Test connection", "", OnTestClicked, 0);
+    s_ui.match_row = SettingsCreateListRow(group, LangString_SETTINGS_SYNC_MATCH_BY, "...", OnMatchClicked, 0);
+    SettingsCreateListRow(group, LangString_SETTINGS_SYNC_TEST_CONNECTION, "", OnTestClicked, 0);
 
-    SettingsCreateSectionHint(account,
-                                            "Create a free KOReader account (Tools → Progress sync → "
-                                            "Register), then enter the same credentials here. Position matches by percentage, "
-                                            "so KOReader may differ by a few lines. Match books by must be the same on every device: "
-                                            "File content = KOReader Binary, File name = KOReader Filename.");
+    SettingsCreateSectionHint(account,LangString_SETTINGS_SYNC_ACCOUNT_HINT);
     Refresh();
 }
 

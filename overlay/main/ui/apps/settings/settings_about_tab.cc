@@ -1,6 +1,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <memory>
 #include <new>
 #include <string>
@@ -102,7 +103,11 @@ static void CollectInfoItems(SettingsAboutTabSettingsAboutInfoItem* items, int* 
     ++idx;
 
     items[idx].label = LangString_SETTINGS_ABOUT_BUILD;
-    std::snprintf(items[idx].value, sizeof(items[idx].value), "%s %s", app_desc->date, app_desc->time);
+    std::tm build_date{};
+    char date[16];
+    const bool parsed = strptime(app_desc->date, "%b %d %Y", &build_date) &&
+                        std::strftime(date, sizeof(date), "%Y-%m-%d", &build_date);
+    std::snprintf(items[idx].value, sizeof(items[idx].value), "%s %s", parsed ? date : app_desc->date, app_desc->time);
     ++idx;
 
     items[idx].label = LangString_SETTINGS_ABOUT_MAC;
@@ -172,13 +177,13 @@ static void AsyncApplyCheckResult(void* p) try {
         if(available || installer){
             const std::string version=std::string("monoleaf. ")+MonoleafDisplayVersion(s_update_offer.version.c_str());
             lv_label_set_text(s_update_version,version.c_str());
-            UpdatePageStatus(available?"Update available":"New version · USB installer required");
-            lv_label_set_text(s_update_notes,s_update_offer.notes.empty()?"Release notes unavailable.":s_update_offer.notes.c_str());
+            UpdatePageStatus(available?LangString_SETTINGS_UPDATE_AVAILABLE:LangString_SETTINGS_UPDATE_USB_REQUIRED);
+            lv_label_set_text(s_update_notes,s_update_offer.notes.empty()?LangString_SETTINGS_UPDATE_NO_NOTES:s_update_offer.notes.c_str());
             lv_obj_clear_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
         }else{
-            lv_label_set_text(s_update_version,"No update selected");
-            UpdatePageStatus(s_update_offer.status==FirmwareCheckStatus::Current?"You're up to date.":
-                (!s_update_offer.notes.empty()?s_update_offer.notes.c_str():"Check failed or interrupted. Connect Wi-Fi and retry."));
+            lv_label_set_text(s_update_version,LangString_SETTINGS_UPDATE_NOT_SELECTED);
+            UpdatePageStatus(s_update_offer.status==FirmwareCheckStatus::Current?LangString_OTA_ALREADY_LATEST:
+                (s_update_offer.status_text?*s_update_offer.status_text:LangString_OTA_CHECK_FAILED));
             lv_obj_add_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
         }
         lv_obj_set_flag(s_update_install,LV_OBJ_FLAG_HIDDEN,!available);
@@ -273,8 +278,8 @@ static void OnFirmwareRowClicked(lv_event_t* e) {
         s_update_offer={};
         lv_obj_add_flag(s_update_install,LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(s_update_version,"Checking...");
-        UpdatePageStatus(Board::GetInstance().IsNetworkReady()?"Checking for updates...":"Connecting to saved Wi-Fi...");
+        lv_label_set_text(s_update_version,LangString_SETTINGS_UPDATE_CHECKING);
+        UpdatePageStatus(Board::GetInstance().IsNetworkReady()?LangString_CHECKING_NEW_VERSION:LangString_SETTINGS_UPDATE_CONNECTING);
         UpdatePageBusy(true);
     }
 #endif
@@ -309,14 +314,14 @@ static void InstallCheckedUpdate(lv_event_t*) {
             if(FirmwareUpdate::GetInstance().RequestFromUrl(s_update_offer.url,s_update_offer.current,s_update_offer.version)){
                 // The full-screen updater owns interaction while busy.
                 // On failure the user can retry from this page without reopening it.
-                UpdatePageStatus("Update requested. Check again if installation fails.");
-            }else UpdatePageStatus("Could not start update. Try again.");
+                UpdatePageStatus(LangString_SETTINGS_UPDATE_REQUESTED);
+            }else UpdatePageStatus(LangString_SETTINGS_UPDATE_START_FAILED);
         });
     s_about_prompt=shown;
     if(!shown){
         s_check_busy.store(false,std::memory_order_release);
         UpdatePageBusy(false);
-        UpdatePageStatus("Could not open confirmation. Try again.");
+        UpdatePageStatus(LangString_SETTINGS_UPDATE_CONFIRM_FAILED);
     }
 }
 
@@ -333,27 +338,27 @@ void SettingsSoftwareUpdate_Build(lv_obj_t* page){
     lv_obj_set_pos(brand,MlD(12),MlD(12));
     // Releases are plain X.Y.Z; anything else is a build made for a test.
     const bool release=std::strspn(esp_app_get_description()->version,"0123456789.")==std::strlen(esp_app_get_description()->version);
-    auto* edition=MlLabel(hero,release?"Stable · A quieter way to read.":"Test build",MlText::Meta);
+    auto* edition=MlLabel(hero,release?LangString_SETTINGS_UPDATE_STABLE:LangString_SETTINGS_UPDATE_TEST_BUILD,MlText::Meta);
     lv_obj_set_pos(edition,MlD(12),MlD(45));
     auto* info=SettingsCreateListGroup(page);
-    SettingsCreateListRow(info,"Current version",MonoleafDisplayVersion(esp_app_get_description()->version).c_str(),nullptr);
+    SettingsCreateListRow(info,LangString_SETTINGS_UPDATE_CURRENT_VERSION,MonoleafDisplayVersion(esp_app_get_description()->version).c_str(),nullptr);
     auto* card=MlCard(page,12);
-    s_update_status=MlLabel(card,"Check for a new release over Wi-Fi.",MlText::Key,LV_PCT(100),LV_LABEL_LONG_WRAP);
-    s_update_version=MlLabel(card,"No update selected",MlText::Title,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    s_update_status=MlLabel(card,LangString_SETTINGS_UPDATE_CHECK_PROMPT,MlText::Key,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    s_update_version=MlLabel(card,LangString_SETTINGS_UPDATE_NOT_SELECTED,MlText::Title,LV_PCT(100),LV_LABEL_LONG_WRAP);
     s_update_notes=MlLabel(card,"",MlText::Body,LV_PCT(100),LV_LABEL_LONG_WRAP);
     lv_obj_add_flag(s_update_notes,LV_OBJ_FLAG_HIDDEN);
-    s_update_install=MlPillButton(page,"Download & install",true,44,InstallCheckedUpdate);
+    s_update_install=MlPillButton(page,LangString_SETTINGS_UPDATE_INSTALL,true,44,InstallCheckedUpdate);
     lv_obj_set_width(s_update_install,LV_PCT(100));
     lv_obj_add_flag(s_update_install,LV_OBJ_FLAG_HIDDEN);
-    s_update_check=MlPillButton(page,"Check for updates",false,44,OnFirmwareRowClicked);
+    s_update_check=MlPillButton(page,LangString_SETTINGS_UPDATE_CHECK,false,44,OnFirmwareRowClicked);
     lv_obj_set_width(s_update_check,LV_PCT(100));
-    MlLabel(page,"OTA checks font and resource compatibility. If USB is required, use the Web Installer. Back up before updating.",MlText::Meta,LV_PCT(100),LV_LABEL_LONG_WRAP);
+    MlLabel(page,LangString_SETTINGS_UPDATE_HINT,MlText::Meta,LV_PCT(100),LV_LABEL_LONG_WRAP);
     // Already known from the daily look: say so, and fetch its details at once when that needs no Wi-Fi change.
     auto& firmware=FirmwareUpdate::GetInstance();
     const auto notice=firmware.Notice();
     if(notice.version.empty())return;
     lv_label_set_text(s_update_version,("monoleaf. "+MonoleafDisplayVersion(notice.version.c_str())).c_str());
-    UpdatePageStatus("New version available. Tap Check for updates to get it.");
+    UpdatePageStatus(LangString_SETTINGS_UPDATE_NOTICE);
     firmware.MarkNoticeOpened();
     if(Board::GetInstance().IsNetworkReady()&&!firmware.IsBusy()&&!firmware.IsChecking())
         lv_obj_send_event(s_update_check,LV_EVENT_CLICKED,nullptr);

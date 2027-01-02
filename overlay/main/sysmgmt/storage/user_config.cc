@@ -350,7 +350,12 @@ static bool ValidValue(const ConfigField& field, const cJSON* value) {
         }
         const char* text = value->valuestring;
         if (HasKey(field, "language")) {
-            return !std::strcmp(text, "zh-CN") || !std::strcmp(text, "en-US");
+            for (size_t i = 0; const auto* choice = LangLanguageAt(i); ++i) {
+                if (std::strcmp(text, choice->code) == 0) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (HasKey(field, "tap_zones")) {
             return std::strlen(text) == 9 && std::strspn(text, "0123456789") == 9 && std::strchr(text, '2');

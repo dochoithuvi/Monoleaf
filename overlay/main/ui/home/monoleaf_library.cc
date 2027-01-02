@@ -8,6 +8,8 @@
  * With Settings > Home & library > List every page is rows of title, author and progress, without covers.
  */
 #include "ui/home/monoleaf_library.h"
+#include "assets/lang_config.h"
+#include "assets/lang_plural.h"
 #include "ui/home/monoleaf_cover_page.h"
 #include "ui/home/monoleaf_audiobooks.h"
 
@@ -383,7 +385,7 @@ static void ApplyFilter();
 static void EnsureIndex();
 static void RefreshProgress();
 static void SetTextIfNew(lv_obj_t* label,const std::string& text);
-static constexpr const char* kNoBooks = "No books. Copy EPUB files to the SD card or tap Import.";
+static const char*& kNoBooks = LangString_LIBRARY_EMPTY;
 static bool GroupList(){return s.filter!=0 && s.group_key.empty();}
 static bool GroupsPending(){return s.filter!=0 && std::any_of(s.all.begin(),s.all.end(),[](const Book& b){return !b.indexed;});}
 static ml_library::Group GroupFor(const Book& b){return s.filter==1?ml_library::AuthorGroup(b.author):ml_library::CollectionGroup(b.path,SD_PATH_BOOKS);}
@@ -493,13 +495,13 @@ static void SetRowProgress(RowUi& row, int x10, bool known) {
         std::snprintf(sub, sizeof(sub), "...");
         status[0] = '\0';
     } else if (x10 <= 0) {
-        std::snprintf(sub, sizeof(sub), "Unread");
+        std::snprintf(sub, sizeof(sub), "%s", LangString_HOME_UNREAD);
         status[0]='\0';
     } else if (x10 >= 995) {
-        std::snprintf(sub, sizeof(sub), "Finished");
+        std::snprintf(sub, sizeof(sub), "%s", LangString_LIBRARY_FINISHED);
         std::snprintf(status, sizeof(status), "100%%");
     } else {
-        std::snprintf(sub, sizeof(sub), "Read %d%%", x10 / 10);
+        std::snprintf(sub, sizeof(sub), LangString_LIBRARY_READ_PERCENT_FMT, x10 / 10);
         std::snprintf(status, sizeof(status), "%d%%", x10 / 10);
     }
     lv_label_set_text(row.sub, sub);
@@ -516,8 +518,8 @@ static void SetRowProgress(RowUi& row, int x10, bool known) {
 // List: the progress at the right end of a row; empty while it is not known yet.
 static std::string ListStatus(int x10, bool known) {
     if (!known) return {};
-    if (x10 <= 0) return "New";
-    if (x10 >= 995) return "Done";
+    if (x10 <= 0) return LangString_LIBRARY_NEW;
+    if (x10 >= 995) return LangString_LIBRARY_DONE;
     return std::to_string(std::max(1, x10 / 10)) + "%";
 }
 
@@ -533,8 +535,10 @@ static void RefreshSubtitle() {
     if (books == s.shown_books && s.reading_count == s.shown_reading) return;
     s.shown_books = books;
     s.shown_reading = s.reading_count;
+    char count[32];
+    LangFormatBookCount(static_cast<uint32_t>(std::max(books, 0)), count, sizeof(count));
     char text[64];
-    std::snprintf(text, sizeof(text), "%d books · %d reading", books, s.reading_count);
+    std::snprintf(text, sizeof(text), LangString_LIBRARY_COUNTS_FMT, count, s.reading_count);
     if(s.group_key.empty()) lv_label_set_text(s.subtitle,text);
     else lv_label_set_text(s.subtitle,(s.group_label+" · "+text).c_str());
 }
@@ -1093,7 +1097,7 @@ static void ShowOneBookPage() {
     // A single page needs no number.
     if(PageCount()>1)std::snprintf(text,sizeof(text),"%d / %d",s.page+1,PageCount());
     else text[0]='\0';
-    lv_label_set_text(s.page_label,s.loaded?text:"Reading SD card...");
+    lv_label_set_text(s.page_label,s.loaded?text:LangString_LIBRARY_READING_SD);
     lv_obj_set_flag(s.arrows[0],LV_OBJ_FLAG_HIDDEN,!s.loaded||s.page==0);
     lv_obj_set_flag(s.arrows[1],LV_OBJ_FLAG_HIDDEN,!s.loaded||s.page+1>=PageCount());
     RefreshProgress();  // list only
@@ -1110,19 +1114,25 @@ static void ShowPageContent() {
             const auto& group=s.groups[idx];
             lv_obj_clean(row.cover);
             if(!ShowKeptCover(i,group.cover_path)){
-                auto* icon=MlLabel(row.cover,s.filter==1?"A":"Folder",MlText::Title);lv_obj_center(icon);
+                auto* icon=MlLabel(row.cover,s.filter==1?"A":LangString_LIBRARY_FOLDER,MlText::Title);lv_obj_center(icon);
             }
             lv_label_set_text(row.title,group.label.c_str());
-            lv_label_set_text(row.author,(std::to_string(group.count)+(group.count==1?" book":" books")).c_str());
+            char count[32];LangFormatBookCount(group.count,count,sizeof(count));
+            lv_label_set_text(row.author,count);
             lv_obj_add_flag(row.sub,LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(lv_obj_get_parent(lv_obj_get_parent(row.progress)),LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(row.resume,LV_OBJ_FLAG_HIDDEN);
             row.shown=-3;
         }
         if(s.empty)lv_obj_set_flag(s.empty,LV_OBJ_FLAG_HIDDEN,!s.loaded||!s.groups.empty());
-        if(s.subtitle){auto label=GroupsPending()?std::string(s.filter==1?"Indexing authors…":"Indexing books…"):std::to_string(s.groups.size())+(s.filter==1?" authors":" collections");lv_label_set_text(s.subtitle,label.c_str());}
-        char text[32];std::snprintf(text,sizeof(text),"Page %d / %d",s.page+1,PageCount());
-        lv_label_set_text(s.page_label,s.loaded?text:"Reading SD card...");
+        if(s.subtitle){
+            char label[64];
+            if(GroupsPending())std::snprintf(label,sizeof(label),"%s",s.filter==1?LangString_LIBRARY_INDEXING_AUTHORS:LangString_LIBRARY_INDEXING_BOOKS);
+            else std::snprintf(label,sizeof(label),s.filter==1?LangString_LIBRARY_AUTHORS_COUNT_FMT:LangString_LIBRARY_COLLECTIONS_COUNT_FMT,static_cast<unsigned>(s.groups.size()));
+            lv_label_set_text(s.subtitle,label);
+        }
+        char text[32];std::snprintf(text,sizeof(text),LangString_LIBRARY_PAGE_FMT,s.page+1,PageCount());
+        lv_label_set_text(s.page_label,s.loaded?text:LangString_LIBRARY_READING_SD);
         if(s.timer)lv_timer_pause(s.timer);
         LoadVisibleCovers();
         return;
@@ -1157,8 +1167,8 @@ static void ShowPageContent() {
         }
     }
     char text[32];
-    std::snprintf(text, sizeof(text), "Page %d / %d", s.page + 1, PageCount());
-    lv_label_set_text(s.page_label, s.loaded ? text : "Reading SD card...");
+    std::snprintf(text, sizeof(text), LangString_LIBRARY_PAGE_FMT, s.page + 1, PageCount());
+    lv_label_set_text(s.page_label, s.loaded ? text : LangString_LIBRARY_READING_SD);
     RefreshProgress();
     LoadVisibleCovers();
 }
@@ -1300,8 +1310,8 @@ static void ApplyFilter(){
         lv_obj_set_style_border_side(s.tabs[i],LV_BORDER_SIDE_BOTTOM,0);
     }
     if(s.group_back)lv_obj_set_flag(s.group_back,LV_OBJ_FLAG_HIDDEN,s.group_key.empty());
-    if(s.empty)lv_label_set_text(s.empty,pending?"Reading book metadata…":
-        (!s.query.empty()?"No matching books.":(s.filter==2?"No collections. Create folders on the SD card.":"No books. Tap Import to get started.")));
+    if(s.empty)lv_label_set_text(s.empty,pending?LangString_LIBRARY_METADATA_PENDING:
+        (!s.query.empty()?LangString_LIBRARY_NO_MATCHES:(s.filter==2?LangString_LIBRARY_NO_COLLECTIONS:LangString_LIBRARY_NO_BOOKS_IMPORT)));
     s.page=0;ShowPage();
 }
 static void LeaveGroup(){
@@ -1319,7 +1329,7 @@ static void ApplyIndex(void* arg){
     if(!batch->ok){
         s.indexing=false;
         // The list reads titles by itself and tries again with the next page.
-        if(s.filter!=0||!s.query.empty())ScreenShowToast("SD card not ready. Tap the group tab to retry.");
+        if(s.filter!=0||!s.query.empty())ScreenShowToast(LangString_LIBRARY_SD_NOT_READY);
         return;
     }
     for(size_t i=0;i<batch->books.size();++i){
@@ -1386,7 +1396,7 @@ static void IndexNext(){
             }
         }
         auto* raw=batch.release();if(!ScreenLvAsync(ApplyIndex,raw))delete raw;
-    },TaskDomain::Storage)){s.indexing=false;if(s.filter!=0||!s.query.empty())ScreenShowToast("Busy. Try again.");}
+    },TaskDomain::Storage)){s.indexing=false;if(s.filter!=0||!s.query.empty())ScreenShowToast(LangString_COMMON_BUSY_RETRY);}
 }
 static void EnsureIndex(){
     if(!s.loaded||s.indexing||std::none_of(s.all.begin(),s.all.end(),[](const Book& b){return !b.indexed;}))return;
@@ -1424,8 +1434,8 @@ static void OnSearch(lv_event_t*){
     auto* panel=MlBox(s.screen,false);s.search_panel=panel;
     lv_obj_set_size(panel,LV_HOR_RES,LV_VER_RES);lv_obj_add_flag(panel,LV_OBJ_FLAG_CLICKABLE);
     auto* col=MlColumn(panel,16);lv_obj_set_pos(col,MlD(18),MlD(28));lv_obj_set_width(col,LV_HOR_RES-2*MlD(18));
-    MlLabel(col,"Find books",MlText::Page);
-    MlLabel(col,"Title or author",MlText::Meta);
+    MlLabel(col,LangString_LIBRARY_FIND_BOOKS,MlText::Page);
+    MlLabel(col,LangString_LIBRARY_TITLE_AUTHOR,MlText::Meta);
     s.search_text=MlLabel(col,s.draft.c_str(),MlText::Body,LV_HOR_RES-2*MlD(18),LV_LABEL_LONG_WRAP);
     EpdSetContentRole(s.search_text,EpdContentRole::FastMonochrome);  // typed text must not need the slow grey update
     // Underlined input line instead of a "|" cursor character.
@@ -1435,8 +1445,8 @@ static void OnSearch(lv_event_t*){
     lv_obj_set_style_pad_bottom(s.search_text,MlD(4),0);
     lv_obj_set_style_min_height(s.search_text,lv_font_get_line_height(MlFont(MlText::Body))+MlD(4),0);
     auto* row=MlRow(col,10);
-    MlPillButton(row,"Find",true,44,[](lv_event_t*){lv_async_call(ApplySearch,nullptr);});
-    MlPillButton(row,"Cancel",false,44,[](lv_event_t*){lv_async_call([](void*){CloseSearch();},nullptr);});
+    MlPillButton(row,LangString_LIBRARY_FIND,true,44,[](lv_event_t*){lv_async_call(ApplySearch,nullptr);});
+    MlPillButton(row,LangString_COMMON_CANCEL,false,44,[](lv_event_t*){lv_async_call([](void*){CloseSearch();},nullptr);});
     s.search_keyboard=ScreenKeyboardCreate(s.screen,nullptr,SearchKeyboard);
     if(s.search_keyboard){ScreenKeyboardReset(s.search_keyboard);lv_obj_move_foreground(s.search_keyboard);}
 }
@@ -1478,12 +1488,12 @@ struct MarkResult {
 static void ApplyMark(void* data) {
     std::unique_ptr<MarkResult> result(static_cast<MarkResult*>(data));
     if (result->x10 < 0) {
-        ScreenShowToast(result->error == EBUSY ? "Busy. Try again."
-                        : result->error == ENOTSUP ? "Open this book once, then try again."
-                                                   : "Could not mark the book. Check the SD card.");
+        ScreenShowToast(result->error == EBUSY ? LangString_COMMON_BUSY_RETRY
+                        : result->error == ENOTSUP ? LangString_LIBRARY_OPEN_ONCE
+                                                   : LangString_LIBRARY_MARK_FAILED);
         return;
     }
-    ScreenShowToast(result->x10 ? "Marked as read" : "Marked as unread");
+    ScreenShowToast(result->x10 ? LangString_LIBRARY_MARKED_READ : LangString_LIBRARY_MARKED_UNREAD);
     if (s.screen && s.screen == lv_screen_active() && s.loaded) RefreshProgress();
 }
 static void MarkBook(const std::string& path, bool finished) {
@@ -1502,7 +1512,7 @@ static void MarkBook(const std::string& path, bool finished) {
         auto* raw = result.release();
         if (!ScreenLvAsync(ApplyMark, raw)) delete raw;
     }, TaskDomain::Storage);
-    if (!scheduled) ScreenShowToast("Busy. Try again.");
+    if (!scheduled) ScreenShowToast(LangString_COMMON_BUSY_RETRY);
 }
 static void OnRowLongPressed(lv_event_t* e) {
     const int index = s.page * PerPage() + static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
@@ -1515,9 +1525,9 @@ static void OnRowLongPressed(lv_event_t* e) {
     ScreenDialogAction actions[3];
     size_t count = 0;
     const std::string path = book.path;
-    if (!known || x10 < 995) actions[count++] = {"Mark as read", [path] { MarkBook(path, true); }};
-    if (!known || x10 >= 995) actions[count++] = {"Mark as unread", [path] { MarkBook(path, false); }};
-    actions[count++] = {"Cancel", {}};
+    if (!known || x10 < 995) actions[count++] = {LangString_LIBRARY_MARK_READ, [path] { MarkBook(path, true); }};
+    if (!known || x10 >= 995) actions[count++] = {LangString_LIBRARY_MARK_UNREAD, [path] { MarkBook(path, false); }};
+    actions[count++] = {LangString_COMMON_CANCEL, {}};
     lv_obj_t* title = nullptr;
     if (ScreenShowChoiceDialog(s.screen, book.title.c_str(), actions, count, &title) && title) {
         const auto* font = MlFont(MlText::BodyBold);
@@ -1599,11 +1609,11 @@ void MonoleafLibrary_OpenList(int filter) { s_open_filter = std::clamp(filter, 0
 lv_obj_t* MonoleafLibrary_OneBookWords(lv_obj_t* root, int selected, lv_event_cb_t cb, lv_obj_t** labels) {
     using namespace one_book;
     constexpr int kWords = 4;
-    static const char* const names[kWords] = {"Books", "Authors", "Collections", "Audio"};
+    static const char* const* const names[kWords] = {&LangString_LIBRARY_BOOKS, &LangString_LIBRARY_AUTHORS, &LangString_LIBRARY_COLLECTIONS, &LangString_LIBRARY_AUDIO};
     int width[kWords], x[kWords];
     for (int i = 0; i < kWords; ++i) {
         lv_point_t bold{};  // the places are for the bold form, so choosing another word moves nothing
-        lv_text_get_size(&bold, names[i], MlFont(MlText::BodyBold), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&bold, *names[i], MlFont(MlText::BodyBold), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         width[i] = static_cast<int>(bold.x);
     }
     const int gap = SpreadWords(width, kWords, x);
@@ -1611,7 +1621,7 @@ lv_obj_t* MonoleafLibrary_OneBookWords(lv_obj_t* root, int selected, lv_event_cb
     lv_obj_set_pos(row, 0, kTabsY);
     lv_obj_set_size(row, kPanelW, kTabsH);
     for (int i = 0; i < kWords; ++i) {
-        auto* word = MlWordButton(row, names[i], cb, i);
+        auto* word = MlWordButton(row, *names[i], cb, i);
         const int left = i ? x[i] - gap / 2 : kMargin;
         const int right = i + 1 < kWords ? x[i] + width[i] + gap / 2 : kPanelW - kMargin;
         lv_obj_set_pos(word, left, 0);
@@ -1684,12 +1694,12 @@ static void BuildOneBookLibrary(lv_obj_t* scr) {
     lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
 
     // Search            ‹  1 / 6  ›            Import
-    auto* search = MlWordButton(root, "Search", OnSearch);
+    auto* search = MlWordButton(root, LangString_LIBRARY_SEARCH, OnSearch);
     lv_obj_set_pos(search, kMargin, kPagerY);
     lv_obj_set_size(search, kWordW, kPagerH);
     s.search_label = lv_obj_get_child(search, 0);
     lv_obj_align(s.search_label, LV_ALIGN_LEFT_MID, 0, 0);
-    auto* import = MlWordButton(root, "Import", OnTransfer);
+    auto* import = MlWordButton(root, LangString_NAV_IMPORT, OnTransfer);
     lv_obj_set_pos(import, kPanelW - kMargin - kWordW, kPagerY);
     lv_obj_set_size(import, kWordW, kPagerH);
     lv_obj_align(lv_obj_get_child(import, 0), LV_ALIGN_RIGHT_MID, 0, 0);
@@ -1956,26 +1966,26 @@ lv_obj_t* MonoleafLibrary_Create() {
     auto* header = MlRow(root, 0);
     lv_obj_set_size(header, LV_PCT(100), MlD(50));
     lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    MlLabel(header, "Library", MlText::Page);
+    MlLabel(header, LangString_NAV_LIBRARY, MlText::Page);
     auto* actions=MlRow(header,6);
-    MlPillButton(actions,"Find",false,36,OnSearch);
+    MlPillButton(actions,LangString_LIBRARY_FIND,false,36,OnSearch);
     MlPillButton(actions,"+",false,36,OnTransfer);
     auto* media=MlRow(root,6);
-    MlPillButton(media,"Books",true,28,nullptr);
-    MlPillButton(media,"Audiobooks",false,28,[](lv_event_t*){
+    MlPillButton(media,LangString_LIBRARY_BOOKS,true,28,nullptr);
+    MlPillButton(media,LangString_LIBRARY_AUDIOBOOKS,false,28,[](lv_event_t*){
         lv_async_call([](void*){ScreenNavigateReplace(MonoleafAudiobooks_Create);},nullptr);
     });
     auto* titles = MlRow(root, 4);
     lv_obj_set_width(titles,LV_PCT(100));
     lv_obj_set_style_pad_left(titles, MlD(4), 0);
-    s.group_back=MlPillButton(titles,"‹ Back",false,28,[](lv_event_t*){LeaveGroup();});
+    s.group_back=MlPillButton(titles,LangString_LIBRARY_BACK,false,28,[](lv_event_t*){LeaveGroup();});
     lv_obj_add_flag(s.group_back,LV_OBJ_FLAG_HIDDEN);
     s.subtitle = MlLabel(titles, "", MlText::Meta);
     lv_obj_set_width(s.subtitle,0);lv_obj_set_flex_grow(s.subtitle,1);lv_label_set_long_mode(s.subtitle,LV_LABEL_LONG_DOT);
     auto* tabs=MlRow(root,8);
     lv_obj_set_size(tabs,LV_PCT(100),MlD(34));
     lv_obj_set_flex_align(tabs,LV_FLEX_ALIGN_SPACE_BETWEEN,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
-    const char* names[]={"Recent","Authors","Collections"};
+    const char* names[]={LangString_LIBRARY_RECENT,LangString_LIBRARY_AUTHORS,LangString_LIBRARY_COLLECTIONS};
     for(int i=0;i<3;++i){
         auto* tab=MlBox(tabs,false);s.tabs[i]=tab;
         lv_obj_set_style_bg_opa(tab,LV_OPA_TRANSP,0);
@@ -2034,7 +2044,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         row.progress=MlProgress(progress_row,text_w-right_w-MlD(6),4,0);
         row.status=MlLabel(progress_row,"",MlText::Meta,right_w);
         lv_obj_set_style_text_align(row.status,LV_TEXT_ALIGN_RIGHT,0);
-        row.resume=MlLabel(text,"Read",MlText::MetaBold,right_w);
+        row.resume=MlLabel(text,LangString_LIBRARY_READ,MlText::MetaBold,right_w);
         lv_obj_add_flag(row.resume, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(row.row, LV_OBJ_FLAG_HIDDEN);
     }
