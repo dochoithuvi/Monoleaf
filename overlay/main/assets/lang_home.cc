@@ -1785,6 +1785,35 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(LIBRARY_AUDIO, "音频", "Audio") \
     X(LIBRARY_SEARCH, "搜索", "Search") \
     X(LIBRARY_AUDIOBOOKS, "有声书", "Audiobooks") \
+    X(LISTEN_CHAPTERS_FMT, "%d 章", "%d chapters") \
+    X(LISTEN_SEARCHING, "正在查找有声书…", "Looking for audiobooks…") \
+    X(LISTEN_NO_CARD, "存储不可用。请点按“刷新”。", "Storage unavailable. Tap Refresh.") \
+    X(LISTEN_EMPTY, "还没有有声书。请将 MP3 文件复制到存储卡的 audiobooks 文件夹，每本书一个文件夹。", "No audiobooks yet. Copy MP3 files to the audiobooks folder of the memory card, one folder for each book.") \
+    X(LISTEN_SPEED_FMT, "速度 %u.%02ux", "Speed %u.%02ux") \
+    X(LISTEN_VOLUME_FMT, "音量 %u%%", "Volume %u%%") \
+    X(LISTEN_TIMER_OFF, "定时关闭：关", "Timer off") \
+    X(LISTEN_TIMER_FMT, "定时 %d 分钟", "Timer %dm") \
+    X(LISTEN_TIMER_ENDED, "定时已结束", "Sleep timer ended") \
+    X(LISTEN_PLAY, "播放", "Play") \
+    X(LISTEN_PAUSE, "暂停", "Pause") \
+    X(LISTEN_ERROR, "无法播放或跳转此文件", "Cannot play / seek this file") \
+    X(LISTEN_CHAPTER_DONE, "本章已播完", "Chapter complete") \
+    X(LISTEN_SEEKING, "正在跳转…", "Seeking…") \
+    X(LISTEN_LOADING, "正在加载音频…", "Loading audio…") \
+    X(LISTEN_PAUSED, "已暂停", "Paused") \
+    X(LISTEN_PLAYING, "正在播放", "Playing") \
+    X(LISTEN_RELEASING, "正在释放音频，请再次点按“播放”。", "Audio releasing. Tap Play again.") \
+    X(LISTEN_NO_CARD_PLAY, "存储不可用。请点按“播放”重试。", "Storage unavailable. Tap Play to retry.") \
+    X(LISTEN_RESUMING, "正在继续…", "Resuming…") \
+    X(LISTEN_NO_MEMORY, "内存不足", "Not enough memory") \
+    X(LISTEN_UNAVAILABLE, "音频不可用", "Audio unavailable") \
+    X(LISTEN_OPENING, "正在打开章节…", "Opening chapter…") \
+    X(LISTEN_READY, "可以播放", "Ready to play") \
+    X(LISTEN_CHAPTER_FMT, "第 %u / %u 章", "Chapter %u / %u") \
+    X(LISTEN_REFRESH, "刷新", "Refresh") \
+    X(LISTEN_OFFLINE, "离线 / MP3", "OFFLINE / MP3") \
+    X(LISTEN_NOW, "正在收听", "Now listening") \
+    X(LISTEN_RESUME, "继续收听", "Resume listening") \
     X(LIBRARY_BACK, "‹ 返回", "‹ Back") \
     X(LIBRARY_RECENT, "最近", "Recent") \
     X(LIBRARY_READ, "阅读", "Read") \

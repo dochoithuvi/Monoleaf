@@ -34,6 +34,13 @@ assert "if(player.tick) {\n            lv_timer_delete(player.tick);\n        }"
 print("PASS audiobook unload/delete separation")
 
 
+# Every text of the two pages is in the language of the screens; what is left in quotes is no text.
+import re
+quoted=set(re.findall(r'"((?:[^"\\]|\\.)*)"',re.sub(r"//[^\n]*|#include[^\n]*","",audio)))
+assert {q for q in quoted if re.search("[A-Za-z]{2}",re.sub("%[0-9]*(llu|d)","",q))}=={"ml_audiobooks","ml_audio_player","vk_next","vk_prev"},quoted
+assert 'std::string("Audio' not in home and '"Audiobook"' not in model
+print("PASS audiobook pages: no text outside the languages")
+
 # Test the real catalog implementation against a temporary host filesystem.
 import runpy
 runpy.run_path(str(Path(__file__).with_name("test_audio_catalog.py")), run_name="__main__")

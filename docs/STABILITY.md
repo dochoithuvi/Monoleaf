@@ -642,6 +642,8 @@ On a device, with 2,000, 2,800 and 5,000 EPUBs, in folders and all in one folder
 - Time of `library covers seen`, free PSRAM and its largest block, a first start without `ml_library_meta.tsv`.
 - A card with fewer than 2,000 books: times and order as in 1.9.5.
 
+The audiobook list and player were in English in every language. Their 29 texts are translated now (`LISTEN_*`), and "Audio" and "Audiobook" on Home follow the language. Not read by native speakers yet; on a device look for cut words on Play, Speed, Timer, Volume and Refresh.
+
 ## 1.9.5 — twenty-one languages, and a page that asks for one
 
 Waveforms, voltages, refresh rules and letters are unchanged.

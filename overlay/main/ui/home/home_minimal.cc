@@ -1355,7 +1355,7 @@ static void BuildReadingHome(lv_obj_t* root,lv_coord_t width,lv_coord_t height,i
         lv_obj_set_size(thumb,X(144),Y(204));lv_obj_align(thumb,LV_ALIGN_TOP_MID,0,0);
         lv_obj_set_style_border_width(thumb,1,0);lv_obj_set_style_border_color(thumb,UiColorForeground(),0);
         auto* placeholder=MlLabel(thumb,MlAudioIsPath(path)?LangString_HOME_AUDIO_SHORT:LangString_HOME_BOOK_SHORT,MlText::Caps);s.recent_fallbacks[i]=placeholder;lv_obj_center(placeholder);
-        const auto name=MlAudioIsPath(path)?std::string("Audio · ")+MlAudioTitle(path):KnownTitle(path);
+        const auto name=MlAudioIsPath(path)?std::string(LangString_LIBRARY_AUDIO)+" · "+MlAudioTitle(path):KnownTitle(path);
         auto* label=s.recent_names[i]=MlLabel(card,name.c_str(),MlText::Meta,X(192),LV_LABEL_LONG_DOT);
         lv_obj_set_height(label,Y(60));lv_obj_set_pos(label,0,Y(214));center(label);
         lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);HapticAttachClick(card);

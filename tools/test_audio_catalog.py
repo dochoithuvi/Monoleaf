@@ -80,6 +80,10 @@ with tempfile.TemporaryDirectory() as d:
             bool Commit(){return true;}
         };
     """)
+    write("assets/lang_config.h", """
+        #pragma once
+        inline const char* LangString_HOME_AUDIOBOOK="Audiobook";
+    """)
     write("sysmgmt/tasks/task_executor.h", """
         #pragma once
         enum class TaskDomain{Storage};

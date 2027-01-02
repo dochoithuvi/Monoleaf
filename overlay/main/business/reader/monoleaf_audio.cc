@@ -1,4 +1,5 @@
 #include "monoleaf_audio.h"
+#include "assets/lang_config.h"
 #include "monoleaf_audio_art.h"
 #include <algorithm>
 #include <atomic>
@@ -194,7 +195,7 @@ std::string MlAudioTitle(const std::string& path){
 }
 std::string MlAudioSubtitle(const std::string& path){
     const auto chapter=MlAudioChapter(path);
-    return Fold(chapter)==Fold(MlAudioTitle(path))?"Audiobook":chapter;
+    return Fold(chapter)==Fold(MlAudioTitle(path))?std::string(LangString_HOME_AUDIOBOOK):chapter;
 }
 namespace {
 bool Passing(ImageDecodeError e){return e==ImageDecodeError::kNoMemory||e==ImageDecodeError::kFileIo||e==ImageDecodeError::kCancelled;}
