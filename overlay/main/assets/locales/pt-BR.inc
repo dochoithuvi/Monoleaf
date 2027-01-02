@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Cancelar"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Abra este livro uma vez e tente de novo."},
 {LangStringId::LIBRARY_MARK_FAILED, "Não foi possível marcar o livro. Verifique o cartão SD."},
+{LangStringId::LIBRARY_MORE_FMT, "Apenas %d livros são mostrados. Há mais no cartão."},
 {LangStringId::LIBRARY_MARKED_READ, "Marcado como lido"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Marcado como não lido"},
 {LangStringId::LIBRARY_MARK_READ, "Marcar como lido"},

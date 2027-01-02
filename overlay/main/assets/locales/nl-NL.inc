@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Annuleer"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Open dit boek één keer en probeer het opnieuw."},
 {LangStringId::LIBRARY_MARK_FAILED, "Boek niet gemarkeerd. Controleer de SD-kaart."},
+{LangStringId::LIBRARY_MORE_FMT, "Er worden maar %d boeken getoond. Er staan er meer op de kaart."},
 {LangStringId::LIBRARY_MARKED_READ, "Als gelezen gemarkeerd"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Als ongelezen gemarkeerd"},
 {LangStringId::LIBRARY_MARK_READ, "Markeer als gelezen"},

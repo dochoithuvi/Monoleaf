@@ -16,7 +16,7 @@ def cut(start, end):
 ui = cut("struct Book {", "struct LibraryUi {")
 control = cut("// Shared by the page on screen and its cover job.", "static std::atomic<bool> s_progress_loading")
 covers = cut("static int PageCount() {", "// As SetTextIfNew: LVGL also")
-sort = cut("static std::string Lower(std::string text)", "static void Walk(") + cut("static void SortBooks(", "// The books on the card with")
+sort = cut("static std::string Lower(std::string text)", "// What the walk may not go on for.") + cut("static void SortBooks(", "// The books on the card with")
 ready = cut("namespace {\nstruct Ready {", "// Keys, the progress timer")
 hold = (ROOT / "ui/common/drawing/adapter/monoleaf_frame_hold.h").read_text()
 hold = "\n".join(line for line in hold.splitlines() if not line.startswith("#"))
@@ -53,7 +53,7 @@ assert "s.screen != lv_screen_active() || !std::exchange(s.recheck, false)" in l
 assert "    RecheckList();\n    if (!s.screen || !s.asked_us) return;" in library
 assert "frame_hold::SetWhole(false);" in create, "a page that is gone leaves no mark for the next"
 home = (ROOT / "ui/home/home_minimal.cc").read_text()
-assert "MonoleafLibrary_StopGettingReady();" in home[home.index("static void OpenPendingAsync("):][:120]
+assert "MonoleafLibrary_MakeRoomForBook();" in home[home.index("static void OpenPendingAsync("):][:120]
 assert "MonoleafLibrary_StopGettingReady();" in home[home.index("void HomeMinimal_Stop() {"):][:600]
 assert home.index("PauseApplications") < home.index("s_page.Bind(s.root, hooks);")
 click = cut("static void OnRowClicked(", "static bool TurnPage(")
@@ -75,7 +75,9 @@ test = r'''
 #include <string>
 #include <utility>
 #include <vector>
+#include "business/reader/monoleaf_library_groups.h"
 #include "ui/home/monoleaf_cover_page.h"
+static constexpr size_t kLightBooks = 2000;
 #include "ui/home/monoleaf_one_book.h"
 #define ESP_LOGI(tag, ...) ((void)(tag), std::snprintf(last_log, sizeof(last_log), __VA_ARGS__))
 #define ESP_LOGD(...) ((void)0)
@@ -255,7 +257,6 @@ static constexpr int kListRows = 4;
 static constexpr int kMaxRows = one_book::kPerPage;
 static constexpr uint32_t kFirstPictureMs = 500;
 UI
-namespace ml_library { struct Group { std::string cover_path; }; }
 struct Library {
     lv_obj_t* screen = nullptr; bool one = true, list = false; RowUi rows[kMaxRows]; ShownCover covers[kMaxRows];
     std::vector<Book*> books; std::vector<Book> all; std::vector<ml_library::Group> groups; int page = 0; bool names = false;
@@ -277,11 +278,11 @@ static bool PowerLifecycleIsPoweringOff() { return powering_off; }
 static uint32_t BookLibraryRevision() { return revision; }
 static std::vector<std::string> recents{"/b0"};
 static void BookHomeSnapshotLoadRecentAbsPaths(std::vector<std::string>& out) { out = recents; }
-struct ScanResult { uint32_t generation = 0; std::vector<Book> books; };
+struct ScanResult { uint32_t generation = 0; std::vector<Book> books; bool more = false; };
 SORT
 static int scans = 0;
-static bool ScheduleScan(uint32_t generation, std::vector<std::string>, void (*apply)(void*)) {
-    return TaskExecutor::Schedule([generation, apply] {
+static bool ScheduleScan(const std::atomic<uint32_t>& current, std::vector<std::string>, void (*apply)(void*)) {
+    return TaskExecutor::Schedule([generation = current.load(), apply] {
         ++scans;
         auto* result = new ScanResult{generation, {}};
         for (auto& [path, book] : card) {
@@ -448,6 +449,9 @@ int main() {
     assert(have == want && have[0] == "/b7" && have[1] == "/b0");
     assert(ReadyListUsable(recents) && s_ready.books[0].path == "/b0");
     { const auto held_books = s_ready.books; s_ready.books.resize(201); assert(!ReadyListUsable({"/b1"}) && ReadyListUsable(recents));
+      s_ready.rest = {"/b1"}; MonoleafLibrary_MakeRoomForBook(); assert(s_ready.books.size() == 201 && s_ready.rest.empty() && !s_ready.listed);
+      s_ready.books.resize(2001); MonoleafLibrary_MakeRoomForBook(); assert(s_ready.books.empty() && !s_ready.books.capacity());
+      s_ready.listed = s_ready.page = true; for (const auto& b : held_books) if (!std::binary_search(s_ready.checked.begin(), s_ready.checked.end(), PathHash(b.path))) s_ready.rest.push_back(b.path);
       s_ready.books = held_books; ++revision; assert(!ReadyListUsable(recents)); --revision; }
     const auto first_page = [&] { for (int i = 0; i < 9; ++i) { size_t b; int64_t m; RasterImage image;
         if (!GetListThumbnailNow(s_ready.books[i].path.c_str(), one_book::kTileW, one_book::kTileH, image, ThumbnailFit::Cover, b, m)) return false; }
@@ -513,7 +517,7 @@ int main() {
 
     // Collections in the list form: the picture of a group, its name untouched; an empty path keeps the placeholder.
     for (auto& row : s.rows) lv_obj_clean(row.cover);
-    s.one = false; s.names = true; s.groups = {{"/b0"}, {""}, {"/b2"}};
+    s.one = false; s.names = true; s.groups = {{"a", "a", 1, "/b0"}, {"b", "b", 1, ""}, {"c", "c", 1, "/b2"}};
     Show(0); TaskExecutor::RunAll(); assert(Pictures() == 2 && Show(0) == 2); TaskExecutor::RunAll();
     // The same as a list of titles: no cover is asked for.
     s.list = true; LoadVisibleCovers(); s.names = false; LoadVisibleCovers(); assert(TaskExecutor::jobs.empty());

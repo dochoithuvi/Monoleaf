@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Скасувати"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Відкрийте книгу один раз і спробуйте ще раз."},
 {LangStringId::LIBRARY_MARK_FAILED, "Не вдалося позначити книгу. Перевірте карту SD."},
+{LangStringId::LIBRARY_MORE_FMT, "Показано книг: %d. На карті є ще."},
 {LangStringId::LIBRARY_MARKED_READ, "Позначено як прочитану"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Позначено як непрочитану"},
 {LangStringId::LIBRARY_MARK_READ, "Позначити прочитаною"},

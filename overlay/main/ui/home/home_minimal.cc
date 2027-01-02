@@ -203,7 +203,7 @@ static lv_obj_t* CreatePendingBook() {
 }
 
 static void OpenPendingAsync(void*) {
-    MonoleafLibrary_StopGettingReady();  // the book comes first
+    MonoleafLibrary_MakeRoomForBook();  // the book comes first
     ScreenNavigateTo(CreatePendingBook);
 }
 

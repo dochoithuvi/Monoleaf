@@ -19,6 +19,7 @@ lv_obj_t* MonoleafLibrary_Create();
 void MonoleafLibrary_GetReady();
 /** @brief UI task: Home is left, a book is opening or the device goes to sleep. Ends the work of GetReady(). */
 void MonoleafLibrary_StopGettingReady();
+void MonoleafLibrary_MakeRoomForBook();  // the same, and a long list leaves the memory
 
 /** @brief The next MonoleafLibrary_Create starts with books (0), authors (1) or collections (2). */
 void MonoleafLibrary_OpenList(int filter);

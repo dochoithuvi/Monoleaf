@@ -120,6 +120,7 @@ static bool MetaLookup(const std::string& p, size_t size, std::string& t, std::s
 }
 static void MetaStore(const std::string& p, size_t n, const std::string& t, const std::string& a) { metadata[p] = {n, t, a}; }
 static void MetaSave() { ++saves; }
+static int BatchesPerSave() { return 8; }
 struct BookSession {
     struct ProgressPeek { int progress_x10 = -1; };
     static ProgressPeek PeekProgress(const char* p) { return {card[p].x10}; }

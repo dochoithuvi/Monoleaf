@@ -1,6 +1,8 @@
 #pragma once
 #include <algorithm>
+#include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <utility>
 
@@ -43,10 +45,26 @@ inline Group CollectionGroup(const std::string& path,const std::string& root) {
     const auto folder=rel.substr(0,slash);
     return {"C:"+folder,folder,0};
 }
-inline void AddGroup(std::vector<Group>& groups,Group group) {
-    auto it=std::find_if(groups.begin(),groups.end(),[&](const Group& g){return g.key==group.key;});
-    if(it==groups.end()){group.count=1;groups.push_back(std::move(group));}
+// std::sort with `less` on the key of each item, made once and not for every comparison. The order is the one that sorting
+// the items themselves gives, also for equal keys: the same comparisons have the same results.
+template <typename T, typename MakeKey, typename Less>
+void SortByKey(std::vector<T>& items, MakeKey make_key, Less less) {
+    struct Row { decltype(make_key(items.front())) key; uint32_t index; };
+    std::vector<Row> rows;
+    rows.reserve(items.size());
+    for(size_t i=0;i<items.size();++i) rows.push_back({make_key(items[i]),static_cast<uint32_t>(i)});
+    std::sort(rows.begin(),rows.end(),[&](const Row& a,const Row& b){return less(a.key,b.key);});
+    std::vector<T> sorted;
+    sorted.reserve(items.size());
+    for(const Row& row:rows) sorted.push_back(std::move(items[row.index]));
+    items=std::move(sorted);
+}
+// `index`: the place of every key in `groups`.
+inline void AddGroup(std::vector<Group>& groups,Group group,std::unordered_map<std::string,size_t>& index) {
+    const auto [place,is_new]=index.try_emplace(group.key,groups.size());
+    if(is_new){group.count=1;groups.push_back(std::move(group));}
     else {
+        auto* it=&groups[place->second];
         ++it->count;
         // The first EPUB in title order represents the group. Preserve the
         // original order for equal titles, just like the stable book sort.
@@ -57,9 +75,9 @@ inline void AddGroup(std::vector<Group>& groups,Group group) {
     }
 }
 inline void SortGroups(std::vector<Group>& groups) {
-    std::sort(groups.begin(),groups.end(),[](const Group& a,const Group& b){
-        if((a.key=="U")!=(b.key=="U")) return b.key=="U";
-        return Fold(a.label)<Fold(b.label);
+    struct Key { bool unknown; std::string label; };
+    SortByKey(groups,[](const Group& g){return Key{g.key=="U",Fold(g.label)};},[](const Key& a,const Key& b){
+        return a.unknown!=b.unknown?b.unknown:a.label<b.label;
     });
 }
 // Original SD-relative parent for import. The canonical book root stays intact.

@@ -10,7 +10,7 @@ for signature in ("static void Walk(", "static void ShowPage() {",
                   "static void ApplyFilter(){", "lv_obj_t* MonoleafLibrary_Create() {"):
     assert library.count(signature) == 1, f"unexpected definition count: {signature}"
 assert library.rstrip().endswith("return scr;\n}"), "unexpected library source tail"
-walk = library[library.index("static void Walk("):library.index("struct ScanResult")]
+walk = library[library.index("struct WalkLimits {"):library.index("struct ScanResult")]
 # Verify both group tabs use the shared asynchronous cover path.
 assert "const bool group_covers=GroupList();" in library
 assert "if(!GroupList() || idx>=s.groups.size())return;" in library
@@ -18,12 +18,18 @@ assert "if(DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){" in library
 assert "if(s.filter==1)LoadVisibleCovers();" not in library
 source=r'''
 #include "monoleaf_library_groups.h"
+#include <atomic>
 #include <cassert>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <fstream>
+#include <map>
 #include <filesystem>
-static constexpr int kMaxBooks=2000;
+static constexpr int kMaxBooks=5000;
+static constexpr size_t kLightBooks=2000, kScanFreeBytes=3*1024*1024;
+#define MALLOC_CAP_SPIRAM 1
+static size_t psram=9*1024*1024;
+static size_t heap_caps_get_free_size(int){return psram;}
 struct Book { std::string path, title; };
 enum class BookFormat { kUnknown, kEpub };
 static bool quiescing=false;
@@ -41,17 +47,39 @@ int main(int argc,char** argv){
     std::filesystem::create_directories(dir/".hidden");
     for(const auto& f:{dir/"root.epub",dir/"Fiction"/"Mystery"/"nested.epub",dir/"$hidden"/"ignored.epub",dir/".hidden"/"ignored.epub",dir/"notes.txt"})std::ofstream(f).put('x');
     std::vector<Book> scanned;
-    Walk(dir.string(),0,scanned);
-    assert(scanned.size()==2);
+    std::atomic<uint32_t> current{7};
+    WalkLimits limits{current,7};
+    Walk(dir.string(),0,scanned,limits);
+    assert(scanned.size()==2&&!limits.more);
     assert(std::any_of(scanned.begin(),scanned.end(),[](const Book& b){return b.title=="nested";}));
     // Once the cap is reached, no further books can be added.
     std::vector<Book> full(kMaxBooks);
-    Walk(dir.string(),0,full);
-    assert(full.size()==static_cast<size_t>(kMaxBooks));
-    quiescing=true;
-    Walk(dir.string(),0,scanned);
+    Walk(dir.string(),0,full,limits);
+    assert(full.size()==static_cast<size_t>(kMaxBooks)&&limits.more);
+    // The last book that fits is not "more".
+    full.resize(kMaxBooks-2);limits.more=false;
+    Walk(dir.string(),0,full,limits);
+    assert(full.size()==static_cast<size_t>(kMaxBooks)&&!limits.more);
+    // With little PSRAM a long list ends early, and a list of up to 2,000 books never does.
+    psram=2*1024*1024;
+    std::vector<Book> tight(kLightBooks-1);
+    Walk(dir.string(),0,tight,limits);
+    assert(tight.size()>=kLightBooks&&tight.size()<=kLightBooks+1);
+    tight.resize(2048);limits.more=false;
+    Walk(dir.string(),0,tight,limits);
+    assert(tight.size()==2048&&limits.more);
+    psram=9*1024*1024;limits.more=false;
+    // Nobody waits for the list any more: the card is left to others.
+    current=8;
+    Walk(dir.string(),0,scanned,limits);
+    assert(scanned.size()==2&&!limits.more);
+    current=7;quiescing=true;
+    Walk(dir.string(),0,scanned,limits);
     assert(scanned.size()==2);
     using namespace ml_library;
+    // Each list of groups has its own index.
+    std::map<std::vector<Group>*,std::unordered_map<std::string,size_t>> indexes;
+    auto AddGroup=[&](std::vector<Group>& groups,Group group){ml_library::AddGroup(groups,std::move(group),indexes[&groups]);};
     std::vector<Group> authors;
     for(auto name:{"Jane Austen"," jane  AUSTEN ","","  ","Unknown Author","Nguyễn Nhật Ánh","Nguyen Nhat Anh"})
         AddGroup(authors,AuthorGroup(name));

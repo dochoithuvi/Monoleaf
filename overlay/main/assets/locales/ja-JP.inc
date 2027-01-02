@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "キャンセル"},
 {LangStringId::LIBRARY_OPEN_ONCE, "この本を一度開いてから、もう一度お試しください。"},
 {LangStringId::LIBRARY_MARK_FAILED, "本に印を付けられません。SDカードを確認してください。"},
+{LangStringId::LIBRARY_MORE_FMT, "%d冊だけ表示しています。カードにはまだ本があります。"},
 {LangStringId::LIBRARY_MARKED_READ, "読了にしました"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "未読にしました"},
 {LangStringId::LIBRARY_MARK_READ, "読了にする"},

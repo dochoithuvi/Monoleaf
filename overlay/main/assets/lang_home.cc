@@ -1772,6 +1772,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(LIBRARY_FIND, "查找", "Find") \
     X(LIBRARY_OPEN_ONCE, "请先打开此书一次，然后重试。", "Open this book once, then try again.") \
     X(LIBRARY_MARK_FAILED, "无法标记书籍。请检查存储卡。", "Could not mark the book. Check the SD card.") \
+    X(LIBRARY_MORE_FMT, "仅显示 %d 本书，存储卡上还有更多。", "Only %d books are shown. The card has more.") \
     X(LIBRARY_MARKED_READ, "已标为读完", "Marked as read") \
     X(LIBRARY_MARKED_UNREAD, "已标为未读", "Marked as unread") \
     X(LIBRARY_MARK_READ, "标为读完", "Mark as read") \

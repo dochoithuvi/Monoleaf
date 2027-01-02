@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Mégse"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Nyissa meg egyszer ezt a könyvet, majd próbálja újra."},
 {LangStringId::LIBRARY_MARK_FAILED, "A könyv nem jelölhető meg. Ellenőrizze az SD-kártyát."},
+{LangStringId::LIBRARY_MORE_FMT, "Csak %d könyv látható. A kártyán több is van."},
 {LangStringId::LIBRARY_MARKED_READ, "Olvasottnak jelölve"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Olvasatlannak jelölve"},
 {LangStringId::LIBRARY_MARK_READ, "Megjelölés olvasottként"},

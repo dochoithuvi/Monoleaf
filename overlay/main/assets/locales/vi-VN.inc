@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Hủy"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Hãy mở sách này một lần rồi thử lại."},
 {LangStringId::LIBRARY_MARK_FAILED, "Không đánh dấu được sách. Hãy kiểm tra thẻ SD."},
+{LangStringId::LIBRARY_MORE_FMT, "Thư viện chỉ hiện %d sách. Trên thẻ còn sách khác."},
 {LangStringId::LIBRARY_MARKED_READ, "Đã đánh dấu đã đọc"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Đã đánh dấu chưa đọc"},
 {LangStringId::LIBRARY_MARK_READ, "Đánh dấu đã đọc"},

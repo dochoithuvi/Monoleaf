@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Batal"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Buka buku ini sekali, lalu coba lagi."},
 {LangStringId::LIBRARY_MARK_FAILED, "Buku tidak dapat ditandai. Periksa kartu SD."},
+{LangStringId::LIBRARY_MORE_FMT, "Hanya %d buku ditampilkan. Masih ada yang lain di kartu."},
 {LangStringId::LIBRARY_MARKED_READ, "Ditandai sudah dibaca"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Ditandai belum dibaca"},
 {LangStringId::LIBRARY_MARK_READ, "Tandai sudah dibaca"},

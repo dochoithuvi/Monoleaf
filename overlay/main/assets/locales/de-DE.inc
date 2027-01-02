@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Abbrechen"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Öffne dieses Buch einmal und versuche es erneut."},
 {LangStringId::LIBRARY_MARK_FAILED, "Buch konnte nicht markiert werden. Prüfe die SD-Karte."},
+{LangStringId::LIBRARY_MORE_FMT, "Es werden nur %d Bücher angezeigt. Auf der Karte sind weitere."},
 {LangStringId::LIBRARY_MARKED_READ, "Als gelesen markiert"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Als ungelesen markiert"},
 {LangStringId::LIBRARY_MARK_READ, "Als gelesen markieren"},

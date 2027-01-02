@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Annulla"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Apri questo libro e riprova."},
 {LangStringId::LIBRARY_MARK_FAILED, "Impossibile contrassegnare il libro. Controlla la scheda SD."},
+{LangStringId::LIBRARY_MORE_FMT, "Sono mostrati solo %d libri. Sulla scheda ce ne sono altri."},
 {LangStringId::LIBRARY_MARKED_READ, "Segnato come letto"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Segnato come da leggere"},
 {LangStringId::LIBRARY_MARK_READ, "Segna come letto"},

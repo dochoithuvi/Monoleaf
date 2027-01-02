@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Отмена"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Откройте эту книгу один раз и повторите."},
 {LangStringId::LIBRARY_MARK_FAILED, "Не удалось отметить книгу. Проверьте SD-карту."},
+{LangStringId::LIBRARY_MORE_FMT, "Показано книг: %d. На карте есть ещё."},
 {LangStringId::LIBRARY_MARKED_READ, "Отмечена прочитанной"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Отмечена непрочитанной"},
 {LangStringId::LIBRARY_MARK_READ, "Отметить: прочитана"},

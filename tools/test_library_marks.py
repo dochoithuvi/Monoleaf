@@ -226,7 +226,7 @@ source = r'''
 #include <unistd.h>
 #define SD_PATH_BOOK_CACHE FOLDER
 #define ESP_LOGW(...) ((void)0)
-constexpr int kMaxBooks=2000;
+constexpr int kMaxBooks=5000;
 static int64_t esp_timer_get_time(){return 0;}
 struct SdAccessTransaction{explicit operator bool()const{return true;}}; static bool SdAccessIsQuiescing(){return false;}
 static int writes=0;
@@ -257,6 +257,13 @@ int main(){
     MonoleafLibrary_NoteBook(b,"Book\tB","Someone");assert(jobs.empty());
     s_meta.clear();s_meta_loaded=false;MonoleafLibrary_NoteBook(b,"Book\tB","Someone");Run();  // after power-on: read, not written
     assert(writes==1&&MonoleafLibrary_KnownBook(a,title,author)&&MonoleafLibrary_KnownBook(b,title,author));
+    // The file is written as a whole: seldom for a long list, and it is read back as it was.
+    assert(BatchesPerSave()==8);
+    for(int i=0;i<4800;++i)MetaStore(FOLDER+std::string("/many")+std::to_string(i),100+i,"Title "+std::to_string(i),"By");
+    assert(BatchesPerSave()==50);MetaSave();assert(writes==2);MetaSave();assert(writes==2);
+    s_meta.clear();s_meta_loaded=false;
+    assert(MonoleafLibrary_ReadKnownBook(FOLDER+std::string("/many4799"),4899,title,author)&&title=="Title 4799"&&s_meta.size()==4802);
+    writes=1;
     // The names of the others are there but cannot be read: they are not written over.
     s_meta.clear();s_meta_loaded=false;remove(kMetaFile);mkdir(kMetaFile,0700);MonoleafLibrary_NoteBook(b,"New","X");
     if(FILE* dir=fopen(kMetaFile,"r"))fclose(dir);else{Run();assert(writes==1&&s_meta.empty());}

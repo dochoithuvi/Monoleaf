@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Avbryt"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Åpne boken én gang, og prøv igjen."},
 {LangStringId::LIBRARY_MARK_FAILED, "Boken kunne ikke merkes. Sjekk SD-kortet."},
+{LangStringId::LIBRARY_MORE_FMT, "Bare %d bøker vises. Det er flere på kortet."},
 {LangStringId::LIBRARY_MARKED_READ, "Merket som lest"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Merket som ulest"},
 {LangStringId::LIBRARY_MARK_READ, "Merk som lest"},

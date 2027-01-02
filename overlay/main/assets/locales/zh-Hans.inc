@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "取消"},
 {LangStringId::LIBRARY_OPEN_ONCE, "请先打开一次这本书，然后重试。"},
 {LangStringId::LIBRARY_MARK_FAILED, "无法标记图书。请检查 SD 卡。"},
+{LangStringId::LIBRARY_MORE_FMT, "仅显示 %d 本书，存储卡上还有更多。"},
 {LangStringId::LIBRARY_MARKED_READ, "已标记为读完"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "已标记为未读"},
 {LangStringId::LIBRARY_MARK_READ, "标记为读完"},

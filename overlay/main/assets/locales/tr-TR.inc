@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Vazgeç"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Bu kitabı bir kez açın, sonra yeniden deneyin."},
 {LangStringId::LIBRARY_MARK_FAILED, "Kitap işaretlenemedi. SD kartı denetleyin."},
+{LangStringId::LIBRARY_MORE_FMT, "Yalnızca %d kitap gösteriliyor. Kartta daha fazlası var."},
 {LangStringId::LIBRARY_MARKED_READ, "Okundu olarak işaretlendi"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Okunmadı olarak işaretlendi"},
 {LangStringId::LIBRARY_MARK_READ, "Okundu olarak işaretle"},

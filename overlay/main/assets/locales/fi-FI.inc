@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Peruuta"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Avaa kirja kerran ja yritä sitten uudelleen."},
 {LangStringId::LIBRARY_MARK_FAILED, "Kirjaa ei voitu merkitä. Tarkista SD-kortti."},
+{LangStringId::LIBRARY_MORE_FMT, "Näytetään vain %d kirjaa. Kortilla on lisää."},
 {LangStringId::LIBRARY_MARKED_READ, "Merkitty luetuksi"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Merkitty lukemattomaksi"},
 {LangStringId::LIBRARY_MARK_READ, "Merkitse luetuksi"},

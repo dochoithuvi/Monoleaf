@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Zrušit"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Otevřete knihu jednou a zkuste to znovu."},
 {LangStringId::LIBRARY_MARK_FAILED, "Knihu se nepodařilo označit. Zkontrolujte kartu SD."},
+{LangStringId::LIBRARY_MORE_FMT, "Zobrazeno knih: %d. Na kartě jsou další."},
 {LangStringId::LIBRARY_MARKED_READ, "Označeno jako přečtené"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Označeno jako nepřečtené"},
 {LangStringId::LIBRARY_MARK_READ, "Označit jako přečtené"},

@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Anuluj"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Otwórz tę książkę raz, a następnie spróbuj ponownie."},
 {LangStringId::LIBRARY_MARK_FAILED, "Nie udało się oznaczyć książki. Sprawdź kartę SD."},
+{LangStringId::LIBRARY_MORE_FMT, "Liczba pokazanych książek: %d. Na karcie jest ich więcej."},
 {LangStringId::LIBRARY_MARKED_READ, "Oznaczono jako przeczytaną"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Oznaczono jako nieprzeczytaną"},
 {LangStringId::LIBRARY_MARK_READ, "Oznacz jako przeczytaną"},

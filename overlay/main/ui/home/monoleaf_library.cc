@@ -43,6 +43,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -81,7 +82,10 @@ static constexpr const char* kTag = "MlLibrary";
 static constexpr const char* kScreenName = "ml_library";
 static constexpr int kListRows = 4;
 static constexpr int kMaxRows = std::max(kListRows, one_book::kPerPage);
-static constexpr int kMaxBooks = 2000;
+static constexpr int kMaxBooks = 5000;
+// A longer list is kept once and not twice, and is read only while this much PSRAM stays free: a book needs it.
+static constexpr size_t kLightBooks = 2000;
+static constexpr size_t kScanFreeBytes = 3 * 1024 * 1024;
 // The first picture of a page waits at most this long for covers that are on the card already. Without them it would be
 // a panel refresh of its own, and the covers would come a whole refresh later.
 static constexpr uint32_t kFirstPictureMs = 500;
@@ -152,6 +156,7 @@ struct LibraryUi {
     int reading_count = 0;
     int shown_books = -1, shown_reading = -1;
     bool whole = true;                // nothing that the page shows, except covers, is still being read
+    bool more = false;                // the card has books that did not fit in `all`
     bool recheck = false;             // shown from the prepared list: the card is looked at when the page is on the panel
     int64_t built_us = 0;             // when its objects were made and its covers asked for
     int64_t hold_us = 0;              // the wait for its first picture that it asked for
@@ -216,7 +221,7 @@ static void MetaLoad() {
             loaded[line.substr(a + 1, b - a - 1)] = std::move(e);
         }
         line.clear();
-        if (loaded.size() >= static_cast<size_t>(kMaxBooks) * 2) break;
+        if (loaded.size() >= static_cast<size_t>(kMaxBooks) + 2000) break;  // also some that are gone
     }
     std::fclose(f);
     const int64_t duration_us = esp_timer_get_time() - started_us;
@@ -271,6 +276,9 @@ static void MetaSave() {
         std::lock_guard<std::mutex> lock(s_meta_mutex);
         if (!s_meta_dirty) return;
         generation = s_meta_generation;
+        size_t size = 0;
+        for (const auto& [path, e] : s_meta) size += path.size() + e.title.size() + e.author.size() + 24;
+        contents.reserve(size);  // one block, and not one of up to twice the size beside the last
         for (const auto& [path, e] : s_meta) {
             contents += std::to_string(e.size);
             contents += '\t';
@@ -294,6 +302,11 @@ static void MetaSave() {
     if (saved && generation == s_meta_generation) {
         s_meta_dirty = false;
     }
+}
+// The file is rewritten as a whole, so a long list is saved less often: about as many bytes per book as a short one.
+static int BatchesPerSave() {
+    std::lock_guard<std::mutex> lock(s_meta_mutex);
+    return std::max(8, static_cast<int>(s_meta.size() / 96));
 }
 void MonoleafLibrary_NoteBook(const std::string& path, const std::string& title, const std::string& author) {
     if (path.empty() || title.empty() || (author.empty() && title == TitleFromPath(path.c_str()))) return;
@@ -345,8 +358,19 @@ static std::string Lower(std::string text) {
     return text;
 }
 
-static void Walk(const std::string& dir, int depth, std::vector<Book>& out) {
-    if (depth > 6 || SdAccessIsQuiescing() || static_cast<int>(out.size()) >= kMaxBooks) {
+// What the walk may not go on for. `more`: the card has a book that did not fit.
+struct WalkLimits {
+    const std::atomic<uint32_t>& current;
+    uint32_t generation;
+    bool more = false;
+    bool Stale() const { return current.load() != generation; }  // nobody waits for the list any more
+    bool Full(size_t books) const {
+        return books >= static_cast<size_t>(kMaxBooks) ||
+               (books >= kLightBooks && books % 64 == 0 && heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < kScanFreeBytes);
+    }
+};
+static void Walk(const std::string& dir, int depth, std::vector<Book>& out, WalkLimits& limits) {
+    if (depth > 6 || SdAccessIsQuiescing() || limits.more || limits.Stale()) {
         return;
     }
     DIR* d = opendir(dir.c_str());
@@ -355,7 +379,7 @@ static void Walk(const std::string& dir, int depth, std::vector<Book>& out) {
     }
     while (dirent* entry = readdir(d)) {
         const char* name = entry->d_name;
-        if (SdAccessIsQuiescing() || static_cast<int>(out.size()) >= kMaxBooks) break;
+        if (SdAccessIsQuiescing() || limits.more || limits.Stale()) break;
         if (name[0] == '.' || name[0] == '$') continue;
         std::string full = dir + "/" + name;
         auto type = entry->d_type;
@@ -367,8 +391,12 @@ static void Walk(const std::string& dir, int depth, std::vector<Book>& out) {
             else if (S_ISREG(st.st_mode)) type = DT_REG;
         }
         if (type == DT_DIR) {
-            Walk(full, depth + 1, out);
+            Walk(full, depth + 1, out, limits);
         } else if (type == DT_REG && DetectFormatByPath(full.c_str()) != BookFormat::kUnknown) {
+            if (limits.Full(out.size())) {
+                limits.more = true;
+                break;
+            }
             out.push_back({full, TitleFromPath(full.c_str())});
         }
     }
@@ -378,6 +406,7 @@ static void Walk(const std::string& dir, int depth, std::vector<Book>& out) {
 struct ScanResult {
     uint32_t generation = 0;
     std::vector<Book> books;
+    bool more = false;
 };
 
 static void ApplyScan(void* user_data);
@@ -393,25 +422,27 @@ static void LeaveGroup();
 
 // Recently read first, then by title.
 static void SortBooks(const std::vector<std::string>& recent, std::vector<Book>& books) {
-    auto rank = [&recent](const std::string& path) {
-        auto it = std::find(recent.begin(), recent.end(), path);
-        return it == recent.end() ? static_cast<long>(recent.size()) : static_cast<long>(it - recent.begin());
+    struct Key {
+        size_t rank;
+        std::string title;
     };
-    std::sort(books.begin(), books.end(), [&](const Book& a, const Book& b) {
-        const long ra = rank(a.path), rb = rank(b.path);
-        if (ra != rb) {
-            return ra < rb;
-        }
-        return Lower(a.title) < Lower(b.title);
-    });
+    ml_library::SortByKey(
+        books,
+        [&recent](const Book& book) {
+            return Key{static_cast<size_t>(std::find(recent.begin(), recent.end(), book.path) - recent.begin()), Lower(book.title)};
+        },
+        [](const Key& a, const Key& b) { return a.rank != b.rank ? a.rank < b.rank : a.title < b.title; });
 }
 // The books on the card with the titles and authors known for them.
-static void ReadBooks(const std::vector<std::string>& recent, std::vector<Book>& books) {
+static void ReadBooks(const std::vector<std::string>& recent, std::vector<Book>& books, WalkLimits& limits) {
     const int64_t started_us = esp_timer_get_time();
+    int64_t walked_us = started_us;
     {
         SdAccessTransaction transaction;
         if (transaction && !SdAccessIsQuiescing()) {
-            Walk(SD_PATH_BOOKS, 0, books);
+            Walk(SD_PATH_BOOKS, 0, books, limits);
+            walked_us = esp_timer_get_time();
+            if (limits.Stale()) return;
             MetaLoad();
             for (auto& book : books) {
                 std::string title, author;
@@ -423,21 +454,29 @@ static void ReadBooks(const std::vector<std::string>& recent, std::vector<Book>&
             }
         }
     }
+    const int64_t named_us = esp_timer_get_time();
     SortBooks(recent, books);
-    ESP_LOGI(kTag, "perf scan books=%u ms=%d", static_cast<unsigned>(books.size()),
-             static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+    const int64_t done_us = esp_timer_get_time();
+    ESP_LOGI(kTag, "perf scan books=%u ms=%d card=%d names=%d sort=%d more=%d psram free=%uK", static_cast<unsigned>(books.size()),
+             static_cast<int>((done_us - started_us) / 1000), static_cast<int>((walked_us - started_us) / 1000),
+             static_cast<int>((named_us - walked_us) / 1000), static_cast<int>((done_us - named_us) / 1000), limits.more ? 1 : 0,
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 }
 
-// Reads the books on the Storage task; `apply` gets a ScanResult on the UI task.
-static bool ScheduleScan(uint32_t generation, std::vector<std::string> recent, void (*apply)(void*)) {
+// Reads the books on the Storage task; `apply` gets a ScanResult on the UI task, unless `current` has moved on meanwhile.
+static bool ScheduleScan(const std::atomic<uint32_t>& current, std::vector<std::string> recent, void (*apply)(void*)) {
     const bool scheduled = TaskExecutor::Schedule(
-        [generation, recent = std::move(recent), apply]() {
+        [&current, generation = current.load(), recent = std::move(recent), apply]() {
+            WalkLimits limits{current, generation};
+            if (limits.Stale()) return;
             auto result = std::unique_ptr<ScanResult>(new (std::nothrow) ScanResult);
             if (!result) {
                 return;
             }
             result->generation = generation;
-            ReadBooks(recent, result->books);
+            ReadBooks(recent, result->books, limits);
+            if (limits.Stale()) return;
+            result->more = limits.more;
             ScanResult* raw = result.release();
             if (!ScreenLvAsync(apply, raw)) {
                 delete raw;
@@ -578,12 +617,21 @@ static void RefreshProgress() {
 
 static UiPageLifecycle s_page_frames;  // tells when a picture of the page has reached the panel
 
+// Once after power-on, and after the page: with its picture the words would be gone soon after they are seen.
+static void TellMoreBooks() {
+    static bool told = false;
+    if (!s.more || !s.screen || s.screen != lv_screen_active() || std::exchange(told, true)) return;
+    char text[160];
+    std::snprintf(text, sizeof(text), LangString_LIBRARY_MORE_FMT, static_cast<int>(s.all.size()));
+    ScreenShowToast(text);
+}
 // The prepared list was shown: read the card once more, now that the panel does not wait for this task or the card.
 static void RecheckList() {
+    TellMoreBooks();
     if (!s.screen || s.screen != lv_screen_active() || !std::exchange(s.recheck, false)) return;
     std::vector<std::string> recent;
     BookHomeSnapshotLoadRecentAbsPaths(recent);
-    ScheduleScan(s_generation.load(), std::move(recent), ApplyScan);
+    ScheduleScan(s_generation, std::move(recent), ApplyScan);
 }
 static void LogCoversSeen() {
     RecheckList();
@@ -1202,12 +1250,16 @@ static void ApplyScan(void* user_data) {
     if (result->generation != s_generation.load() || s.screen == nullptr) {
         return;
     }
-    // The list prepared while Home was shown is on screen already: drawn again only when the card says otherwise.
-    if (s.loaded && std::equal(s.all.begin(), s.all.end(), result->books.begin(), result->books.end(),
-                               [](const Book& a, const Book& b) {
-                                   return a.path == b.path && a.title == b.title && a.author == b.author &&
-                                          a.indexed == b.indexed;
-                               })) {
+    s.more = result->more;
+    // The list prepared while Home was shown is on screen already: drawn again only when the card says otherwise. A list
+    // that is shorter because there is less memory now says nothing new.
+    const bool shorter = result->more && result->books.size() < s.all.size();
+    if (s.loaded && (shorter || std::equal(s.all.begin(), s.all.end(), result->books.begin(), result->books.end(),
+                                           [](const Book& a, const Book& b) {
+                                               return a.path == b.path && a.title == b.title && a.author == b.author &&
+                                                      a.indexed == b.indexed;
+                                           }))) {
+        TellMoreBooks();
         return;
     }
     const int page = s.loaded ? s.page : 0;
@@ -1219,6 +1271,7 @@ static void ApplyScan(void* user_data) {
         ShowPage();
     }
     if(s.filter!=0||!s.query.empty())EnsureIndex();
+    if(s.list)TellMoreBooks();  // no covers are waited for there
     ESP_LOGI(kTag, "books=%u", static_cast<unsigned>(s.books.size()));
 }
 
@@ -1226,6 +1279,7 @@ static void ApplyScan(void* user_data) {
 // never modified. Author indexing happens in bounded Storage jobs on demand.
 static std::string SearchKey(const std::string& text) {
     std::string out;
+    out.reserve(text.size());
     for(size_t i=0;i<text.size();) {
         const auto lead=static_cast<unsigned char>(text[i]);
         uint32_t cp=lead;size_t n=1;
@@ -1236,6 +1290,7 @@ static std::string SearchKey(const std::string& text) {
         for(size_t j=1;j<n;++j)cp=(cp<<6)|(static_cast<unsigned char>(text[i+j])&63);
         if(cp<128){out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(cp))));}
         else if(cp>=0x300&&cp<=0x36f){} // combining marks
+        else if(cp<0xc0||(cp>0x1b0&&cp<0x1ea0)||cp>0x1ef9)out.append(text,i,n); // none of the letters below
         else {
             const char32_t* groups[]={U"àáảãạăằắẳẵặâầấẩẫậÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬ",U"èéẻẽẹêềếểễệÈÉẺẼẸÊỀẾỂỄỆ",U"ìíỉĩịÌÍỈĨỊ",U"òóỏõọôồốổỗộơờớởỡợÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢ",U"ùúủũụưừứửữựÙÚỦŨỤƯỪỨỬỮỰ",U"ỳýỷỹỵỲÝỶỸỴ",U"đĐ"};
             const char latin[]="aeiouyd";bool found=false;
@@ -1253,20 +1308,17 @@ static void ApplyFilter(){
     const bool group_list=GroupList();
     const bool pending=GroupsPending();
     const std::string query=SearchKey(s.query);
-    std::vector<std::string> title_keys;
-    if(!query.empty() || s.filter!=0) {
-        title_keys.resize(s.all.size());
-        for(size_t i=0;i<s.all.size();++i) title_keys[i]=SearchKey(s.all[i].title);
-    }
+    const int64_t started_us=esp_timer_get_time();
+    std::vector<std::string> title_keys(query.empty()&&s.filter==0?0:s.all.size());  // of the books that need one
+    std::unordered_map<std::string,size_t> group_index;
     std::vector<size_t> filtered_indices;
     filtered_indices.reserve(s.all.size());
     for(size_t i=0;i<s.all.size();++i) {
         auto& b=s.all[i];
         if(!query.empty()) {
-            const auto author_key=SearchKey(b.author);
-            const auto path_key=SearchKey(b.path);
+            title_keys[i]=SearchKey(b.title);
             if(title_keys[i].find(query)==std::string::npos &&
-               author_key.find(query)==std::string::npos && path_key.find(query)==std::string::npos)
+               SearchKey(b.author).find(query)==std::string::npos && SearchKey(b.path).find(query)==std::string::npos)
                 continue;
         }
         if(s.filter!=0){
@@ -1275,11 +1327,12 @@ static void ApplyFilter(){
             if(group_list){
                 if(DetectFormatByPath(b.path.c_str())==BookFormat::kEpub){
                     group.cover_path=b.path;
-                    group.cover_sort_key=title_keys[i];
+                    group.cover_sort_key=query.empty()?SearchKey(b.title):title_keys[i];
                 }
-                ml_library::AddGroup(s.groups,std::move(group));continue;
+                ml_library::AddGroup(s.groups,std::move(group),group_index);continue;
             }
             if(group.key!=s.group_key)continue;
+            if(query.empty())title_keys[i]=SearchKey(b.title);
         }
         BookSession::ProgressPeek peek;
         if(BookProgressCacheTryGet(b.path.c_str(),peek)) b.progress_x10=peek.progress_x10;
@@ -1297,6 +1350,9 @@ static void ApplyFilter(){
         for(size_t index:filtered_indices) sorted.push_back(&s.all[index]);
         s.books=std::move(sorted);
     }
+    if(const int ms=static_cast<int>((esp_timer_get_time()-started_us)/1000);ms>=20)
+        ESP_LOGI(kTag,"perf list filter=%d search=%d books=%u groups=%u ms=%d",s.filter,query.empty()?0:1,
+                 static_cast<unsigned>(s.books.size()),static_cast<unsigned>(s.groups.size()),ms);
     if(s.one){
         // The chosen list is bold; inside an author or collection its name takes the place of the three words.
         for(int i=0;i<3;++i)if(s.tab_labels[i])
@@ -1392,7 +1448,7 @@ static void IndexNext(){
                     b.indexed=true;
                 }
                 static int unsaved_batches=0; // Storage worker only
-                if(last||++unsaved_batches>=8){MetaSave();unsaved_batches=0;}
+                if(last||++unsaved_batches>=BatchesPerSave()){MetaSave();unsaved_batches=0;}
             }
         }
         auto* raw=batch.release();if(!ScreenLvAsync(ApplyIndex,raw))delete raw;
@@ -1730,6 +1786,7 @@ struct Ready {
     uint32_t revision = 0;
     std::vector<std::string> recent;
     std::vector<Book> books;
+    bool more = false;  // as in LibraryUi
     std::vector<std::string> rest;  // the books that were not checked yet
     size_t next = 0;
     std::vector<uint32_t> checked;  // hashes of the paths checked since power-on; one block and not many small ones
@@ -1817,6 +1874,7 @@ static void ApplyReadyList(void* data) {
     s_ready.running = false;
     s_ready.listed = true;
     s_ready.books = std::move(result->books);
+    s_ready.more = result->more;
     s_ready.rest.clear();
     s_ready.next = 0;
     std::sort(s_ready.checked.begin(), s_ready.checked.end());
@@ -1840,7 +1898,7 @@ void MonoleafLibrary_GetReady() {
         s_ready.revision = revision;
         s_ready.books.clear();
         BookHomeSnapshotLoadRecentAbsPaths(s_ready.recent);
-        s_ready.running = ScheduleScan(s_cover_epoch.load(), s_ready.recent, ApplyReadyList);
+        s_ready.running = ScheduleScan(s_cover_epoch, s_ready.recent, ApplyReadyList);
         return;
     }
     CoverJob job;
@@ -1879,7 +1937,14 @@ void MonoleafLibrary_GetReady() {
 
 void MonoleafLibrary_StopGettingReady() {
     s_ready.running = s_ready.listed = s_ready.page = s_ready.again = false;  // Home looks again; the list stays
+    std::vector<std::string>().swap(s_ready.rest);
+    s_ready.next = 0;
     if (!s.screen) LeaveCoverPage();
+}
+
+void MonoleafLibrary_MakeRoomForBook() {
+    MonoleafLibrary_StopGettingReady();
+    if (s_ready.books.size() > kLightBooks) std::vector<Book>().swap(s_ready.books);
 }
 
 // Keys, the progress timer and the first pictures are the same for both forms of the Library.
@@ -1912,7 +1977,9 @@ lv_obj_t* MonoleafLibrary_Create() {
     s.latest = recent.empty() ? std::string() : recent.front();
     if (!s.list) {
         if (ReadyListUsable(recent)) {
-            s.all = s_ready.books;
+            if (s_ready.books.size() > kLightBooks) s.all = std::move(s_ready.books);
+            else s.all = s_ready.books;
+            s.more = s_ready.more;
             s.loaded = true;
             s.recheck = s.filter == 0;  // after the first picture
         } else if (s.filter == 0) {
@@ -1921,7 +1988,7 @@ lv_obj_t* MonoleafLibrary_Create() {
         }
     }
     // While the page is being built. A prepared list is compared with it.
-    if (!s.recheck) ScheduleScan(s_generation.load(), std::move(recent), ApplyScan);
+    if (!s.recheck) ScheduleScan(s_generation, std::move(recent), ApplyScan);
 
     lv_obj_t* scr = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);

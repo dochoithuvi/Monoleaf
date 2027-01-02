@@ -626,6 +626,22 @@ On a device, same book, fonts and card, a log of 1.9.2 and one of the trial:
 - Reading time: note the total, read some minutes, then close the book, use standby, switch off, each once; nothing of it is missing. The font chosen last and the page are there after switching off right after a change.
 - Turning pages quickly right after closing the sheet. Free PSRAM and its largest block after an hour with font changes.
 
+## Trial after 1.9.5 — a library of up to 5,000 books
+
+Waveforms, voltages, refresh rules, letters, pictures and the files on the card are unchanged.
+
+- The Library showed 2,000 books and was silent about the others; search did not find them either. The limit is 5,000 now. When the card has more, the Library says so once after power-on.
+- Memory: from 2,000 books on the prepared list is handed to the Library and not copied, and it is let go when a book is opened from Home. Beyond 2,000 books reading goes on only while 3 MB of PSRAM are free; the message is the same then.
+- The order, the groups and the results of a search are those of 1.9.5 (`test_library_many.py` compares them for up to 5,000 books). Sort keys are made once per book, groups are found by hash, and a search makes the keys of author and path only when the title does not match.
+- Reading the list stops when nobody waits for it any more, so a book opened from Home does not wait for a long card.
+- Titles that are read for the first time are saved every 96 books as before up to 768 known books, then every eighth part of the list: the file is rewritten as a whole each time. After a power cut the titles since then are read again.
+
+On a device, with 2,000, 2,800 and 5,000 EPUBs, in folders and all in one folder; Wi-Fi on and off; with a large book opened after it:
+
+- `perf scan books= ms= card= names= sort= more= psram free=` for each Library and Home, and `perf list filter= search= books= groups= ms=` for Authors, Collections and a search. Target: below 1 s from touch to picture.
+- Time of `library covers seen`, free PSRAM and its largest block, a first start without `ml_library_meta.tsv`.
+- A card with fewer than 2,000 books: times and order as in 1.9.5.
+
 ## 1.9.5 — twenty-one languages, and a page that asks for one
 
 Waveforms, voltages, refresh rules and letters are unchanged.

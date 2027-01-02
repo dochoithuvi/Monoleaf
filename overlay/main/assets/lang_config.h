@@ -1009,6 +1009,7 @@ extern const char* LangString_LIBRARY_TITLE_AUTHOR;
 extern const char* LangString_LIBRARY_FIND;
 extern const char* LangString_LIBRARY_OPEN_ONCE;
 extern const char* LangString_LIBRARY_MARK_FAILED;
+extern const char* LangString_LIBRARY_MORE_FMT;
 extern const char* LangString_LIBRARY_MARKED_READ;
 extern const char* LangString_LIBRARY_MARKED_UNREAD;
 extern const char* LangString_LIBRARY_MARK_READ;

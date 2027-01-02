@@ -74,6 +74,7 @@
 {LangStringId::COMMON_CANCEL, "Annuler"},
 {LangStringId::LIBRARY_OPEN_ONCE, "Ouvrez ce livre, puis réessayez."},
 {LangStringId::LIBRARY_MARK_FAILED, "Marquage impossible. Vérifiez la carte SD."},
+{LangStringId::LIBRARY_MORE_FMT, "Seuls %d livres sont affichés. La carte en contient d’autres."},
 {LangStringId::LIBRARY_MARKED_READ, "Marqué comme lu"},
 {LangStringId::LIBRARY_MARKED_UNREAD, "Marqué comme non lu"},
 {LangStringId::LIBRARY_MARK_READ, "Marquer comme lu"},
