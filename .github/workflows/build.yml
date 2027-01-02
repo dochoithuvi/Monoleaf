@@ -55,6 +55,9 @@ jobs:
           python3 tools/test_sd_retry.py
           sh tools/run_opds_tests.sh
           python3 -m unittest discover -s tools -p 'test_validate_release.py' -v
+      - name: Trial only, tests near PR 17
+        run: |
+          for t in decorative_art_toggle settings_speed menu_and_waits sleep_screen library_marks wake_start; do if timeout 100 python3 tools/test_$t.py > /tmp/o 2>&1; then echo "TRIAL PASS $t"; else echo "TRIAL FAIL $t"; tail -25 /tmp/o; fi; done
       - name: Compare reader performance with previous published Atelier release
         if: github.ref == 'refs/heads/feat/atelier-1.0' || github.ref == 'refs/heads/release/atelier-1.0.8-rc'
         shell: bash
