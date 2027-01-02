@@ -651,6 +651,14 @@ static void DisplayImageDither(lv_event_t* e){
 static void DisplayImages(lv_event_t* e){
     BookReaderPrefsSetInlineImages(lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED)?1:0);
 }
+static void DisplayDecorativeArt(lv_event_t* e){
+    const bool enabled=lv_obj_has_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED);
+    if(!UiSetDecorativeArtHidden(!enabled)){
+        lv_obj_set_state(lv_event_get_current_target_obj(e),LV_STATE_CHECKED,!enabled);
+        ScreenShowToast("Could not save artwork setting.");
+        return;
+    }
+}
 static lv_obj_t* DisplayChoice(lv_obj_t* row,const char* text,bool active,lv_event_cb_t cb,int value){
     auto* button=MlPillButton(row,text,active,46,cb,reinterpret_cast<void*>(static_cast<intptr_t>(value)));
     lv_obj_set_width(button,0);lv_obj_set_flex_grow(button,1);
@@ -775,6 +783,8 @@ static void DisplayPictures(lv_obj_t* page){
     lv_obj_set_state(tones,LV_STATE_CHECKED,MonoleafImageDither());
     auto* battery=SettingsCreateToggle(images,LangString_SETTINGS_BATTERY_PERCENT,DisplayBatteryPercent);
     lv_obj_set_state(battery,LV_STATE_CHECKED,MonoleafShowBatteryPercent());
+    auto* decorative=SettingsCreateToggle(images,"Decorative artwork",DisplayDecorativeArt);
+    lv_obj_set_state(decorative,LV_STATE_CHECKED,!UiDecorativeArtHidden());
     SettingsCreateSectionHint(section,LangString_SETTINGS_DISPLAY_HINT);
 }
 static void DisplayMore(lv_obj_t* page){DisplayRows(page,{SettingsTab::kFont,SettingsTab::kScreen});}

@@ -57,6 +57,12 @@ const char* MlTodayText();
 /** @brief "1 giờ 23 phút" / "12 phút" / "0 phút". */
 void MlFormatDuration(uint32_t seconds, char* out, size_t size);
 
+/** @brief Whether decorative Atelier artwork is hidden by the user. */
+bool UiDecorativeArtHidden();
+
+/** @brief Persist the decorative artwork visibility preference. */
+bool UiSetDecorativeArtHidden(bool hidden);
+
 void MlAtelierArt(lv_obj_t* parent, bool header, int y);
 
 void MlAtelierSun(lv_obj_t* parent,int x,int y);

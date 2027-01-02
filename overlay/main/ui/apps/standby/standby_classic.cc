@@ -360,29 +360,31 @@ void StandbyClassic_BuildUi(lv_obj_t* root) {
     lv_obj_center(menu_icon);
     lv_obj_clear_flag(menu_icon, LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t* hero = lv_obj_create(center);
-    lv_obj_remove_style_all(hero);
-    lv_obj_set_width(hero, content_w);
-    lv_obj_set_height(hero, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(hero, LV_OPA_TRANSP, 0);
-    lv_obj_set_flex_flow(hero, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(hero, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(hero, kHeroInnerGap, 0);
-    lv_obj_clear_flag(hero, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(hero, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(hero, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    if (!UiDecorativeArtHidden()) {
+        lv_obj_t* hero = lv_obj_create(center);
+        lv_obj_remove_style_all(hero);
+        lv_obj_set_width(hero, content_w);
+        lv_obj_set_height(hero, LV_SIZE_CONTENT);
+        lv_obj_set_style_bg_opa(hero, LV_OPA_TRANSP, 0);
+        lv_obj_set_flex_flow(hero, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(hero, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_row(hero, kHeroInnerGap, 0);
+        lv_obj_clear_flag(hero, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(hero, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(hero, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
-    lv_obj_t* bubble = lv_image_create(hero);
-    lv_image_set_src(bubble, "A:ic_s_standby_bubble.spng");
-    lv_obj_set_size(bubble, kBubbleW, kBubbleH);
-    lv_obj_clear_flag(bubble, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_t* bubble = lv_image_create(hero);
+        lv_image_set_src(bubble, "A:ic_s_standby_bubble.spng");
+        lv_obj_set_size(bubble, kBubbleW, kBubbleH);
+        lv_obj_clear_flag(bubble, LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t* cat = lv_image_create(hero);
-    lv_image_set_src(cat, "A:ic_s_standby_cat.spng");
-    const auto cat_size = UiLayoutFitImage({content_w, content_h / 3}, {424, 202});
-    lv_obj_set_size(cat, cat_size.width, cat_size.height);
-    lv_image_set_inner_align(cat, LV_IMAGE_ALIGN_CONTAIN);
-    lv_obj_clear_flag(cat, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_t* cat = lv_image_create(hero);
+        lv_image_set_src(cat, "A:ic_s_standby_cat.spng");
+        const auto cat_size = UiLayoutFitImage({content_w, content_h / 3}, {424, 202});
+        lv_obj_set_size(cat, cat_size.width, cat_size.height);
+        lv_image_set_inner_align(cat, LV_IMAGE_ALIGN_CONTAIN);
+        lv_obj_clear_flag(cat, LV_OBJ_FLAG_CLICKABLE);
+    }
 }
 
 void StandbyClassic_StartOverlayRuntime() {
